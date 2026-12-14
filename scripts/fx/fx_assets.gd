@@ -149,6 +149,10 @@ static func mat(mat_name: String) -> Material:
 			m = _billboard("star", true)
 		"glow":
 			m = _billboard("glow", true)
+			# motes and embers drifting past the lens would otherwise turn into big orange balls
+			(m as StandardMaterial3D).distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+			(m as StandardMaterial3D).distance_fade_min_distance = 0.5
+			(m as StandardMaterial3D).distance_fade_max_distance = 2.5
 		"ring":
 			m = _billboard("ring", true)
 		"ground_ring":

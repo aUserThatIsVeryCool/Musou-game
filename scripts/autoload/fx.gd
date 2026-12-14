@@ -265,7 +265,7 @@ func _make_crit_set() -> Array:
 
 
 func _make_motes() -> Array:
-	var p := _ps(FxAssets.quad("glow", 0.2), 16, 0.8)
+	var p := _ps(FxAssets.quad("glow", 0.14), 16, 0.8)
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 0.8
 	p.direction = Vector3.UP
