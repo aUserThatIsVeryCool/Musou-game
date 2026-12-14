@@ -1,16 +1,19 @@
 # Audio credits
 
 Every sound and music file in this folder comes from a real recording or a composition by a human composer,
-published on OpenGameArt.org, Wikimedia Commons (Work With Sounds) or LibriVox / archive.org under
-**CC0 / public domain** or **CC-BY 3.0 / 4.0**. None of them is CC-BY-SA, NC, ND or GPL, and no audio is
-AI-generated or synthesized. Where a page offered several licenses, we use the file under the CC0 option
-where there is one, otherwise under CC-BY 3.0 (the qubodup bangs page also lists GPL).
+published on OpenGameArt.org, Wikimedia Commons (Work With Sounds), LibriVox / archive.org or Freesound.org
+(CC0 uploads only) under **CC0 / public domain** or **CC-BY 3.0 / 4.0**. None of them is CC-BY-SA, NC, ND or
+GPL, and no audio is AI-generated or synthesized. Where a page offered several licenses, we use the file under
+the CC0 option where there is one, otherwise under CC-BY 3.0 (the qubodup bangs page also lists GPL).
+Freesound files were taken from the sound page's HQ preview (192 kbps Ogg Vorbis, downloadable without an
+account); the license is the one shown on that page.
 
 **The CC-BY files need attribution.** Credit the author named in the table in the game's credits screen.
 Those files are `death_3.wav`, `battle_cry.wav`, `gunshot_1.wav`, `gunshot_2.wav`, `explosion_2.wav`,
 `ambience_battle.ogg` (its distant gunfire comes from the CC-BY gunshot recordings), `music_menu.ogg`,
 `music_boss.ogg`, `music_intro.ogg`, `crowd_chant_loop.ogg`, `crowd_cheer.wav`, `fire_loop.ogg`,
-`flamethrower_loop.ogg`, `flame_start.wav`, `engine_loop.ogg`, `statue_crash.wav` and `cinematic_boom.wav`.
+`flamethrower_loop.ogg`, `flame_start.wav`, `engine_loop.ogg`, `statue_crash.wav`, `cinematic_boom.wav`,
+`glass_break.wav` and `music_tension.ogg`.
 The CC0 files need no credit, though crediting their authors is a nice gesture.
 
 Processing for every SFX WAV: mixed down to mono, resampled to 44.1 kHz, saved as 16-bit PCM, leading
@@ -86,10 +89,35 @@ start; music is stereo Ogg Vorbis.
 | pa_chime.wav | 100 CC0 SFX | rubberduck | CC0 | https://opengameart.org/content/100-cc0-sfx | bell_02.ogg (small bell, 2.9 kHz) played at three slower speeds to give E5, C5 and G4 (a descending chime, 0.55 s apart). Low-passed to tame the upper partial, short echo. 2.9 s. |
 | city_night_loop.ogg | Storm Arwen 2022 + 100 CC0 SFX #2 | Tsorthan Grove; rubberduck | CC0 | https://opengameart.org/content/storm-arwen-2022 ; https://opengameart.org/content/100-cc0-sfx-2 | wind bed 95-111 s, plus sfx100v2_loop_highway.ogg (0.3-16.3 s, low-passed at 700 Hz, -7 dB) as distant traffic. Each was made into a 14 s seamless loop (2 s crossfade), then the two were summed. Stereo. |
 | slowmo_whoosh.wav | Wind, hit, time morph | qubodup | CC0 | https://opengameart.org/content/wind-hit-time-morph | qubodup-slomo1.wav (an Audacity time-morph of his own swish recording) slowed to 70 %, echo at 110-300 ms. 1.5 s. Same pack as swing_heavy.wav, but a different file. |
+| dog_bark_1.wav | Large Dog Barking | Sheyvan | CC0 | https://freesound.org/people/Sheyvan/sounds/522921/ | Freesound HQ preview (recorded with a Tascam DR-40 and two Rode M5). The 2nd of the five barks, 0.80-1.34 s. 0.5 s with a 0.08 s fade. |
+| dog_bark_2.wav | Large Dog Barking | Sheyvan | CC0 | https://freesound.org/people/Sheyvan/sounds/522921/ | Freesound HQ preview. The 4th of the five barks, 2.05-2.59 s. 0.5 s with a 0.08 s fade. |
+| dog_growl.wav | Malinois Dog Barking Growling in Play | qubodup | CC0 | https://freesound.org/people/qubodup/sounds/823544/ | Freesound HQ preview. 4.72-6.36 s: the dog growling while pulling a tug toy. 30 ms fade-in, 0.2 s fade. 1.6 s. |
+| dog_yelp.wav | Dog's Yelping 7 | unfa | CC0 | https://freesound.org/people/unfa/sounds/160478/ | Freesound HQ preview (Zoom H2 recording of a medium-sized dog). One burst of yelps, 3.08-3.70 s. 0.6 s. |
+| glass_break.wav | Breaking Bottle | spookymodem | CC-BY 3.0 | https://opengameart.org/content/breaking-bottle | "Bottle Break.wav" (a glass bottle being shattered), the whole file with a 0.1 s fade. 1.0 s. |
+| fuse_hiss.wav | FUSE.wav | Seidolon | CC0 | https://freesound.org/people/Seidolon/sounds/372186/ | Freesound HQ preview. A burning fuse, 0.50-2.10 s, 0.35 s fade. 1.6 s. |
+| flare_launch.wav | 25 CC0 bang / firework SFX + Rocket Launch | rubberduck; qubodup | CC0 | https://opengameart.org/content/25-cc0-bang-firework-sfx ; https://freesound.org/people/qubodup/sounds/840511/ | pop: shot_02.ogg at 75 % speed, low-passed at 4 kHz. Whoosh: the firework rocket launch (Freesound HQ preview, 0.02-2.15 s) with a rising pitch glide (0.94x to 1.08x speed), entering at 35 ms at -3 dB. 2.15 s with a 0.45 s fade. |
+| gas_hiss.wav | J7_fire extinguisher.mp3 | Iamgiorgio | CC0 | https://freesound.org/people/Iamgiorgio/sounds/371839/ | Freesound HQ preview. One burst of a fire extinguisher spraying, 8.98-11.05 s, 0.15 s fade. 2.0 s. |
+| whistle.wav | metal whistle.wav | strongbot | CC0 | https://freesound.org/people/strongbot/sounds/568995/ | Freesound HQ preview (Zoom H5, unprocessed). A short blast then a long blast, 3.66-4.80 s, 0.12 s fade. 1.1 s. |
+| mortar_whistle.wav | Whistling Firework | magnuswaker | CC0 | https://freesound.org/people/magnuswaker/sounds/555998/ | Freesound HQ preview. 0.20-1.02 s of the firework whistle (band-passed 300 Hz-7 kHz), played with a speed falling from 0.65x to 0.42x (the pitch falls from about 1.65 to 1.05 kHz; the author suggests pitching it down for an incoming mortar), low-passed at 5 kHz, a crescendo from -16 dB to 0 dB and a short echo at 45/110 ms. 1.6 s. |
+| mortar_launch.wav | 120mm Mortar Shell Shot 2 | qubodup | CC0 | https://freesound.org/people/qubodup/sounds/854478/ | Freesound HQ preview. qubodup extracted it from a US Army B-roll video (Camp Atterbury, DVIDS). Low-passed at 1.1 kHz, +4 dB at 90 Hz, echoes at 160/410/830 ms (low-passed at 600 Hz) and light compression, to put it in the distance. 2.8 s with a 0.9 s fade. |
+| searchlight_on.wav | SFX - Circuit breaker + Mechanical Sounds + hum electric transformer in large room2.flac | CleytonKauffman; BMacZero; kyles | CC0 | https://opengameart.org/content/sfx-circuit-breaker ; https://opengameart.org/content/mechanical-sounds ; https://freesound.org/people/kyles/sounds/453445/ | "switch on.wav" (0.44-0.94 s) at 80 % speed, plus clank1.wav (0.14-0.67 s) at 75 % speed at -5 dB, plus 5.0-7.0 s of the transformer hum (Freesound HQ preview, high-passed at 60 Hz) swelling in at -12 dB and dying away. +4 dB at 120 Hz, short echo at 60/130 ms. 2.2 s with a 0.3 s fade. |
+| door_break.wav | door metal big heavy close kinda slam thud echo offmic.wav + 100 CC0 metal and wood SFX + Scrap metal dropping / crashing | kyles; rubberduck; SamsterBirdies | CC0 | https://freesound.org/people/kyles/sounds/406197/ ; https://opengameart.org/content/100-cc0-metal-and-wood-sfx ; https://freesound.org/people/SamsterBirdies/sounds/587443/ | a heavy metal door slammed, with its room echo (Freesound HQ preview, 0.27-2.92 s), plus metal_slam_01.ogg at 60 % speed (-7 dB), plus the first scrap-metal crash (Freesound HQ preview, 0-1.2 s at 85 % speed, high-passed at 200 Hz, -6 dB). +3 dB at 100 Hz, light compression. 2.65 s with a 0.6 s fade. |
+| cough_1.wav | Sound Effects Pack | OwlishMedia | CC0 | https://opengameart.org/content/sound-effects-pack | Human/cough1.wav, 0-1.11 s (two coughs). 1.0 s. |
+| cough_2.wav | Sick Noises | frosty ham | CC0 | https://opengameart.org/content/sick-noises | the opening coughing fit of sickness.wav, 0-1.06 s. 1.0 s. |
+| wood_crash.wav | 100 CC0 metal and wood SFX + Destroying Wood Frame + Wooden Planks Dropping on Concrete, Breaking Wood + Big falling debris (crash) | rubberduck; decadylan; TheLittleCrow; xkeril | CC0 | https://opengameart.org/content/100-cc0-metal-and-wood-sfx ; https://freesound.org/people/decadylan/sounds/825800/ ; https://freesound.org/people/TheLittleCrow/sounds/589866/ ; https://freesound.org/people/xkeril/sounds/703247/ | wood_cracking_03.ogg (60 % speed) and wood_cracking_04.ogg (55 % speed) as the creaks, then from 0.38 s a wooden frame being smashed (3.15-4.62 s), a heavy plank impact (2.85-3.62 s at 80 % speed, -1 dB) and falling tiles, stone and metal (0-3.7 s, low-passed at 5 kHz, -7 dB); the three Freesound parts are HQ previews. The mix was slowed to 90 %, +4 dB at 90 Hz, echo at 120/310 ms, light compression. 5.0 s with a 1 s fade. |
+| factory_loop.ogg | industrial ambience quiet factory presses steam release.flac + Industrial factory working 02.wav | kyles; dersinnsspace | CC0 | https://freesound.org/people/kyles/sounds/455783/ ; https://freesound.org/people/dersinnsspace/sounds/439402/ | Freesound HQ previews. Factory presses and steam releases (6-48 s), plus machinery and clanks recorded in a gun-factory hall (4-46 s, -3 dB, rotated so its big clank lands at 8 s). Each was made into a 40 s seamless loop (2 s crossfade), then the two were summed, high-passed at 30 Hz and lightly compressed (processed around the loop, so the seam stays clean). Stereo, -1.9 dB peak. |
+| prison_night_loop.ogg | Crickets and Wind Through Trees at Night + Angry big dog barking - Far [d15].wav | PKCubed; v23 | CC0 | https://freesound.org/people/PKCubed/sounds/826093/ ; https://freesound.org/people/v23/sounds/440865/ | Freesound HQ previews. Crickets and wind in a tree (0.3-29.3 s) as a 27 s seamless loop (2 s crossfade), plus two groups of barks from a big dog 30-40 m away (4.9-7.1 s and 15.6-16.7 s, band-passed 150 Hz-3.5 kHz) placed at 7 s (-7 dB) and 19.5 s (-10 dB). Stereo, -1.5 dB peak. |
+| crowd_murmur_loop.ogg | Crowd/Mob/Riot Noise (Voices Only) - 14 people, 2 minutes HENRY VI | FillMat | CC0 | https://freesound.org/people/FillMat/sounds/384401/ | Freesound HQ preview of 14 drama students as an angry mob (studio stereo pair). Low-passed at 6 kHz. Two windows (20-52 s and 84-116 s) were each made into a 30 s seamless loop (2 s crossfade) and layered, the second with left and right swapped at -3 dB, so single words blur together. Stereo, -2 dB peak. |
+| music_battle2.ogg | Determined Pursuit (epic orchestra loop) | Emma_MA | CC0 | https://opengameart.org/content/determined-pursuit-epic-orchestra-loop | determined_pursuit_loop.wav, the composer's loop version (1:48): frantic strings, horns and drums, with a quieter first 18 s. The first 45 samples (1 ms of silence) were removed and the last 5 ms crossfaded into the start. -1.1 dB peak, Ogg Vorbis q5. Loops cleanly. |
+| music_tension.ogg | "Midnight Creeping" (RPG Orchestral Essentials) - Stealth Music | Jonathan Shaw (uploaded as InspectorJ) | CC-BY 3.0 | https://opengameart.org/content/midnight-creeping-rpg-orchestral-essentials-stealth-music | "Midnight Creeping MP3.mp3" from midnight_creeping_mp3.zip, a sneaking orchestral piece. It plays its 76.7 s theme twice, then ends with a reverb tail. Both passes were kept (2:33) and the 11.9 s tail was mixed back onto the start, so the loop is seamless. -1.2 dB peak, Ogg Vorbis q5. See the note below the table.† |
 
 \* The OpenGameArt page for "Gunshot Sounds" lists CC0. The archive also contains a `creativecommons.txt` that
 says "Copyright (c) 2009 Vincent Sevedge, Creative Commons Attribution 3.0". To be safe, treat these files as
 CC-BY 3.0 and credit "Tabasco / Vincent Sevedge".
+
+† The "Midnight Creeping" zip also contains the composer's own royalty-free license (a PDF). It allows use in
+commercial and non-commercial projects as long as the credits say "Midnight Creeping" Composed by Jonathan Shaw
+(www.jshaw.co.uk). We use the track under the CC-BY 3.0 license given on the OpenGameArt page, with that credit.
 
 ## Attribution text (for the in-game credits screen)
 
@@ -105,6 +133,8 @@ CC-BY 3.0 and credit "Tabasco / Vincent Sevedge".
 - "3 Background Crash Explosion Bang Sounds" by qubodup / Iwan Gabovitch (CC-BY 3.0), https://opengameart.org/content/3-background-crash-explosion-bang-sounds
 - "WWS Bonfire burning" by Work With Sounds / Werstas, recorded by Kimmo Kestinen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_Bonfireburning.ogg
 - "WWS John Deere Tractor" by Work With Sounds / Werstas, recorded by Sami Laaksonen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_JohnDeereTractor.ogg
+- "Breaking Bottle" by spookymodem (CC-BY 3.0), https://opengameart.org/content/breaking-bottle
+- "Midnight Creeping" Composed by Jonathan Shaw (www.jshaw.co.uk) (CC-BY 3.0), https://opengameart.org/content/midnight-creeping-rpg-orchestral-essentials-stealth-music
 - The loudspeaker broadcasts use the LibriVox reading of Virgil's Aeneid (in Latin) by Malone (public domain).
 - License texts: https://creativecommons.org/licenses/by/3.0/ and https://creativecommons.org/licenses/by/4.0/
 - Modifications: the sounds were trimmed, resampled, pitch- or speed-shifted, filtered, layered, looped,
