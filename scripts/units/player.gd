@@ -393,10 +393,10 @@ func _locomotion(delta: float) -> void:
 		state = State.MOVE
 		move_dir = _wish
 		face(_wish, 14.0, delta)
-		play("run", 0.15, clampf(_wish.length() * 1.1, 0.6, 1.1))
-		_step_t -= delta * _wish.length()
+		play_run(0.15, clampf(_wish.length() * 1.1, 0.6, 1.1))
+		_step_t -= delta * anim.speed_scale
 		if _step_t <= 0.0:
-			_step_t = 0.31
+			_step_t = anim_length("run") * 0.5  # one footstep per stride of the run cycle
 			Sfx.play("footstep", global_position, -14.0, 1.0, 0.12, 0.05)
 	else:
 		if state == State.MOVE:

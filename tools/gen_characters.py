@@ -14,7 +14,7 @@ import math
 
 import numpy as np
 
-from glb import Anim, Geo, Skeleton, normalize, rot_x, rot_z, v3
+from glb import Anim, Geo, Skeleton, Track, normalize, rot_x, rot_z, v3
 
 # ---------------------------------------------------------------------------
 # Skeleton
@@ -1398,51 +1398,226 @@ def periodic(length, cycles):
     return 2 * math.pi * cycles / length
 
 
-def run_overlay(length, amp=42, knee=75, bob=0.045, arm=0, twist=7, lean=0, legs=True, arms_free=False):
-    w = periodic(length, 1)
+def periodic_curve(points):
+    """Smooth periodic curve through (u, value) points, u in [0, 1): f(u) for any u."""
+    pts = sorted(points)
+    u0 = pts[0][0]
+    tr = Track([(u, (v, 0.0, 0.0), "smooth") for u, v in pts] + [(u0 + 1.0, (pts[0][1], 0.0, 0.0), "smooth")])
+    tr.loop = True
 
-    def f(bone, t):
-        ph = w * t
-        if legs:
-            if bone == "thigh_L":
-                return (-amp * math.sin(ph), 0, 0)
-            if bone == "thigh_R":
-                return (amp * math.sin(ph), 0, 0)
-            if bone == "shin_L":
-                return (8 + knee * max(0.0, math.cos(ph)) ** 1.5, 0, 0)
-            if bone == "shin_R":
-                return (8 + knee * max(0.0, -math.cos(ph)) ** 1.5, 0, 0)
-            if bone == "foot_L":
-                return (-0.3 * knee * max(0.0, math.cos(ph)) + 0.2 * amp * math.sin(ph), 0, 0)
-            if bone == "foot_R":
-                return (-0.3 * knee * max(0.0, -math.cos(ph)) - 0.2 * amp * math.sin(ph), 0, 0)
-            if bone == "root":
-                return (0, -bob * 0.5 + bob * math.cos(2 * ph), 0)
-            if bone == "hips":
-                return (0, twist * math.sin(ph), 0)
-            if bone == "spine":
-                return (lean, -twist * 1.4 * math.sin(ph), 0)
-        if arm:
-            if bone == "upperarm_L":
-                return (arm * math.sin(ph), 0, 0)
-            if bone == "forearm_L":
-                return (-25 - 20 * math.sin(ph), 0, 0)
-            if arms_free and bone == "upperarm_R":
-                return (-arm * math.sin(ph), 0, 0)
-        return None
+    def f(u):
+        return float(Anim.sample(tr, (u - u0) % 1.0 + u0)[0])
     return f
 
 
+def _leg_ik(l1, l2, dz, dy):
+    """Sagittal two-bone IK from the hip to an ankle at (dz forward, dy up): (thigh forward angle,
+    knee flexion) in degrees; the knee bends forwards."""
+    d = min(math.hypot(dz, dy), (l1 + l2) * 0.9995)
+    phi = math.acos(max(-1.0, min(1.0, (d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2))))
+    alpha = math.atan2(dz, -dy)
+    beta = math.asin(max(-1.0, min(1.0, l2 * math.sin(phi) / d)))
+    return math.degrees(alpha + beta), math.degrees(phi)
+
+
+class run_overlay:
+    """Locomotion cycle layered on a pose (a run, or a walk with gait="walk").
+
+    While a foot is on the ground its leg is solved with IK, so the foot stays planted while the
+    body passes over it at `speed` m/s (the speed the game matches with the playback rate): the
+    knee takes the weight, the heel peels off and the toes push. In the air the leg follows a swing
+    curve (heel up to the seat, thigh driving forwards up to `amp` degrees, knee bent up to `knee`).
+    The pelvis turns, rolls and sways with the stride, the shoulders counter-rotate, the arms swing
+    and the head stays steady. The exporter grounds the cycle (glb.ground_frames): planted feet sit
+    on the floor and a run floats in its flight phase.
+    duty: share of the stride a foot spends on the ground (sprint ~0.2, jog ~0.35, walk ~0.6)."""
+
+    def __init__(self, length, amp=42, knee=75, bob=0.045, arm=0, twist=7, lean=0, legs=True, arms_free=False,
+                 gait="run", duty=None, speed=4.0):
+        self.length, self.amp, self.knee, self.bob, self.arm, self.twist = length, amp, knee, bob, arm, twist
+        self.lean, self.legs, self.arms_free, self.gait = lean, legs, arms_free, gait
+        self.walk = gait == "walk"
+        self.duty_pref = duty or (0.6 if self.walk else 0.3)
+        self.speed = speed
+        self.sway = 0.02 if self.walk else 0.012
+        self.roll = 0.5 * twist
+        self._curves = None
+        self.bind(None)
+
+    # -- the stride, solved for a skeleton ------------------------------------------------------
+    def bind(self, skel):
+        sc = 1.0
+        if skel is not None and "thigh_L" in skel.gpos:
+            sc = float(skel.gpos["thigh_L"][1]) / 0.91
+        self.sc = sc
+        l1, l2 = 0.40 * sc, 0.41 * sc
+        ah, bz = 0.10 * sc, 0.18 * sc  # ankle height, ankle to the tip of the toes (the pivot of the roll)
+        L = self.length
+        D = self.speed * self.duty_pref * L
+        cap = (l1 + l2) * (1.05 if self.walk else 0.92)
+        duty = self.duty_pref
+        if D > cap:  # the legs cannot sweep that far: shorter stance, the game speeds the cycle up
+            D = cap
+            duty = max(0.17, D / (self.speed * L))
+        self.duty, self.D = duty, D
+        p_off = 30.0 if self.walk else 40.0
+        p_land = -14.0 if self.walk else -3.0
+        k_land, k_off = (6, 8) if self.walk else (16, 12)
+        f_front = 0.5
+
+        def pitch(s):
+            if s < 0.15:
+                return p_land * (1 - s / 0.15)
+            return p_off * max(0.0, (s - 0.45) / 0.55) ** 1.6
+
+        def ankle(s):  # ankle (z, y) relative to the hip's foot-print, foot rolling over the ball
+            ball = f_front * D + bz - D * s
+            p = math.radians(pitch(s))
+            return ball - bz * math.cos(p) + ah * math.sin(p), ah * math.cos(p) + bz * math.sin(p)
+
+        def hip_h(s, knee_deg):
+            z, y = ankle(s)
+            d = math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * math.cos(math.radians(knee_deg)))
+            return y + math.sqrt(max(1e-4, d * d - z * z))
+
+        # split the stance between in front of and behind the hip so that the landing and the
+        # push-off leg reach the ground from the same height
+        lo, hi = 0.05, 0.8
+        for _ in range(30):
+            f_front = 0.5 * (lo + hi)
+            if hip_h(0.0, k_land) > hip_h(1.0, k_off):
+                lo = f_front
+            else:
+                hi = f_front
+        h_edge = min(hip_h(0.0, k_land), hip_h(1.0, k_off))
+        h_mid = hip_h(0.5, 6) if self.walk else hip_h(0.5, 36)
+        bump = (min(h_mid, hip_h(0.5, 4)) - h_edge) if self.walk else -(h_edge - h_mid)
+
+        thigh, knee, foot = [], [], []
+        n = 8
+        for i in range(n + 1):
+            s = i / n
+            z, y = ankle(s)
+            H = h_edge + bump * math.sin(math.pi * s)
+            th, kn = _leg_ik(l1, l2, z, y - H)
+            u = s * duty
+            thigh.append((u, -th))
+            knee.append((u, kn))
+            foot.append((u, pitch(s)))
+        th_c, kn_c = -thigh[0][1], knee[0][1]
+        th_o, kn_o, p_o = -thigh[-1][1], knee[-1][1], foot[-1][1]
+        th_max = max(self.amp, th_c + (3 if self.walk else 8))
+        K = max(self.knee, kn_o + 10)
+
+        def sw(s):
+            return duty + (1 - duty) * s
+        if self.walk:
+            thigh += [(sw(0.45), -0.4 * th_max), (sw(0.85), -th_max)]
+            knee += [(sw(0.3), K), (sw(0.7), 0.35 * K + 0.65 * kn_c)]
+            foot += [(sw(0.25), p_o * 0.4), (sw(0.6), 4.0), (sw(0.9), p_land * 0.6)]
+        else:
+            thigh += [(sw(0.35), -0.1 * th_max), (sw(0.72), -th_max), (sw(0.9), -0.5 * (th_max + th_c))]
+            knee += [(sw(0.3), K), (sw(0.62), 0.55 * K), (sw(0.88), kn_c + 6)]
+            foot += [(sw(0.15), p_o + 18), (sw(0.5), 18.0), (sw(0.85), -6.0)]
+        self._curves = (periodic_curve(thigh), periodic_curve(knee), periodic_curve(foot))
+        return self
+
+    def leg(self, u):
+        th_c, kn_c, ft_c = self._curves
+        th, kn, ft = th_c(u), kn_c(u), ft_c(u)
+        return th, kn, ft - th - kn
+
+    # -- the overlay -----------------------------------------------------------------------------
+    def __call__(self, bone, t):
+        u = (t / self.length) % 1.0
+        d = self.duty
+        twist = self.twist
+        s_leg = math.cos(2 * math.pi * (u - (d + (1 - d) * 0.72)))  # +1: left leg forward, right arm forward
+        side = math.cos(2 * math.pi * (u - 0.5 * d))  # +1: weight on the left foot
+        hips_y = -twist * s_leg
+        hips_z = self.roll * side
+        dx = self.sway * side
+        chest_rel = 2.3 * twist * s_leg  # shoulders turn against the pelvis
+        if self.legs:
+            if bone in ("thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R"):
+                th, kn, ft = self.leg(u if bone.endswith("L") else u + 0.5)
+                if bone.startswith("thigh"):
+                    return (th, -hips_y, -hips_z - math.degrees(dx / (0.82 * self.sc)))
+                return (kn, 0, 0) if bone.startswith("shin") else (ft, 0, 0)
+            if bone == "root":
+                return (dx, 0, 0)
+            if bone == "hips":
+                return (0, hips_y, hips_z)
+            bounce = math.cos(4 * math.pi * (u - 0.5 * d))
+            if bone == "spine":
+                return (self.lean + 1.5 * bounce, 0.5 * chest_rel, -0.6 * hips_z)
+            if bone == "chest":
+                return (0, 0.5 * chest_rel, -0.3 * hips_z)
+            if bone == "neck":
+                return (0, -0.5 * (hips_y + chest_rel), 0)
+            if bone == "head":
+                return (-1.2 * bounce, -0.5 * (hips_y + chest_rel), -0.1 * hips_z)
+            if bone in ("weapon@aim", "weaponL@aim"):  # weapons ride with the shoulders, not the pelvis
+                return (chest_rel, 0, 0)
+        if self.arm:
+            arm = self.arm
+            if bone == "upperarm_L":
+                return (arm * s_leg, 0, 0)
+            if bone == "forearm_L":
+                return (-22 - 22 * (0.5 - 0.5 * s_leg), 0, 0)
+            if self.arms_free and bone == "upperarm_R":
+                return (-arm * s_leg, 0, 0)
+            if self.arms_free and bone == "forearm_R":
+                return (-22 - 22 * (0.5 + 0.5 * s_leg), 0, 0)
+        return None
+
+    # -- ground contact for the exporter -------------------------------------------------------
+    def stance(self, t):
+        """The feet on the ground at time t."""
+        if not self.legs:
+            return None
+        u = (t / self.length) % 1.0
+        out = []
+        if u < self.duty + 1e-6:
+            out.append("foot_L")
+        if (u - 0.5) % 1.0 < self.duty + 1e-6:
+            out.append("foot_R")
+        return out
+
+    def lift(self, t):
+        """Extra height of the body in the flight phase of a run (an arc between toe-off and landing)."""
+        if self.walk:
+            return 0.0
+        v = (t / self.length) % 0.5
+        d = self.duty
+        return self.bob * 0.5 * math.sin(math.pi * (v - d) / (0.5 - d)) if v > d else 0.0
+
+
 def breathe_overlay(length, amt=2.5, bob=0.008):
+    """Idle life: breathing in the chest and shoulders, a slow shift of weight from foot to foot
+    (pelvis sways and rolls, the spine balances it) and a head that drifts a little."""
     w = periodic(length, 1)
 
     def f(bone, t):
+        b = math.sin(w * t)
+        shift = math.sin(w * t + 1.3)
+        dx = 0.01 * shift
         if bone == "chest":
-            return (amt * math.sin(w * t), 0, 0)
+            return (amt * b, 0, 0.6 * shift)
         if bone == "root":
-            return (0, bob * math.sin(w * t), 0)
+            return (dx, bob * b, 0)
+        if bone == "hips":
+            return (0, 1.2 * math.sin(w * t + 2.2), 1.4 * shift)
+        if bone == "spine":
+            return (0, 0, -1.6 * shift)
+        if bone in ("thigh_L", "thigh_R"):
+            return (0, -1.2 * math.sin(w * t + 2.2), -1.4 * shift - math.degrees(dx / 0.82))
+        if bone == "neck":
+            return (0, 2.0 * math.sin(w * t + 0.4), -0.4 * shift)
         if bone == "head":
-            return (-amt * 0.6 * math.sin(w * t), 0, 0)
+            return (-amt * 0.6 * b, 1.5 * math.sin(w * t + 0.9), 0)
+        if bone in ("upperarm_L", "upperarm_R"):
+            return (0, 0, (0.8 if bone.endswith("L") else -0.8) * (b + 1))
         return None
     return f
 
@@ -1508,13 +1683,13 @@ def hero_anims():
     a.overlay(breathe_overlay(2.0)).overlay(scarf_overlay(2.0, amp=6, speed=1.0))
     A.append(a)
 
-    a = Anim("run", 0.62, merge(S, LEGS_NEUTRAL, {
+    a = Anim("run", 0.52, merge(S, LEGS_NEUTRAL, {
         "root": (0, -0.04, 0), "hips": (0, 0, 0), "spine": (16, 0, 0), "chest": (4, 0, 0), "neck": (0, 0, 0),
         "head": (-14, 0, 0), "upperarm_R": (20, 0, -12), "forearm_R": (-30, 0, 0),
         "weapon@aim": (-12, 8, 0), "ikL": (0, 0.6, 0), "upperarm_L": (0, 0, 10), "forearm_L": (-40, 0, 0)}),
         loop=True)
-    a.overlay(run_overlay(0.62, amp=48, knee=95, bob=0.06, arm=40, twist=8))
-    a.overlay(scarf_overlay(0.62, base=(70, 0, 0), amp=10, speed=3.2))
+    a.overlay(run_overlay(0.52, amp=60, knee=110, bob=0.06, arm=40, twist=8, lean=6, duty=0.22, speed=7.6))
+    a.overlay(scarf_overlay(0.52, base=(70, 0, 0), amp=10, speed=3.8))
     A.append(a)
 
     # --- light combo ------------------------------------------------------
@@ -1807,8 +1982,9 @@ def soldier_anims(style="rifle"):
         run_base.update({"hips": (0, 10, 0)})
     else:
         run_base.update({"upperarm_R": (-15, 0, -14), "forearm_R": (-60, 0, 0), "weapon@aim": (10, -55, 0)})
-    a = Anim("run", 0.7, run_base, loop=True)
-    a.overlay(run_overlay(0.7, amp=40, knee=80, bob=0.05, arm=0 if style != "saber" else 35, twist=6))
+    a = Anim("run", 0.62, run_base, loop=True)
+    a.overlay(run_overlay(0.62, amp=50, knee=95, bob=0.05, arm=0 if style != "saber" else 35, twist=6, duty=0.28,
+                          speed=4.8))
     A.append(a)
 
     # melee attack (telegraphed: long windup, quick strike)
@@ -1956,9 +2132,9 @@ def boss_anims():
     a = Anim("idle", 2.4, S, loop=True)
     a.overlay(breathe_overlay(2.4, amt=3, bob=0.015))
     A.append(a)
-    a = Anim("run", 0.85, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (14, 0, 0), "head": (-8, 0, 0),
+    a = Anim("run", 0.72, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (14, 0, 0), "head": (-8, 0, 0),
                                                  "weapon@aim": (40, -50, 0)}), loop=True)
-    a.overlay(run_overlay(0.85, amp=34, knee=70, bob=0.07, twist=6))
+    a.overlay(run_overlay(0.72, amp=46, knee=90, bob=0.06, twist=6, duty=0.3, speed=4.8))
     A.append(a)
 
     a = Anim("attack", 1.3, S)  # wide sweep
@@ -2187,10 +2363,10 @@ def tomas_anims():
     a.overlay(breathe_overlay(2.4, amt=3.0, bob=0.012))
     A.append(a)
 
-    a = Anim("run", 0.72, merge(S, LEGS_NEUTRAL, {"root": (0, -0.04, 0), "hips": (0, 0, 0), "spine": (14, 0, 0),
+    a = Anim("run", 0.56, merge(S, LEGS_NEUTRAL, {"root": (0, -0.04, 0), "hips": (0, 0, 0), "spine": (14, 0, 0),
                                                   "chest": (2, 0, 0), "neck": (0, 0, 0), "head": (-10, 0, 0)}),
              loop=True)
-    a.overlay(run_overlay(0.72, amp=40, knee=80, bob=0.07, arm=38, twist=7))
+    a.overlay(run_overlay(0.56, amp=56, knee=100, bob=0.06, arm=38, twist=7, lean=5, duty=0.24, speed=6.9))
     A.append(a)
 
     # --- light combo (5 heavy blows) -------------------------------------------------
@@ -2657,8 +2833,8 @@ def prisoner_anims():
     a = Anim("idle", 2.6, S, loop=True)
     a.overlay(breathe_overlay(2.6, amt=2))
     A.append(a)
-    a = Anim("run", 1.1, S, loop=True)  # slow, shuffling march
-    a.overlay(run_overlay(1.1, amp=24, knee=40, bob=0.025, twist=4))
+    a = Anim("run", 0.74, S, loop=True)  # weary jog
+    a.overlay(run_overlay(0.74, amp=36, knee=70, bob=0.02, arm=22, twist=4, duty=0.4, speed=2.7))
     A.append(a)
     a = Anim("cheer", 1.2, S, loop=True)
     up = {"upperarm_R": (-170, 0, -15), "forearm_R": (-10, 0, 0), "upperarm_L": (-150, 0, 35),
@@ -2766,8 +2942,11 @@ def civilian_anims():
     a = Anim("idle", 2.8, S, loop=True)
     a.overlay(breathe_overlay(2.8, amt=2))
     A.append(a)
-    a = Anim("run", 0.8, S, loop=True)
-    a.overlay(run_overlay(0.8, amp=34, knee=60, bob=0.035, twist=6))
+    a = Anim("run", 0.66, S, loop=True)
+    a.overlay(run_overlay(0.66, amp=44, knee=80, bob=0.04, arm=32, arms_free=True, twist=6, duty=0.32, speed=3.5))
+    A.append(a)
+    a = Anim("walk", 1.05, S, loop=True)
+    a.overlay(run_overlay(1.05, gait="walk", amp=24, knee=55, arm=16, arms_free=True, twist=4, duty=0.6, speed=1.3))
     A.append(a)
     a = Anim("cheer", 1.1, S, loop=True)
     up = {"upperarm_R": (-168, 0, -15), "forearm_R": (-12, 0, 0), "upperarm_L": (-150, 0, 30),

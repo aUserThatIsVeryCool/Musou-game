@@ -707,11 +707,69 @@ def ease(t, kind):
     return t * t * (3 - 2 * t)  # smooth
 
 
+# Velocity of each ease curve at the start / end of its segment, relative to the segment's average.
+_EASE_V0 = {"lin": 1.0, "in": 0.0, "out": 2.0, "snap": 3.0}
+_EASE_V1 = {"lin": 1.0, "in": 2.0, "out": 0.0, "snap": 0.0}
+
+
+class Track(list):
+    """Resolved keys of one channel: [(t, value, ease)], with spline tangents computed on demand.
+
+    "smooth" segments are cubic Hermite curves: a key where the motion carries on in the same
+    direction is passed through with momentum instead of stopping (monotone PCHIP tangents, so
+    nothing overshoots). Keys where the motion turns round, holds, or meets a "snap"/"out"/"in"/
+    "lin" segment keep the authored timing, and the joins stay velocity-continuous."""
+
+    loop = False
+    _tan = None
+
+    def tangents(self):
+        if self._tan is not None:
+            return self._tan
+        n = len(self)
+        T = np.array([k[0] for k in self], np.float64)
+        V = np.array([k[1] for k in self], np.float64)
+        E = [k[2] for k in self]
+        M = np.zeros_like(V)
+        self._T = T
+        nseg = n - 1
+        if nseg < 1:
+            self._tan = M
+            return M
+        h = np.diff(T)
+        d = np.zeros((nseg, V.shape[1]))
+        ok = h > 1e-6
+        d[ok] = (V[1:][ok] - V[:-1][ok]) / h[ok, None]
+        loop = self.loop and nseg >= 2 and np.allclose(V[0], V[-1], atol=1e-6)
+        for k in range(n):
+            si = k - 1 if k > 0 else (nseg - 1 if loop else None)  # incoming segment
+            so = k if k < nseg else (0 if loop else None)  # outgoing segment
+            ein = E[si + 1] if si is not None and ok[si] else None
+            eout = E[so + 1] if so is not None and ok[so] else None
+            if ein == "smooth" and eout == "smooth":
+                d0, d1, h0, h1 = d[si], d[so], h[si], h[so]
+                w1, w2 = 2 * h1 + h0, h1 + 2 * h0
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    m = (w1 + w2) / (w1 / d0 + w2 / d1)
+                M[k] = np.where(d0 * d1 > 0, m, 0.0)
+            elif ein == "smooth" or eout == "smooth":
+                if ein == "smooth":  # match the start velocity of the outgoing curve
+                    ds, v = d[si], (_EASE_V0[eout] * d[so] if eout else 0.0 * d[si])
+                else:  # match the end velocity of the incoming curve
+                    ds, v = d[so], (_EASE_V1[ein] * d[si] if ein else 0.0 * d[so])
+                M[k] = np.where(v * ds > 0, np.sign(v) * np.minimum(np.abs(v), 3 * np.abs(ds)), 0.0)
+        self._tan = M
+        return M
+
+
 class Anim:
     """Keyframed animation authored as euler angles (degrees) per bone.
 
     keys: list of (time, {bone: (x, y, z) | "root": (x, y, z) offset}, ease)
     Unspecified bones carry their previous value forward.
+
+    chain: (span, anchor) of the kinetic-chain timing applied on export (see chain_times),
+    None to keep every bone on the authored time, or "auto".
     """
 
     def __init__(self, name, length, base_pose, loop=False):
@@ -723,6 +781,8 @@ class Anim:
         self.hits = []
         self.meta = {}
         self.overlays = []  # callables (bone, t) -> (dx, dy, dz)
+        self.chain = "auto"
+        self.springs = True
 
     def key(self, t, pose, ease_kind="smooth"):
         self.keys.append((t, dict(pose), ease_kind))
@@ -737,14 +797,15 @@ class Anim:
         return self
 
     def resolved(self, bones):
-        """Return per-bone list of (t, value, ease) with carry-forward."""
+        """Return per-bone Track of (t, value, ease) with carry-forward."""
         keys = sorted(self.keys, key=lambda k: k[0])
         if not keys or keys[0][0] > 0:
             keys.insert(0, (0.0, {}, "smooth"))
         tracks = {}
         for b in list(bones) + ["root"]:
             cur = self.base.get(b, (0.0, 0.0, 0.0))
-            tr = []
+            tr = Track()
+            tr.loop = self.loop
             for t, pose, e in keys:
                 if b in pose:
                     cur = pose[b]
@@ -758,13 +819,25 @@ class Anim:
     def sample(track, t):
         if t <= track[0][0]:
             return np.array(track[0][1])
-        for (t0, v0, _), (t1, v1, e1) in zip(track, track[1:]):
-            if t0 <= t <= t1:
-                if t1 - t0 < 1e-9:
-                    return np.array(v1)
-                f = ease((t - t0) / (t1 - t0), e1)
-                return np.array(v0) + (np.array(v1) - np.array(v0)) * f
-        return np.array(track[-1][1])
+        if t >= track[-1][0]:
+            return np.array(track[-1][1])
+        if not isinstance(track, Track):
+            tr = Track(track)
+            track = tr
+        M = track.tangents()
+        i = int(np.searchsorted(track._T, t, side="right")) - 1
+        i = min(max(i, 0), len(track) - 2)
+        (t0, v0, _), (t1, v1, e1) = track[i], track[i + 1]
+        h = t1 - t0
+        if h < 1e-9:
+            return np.array(v1)
+        s = (t - t0) / h
+        v0, v1 = np.array(v0), np.array(v1)
+        if e1 != "smooth":
+            return v0 + (v1 - v0) * ease(s, e1)
+        s2, s3 = s * s, s * s * s
+        return ((2 * s3 - 3 * s2 + 1) * v0 + (s3 - 2 * s2 + s) * h * M[i]
+                + (-2 * s3 + 3 * s2) * v1 + (s3 - s2) * h * M[i + 1])
 
 
 def mat_to_quat(m):
@@ -826,18 +899,29 @@ SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim")
 # "scale:<bone>" tracks (value (s, -, -)) key a uniform scale on that bone, e.g. to show an item in a hand.
 
 
-def evaluate_pose(skel, tracks, overlays, t):
-    """Returns (local rotation matrices per bone, root offset)."""
+def evaluate_pose(skel, tracks, overlays, t, times=None):
+    """Returns (local rotation matrices per bone, root offset).
+
+    times: optional {channel: time} to sample some channels at their own time (kinetic chain)."""
     eul = {}
-    for b in list(skel.names) + ["root"] + [s for s in SPECIAL_TRACKS if s in tracks]:
-        e = Anim.sample(tracks[b], t) if b in tracks else np.zeros(3)
+
+    def channel(b, tb):
+        e = Anim.sample(tracks[b], tb) if b in tracks else np.zeros(3)
         for fn in overlays:
-            d = fn(b, t)
+            d = fn(b, tb)
             if d is not None:
                 e = e + np.array(d)
-        eul[b] = e
+        return e
+
+    for b in list(skel.names) + ["root"] + [s for s in SPECIAL_TRACKS if s in tracks]:
+        eul[b] = channel(b, times.get(b, t) if times else t)
     local = {b: euler_deg(*eul[b]) for b in skel.names}
     root_off = eul["root"]
+    hips = skel.names[0]
+    # weapon aims are relative to the hips *at the weapon's own time*, so a body that leads the
+    # strike does not drag the blade off its authored path
+    t_aim = times.get("weapon@aim", t) if times else t
+    hips_aim = local[hips] if not times or abs(times.get(hips, t) - t_aim) < 1e-9 else euler_deg(*channel(hips, t_aim))
 
     def globals_():
         G, P = {}, {}
@@ -854,12 +938,12 @@ def evaluate_pose(skel, tracks, overlays, t):
     G, P = globals_()
     if "weapon@aim" in eul and "weapon" in skel.parent:
         y, x, z = eul["weapon@aim"]
-        want = G[skel.names[0]] @ euler_deg(x, y, z)  # aim is relative to the hips
+        want = hips_aim @ euler_deg(x, y, z)  # aim is relative to the hips
         local["weapon"] = G[skel.parent["weapon"]].T @ want
         G, P = globals_()
     if "weaponL@aim" in eul and "weapon_L" in skel.parent:  # second (left-hand) weapon, same convention
         y, x, z = eul["weaponL@aim"]
-        want = G[skel.names[0]] @ euler_deg(x, y, z)
+        want = hips_aim @ euler_deg(x, y, z)
         local["weapon_L"] = G[skel.parent["weapon_L"]].T @ want
         G, P = globals_()
     if "ikL" in eul and eul["ikL"][0] > 0.01 and "hand_L" in skel.parent:
@@ -877,7 +961,7 @@ def evaluate_pose(skel, tracks, overlays, t):
         h = math.sqrt(max(0.0, l1 * l1 - a * a))
         pole = eul.get("ikL@pole", None)
         pole_dir = v3(0.7, -1.0, -0.4) if pole is None or not np.any(pole) else v3(pole)
-        pole_dir = G["hips"] @ pole_dir
+        pole_dir = hips_aim @ pole_dir
         perp = normalize(pole_dir - n * np.dot(pole_dir, n))
         E = S + n * a + perp * h
         T = S + n * d
@@ -892,6 +976,273 @@ def evaluate_pose(skel, tracks, overlays, t):
             qa, qb = mat_to_quat(local[bone]), mat_to_quat(ikm)
             local[bone] = quat_to_mat(slerp(qa, qb, w))
     return local, root_off
+
+
+# ---------------------------------------------------------------------------
+# Secondary motion: kinetic chain, springs, ground contact
+# ---------------------------------------------------------------------------
+
+# Where each bone sits on the body's chain of motion (0 = pelvis and legs, 1 = hands and weapons).
+HUMAN_PHASE = {
+    "hips": 0.0, "thigh_L": 0.0, "shin_L": 0.0, "foot_L": 0.0, "thigh_R": 0.0, "shin_R": 0.0, "foot_R": 0.0,
+    "spine": 0.25, "chest": 0.45, "neck": 0.55, "head": 0.7,
+    "upperarm_L": 0.55, "forearm_L": 0.78, "hand_L": 1.0, "upperarm_R": 0.55, "forearm_R": 0.78, "hand_R": 1.0,
+    "weapon": 1.0, "weapon_L": 1.0, "scarf_1": 0.75, "scarf_2": 1.0,
+}
+DOG_PHASE = {"neck": 0.35, "head": 0.6, "jaw": 0.8, "tail_1": 0.4, "tail_2": 0.75}
+
+# Bones that hang on a damped spring in world space: (frequency Hz, damping ratio, max lag in degrees).
+SPRINGS = {
+    "head": (5.0, 0.7, 9.0),
+    "scarf_1": (2.4, 0.33, 40.0), "scarf_2": (2.0, 0.3, 50.0),
+    "tail_1": (2.8, 0.35, 35.0), "tail_2": (2.3, 0.3, 45.0),
+}
+
+
+def chain_phases(skel):
+    """Phase along the body's chain for every channel, or None for rigs without one (flags)."""
+    names = set(skel.names)
+    if "thigh_L" in names:
+        P = {}
+        for b in skel.names:
+            par = skel.parent[b]
+            P[b] = HUMAN_PHASE.get(b, P.get(par, 0.0) if par else 0.0)
+        P["root"] = 0.0
+        for t in SPECIAL_TRACKS:
+            P[t] = 1.0
+        return P
+    if "front_upper_L" in names:
+        P = {b: DOG_PHASE.get(b, 0.0) for b in skel.names}
+        P["root"] = 0.0
+        return P
+    return None
+
+
+def _sstep(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def chain_times(an, phases):
+    """Per-channel sample times that make a motion travel along the body instead of every part
+    moving at once. Strikes (anims with hits) keep the hands and weapon on the authored time and
+    let the pelvis, spine and shoulders lead into them; everything else keeps the pelvis on time
+    and lets the arms, head and hands trail behind (overlapping action). Non-looping anims ease
+    the offsets in and out, so their first and last poses are exactly the authored ones."""
+    if phases is None or an.chain is None:
+        return None
+    L = an.length
+    r_in, r_out = min(0.1, 0.3 * L), min(0.15, 0.3 * L)
+    if an.chain == "auto":
+        if an.loop:
+            span, anchor = min(0.05, 0.08 * L), 0.0
+        elif an.hits:
+            span, anchor = min(0.07, 0.25 * L), 1.0
+        else:
+            span, anchor = min(0.06, 0.2 * L), 0.0
+    else:
+        span, anchor = an.chain
+    if not an.loop:
+        span = min(span, 0.4 * min(r_in, r_out))
+    if span <= 1e-4:
+        return None
+
+    def times(t):
+        w = 1.0 if an.loop else _sstep(t / r_in) * _sstep((L - t) / r_out)
+        out = {}
+        for b, p in phases.items():
+            tb = t + (anchor - p) * span * w
+            out[b] = tb % L if an.loop else min(max(tb, 0.0), L)
+        return out
+    return times
+
+
+def _qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return np.array([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz])
+
+
+def _qconj(q):
+    return np.array([-q[0], -q[1], -q[2], q[3]])
+
+
+def _qlog(q):
+    """Rotation vector (radians) of a unit quaternion, shortest way round."""
+    if q[3] < 0:
+        q = -q
+    v = q[:3]
+    s = np.linalg.norm(v)
+    if s < 1e-9:
+        return 2 * v
+    return v / s * 2 * math.atan2(s, q[3])
+
+
+def _qexp(r):
+    a = np.linalg.norm(r)
+    if a < 1e-9:
+        return np.array([r[0] / 2, r[1] / 2, r[2] / 2, 1.0])
+    s = math.sin(a / 2) / a
+    return np.array([r[0] * s, r[1] * s, r[2] * s, math.cos(a / 2)])
+
+
+def _globals(skel, local):
+    G = {}
+    for b in skel.names:
+        p = skel.parent[b]
+        G[b] = local[b] if p is None else G[p] @ local[b]
+    return G
+
+
+def apply_springs(skel, frames, an):
+    """Follow-through: spring bones chase their authored world orientation with a damped spring,
+    so they drag behind fast moves and settle after them. frames: list of (local, root_off)."""
+    bones = [b for b in skel.names if b in SPRINGS and skel.parent[b]]
+    if not bones or not an.springs or len(frames) < 3:
+        return frames
+    n = len(frames)
+    G_auth = [_globals(skel, f[0]) for f in frames]
+    Q_auth = {b: [mat_to_quat(G_auth[i][b]) for i in range(n)] for b in bones}
+    sub = 8
+    L = an.length
+    dt = L / (n - 1)
+    h = dt / sub
+    r_out = min(0.15, 0.3 * L)
+    result = {b: [None] * n for b in bones}
+    for b in bones:
+        f, zeta, max_deg = SPRINGS[b]
+        w0 = 2 * math.pi * f
+        k, c = w0 * w0, 2 * zeta * w0
+        max_err = math.radians(max_deg)
+        qa = Q_auth[b]
+        q, w = qa[0].copy(), np.zeros(3)
+        passes = 3 if an.loop else 1
+        last = n - 1 if an.loop else n  # loops: the last frame repeats the first
+        for p in range(passes):
+            for i in range(last):
+                i0 = i - 1 if i > 0 else (last - 1 if an.loop and p > 0 else 0)
+                for s in range(sub):
+                    tgt = slerp(qa[i0], qa[i], (s + 1) / sub)
+                    if np.dot(tgt, q) < 0:
+                        tgt = -tgt
+                    e = _qlog(_qmul(tgt, _qconj(q)))
+                    ang = np.linalg.norm(e)
+                    if ang > max_err:  # never trail further than max_deg
+                        q = _qmul(_qexp(e * (1 - max_err / ang)), q)
+                        q /= np.linalg.norm(q)
+                        e = e * (max_err / ang)
+                    w = w + (k * e - c * w) * h
+                    q = _qmul(_qexp(w * h), q)
+                    q /= np.linalg.norm(q)
+                if p == passes - 1:
+                    result[b][i] = q.copy()
+        if an.loop:
+            result[b][n - 1] = result[b][0]
+        else:  # land exactly on the authored last pose
+            for i in range(n):
+                t = i * dt
+                u = _sstep((t - (L - r_out)) / r_out) if r_out > 0 else 0.0
+                if u > 0:
+                    result[b][i] = slerp(result[b][i], qa[i], u)
+    out = []
+    for i, (local, off) in enumerate(frames):
+        local = dict(local)
+        G = {}
+        for b in skel.names:
+            p = skel.parent[b]
+            if b in result:
+                Gb = quat_to_mat(result[b][i])
+                local[b] = G[p].T @ Gb
+                G[b] = Gb
+            else:
+                G[b] = local[b] if p is None else G[p] @ local[b]
+        out.append((local, off))
+    return out
+
+
+def _foot_verts(skel, geo):
+    """Bind-pose vertices skinned to the feet / paws, per joint."""
+    arrs = geo.arrays()
+    if not arrs:
+        return {}
+    pos = np.concatenate([a[0] for a in arrs.values()]).astype(np.float64)
+    jnt = np.concatenate([a[3] for a in arrs.values()])
+    out = {}
+    for ji, b in enumerate(skel.names):
+        if b.startswith("foot") or b.startswith("front_paw") or b.startswith("back_paw"):
+            m = jnt == ji
+            if m.any():
+                out[b] = pos[m] - skel.gpos[b]
+    return out
+
+
+def _foot_points(skel, local, off, feet):
+    G, P = {}, {}
+    for b in skel.names:
+        p = skel.parent[b]
+        if p is None:
+            G[b], P[b] = local[b], skel.gpos[b] + off
+        else:
+            G[b] = G[p] @ local[b]
+            P[b] = P[p] + G[p] @ skel.local(b)
+    return {b: v @ G[b].T + P[b] for b, v in feet.items()}
+
+
+def ground_frames(skel, frames, an, feet):
+    """Root height from the legs, for anims with a locomotion overlay (one with `stance(t)`, the
+    feet planted at time t, and `lift(t)`): the planted feet rest on the floor, so knees that bend
+    really lower the body, and between two stances (the flight of a run) the body travels on an
+    arc. Returns the new frames and the measured ground speed (m/s at playback speed 1)."""
+    loco = None
+    for fn in an.overlays:
+        if callable(getattr(fn, "stance", None)):
+            loco = fn
+    if loco is None or not feet:
+        return frames, None
+    n = len(frames)
+    dt = an.length / (n - 1)
+    pts = [_foot_points(skel, local, off, feet) for local, off in frames]
+    corr = [None] * n
+    planted = []
+    for i in range(n):
+        st = [f for f in (loco.stance(i * dt) or []) if f in feet]
+        planted.append(st)
+        if st:
+            corr[i] = -min(float(pts[i][f][:, 1].min()) for f in st)
+    known = [i for i in range(n) if corr[i] is not None]
+    if not known:
+        return frames, None
+    period = n - 1 if an.loop else None
+    for i in range(n):
+        if corr[i] is not None:
+            continue
+        prev = [k for k in known if k < i]
+        nxt = [k for k in known if k > i]
+        if period:
+            a = prev[-1] if prev else known[-1] - period
+            b = nxt[0] if nxt else known[0] + period
+            ca, cb = corr[a % period if a >= 0 else a + period], corr[b % period]
+        else:
+            a = prev[-1] if prev else i
+            b = nxt[0] if nxt else i
+            ca = corr[a] if prev else corr[b]
+            cb = corr[b] if nxt else corr[a]
+        w = (i - a) / (b - a) if b != a else 0.0
+        corr[i] = ca + (cb - ca) * w + loco.lift(i * dt)
+    if an.loop:
+        corr[n - 1] = corr[0]
+    out = [(local, np.array(off, np.float64) + np.array([0.0, corr[i], 0.0])) for i, (local, off) in enumerate(frames)]
+    # ground speed: how fast a planted foot moves backwards under the body
+    speeds = []
+    for i in range(n - 1):
+        for f in planted[i]:
+            if f in planted[i + 1]:
+                v = pts[i][f]
+                j = int(np.argmin(v[:, 1]))
+                speeds.append(-(pts[i + 1][f][j, 2] - v[j, 2]) / dt)
+    speed = float(np.median(speeds)) if speeds else None
+    return out, speed
 
 
 def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30):
@@ -916,6 +1267,8 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
 
     meta = {}
     hips = skel.names[0]
+    phases = chain_phases(skel)
+    feet = _foot_verts(skel, geo)
     for an in anims:
         tracks = an.resolved(list(skel.names) + [s for s in SPECIAL_TRACKS
                                                  if s in an.base or any(s in k[1] for k in an.keys)])
@@ -929,10 +1282,22 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
         quats = {b: [] for b in skel.names}
         trans = []
         scales = {k: [] for k in scaled}
+        warp = chain_times(an, phases)
+        for fn in an.overlays:
+            if callable(getattr(fn, "bind", None)):
+                fn.bind(skel)
+        frames = []
         for t in times:
+            tt = warp(float(t)) if warp else None
             for k in scaled:
-                scales[k].append([float(Anim.sample(tracks[k], float(t))[0])] * 3)
-            local, off = evaluate_pose(skel, tracks, an.overlays, float(t))
+                tk = tt.get(k[6:], float(t)) if tt else float(t)
+                scales[k].append([float(Anim.sample(tracks[k], tk)[0])] * 3)
+            frames.append(evaluate_pose(skel, tracks, an.overlays, float(t), tt))
+        frames = apply_springs(skel, frames, an)
+        frames, ground_speed = ground_frames(skel, frames, an, feet)
+        if ground_speed and an.loop:
+            an.meta["ground_speed"] = round(ground_speed, 3)
+        for local, off in frames:
             for b in skel.names:
                 q = mat_to_quat(local[b])
                 if quats[b] and np.dot(q, quats[b][-1]) < 0:

@@ -213,7 +213,7 @@ func _brask(d: float, to: Vector3, delta: float) -> void:
 	else:
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 6.0, delta)
-		play("run", 0.2, 1.0)
+		play_run(0.2, 1.0)
 
 
 func _start_rush(to: Vector3) -> void:
@@ -226,7 +226,8 @@ func _start_rush(to: Vector3) -> void:
 	attack_hits = []
 	attack_len = 1.7
 	_hit_i = 0
-	play("charge" if has_anim("charge") else "run", 0.1, 1.3, true)
+	var rush_anim := "charge" if has_anim("charge") else "run"
+	play(rush_anim, 0.1, move_rate(rush_anim, 13.0, 1.3), true)
 	Sfx.play("battle_cry", global_position, 2.0, 0.6, 0.0)
 	Game.say("Brask charges!", Game.COL_BAD)
 
@@ -260,7 +261,7 @@ func _marr(d: float, to: Vector3, delta: float) -> void:
 	else:
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 7.0, delta)
-		play("run", 0.2, 1.1)
+		play_run(0.2, 1.1)
 
 
 func _vanish_in_smoke() -> void:
@@ -321,7 +322,7 @@ func _kreutz(d: float, to: Vector3, delta: float) -> void:
 	else:
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 8.0, delta)
-		play("run", 0.2, 1.15)
+		play_run(0.2, 1.15)
 
 
 func _lunge(to: Vector3) -> void:

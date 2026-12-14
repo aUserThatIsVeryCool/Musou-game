@@ -91,7 +91,7 @@ func _tick(delta: float) -> void:
 	var sp := move_dir.length()
 	if sp > 0.05:
 		state = State.MOVE
-		play("run", 0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
+		play_run(0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
 	else:
 		state = State.IDLE
 		play("idle", 0.2)

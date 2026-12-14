@@ -48,6 +48,11 @@ var _flash := 0.0
 var _stun := 0.0
 var _hit_alt := false
 var _lod_t := 0.0
+var anim_rate := 1.0             # per-unit tempo of idle loops, so a crowd never breathes in step
+var _lean := Vector2.ZERO        # procedural lean of the model: (forward, sideways)
+var lean_scale := 1.0            # how strongly the body leans into acceleration and turns
+var _prev_hv := Vector3.ZERO
+var _prev_yaw := 0.0
 var dormant := false
 var scripted := false            # keeps acting during cut-scenes
 var sinking := false   # corpse sinking into the ground: physics off
@@ -92,6 +97,8 @@ func setup_model(mname: String) -> void:
 		var mi := m as MeshInstance3D
 		meshes.append(mi)
 		mi.visibility_range_end = 150.0
+	anim_rate = randf_range(0.93, 1.07)
+	_prev_yaw = rotation.y
 	if anim and not _loops_done.has(mname):
 		_loops_done[mname] = true
 		for an in anim.get_animation_list():
@@ -110,13 +117,33 @@ func has_anim(n: String) -> bool:
 func play(n: String, blend: float = 0.12, speed: float = 1.0, restart: bool = false) -> void:
 	if not has_anim(n):
 		return
-	anim.speed_scale = speed
+	var meta := Game.anim_meta(model_name, n)
+	var loop: bool = meta.get("loop", false)
+	# idle loops run at a slightly personal tempo; locomotion is already paced by move_rate()
+	anim.speed_scale = speed * (anim_rate if loop and not meta.has("ground_speed") else 1.0)
 	if n == cur_anim and not restart and anim.is_playing():
 		return
 	cur_anim = n
 	anim.play(n, blend)
 	if restart:
 		anim.seek(0.0, true)
+	elif loop:  # join a loop anywhere in its cycle: no two soldiers step or breathe in unison
+		anim.seek(randf() * anim.current_animation_length, false)
+
+
+## Playback rate at which the planted foot of a locomotion cycle keeps pace with the ground
+## at `mps` metres per second (no sliding feet), or `fallback` for anims without that data.
+func move_rate(n: String, mps: float, fallback: float = 1.0) -> float:
+	var gs := float(Game.anim_meta(model_name, n).get("ground_speed", 0.0))
+	if gs <= 0.0:
+		return fallback
+	var sc := model.scale.x if model else 1.0
+	return clampf(mps / (gs * sc), 0.45, 1.6)
+
+
+## Runs at the pace of the unit's current movement.
+func play_run(blend: float = 0.15, fallback: float = 1.0) -> void:
+	play("run", blend, move_rate("run", move_dir.length() * move_speed, fallback))
 
 
 func anim_length(n: String) -> float:
@@ -170,8 +197,28 @@ func _physics_process(delta: float) -> void:
 		_update_state(delta)
 		_update_attack()
 	_move(delta)
+	_update_lean(delta)
 	if model and ground_y < 0.5:   # climb the Ministry steps (they have no collision of their own)
 		model.position.y = move_toward(model.position.y, Level.step_lift(global_position), 3.0 * delta)
+
+
+## Leans the whole body into acceleration and banks it into turns while moving.
+func _update_lean(delta: float) -> void:
+	if model == null or dormant or delta <= 0.0:
+		return
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	var target := Vector2.ZERO
+	if not dead and state == State.MOVE:
+		var acc := (hv - _prev_hv) / delta
+		var yaw_rate := wrapf(rotation.y - _prev_yaw, -PI, PI) / delta
+		var spd := hv.length()
+		target.x = clampf(acc.dot(forward()) * 0.01 + spd * 0.005, -0.1, 0.14)
+		target.y = clampf(-yaw_rate * spd * 0.02, -0.18, 0.18)
+	_lean = _lean.lerp(target * lean_scale, 1.0 - exp(-7.0 * delta))
+	model.rotation.x = _lean.x
+	model.rotation.z = _lean.y
+	_prev_hv = hv
+	_prev_yaw = rotation.y
 
 
 func _hold_still() -> void:

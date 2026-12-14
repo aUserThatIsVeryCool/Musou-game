@@ -908,8 +908,9 @@ def guard_anims(style="baton"):
     run_base["weapon@aim"] = (14, -60, 0) if not duel else (10, -40, 0)
     if duel:  # runs with the free hand swinging, saber held low
         run_base.update({"upperarm_L": (0, 0, 10), "forearm_L": (-40, 0, 0), "spine": (10, 0, 0)})
-    a = Anim("run", 0.7, run_base, loop=True)
-    a.overlay(run_overlay(0.7, amp=40, knee=80, bob=0.05, arm=35, twist=6))
+    a = Anim("run", 0.62, run_base, loop=True)
+    a.overlay(run_overlay(0.62, amp=50, knee=95, bob=0.05, arm=35, twist=6, duty=0.28,
+                          speed=5.6 if duel else 4.0))
     A.append(a)
 
     a = Anim("attack", 1.0, S)

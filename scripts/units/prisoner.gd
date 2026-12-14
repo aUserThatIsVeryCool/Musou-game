@@ -37,7 +37,7 @@ func _tick(delta: float) -> void:
 		face(move_dir, 6.0, delta)
 	if move_dir.length() > 0.05:
 		state = State.MOVE
-		play("run", 0.2, clampf(move_dir.length() * move_speed / 2.2, 0.6, 1.4))
+		play_run(0.2, clampf(move_dir.length() * move_speed / 2.2, 0.6, 1.4))
 	else:
 		state = State.IDLE
 		play("idle", 0.3)

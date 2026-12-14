@@ -310,8 +310,8 @@ def vesna_anims():
                                   "neck": (0, 0, 0), "head": (-20, 0, 0),
                                   "upperarm_R": (10, 0, -16), "forearm_R": (-50, 0, 0), "weapon@aim": (-20, 150, 180),
                                   "upperarm_L": (10, 0, 16), "forearm_L": (-50, 0, 0), "weaponL@aim": (20, 150, 180)})
-    a = Anim("run", 0.6, run, loop=True)
-    a.overlay(run_overlay(0.6, amp=50, knee=100, bob=0.06, arm=0, twist=9))
+    a = Anim("run", 0.5, run, loop=True)
+    a.overlay(run_overlay(0.5, amp=62, knee=115, bob=0.06, arm=0, twist=9, lean=6, duty=0.2, speed=8.3))
     w = 2 * math.pi / 0.6
     a.overlay(lambda bone, t: (-45 * math.sin(w * t), 0, 0) if bone == "upperarm_R" else
               ((45 * math.sin(w * t), 0, 0) if bone == "upperarm_L" else
@@ -863,11 +863,11 @@ def brask_anims():
     a.overlay(breathe_overlay(2.4, amt=3, bob=0.015))
     A.append(a)
 
-    a = Anim("run", 0.8, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (18, 0, 0), "chest": (4, 0, 0),
+    a = Anim("run", 0.72, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (18, 0, 0), "chest": (4, 0, 0),
                                                 "head": (-8, 0, 0), "root": (0, -0.05, 0),
                                                 "upperarm_R": (-10, 0, -22), "forearm_R": (-60, 0, 0),
                                                 "weapon@aim": (-20, 40, 0)}), loop=True)
-    a.overlay(run_overlay(0.8, amp=34, knee=70, bob=0.07, twist=6))
+    a.overlay(run_overlay(0.72, amp=42, knee=85, bob=0.07, twist=6, duty=0.32, speed=4.3))
     A.append(a)
 
     a = Anim("attack", 1.2, S)  # wide club sweep, right to left
@@ -913,8 +913,8 @@ def brask_anims():
                                                 "chest": (8, -6, 0), "neck": (-14, 0, 0), "head": (-6, -10, 0),
                                                 "upperarm_L": (-66, 0, 16), "upperarm_R": (10, 0, -24),
                                                 "forearm_R": (-50, 0, 0), "weapon@aim": (-30, 40, 0)})
-    a = Anim("charge", 0.6, rush, loop=True)  # bull rush behind the door
-    a.overlay(run_overlay(0.6, amp=44, knee=90, bob=0.08, twist=4))
+    a = Anim("charge", 0.56, rush, loop=True)  # bull rush behind the door
+    a.overlay(run_overlay(0.56, amp=50, knee=95, bob=0.07, twist=4, duty=0.2, speed=10.0))
     A.append(a)
 
     a = Anim("throw", 1.1, S)  # scoops a slag ingot with both hands, underhand hurl
@@ -1116,12 +1116,12 @@ def warden_anims():
     a.overlay(breathe_overlay(2.4, amt=2, bob=0.01))
     A.append(a)
 
-    a = Anim("run", 0.72, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (12, 0, 0), "chest": (0, 0, 0),
+    a = Anim("run", 0.64, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (12, 0, 0), "chest": (0, 0, 0),
                                                  "neck": (0, 0, 0), "head": (-6, 0, 0),
                                                  "upperarm_R": (0, 0, -14), "forearm_R": (-50, 0, 0),
                                                  "weapon@aim": (0, 24, 0), "ikL": (0, 0.5, 0),
                                                  "upperarm_L": (-6, 0, 12), "forearm_L": (-40, 0, 0)}), loop=True)
-    a.overlay(run_overlay(0.72, amp=32, knee=78, bob=0.06, arm=30, twist=7))
+    a.overlay(run_overlay(0.64, amp=46, knee=90, bob=0.06, arm=30, twist=7, duty=0.28, speed=5.0))
     A.append(a)
 
     a = Anim("attack", 1.1, S)  # forehand, then backhand
@@ -1349,11 +1349,11 @@ def kreutz_anims():
               (2 * math.sin(t * 2 * math.pi / 0.8), 0, 0) if bone in ("shin_R", "shin_L") else None)
     A.append(a)
 
-    a = Anim("run", 0.7, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (14, 0, 0), "chest": (0, 0, 0),
+    a = Anim("run", 0.58, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (14, 0, 0), "chest": (0, 0, 0),
                                                 "neck": (0, 0, 0), "head": (-8, 0, 0), "root": (0, -0.03, 0),
                                                 "upperarm_R": (14, 0, -14), "forearm_R": (-24, 0, 0),
                                                 "weapon@aim": (-14, 150, 0)}), loop=True)
-    a.overlay(run_overlay(0.7, amp=36, knee=80, bob=0.06, twist=7))
+    a.overlay(run_overlay(0.58, amp=52, knee=100, bob=0.06, twist=7, lean=4, duty=0.25, speed=6.0))
     A.append(a)
 
     high_r = {"upperarm_R": (-150, 20, -40), "forearm_R": (-50, 0, 0), "weapon@aim": (-60, -110, 0)}

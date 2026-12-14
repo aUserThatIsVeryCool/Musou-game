@@ -285,7 +285,7 @@ func _passive(delta: float) -> void:
 	state = State.MOVE
 	nav_move(global_position + _flee_dir * 25.0, 1.15, delta)
 	face(move_dir, 8.0, delta)
-	play("run", 0.15, 1.2)
+	play_run(0.15, 1.2)
 
 
 ## Caught in smoke: can't see, can't aim, stumbles about coughing.
@@ -302,7 +302,7 @@ func _stumble(delta: float) -> void:
 	move_dir = _flee_dir * 0.35
 	face(move_dir, 3.0, delta)
 	state = State.MOVE
-	play("run", 0.2, 0.5)
+	play_run(0.2, 0.5)
 	if randf() < 0.004:
 		Sfx.play("cough", global_position + Vector3(0, 1.5, 0), -10.0, 1.0, 0.1, 1.0)
 
@@ -377,7 +377,7 @@ func _locomotion_anim() -> void:
 	var sp := move_dir.length()
 	if sp > 0.05:
 		state = State.MOVE
-		play("run", 0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
+		play_run(0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
 	else:
 		state = State.IDLE
 		play("idle", 0.2)
@@ -529,7 +529,7 @@ func _boss(d: float, to: Vector3, delta: float) -> void:
 	else:
 		nav_move(target.global_position, 1.0 + boss_phase * 0.15, delta)
 		face(move_dir, 6.0, delta)
-		play("run", 0.2, 1.1)
+		play_run(0.2, 1.1)
 
 
 func _attack_control(delta: float) -> void:

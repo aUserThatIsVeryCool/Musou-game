@@ -32,6 +32,7 @@ func _init() -> void:
 	weight = 60.0
 	named = true
 	super_armor = true
+	lean_scale = 0.3   # a heavy vehicle only rocks a little on its springs
 	damage = 12.0 * Game.difficulty
 
 

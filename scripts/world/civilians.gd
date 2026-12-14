@@ -26,6 +26,7 @@ class Person:
 	var busy := 0.0      # playing a one-shot animation (throw, wave)
 	var cur := ""
 	var brave := false   # may join the rebels
+	var tempo := randf_range(0.93, 1.07)  # personal pace of idle loops
 
 
 var battle: Node
@@ -236,7 +237,14 @@ func _walk(p: Person, delta: float) -> void:
 	nxt.y = Level.step_lift(nxt)
 	p.node.position = nxt
 	p.node.rotation.y = lerp_angle(p.node.rotation.y, atan2(to.x, to.z), minf(1.0, delta * 8.0))
-	_play(p, "run", p.speed / 3.0)
+	var gait := "walk" if p.speed < 2.2 and _has(p, "walk") else "run"
+	_play(p, gait, _pace(p, gait, p.speed))
+
+
+## Playback rate that keeps a walking / running person's planted foot on the ground.
+func _pace(p: Person, n: String, mps: float) -> float:
+	var gs := float(Game.anim_meta(p.model, n).get("ground_speed", 0.0))
+	return clampf(mps / gs, 0.45, 1.6) if gs > 0.0 else mps / 3.0
 
 
 func _flee_from(p: Person, danger: Vector3, speed: float) -> void:
@@ -285,13 +293,16 @@ func _has(p: Person, n: String) -> bool:
 func _play(p: Person, n: String, speed: float = 1.0, restart: bool = false) -> void:
 	if not _has(p, n):
 		return
-	p.anim.speed_scale = speed
+	var meta := Game.anim_meta(p.model, n)
+	p.anim.speed_scale = speed * (p.tempo if meta.get("loop", false) and not meta.has("ground_speed") else 1.0)
 	if n == p.cur and not restart and p.anim.is_playing():
 		return
 	p.cur = n
 	p.anim.play(n, 0.25)
 	if restart:
 		p.anim.seek(0.0, true)
+	elif meta.get("loop", false):  # a crowd never moves in unison
+		p.anim.seek(randf() * p.anim.current_animation_length, false)
 
 
 ## A random open spot within `r` of `c` (or INF if there is none).
