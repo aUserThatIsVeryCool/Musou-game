@@ -158,7 +158,8 @@ def basis_from_axis(axis):
 
 # Tessellation: round primitives (tube, cone, sphere, lathe, capsule, loft) get enough sides for
 # their size, so a thick limb or a big column is as smooth as a thin strap. Callers' side counts
-# are minimums; counts below `min_round` are deliberate polygons (squares, triangles) and kept.
+# are minimums; counts below `min_round` are deliberate polygons (squares, triangles) and kept,
+# and so are the sides of anything built faceted (smooth=False).
 DETAIL = {"edge": 0.026, "max_sides": 32, "min_round": 6}
 
 
@@ -306,7 +307,8 @@ class Geo:
         smooth=False keeps the facets."""
         if smooth is None:
             smooth = sides >= DETAIL["min_round"]
-        sides = round_sides(sides, max(r0, r1) * max(scale_u, 1.0))
+        if smooth:  # a faceted tube keeps exactly the sides it asked for (an octagon stays an octagon)
+            sides = round_sides(sides, max(r0, r1) * max(scale_u, 1.0))
         p0, p1 = v3(p0), v3(p1)
         u, w, a = basis_from_axis(p1 - p0)
         L = float(np.linalg.norm(p1 - p0))
@@ -360,7 +362,8 @@ class Geo:
     def cone(self, base, tip, r, color, joint=0, mat="cloth", sides=6, smooth=None):
         if smooth is None:
             smooth = sides >= DETAIL["min_round"]
-        sides = round_sides(sides, r)
+        if smooth:
+            sides = round_sides(sides, r)
         base, tip = v3(base), v3(tip)
         u, w, a = basis_from_axis(tip - base)
         L = float(np.linalg.norm(tip - base))
@@ -516,7 +519,8 @@ class Geo:
         """Surface of revolution around `axis` through `base`. profile: [(radius, height), ...]
         along the axis. Smooth shading except at creases sharper than `crease` degrees.
         colors: optional list with one colour per profile segment."""
-        sides = round_sides(sides, max(r for r, _ in profile))
+        if smooth:  # faceted lathes keep their exact side count
+            sides = round_sides(sides, max(r for r, _ in profile))
         base = v3(base)
         u, w, a = basis_from_axis(v3(axis))
         n = len(profile)
