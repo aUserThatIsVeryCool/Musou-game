@@ -1725,6 +1725,21 @@ def hero_anims():
     a.key(2.0, pose)
     a.overlay(breathe_overlay(2.0, amt=3)).overlay(scarf_overlay(2.0, base=(40, 0, 20), amp=14, speed=2))
     A.append(a)
+
+    # sub-weapon throw: overhand with the left hand, the glaive held upright in the right
+    a = Anim("throw", 0.62, S)
+    hold = {"upperarm_R": (-22, 0, -20), "forearm_R": (-62, 0, 0), "weapon@aim": (-10, -76, 0), "ikL": (0, 0.6, 0)}
+    a.key(0.16, merge(hold, {"upperarm_L": (-150, 30, 40), "forearm_L": (-110, 0, 0), "hips": (0, 28, 0),
+                             "spine": (-4, 16, 0), "chest": (-6, 8, 0), "neck": (0, -6, 0), "head": (-8, -14, 0),
+                             "root": (0, -0.08, -0.04), "thigh_L": (-20, 8, 6), "shin_L": (22, 0, 0)}), "out")
+    a.key(0.28, merge(LEGS_WIDE, {"upperarm_L": (-115, -10, 14), "forearm_L": (-16, 0, 0), "hips": (0, -20, 0),
+                                  "spine": (18, -12, 0), "chest": (6, -8, 0), "neck": (0, 12, 0), "head": (-10, 16, 0),
+                                  "root": (0, -0.12, 0.08)}), "snap")
+    a.key(0.38, {"upperarm_L": (-40, -20, 10), "forearm_L": (-20, 0, 0)}, "out")
+    a.key(0.62, S)
+    a.hit(0.28)
+    a.overlay(scarf_overlay(0.62, base=(30, 0, 0), amp=18, speed=3, loop=False))
+    A.append(a)
     fix_getup(A)
     return A
 
@@ -2353,6 +2368,19 @@ def tomas_anims():
                                         "thigh_R": (4, 0, -10)})
     a.key(0.0, pose).key(2.0, pose)
     a.overlay(breathe_overlay(2.0, amt=3))
+    A.append(a)
+
+    # sub-weapon throw: overhand with the left hand, the hammer stays on the right shoulder
+    a = Anim("throw", 0.62, S)
+    a.key(0.16, {"upperarm_L": (-150, 30, 40), "forearm_L": (-110, 0, 0), "hips": (0, 22, 0), "spine": (-2, 2, 0),
+                 "chest": (-6, -2, 0), "neck": (0, -4, 0), "head": (-6, -10, 0), "root": (0, -0.08, -0.04),
+                 "thigh_L": (-20, 8, 6), "shin_L": (22, 0, 0)}, "out")
+    a.key(0.28, merge(LEGS_WIDE, {"upperarm_L": (-112, -10, 14), "forearm_L": (-16, 0, 0), "hips": (0, -24, 0),
+                                  "spine": (16, -4, 0), "chest": (4, -6, 0), "neck": (0, 12, 0), "head": (-8, 16, 0),
+                                  "root": (0, -0.12, 0.08)}), "snap")
+    a.key(0.38, {"upperarm_L": (-40, -20, 10), "forearm_L": (-20, 0, 0)}, "out")
+    a.key(0.62, S)
+    a.hit(0.28)
     A.append(a)
     fix_getup(A)
     return A

@@ -1,4 +1,79 @@
 {
+ "brask": {
+  "attack": {
+   "hits": [
+    0.66
+   ],
+   "length": 1.2,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.4
+   ],
+   "length": 0.8,
+   "loop": false
+  },
+  "attack3": {
+   "hits": [
+    0.86
+   ],
+   "length": 1.5,
+   "loop": false
+  },
+  "charge": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "death": {
+   "hits": [],
+   "length": 2.2,
+   "loop": false
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.9,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.6,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.45,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.4,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.7,
+   "loop": false
+  },
+  "roar": {
+   "hits": [],
+   "length": 1.6,
+   "loop": false
+  },
+  "run": {
+   "hits": [],
+   "length": 0.8,
+   "loop": true
+  },
+  "throw": {
+   "hits": [
+    0.62
+   ],
+   "length": 1.1,
+   "loop": false
+  }
+ },
  "civilian_a": {
   "cheer": {
    "hits": [],
@@ -332,9 +407,86 @@
    "length": 0.62,
    "loop": true
   },
+  "throw": {
+   "hits": [
+    0.28
+   ],
+   "length": 0.62,
+   "loop": false
+  },
   "victory": {
    "hits": [],
    "length": 2.0,
+   "loop": true
+  }
+ },
+ "kreutz": {
+  "attack": {
+   "hits": [
+    0.16,
+    0.34,
+    0.58
+   ],
+   "length": 0.95,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.42
+   ],
+   "length": 0.9,
+   "loop": false
+  },
+  "attack3": {
+   "hits": [
+    0.6
+   ],
+   "length": 1.1,
+   "loop": false
+  },
+  "dash": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "death": {
+   "hits": [],
+   "length": 2.0,
+   "loop": false
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.9,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.5,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.42,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 1.6,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.7,
+   "loop": false
+  },
+  "roar": {
+   "hits": [],
+   "length": 1.6,
+   "loop": false
+  },
+  "run": {
+   "hits": [],
+   "length": 0.7,
    "loop": true
   }
  },
@@ -987,10 +1139,265 @@
    "length": 0.72,
    "loop": true
   },
+  "throw": {
+   "hits": [
+    0.28
+   ],
+   "length": 0.62,
+   "loop": false
+  },
   "victory": {
    "hits": [],
    "length": 2.0,
    "loop": true
+  }
+ },
+ "vesna": {
+  "atk1": {
+   "hits": [
+    0.12
+   ],
+   "length": 0.42,
+   "loop": false
+  },
+  "atk2": {
+   "hits": [
+    0.12
+   ],
+   "length": 0.42,
+   "loop": false
+  },
+  "atk3": {
+   "hits": [
+    0.14,
+    0.26
+   ],
+   "length": 0.52,
+   "loop": false
+  },
+  "atk4": {
+   "hits": [
+    0.2
+   ],
+   "length": 0.5,
+   "loop": false
+  },
+  "atk5": {
+   "hits": [
+    0.12,
+    0.24,
+    0.36
+   ],
+   "length": 0.62,
+   "loop": false
+  },
+  "atk6": {
+   "hits": [
+    0.26,
+    0.4
+   ],
+   "length": 0.65,
+   "loop": false
+  },
+  "atk7": {
+   "hits": [
+    0.18,
+    0.32,
+    0.46,
+    0.66
+   ],
+   "length": 0.9,
+   "loop": false
+  },
+  "charge1": {
+   "hits": [
+    0.26
+   ],
+   "length": 0.75,
+   "loop": false
+  },
+  "charge2": {
+   "hits": [
+    0.15,
+    0.28,
+    0.41,
+    0.54,
+    0.67,
+    0.8
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "charge3": {
+   "hits": [
+    0.5
+   ],
+   "length": 0.9,
+   "loop": false
+  },
+  "charge4": {
+   "hits": [
+    0.24
+   ],
+   "length": 0.8,
+   "loop": false
+  },
+  "charge5": {
+   "hits": [
+    0.2,
+    0.36,
+    0.53,
+    0.69,
+    0.85
+   ],
+   "length": 1.1,
+   "loop": false
+  },
+  "charge6": {
+   "hits": [
+    0.36
+   ],
+   "length": 0.9,
+   "loop": false
+  },
+  "death": {
+   "hits": [],
+   "length": 1.5,
+   "loop": false
+  },
+  "dodge": {
+   "hits": [],
+   "length": 0.42,
+   "loop": false
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.7,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.36,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.0,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.6,
+   "loop": false
+  },
+  "musou": {
+   "hits": [
+    0.5,
+    0.67,
+    0.84,
+    1.01,
+    1.18,
+    1.35,
+    1.52,
+    1.69,
+    1.86,
+    2.03,
+    2.3
+   ],
+   "length": 2.6,
+   "loop": false
+  },
+  "run": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "throw": {
+   "hits": [
+    0.28
+   ],
+   "length": 0.62,
+   "loop": false
+  },
+  "victory": {
+   "hits": [],
+   "length": 2.0,
+   "loop": true
+  }
+ },
+ "warden": {
+  "attack": {
+   "hits": [
+    0.34,
+    0.66
+   ],
+   "length": 1.1,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.56
+   ],
+   "length": 1.1,
+   "loop": false
+  },
+  "attack3": {
+   "hits": [
+    0.62
+   ],
+   "length": 1.2,
+   "loop": false
+  },
+  "death": {
+   "hits": [],
+   "length": 2.0,
+   "loop": false
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.9,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.42,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.4,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.7,
+   "loop": false
+  },
+  "roar": {
+   "hits": [],
+   "length": 1.5,
+   "loop": false
+  },
+  "run": {
+   "hits": [],
+   "length": 0.72,
+   "loop": true
+  },
+  "shoot": {
+   "hits": [
+    0.54,
+    0.72,
+    0.9
+   ],
+   "length": 1.3,
+   "loop": false
+  },
+  "throw": {
+   "hits": [
+    0.5
+   ],
+   "length": 0.9,
+   "loop": false
   }
  }
 }

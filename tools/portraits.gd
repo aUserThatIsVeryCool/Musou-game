@@ -1,7 +1,8 @@
 extends Node
 ## Dev tool: renders the dialogue portraits (head close-ups with a transparent background)
 ## from the game's own character models into res://assets/portraits/.
-## xvfb-run godot --path . --rendering-method gl_compatibility res://tools/portraits.tscn
+## xvfb-run godot --path . --rendering-method gl_compatibility res://tools/portraits.tscn [-- id1 id2 ...]
+## (with ids after "--" only those portraits are rendered)
 
 const LIST := [
 	# portrait id, model, yaw (degrees), extra zoom
@@ -14,13 +15,19 @@ const LIST := [
 	["prisoner", "prisoner_a", 26.0, 1.0],
 	["rebel", "rebel_a", -26.0, 1.0],
 	["citizen", "civilian_a", 24.0, 1.0],
+	["vesna", "vesna", 24.0, 1.0],
+	["brask", "brask", 20.0, 0.9],
+	["marr", "warden", 22.0, 0.84],
+	["kreutz", "kreutz", 20.0, 0.84],
 ]
 
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/portraits"))
+	var only := OS.get_cmdline_user_args()
 	for e in LIST:
-		await _render(e[0], e[1], e[2], e[3], e.size() > 4)
+		if only.is_empty() or only.has(e[0]):
+			await _render(e[0], e[1], e[2], e[3], e.size() > 4)
 	print("portraits done")
 	get_tree().quit()
 
