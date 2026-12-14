@@ -90,7 +90,7 @@ func _ready() -> void:
 		"gas":
 			gases.append(self)
 			_parts = _particles(48, 3.6, Vector2(3.6, 3.6), false, [Color(0.85, 0.9, 0.75, 0.0),
-				Color(0.82, 0.88, 0.7, 0.7), Color(0.75, 0.8, 0.65, 0.0)], 0.3, 1.0, Vector3(0, 0.1, 0))
+				Color(0.82, 0.88, 0.7, 0.6), Color(0.75, 0.8, 0.65, 0.0)], 0.3, 1.0, Vector3(0, 0.1, 0))
 
 
 func _particles(n: int, life: float, size: Vector2, additive: bool, cols: Array, v0: float, v1: float,
@@ -98,7 +98,9 @@ func _particles(n: int, life: float, size: Vector2, additive: bool, cols: Array,
 	var p := CPUParticles3D.new()
 	p.amount = n
 	p.lifetime = life
-	p.preprocess = 0.0
+	# smoke and gas start pre-warmed: particles that have not spawned yet would show up as a dark
+	# blot in the middle of the cloud (seen with the Compatibility renderer)
+	p.preprocess = 0.0 if additive else life
 	var q := QuadMesh.new()
 	q.size = size
 	var m := StandardMaterial3D.new()
@@ -106,6 +108,8 @@ func _particles(n: int, life: float, size: Vector2, additive: bool, cols: Array,
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if additive:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	else:
+		m.albedo_color = _night_tint()   # fire glows by itself; smoke and gas must not glow at night
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = Fx.SOFT
@@ -130,6 +134,16 @@ func _particles(n: int, life: float, size: Vector2, additive: bool, cols: Array,
 	p.set_meta("base_amount", n)
 	add_child(p)
 	return p
+
+
+## How bright a cloud of smoke may look under the current sky: full by day, dim grey-blue at night.
+static func _night_tint() -> Color:
+	var b := 1.0
+	var bt = Game.battle
+	if bt and bt.get("day") and bt.day.env:
+		var fog: Color = bt.day.env.fog_light_color
+		b = clampf(fog.get_luminance() * 2.4, 0.5, 1.0)
+	return Color(b, b, minf(1.0, b * 1.1), 1.0)
 
 
 func _physics_process(delta: float) -> void:

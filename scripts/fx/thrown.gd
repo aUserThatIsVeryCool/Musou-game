@@ -130,6 +130,8 @@ func _flame_trail(col: Color, size: float, additive := true) -> CPUParticles3D:
 	p.amount = 18
 	p.lifetime = 0.45
 	p.local_coords = false
+	if not additive:
+		p.preprocess = p.lifetime   # see Effects._particles: no dark blot from unspawned particles
 	var q := QuadMesh.new()
 	q.size = Vector2(size, size) * 2.0
 	var m := StandardMaterial3D.new()

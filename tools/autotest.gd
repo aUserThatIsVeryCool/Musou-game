@@ -112,7 +112,8 @@ func face_nearest_enemy() -> void:
 
 func kill(u: Unit, kind := "blast") -> void:
 	if is_instance_valid(u) and not u.dead:
-		u.take_hit({"damage": 99999.0, "kind": kind, "source": Game.player, "dir": Vector3.FORWARD,
+		# from behind, so shields and parries cannot stop the test's shortcuts
+		u.take_hit({"damage": 99999.0, "kind": kind, "source": Game.player, "dir": u.forward(),
 			"guard_break": true})
 
 
@@ -296,9 +297,9 @@ func _run() -> void:
 		teleport(b.global_position + Vector3(0, 0, 7), 0.0)
 		await wait(2.5)
 		await shot("boss")
-		b.take_hit({"damage": b.max_hp * 0.4, "kind": "heavy", "source": pl, "dir": Vector3.FORWARD})
+		b.take_hit({"damage": b.max_hp * 0.4, "kind": "heavy", "source": pl, "dir": b.forward()})
 		await wait(2.0)
-		b.take_hit({"damage": b.max_hp * 0.35, "kind": "heavy", "source": pl, "dir": Vector3.FORWARD})
+		b.take_hit({"damage": b.max_hp * 0.35, "kind": "heavy", "source": pl, "dir": b.forward()})
 		await wait(2.0)
 		await shot("boss_phase2")
 		b.take_hit({"damage": b.max_hp, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
@@ -787,9 +788,12 @@ func _foundry() -> void:
 	var pl: Player = Game.player
 	var b: SpotterBalloon = battle.balloon
 	# stand in the searchlight's pool: the mortars should come
-	teleport(b.beam.aim + Vector3(0.5, 0, 0.5), 0.0)
+	# hold the pool on open ground in the east lane (its patrol path crosses the rail wagons)
+	var spot := Vector3(25, 0, -24)
+	teleport(spot, 0.0)
 	for i in 12:
-		pl.global_position = b.beam.aim
+		b.beam.aim = spot
+		pl.global_position = spot
 		await wait(0.25)
 	await wait(1.2)
 	await shot("balloon_spotted")
@@ -907,12 +911,12 @@ func _boss_steps() -> void:
 		log_line("boss already down")
 		get_tree().quit()
 		return
-	b.take_hit({"damage": b.hp - b.max_hp * 0.6, "kind": "heavy", "source": pl, "dir": Vector3.FORWARD})
+	b.take_hit({"damage": b.hp - b.max_hp * 0.6, "kind": "heavy", "source": pl, "dir": b.forward()})
 	await wait(4.0)
 	await shot("boss_phase2")
 	log_line("boss phase=%d hp=%d state=%d attack=%s" % [b.boss_phase, int(b.hp), b.state, b.attack_name])
 	await wait(4.0)
-	b.take_hit({"damage": b.hp - b.max_hp * 0.3, "kind": "heavy", "source": pl, "dir": Vector3.FORWARD})
+	b.take_hit({"damage": b.hp - b.max_hp * 0.3, "kind": "heavy", "source": pl, "dir": b.forward()})
 	await wait(5.0)
 	await shot("boss_phase3")
 	log_line("boss phase=%d hp=%d state=%d attack=%s" % [b.boss_phase, int(b.hp), b.state, b.attack_name])

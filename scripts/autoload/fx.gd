@@ -170,6 +170,7 @@ func make_smoke() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = 18
 	p.lifetime = 2.2
+	p.preprocess = 2.2   # pre-warmed: unspawned particles would show as a dark blot (Compatibility renderer)
 	p.mesh = _quad(1.4, _particle_mat(SOFT, false))
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 0.4
