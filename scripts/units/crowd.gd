@@ -29,8 +29,8 @@ const HYSTERESIS := 6.0        # metres beyond radius() before a unit leaves the
 const RADII := [26.0, 34.0, 46.0]     # full-simulation radius per Settings.crowd_detail
 const SHADOWS := [0.0, 60.0, 70.0]    # crowd units this close to the camera cast shadows (at most MESH_FAR)
 const DRAW_RANGE := 160.0      # like the full models' visibility range (plus a little)
-const LOD_SHARE := 0.25        # coarsest mesh LOD that keeps at least this share of the triangles ...
-const LOD_SHARE_FAR := 0.08    # ... and beyond MESH_FAR from the camera
+const LOD_SHARE := 0.12        # coarsest mesh LOD that keeps at least this share of the triangles ...
+const LOD_SHARE_FAR := 0.05    # ... and beyond MESH_FAR from the camera
 const MESH_FAR := 70.0
 const BAKE_BUDGET := 2500      # microseconds per frame for baking a model first seen in mid-battle
 ## Baked animations (frames per cycle). The march is "run" (paced to the ground like the full model).
@@ -780,9 +780,10 @@ func _batch(mesh: Mesh, shadows: bool) -> Batch:
 	b.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# instances move in the shader: cull the batch as a whole, never by the rest pose
-	var h := 200.0
-	if Game.level != null:
-		h = float(Game.level.get("half")) + 40.0
-	b.node.custom_aabb = AABB(Vector3(-h, -20.0, -h), Vector3(2.0 * h, 60.0, 2.0 * h))
+	var r := Rect2(-200.0, -200.0, 400.0, 400.0)
+	if Game.level != null and Game.level.get("bounds") is Rect2:
+		r = Game.level.get("bounds")
+	r = r.grow(40.0)
+	b.node.custom_aabb = AABB(Vector3(r.position.x, -20.0, r.position.y), Vector3(r.size.x, 60.0, r.size.y))
 	add_child(b.node)
 	return b

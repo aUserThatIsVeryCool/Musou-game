@@ -7,9 +7,8 @@ extends Node3D
 
 ## Most Directorate soldiers alive at once (soft cap). Reinforcements, waves and the outposts' squads
 ## wait while this many are on the field, so a long fight never piles up more than the frame can take.
-## 250 keeps the full per-soldier simulation smooth; with cheap simulation of distant soldiers (crowd
-## LOD) it can go to 400-500.
-const MAX_ALIVE_ENEMIES := 250
+## Distant soldiers are simulated and drawn cheaply as a crowd (Crowd), which keeps 400-500 smooth.
+const MAX_ALIVE_ENEMIES := 450
 ## Reinforcements appear at the stage's street entrances at least this far from the hero (off-screen)
 ## and march in along the streets.
 const SPAWN_MIN_DIST := 75.0

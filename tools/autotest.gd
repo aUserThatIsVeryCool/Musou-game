@@ -1697,9 +1697,12 @@ func _stress_shots() -> void:
 		spots.clear()
 		if not Game.level.is_open(at + Vector3(0, 0, 9)):   # room for the camera behind the hero
 			continue
+		if Game.units_near(at + Vector3(0, 0, -6), 16.0).size() > 2:   # away from the outposts' posts and booths
+			continue
 		for i in kinds.size():
 			var q := at + Vector3(-3.0 + (i % 3) * 3.0, 0, -8.0 - (i / 3) * 2.5)
-			if Game.level.is_open(q) and Game.units_near(q, 2.0).is_empty():
+			if Game.level.is_open(q) and Game.units_near(q, 2.0).is_empty() \
+					and Game.level.line_clear(at + Vector3(0, 0, 9), q):   # nothing between it and the camera
 				spots.append(q)
 		if spots.size() == kinds.size():
 			teleport(at, 0.0)
