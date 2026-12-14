@@ -10,7 +10,7 @@ const LIST := [
 	["ilya", "rebel_a", 22.0, 1.0],
 	["dana", "rebel_b", 26.0, 1.0],
 	["vorn", "general", 18.0, 0.74, true],
-	["officer", "officer", 22.0, 1.0],
+	["officer", "officer", 22.0, 0.9],
 	["prisoner", "prisoner_a", 26.0, 1.0],
 	["rebel", "rebel_a", -26.0, 1.0],
 	["citizen", "civilian_a", 24.0, 1.0],
