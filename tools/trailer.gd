@@ -23,6 +23,7 @@ const PATTERNS := {
 	"vesna": [["attack", 0.16], ["attack", 0.16], ["attack", 0.16], ["attack", 0.16], ["attack", 0.18],
 		["charge", 0.7]],
 }
+const FPS := 30                                     # must match --fixed-fps on the command line
 const GRUNTS := [1.0, 0.3, 0.3]                     # grunt, rifle, shield weights (see BattleBase._mix_kind)
 const MIXED := [1.0, 0.3, 0.4, 0.12, 0.15]          # ... flamethrower, riot police
 
@@ -57,6 +58,7 @@ func _ready() -> void:
 	if args.size() > 1:
 		take = args[1]
 	DirAccess.make_dir_recursive_absolute(out)
+	Game.movie_step = 1.0 / FPS
 	var cfg: Dictionary = TAKES[take]
 	Game.character = cfg.hero
 	Settings.weather = 0
@@ -84,7 +86,7 @@ func _run() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await call("_take_" + take)
 	var f := FileAccess.open("%s/%s.json" % [out, take], FileAccess.WRITE)
-	f.store_string(JSON.stringify({"take": take, "fps": 30, "final_frame": Engine.get_frames_drawn(),
+	f.store_string(JSON.stringify({"take": take, "fps": FPS, "final_frame": Engine.get_frames_drawn(),
 		"shots": shots}, "  "))
 	f.close()
 	print("[trailer] %s done: %d shots, %d frames" % [take, shots.size(), Engine.get_frames_drawn()])
@@ -361,7 +363,10 @@ func _take_kaldor() -> void:
 	await film_cine("intro", func():
 		while battle.cine.playing == "":
 			await get_tree().process_frame
+		var t0 := Game.clock()
 		while battle.cine.playing != "":
+			if Game.clock() - t0 > 6.5:
+				battle.cine._skipped = true   # the trailer only uses the start of the flight
 			await get_tree().process_frame)
 	Game.skip_cutscenes = true
 	var pl: Player = battle.player
@@ -432,10 +437,11 @@ func _take_kaldor() -> void:
 	# mortars fall on the Iron Guard in Market Street
 	p = Vector3(-30, 0, 40)
 	clear(p, 25.0)
-	place_hero(p + Vector3(0, 0, 9), Vector3(0, 0, -1))
+	place_hero(p + Vector3(9, 0, 4), Vector3(-1, 0, -0.4))
 	crowd(p, 12, GRUNTS, false)
 	await prerun(0.3)
-	await film("mortars", 4.6, dolly(p + Vector3(16, 3.0, 14), p + Vector3(13, 4.2, 12),
+	# the camera stays inside Market Street (z 31..49): the shops line both sides
+	await film("mortars", 4.6, dolly(p + Vector3(17, 3.2, 6.5), p + Vector3(14, 4.4, 5.0),
 		p + Vector3(0, 1.0, 0), p + Vector3(0, 1.5, 0)), {0.1: func(): SpotterBalloon.strike(p, 6, 5.5)})
 
 	# Grand Marshal Vorn at the Ministry
@@ -447,10 +453,13 @@ func _take_kaldor() -> void:
 	crowd(Vector3(9, 0, -80), 7, [0.6, 0.2, 1.0], false)
 	await prerun(0.5)
 	await film_cine("vorn", func(): await battle.cine.boss_entrance(vorn), 0.2)
+	# the duel moves beside the statue (0,0,-72), so the camera can look up at the Ministry
+	vorn.global_position = Vector3(8, 0, -83)
+	place_hero(Vector3(8, 0, -77), Vector3(0, 0, -1))
 	vorn.alert()
 	fight(true, vorn)
 	await prerun(1.2)
-	await film("vorn_fight", 5.5, orbit(8.0, 3.0, 150.0, 210.0, 1.4), {1.6: func(): boss_to(vorn, 0.45)})
+	await film("vorn_fight", 5.5, orbit(8.5, 2.6, 25.0, 70.0, 1.6), {1.6: func(): boss_to(vorn, 0.45)})
 	fight(false)
 
 	# the ending: the crowd pulls Vorn's statue down at sunrise
@@ -664,5 +673,5 @@ func _take_radio() -> void:
 	await prerun(1.0)
 	await film("kreutz_fight", 6.0, orbit(9.0, 3.6, 150.0, 220.0, 1.3), {0.8: func(): boss_to(kreutz, 0.62),
 		3.6: func(): boss_to(kreutz, 0.3)})
-	await film("duel_ring", 4.2, orbit_at(duel_at, 17.0, 9.0, 200.0, 240.0, 0.5))
+	await film("duel_ring", 4.2, orbit_at(duel_at, 16.5, 9.0, 220.0, 258.0, 0.5))
 	fight(false)

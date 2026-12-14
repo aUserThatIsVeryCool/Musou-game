@@ -59,6 +59,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
 	_movie = not Engine.get_write_movie_path().is_empty()
+	if _movie:
+		# --fixed-fps is not visible to scripts: recorders that pass it set movie_step themselves
+		movie_step = 1.0 / maxf(1.0, float(ProjectSettings.get_setting("editor/movie_writer/fps", 60)))
 	process_priority = -1000   # the clock ticks before anything reads it
 
 
@@ -66,6 +69,8 @@ func _ready() -> void:
 
 var _movie := false
 var _movie_clock := 0.0
+## Length of one recorded frame in Movie Maker mode (1 / fps of the video).
+var movie_step := 1.0 / 60.0
 
 
 ## Seconds of unscaled time, for effects that must ignore slow motion (trails, zoom punches, sound
@@ -77,9 +82,11 @@ func clock() -> float:
 	return Time.get_ticks_usec() / 1000000.0
 
 
-func _process(delta: float) -> void:
+## Every recorded frame lasts exactly 1/fps of the video. (Dividing `delta` by the time scale is not
+## enough: a hit in the physics step can change the scale after this frame's delta was taken.)
+func _process(_delta: float) -> void:
 	if _movie:
-		_movie_clock += delta / maxf(Engine.time_scale, 0.001)
+		_movie_clock += movie_step
 
 
 func reset() -> void:

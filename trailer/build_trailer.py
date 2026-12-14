@@ -8,6 +8,7 @@ header of tools/trailer.gd). The edit (which shot plays when), the title cards, 
 hits are all in edit.py next to this file. Needs ffmpeg/ffprobe and Pillow."""
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -18,6 +19,8 @@ import titles    # noqa: E402
 
 FPS = 30
 W, H = 1920, 1080
+CRF = 19          # final quality (lower = better and bigger)...
+MAXRATE, BUFSIZE = "4200k", "8400k"   # ...capped so the file stays under ~50 MB
 GRADE = "eq=contrast=1.07:saturation=1.12:gamma=0.98,vignette=angle=PI/5:mode=forward"
 
 
@@ -82,9 +85,13 @@ def render_segment(tk, seg, i, work):
     avi = os.path.join(tk.d, seg["take"] + ".avi")
     vf.append(f"trim=start_frame={start}:end_frame={start + n},setpts=PTS-STARTPTS")
     vf.append(f"scale={W}:{H}:flags=lanczos,setsar=1,fps={FPS}")
-    if seg.get("zoom"):
-        z = seg["zoom"]   # slow push-in, e.g. 1.06 = 6 % over the segment
-        vf.append(f"zoompan=z='1+({z}-1)*on/{n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}")
+    if seg.get("zoom") or seg.get("crop"):
+        z = seg.get("zoom", 1.0)    # slow push-in, e.g. 1.06 = 6 % over the segment
+        c = seg.get("crop", 1.0)    # fixed enlargement around the centre, e.g. 1.3 for a far subject
+        vf.append(f"zoompan=z='{c}*(1+({z}-1)*on/{n})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1"
+                  f":s={W}x{H}:fps={FPS}")
+    if seg.get("gamma"):
+        vf.append(f"eq=gamma={seg['gamma']}")   # lifts a dark night shot
     vf.append(GRADE)
     d = n / FPS
     if seg.get("fade_in"):
@@ -138,15 +145,16 @@ def build(takes_dir, work, out):
     run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "pcm_s16le", game])
 
     def at(ref):
-        """A time on the timeline: a number, or "label+seconds"."""
+        """A time on the timeline: a number, or "label", "label+seconds" or "label-seconds"."""
         if isinstance(ref, (int, float)):
             return float(ref)
-        lab, _, off = ref.partition("+")
-        return starts[lab] + (float(off) if off else 0.0)
+        m = re.fullmatch(r"(\w+)([+-][\d.]+)?", ref)
+        if not m or m.group(1) not in starts:
+            raise SystemExit(f"edit.py: unknown time {ref!r}")
+        return starts[m.group(1)] + (float(m.group(2)) if m.group(2) else 0.0)
 
-    # title cards: transparent PNGs laid over the picture with fades
-    cmd = ["ffmpeg", "-y", "-v", "error", "-i", video]
-    fc = []
+    # title cards: transparent PNGs laid over the picture with fades (encoded with the sound at the end)
+    tin, tfc = [], []
     last = "0:v"
     for i, c in enumerate(edit.TITLES):
         png = os.path.join(work, f"title_{i:02d}.png")
@@ -154,31 +162,31 @@ def build(takes_dir, work, out):
         t0 = at(c["at"])
         dur = c["dur"]
         fi, fo = c.get("fade_in", 0.35), c.get("fade_out", 0.4)
-        cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-i", png]
-        fc.append(f"[{i + 1}:v]format=rgba,fade=in:st=0:d={fi}:alpha=1,fade=out:st={dur - fo:.3f}:d={fo}:alpha=1,"
-                  f"setpts=PTS+{t0:.3f}/TB[t{i}]")
-        fc.append(f"[{last}][t{i}]overlay=0:0:eof_action=pass:enable='between(t,{t0:.3f},{t0 + dur:.3f})'[v{i}]")
+        tin += ["-loop", "1", "-t", f"{dur:.3f}", "-i", png]
+        tfc.append(f"[{i + 2}:v]format=rgba,fade=in:st=0:d={fi}:alpha=1,fade=out:st={dur - fo:.3f}:d={fo}:alpha=1,"
+                   f"setpts=PTS+{t0:.3f}/TB[t{i}]")
+        tfc.append(f"[{last}][t{i}]overlay=0:0:eof_action=pass:enable='between(t,{t0:.3f},{t0 + dur:.3f})'[v{i}]")
         last = f"v{i}"
-    titled = os.path.join(work, "titled.mp4")
-    if fc:
-        cmd += ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-c:v", "libx264", "-preset", "slow",
-                "-crf", "14", "-pix_fmt", "yuv420p", titled]
-        run(cmd)
-    else:
-        titled = video
 
     # sound: music + the game's own sound + trailer hits, then loudness to -14 LUFS
     cmd = ["ffmpeg", "-y", "-v", "error"]
     fc = []
     mix = []
     idx = 0
-    m = edit.MUSIC
-    cmd += ["-i", os.path.join(HERE, "audio", m["file"])]
-    mt0 = at(m.get("at", 0.0))
-    fc.append(f"[{idx}:a]atrim=start={m.get('from', 0.0)},asetpts=PTS-STARTPTS,volume={m.get('db', 0)}dB,"
-              f"adelay={int(mt0 * 1000)}:all=1,afade=out:st={at(m['fade_at']):.3f}:d={m.get('fade', 2.0)}[mus]")
-    mix.append("[mus]")
-    idx += 1
+    # music: one or more passages of the track, each placed on the timeline with its own fades
+    for j, m in enumerate(edit.MUSIC):
+        cmd += ["-i", os.path.join(HERE, "audio", m["file"])]
+        mt0 = at(m.get("at", 0.0))
+        trim = f"start={m.get('from', 0.0)}" + (f":end={m['to']}" if m.get("to") else "")
+        chain = f"[{idx}:a]atrim={trim},asetpts=PTS-STARTPTS,aresample=48000,volume={m.get('db', 0)}dB"
+        if m.get("fade_in"):
+            chain += f",afade=in:st=0:d={m['fade_in']}"
+        chain += f",adelay={int(mt0 * 1000)}:all=1"
+        if m.get("fade_at") is not None:
+            chain += f",afade=out:st={at(m['fade_at']):.3f}:d={m.get('fade', 2.0)}"
+        fc.append(chain + f"[mus{j}]")
+        mix.append(f"[mus{j}]")
+        idx += 1
     cmd += ["-i", game]
     vol = edit.GAME_DB_DEFAULT
     expr = str(vol)
@@ -194,14 +202,32 @@ def build(takes_dir, work, out):
         mix.append(f"[s{j}]")
         idx += 1
     fc.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=longest,"
-              f"atrim=end={total:.3f},afade=out:st={total - 1.5:.3f}:d=1.5,"
-              f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
-    mixwav = os.path.join(work, "mix.wav")
-    cmd += ["-filter_complex", ";".join(fc), "-map", "[aout]", "-ac", "2", mixwav]
+              f"atrim=end={total:.3f},afade=out:st={total - 1.5:.3f}:d=1.5[aout]")
+    raw = os.path.join(work, "mix_raw.wav")
+    cmd += ["-filter_complex", ";".join(fc), "-map", "[aout]", "-ac", "2", "-c:a", "pcm_s24le", raw]
     run(cmd)
-    run(["ffmpeg", "-y", "-v", "error", "-i", titled, "-i", mixwav, "-map", "0:v", "-map", "1:a",
-         "-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-         "-c:a", "aac", "-b:a", "192k", "-shortest", out])
+    # loudness to -14 LUFS in two passes (measure, then one linear gain: no pumping)
+    norm = "loudnorm=I=-14:TP=-1.5:LRA=11"
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", raw, "-af", norm + ":print_format=json", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    ms = json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])
+    mixwav = os.path.join(work, "mix.wav")
+    run(["ffmpeg", "-y", "-v", "error", "-i", raw, "-af",
+         f"{norm}:measured_I={ms['input_i']}:measured_TP={ms['input_tp']}:measured_LRA={ms['input_lra']}"
+         f":measured_thresh={ms['input_thresh']}:offset={ms['target_offset']}:linear=true,aresample=48000",
+         "-ac", "2", mixwav])
+    print(f"  sound: {ms['input_i']} LUFS -> -14 LUFS")
+
+    # picture + titles + sound in one final encode
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", video, "-i", mixwav] + tin
+    if tfc:
+        cmd += ["-filter_complex", ";".join(tfc), "-map", f"[{last}]"]
+    else:
+        cmd += ["-map", "0:v"]
+    cmd += ["-map", "1:a", "-c:v", "libx264", "-preset", "slow", "-crf", str(CRF), "-maxrate", MAXRATE,
+            "-bufsize", BUFSIZE, "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", "-c:a", "aac", "-b:a", "192k", "-shortest", out]
+    run(cmd)
     print("wrote", out, f"({os.path.getsize(out) / 1e6:.1f} MB, {total:.1f} s)")
 
 
