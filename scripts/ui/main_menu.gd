@@ -39,13 +39,13 @@ All characters, places and organizations are fictional."""
 const DIFFS := [["Easy", 0.7], ["Normal", 1.0], ["Hard", 1.4]]
 const FIGHTERS := {
 	"mara": {"name": "MARA KADE", "title": "the Red Banner",
-		"text": "A foundry worker whose brother vanished into Labor Camp 7. Her glaive is fast and far-reaching: a six-hit combo, whirling spins and dashing charge attacks that clear whole streets.",
+		"text": "A foundry worker whose brother vanished into Labor Camp 7. Her glaive is fast and far-reaching: a combo of up to seven hits, whirling spins and dashing charge attacks that clear whole streets.",
 		"stats": [5, 3, 4, 3]},
 	"tomas": {"name": "TOMAS VARGA", "title": "the Anvil",
-		"text": "The blacksmith who forged the uprising's weapons in secret. His sledgehammer is slow but crushing: a five-hit combo, ground pounds, an earthquake leap and the Forge Breaker. Tougher than anyone, but slower.",
+		"text": "The blacksmith who forged the uprising's weapons in secret. His sledgehammer is slow but crushing: a combo of up to six hits, ground pounds, an earthquake leap and the Forge Breaker. Tougher than anyone, but slower.",
 		"stats": [3, 5, 4, 5]},
 	"vesna": {"name": "VESNA DRAY", "title": "the Wildcat",
-		"text": "A railway saboteur the Iron Guard has hunted for years. Her twin machetes strike fast and often: a seven-hit combo, an untouchable dash slash, a satchel of dynamite and the Wildcat Frenzy. Hits often critically, but can take the least.",
+		"text": "A railway saboteur the Iron Guard has hunted for years. Her twin machetes strike fast and often: a combo of up to eight hits, an untouchable dash slash, a satchel of dynamite and the Wildcat Frenzy. Hits often critically, but can take the least.",
 		"stats": [5, 3, 3, 2]},
 }
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
@@ -61,6 +61,7 @@ var _diff_i := 1
 var _col: VBoxContainer
 var _select: Control
 var _sel_buttons: Dictionary = {}
+var _sel_level: Label
 var _sel_desc: Label
 var _sel_stats: Array = []
 var _heroes: Dictionary = {}
@@ -344,12 +345,16 @@ func _build_select(root: Control) -> void:
 	v.add_child(h)
 	for id in FIGHTERS:
 		var f: Dictionary = FIGHTERS[id]
-		var b := Hud.make_button("%s  -  %s" % [f.name, f.title], _start)
+		var b := Hud.make_button("%s  -  %s      Lv %d" % [f.name, f.title, Campaign.fighter_level(id)], _start)
 		b.custom_minimum_size = Vector2(560, 52)
 		b.focus_entered.connect(_pick.bind(id))
 		b.mouse_entered.connect(_pick.bind(id))
 		v.add_child(b)
 		_sel_buttons[id] = b
+	_sel_level = Hud.make_label("", 19, Hud.C_GOLD, 4)
+	_sel_level.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sel_level.custom_minimum_size = Vector2(560, 0)
+	v.add_child(_sel_level)
 	_sel_desc = Hud.make_label("", 19, Color(0.95, 0.9, 0.85), 4)
 	_sel_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sel_desc.custom_minimum_size = Vector2(560, 110)
@@ -404,6 +409,14 @@ func _pick(id: String) -> void:
 	Game.character = id
 	var f: Dictionary = FIGHTERS[id]
 	_sel_desc.text = f.text
+	var lv := Campaign.fighter_level(id)
+	var prog := Progression.progress(Campaign.fighter_xp(id))
+	var nxt := Progression.next_unlock(id, lv)
+	_sel_level.text = "Level %d   %s\nHealth +%d%%   Attack +%d%%   %d-hit combo, %d charge attacks%s" % [lv,
+		("XP %d / %d" % [prog.x, prog.y]) if prog.y > 0 else "(highest level)",
+		roundi((Progression.hp_mult(lv) - 1.0) * 100.0), roundi((Progression.atk_mult(lv) - 1.0) * 100.0),
+		Progression.lights(id, lv), Progression.charges(id, lv),
+		("\nNext at Lv %d: %s" % nxt) if not nxt.is_empty() else ""]
 	for i in _sel_stats.size():
 		var bar: ProgressBar = _sel_stats[i]
 		bar.create_tween().tween_property(bar, "value", f.stats[i] / 5.0, 0.25)

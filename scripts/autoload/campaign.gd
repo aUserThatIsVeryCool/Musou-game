@@ -1,6 +1,6 @@
 extends Node
-## The campaign: four stages played in order, which stages are unlocked and the best results per
-## stage and fighter (saved to user://progress.cfg).
+## The campaign: four stages played in order, which stages are unlocked, the best results per
+## stage and fighter, and each fighter's experience (saved to user://progress.cfg).
 
 const PATH := "user://progress.cfg"
 const RANK_POINTS := {"S": 4, "A": 3, "B": 2, "C": 1}
@@ -24,10 +24,51 @@ var open_select := false   # the main menu opens on the stage select (after "Sta
 var current := 0          # index of the stage being played
 var unlocked := 1         # stages 0 .. unlocked-1 can be played
 var records: Dictionary = {}   # "stage_id:fighter" -> {rank, score, time, ko, combo}
+var xp: Dictionary = {}        # fighter -> total experience (see Progression)
+var _dirty := false
 
 
 func _ready() -> void:
 	load_progress()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		if _dirty:
+			save_progress()
+
+
+# --- experience -----------------------------------------------------------------------------------
+
+func fighter_xp(fighter: String) -> int:
+	return int(xp.get(fighter, 0))
+
+
+func fighter_level(fighter: String) -> int:
+	return Progression.level_for(fighter_xp(fighter))
+
+
+## Adds experience to a fighter (kept in memory; written with the next save). Returns the new level.
+func add_xp(fighter: String, amount: int) -> int:
+	if amount <= 0:
+		return fighter_level(fighter)
+	xp[fighter] = mini(fighter_xp(fighter) + amount, Progression.xp_at(Progression.MAX_LEVEL))
+	_dirty = true
+	return fighter_level(fighter)
+
+
+## Writes the save if experience was gained since the last save (leaving or restarting a stage).
+func flush() -> void:
+	if _dirty:
+		save_progress()
+
+
+## The bonus for clearing the current stage: {rank, first_clear, total}.
+func stage_bonus(rank: String) -> Dictionary:
+	var first := record(stage_id(), Game.character).is_empty()
+	var r := int(Progression.RANK_XP.get(rank, 0))
+	var f := Progression.FIRST_CLEAR_XP if first else 0
+	return {"rank": r, "first_clear": f, "total": r + f}
 
 
 func stage() -> Dictionary:
@@ -108,6 +149,21 @@ func load_progress() -> void:
 	unlocked = clampi(int(cf.get_value("campaign", "unlocked", 1)), 1, STAGES.size())
 	current = clampi(int(cf.get_value("campaign", "current", 0)), 0, STAGES.size() - 1)
 	records = cf.get_value("campaign", "records", {})
+	xp = cf.get_value("fighters", "xp", {})
+	if not cf.has_section_key("fighters", "xp"):
+		_veteran_xp()
+
+
+## Saves from before fighter levels existed: every stage a fighter already cleared counts as experience.
+func _veteran_xp() -> void:
+	for k in records:
+		var fighter := String(k).get_slice(":", 1)
+		var rec: Dictionary = records[k]
+		var gained := int(rec.get("ko", 0)) * 2 + int(Progression.RANK_XP.get(String(rec.get("rank", "C")), 700)) \
+				+ Progression.FIRST_CLEAR_XP
+		xp[fighter] = fighter_xp(fighter) + gained
+	if not xp.is_empty():
+		_dirty = true
 
 
 func save_progress() -> void:
@@ -115,4 +171,6 @@ func save_progress() -> void:
 	cf.set_value("campaign", "unlocked", unlocked)
 	cf.set_value("campaign", "current", current)
 	cf.set_value("campaign", "records", records)
+	cf.set_value("fighters", "xp", xp)
 	cf.save(PATH)
+	_dirty = false

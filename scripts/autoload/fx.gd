@@ -66,6 +66,12 @@ func _ready() -> void:
 		_numbers.append(_make_number())
 
 
+## Hides the floating damage numbers still on screen (photo mode).
+func hide_numbers() -> void:
+	for n in _numbers:
+		n.visible = false
+
+
 func clear() -> void:
 	for c in get_children():
 		if c is CPUParticles3D:
@@ -648,6 +654,124 @@ func muzzle_flash(pos: Vector3, dir: Vector3 = Vector3.ZERO) -> void:
 		_fire(sp, pos)
 	if d < 32.0:
 		flash_light(pos + dir * 0.3, Color(1.0, 0.75, 0.4), 3.0, 4.5, 0.07)
+
+
+# --- danger warnings -------------------------------------------------------------------------------
+
+## Red warning before an attack that cannot be guarded and breaks through armour: a red star flares at
+## the attacker's head (drawn over everything, so it shows through a crowd), with a red glint of light;
+## wide slams also draw their reach on the ground as a red ring that fills up until the blow lands.
+## lead: seconds until the blow. ring: reach of a slam (0 = none), centred `ring_offset` ahead.
+func danger_flash(u: Node3D, lead: float, height: float = 1.75, ring: float = 0.0, ring_offset: float = 0.0) -> void:
+	if u == null or not is_instance_valid(u) or _cam_dist(u.global_position) > FAR + 20.0:
+		return
+	var m := DangerMark.new()
+	m.set_meta("fx_temp", true)
+	m.unit = u
+	m.life = maxf(lead, 0.2)
+	m.height = height
+	m.ring_r = ring
+	m.ring_off = ring_offset
+	add_child(m)
+	flash_light(u.global_position + Vector3(0, height, 0), Color(1.0, 0.12, 0.08), 3.5, 5.0, minf(lead, 0.4))
+
+
+class DangerMark extends Node3D:
+	const RED := Color(1.0, 0.1, 0.06)
+	static var _mats: Dictionary = {}
+	var unit: Node3D
+	var life := 0.5
+	var height := 1.75
+	var ring_r := 0.0
+	var ring_off := 0.0
+	var age := 0.0
+	var _star: MeshInstance3D
+	var _glow: MeshInstance3D
+	var _ring: MeshInstance3D
+	var _fill: MeshInstance3D
+
+	static func _mat(tex: String, flat: bool) -> StandardMaterial3D:
+		var key := tex + ("_flat" if flat else "")
+		if not _mats.has(key):
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.albedo_texture = FxAssets.tex(tex)
+			m.albedo_color = FxAssets.hdr(RED, 2.2)
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.disable_receive_shadows = true
+			m.disable_fog = true
+			if flat:
+				m.render_priority = 2
+			else:
+				m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+				m.no_depth_test = true          # seen through the soldiers in between
+				m.render_priority = 4
+			_mats[key] = m
+		return _mats[key]
+
+	static func _quad(mat: Material, size: float, flat: bool) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(size, size)
+		if flat:
+			q.orientation = PlaneMesh.FACE_Y
+		mi.mesh = q
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return mi
+
+	func _ready() -> void:
+		_glow = _quad(_mat("glow", false), 1.9, false)
+		_star = _quad(_mat("star", false), 1.6, false)
+		add_child(_glow)
+		add_child(_star)
+		if ring_r > 0.0:
+			_ring = _quad(_mat("ring", true), ring_r * 2.0, true)
+			_fill = _quad(_mat("shock", true), ring_r * 2.0, true)
+			add_child(_ring)
+			add_child(_fill)
+		_follow()
+		_shape()
+
+	func _process(delta: float) -> void:
+		age += delta
+		if age >= life + 0.12 or not is_instance_valid(unit) or bool(unit.get("dead")):
+			queue_free()
+			return
+		_follow()
+		_shape()
+
+	func _follow() -> void:
+		var fwd: Vector3 = unit.global_transform.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+		var base := unit.global_position
+		_star.global_position = base + Vector3(0, height, 0) + fwd * 0.3
+		_glow.global_position = _star.global_position
+		if _ring:
+			var c := base + fwd * ring_off
+			_ring.global_position = Vector3(c.x, 0.08, c.z)
+			_fill.global_position = Vector3(c.x, 0.07, c.z)
+
+	func _shape() -> void:
+		# the star pops in big, flickers, then shrinks as the blow comes
+		var pop := clampf(age / 0.06, 0.0, 1.0)
+		var shrink := clampf((age - 0.12) / maxf(life - 0.12, 0.05), 0.0, 1.0)
+		var s := pop * lerpf(1.25, 0.55, shrink) * (1.0 + 0.12 * sin(age * 60.0))
+		if age > life:
+			s *= 1.0 - (age - life) / 0.12
+		_star.scale = Vector3.ONE * maxf(s, 0.001)
+		_star.rotation.z = age * 2.5
+		_glow.scale = Vector3.ONE * maxf(pop * lerpf(1.1, 0.7, shrink), 0.001)
+		if _ring:
+			var k := clampf(age / life, 0.0, 1.0)
+			_ring.scale = Vector3.ONE * (1.0 + 0.04 * sin(age * 30.0))
+			_fill.scale = Vector3.ONE * maxf(k, 0.001)   # fills to the edge when the blow lands
+			var fade := 1.0 if age <= life else 1.0 - (age - life) / 0.12
+			_ring.transparency = 1.0 - fade
+			_fill.transparency = 1.0 - fade * 0.8
 
 
 # --- afterimages -----------------------------------------------------------------------------------

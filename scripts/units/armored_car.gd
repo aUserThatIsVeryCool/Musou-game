@@ -100,6 +100,7 @@ func _tick(delta: float) -> void:
 		_rammed.clear()
 		Sfx.play("swing_heavy", global_position, 4.0, 0.45, 0.0)
 		Game.say("The armored car is ramming!", Game.COL_BAD)
+		warn_danger(0.4)
 		return
 	if d > 8.0:
 		nav_move(target.global_position, 1.0, delta)
@@ -130,7 +131,7 @@ func _ramming(delta: float) -> void:
 		_rammed[id] = true
 		u.take_hit({"damage": damage * 6.0 * Game.morale_mult(team), "kind": "knockdown",
 			"dir": (flat_to(u.global_position).normalized() + forward()).normalized(), "force": 12.0,
-			"source": self, "guard_break": true})
+			"source": self, "guard_break": true, "unblockable": true})
 		Fx.hit_spark(u.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.8, 0.5), true)
 		Sfx.play("hit_heavy", u.global_position, -2.0, 0.8)
 		Game.shake(0.3)
@@ -208,7 +209,7 @@ func _on_death(_h: Dictionary) -> void:
 	Sfx.loop3d(self, "fire_loop", -4.0, 35.0)
 	Game.rumble(0.7, 1.0, 0.5)
 	vy = minf(vy, 3.0)
-	Game.add_ko()
+	Game.add_ko(150)
 	Fx.explosion(global_position, 1.8)
 	Fx.explosion(global_position + forward() * 2.0, 1.0)
 	var src: Unit = Game.player if is_instance_valid(Game.player) else null

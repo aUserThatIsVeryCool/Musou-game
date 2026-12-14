@@ -41,6 +41,8 @@ var character := "mara"     # playable fighter: "mara", "tomas" or "vesna"
 var morale := 0.0
 # results screen counters
 var damage_taken := 0.0
+var blocks := 0      # blows stopped with the guard
+var evades := 0      # red-flash attacks dodged at the last moment
 var allies_total := 0
 var allies_lost := 0
 ## True while a cut-scene runs: the player has no control, the AI and the mission clock pause.
@@ -103,6 +105,8 @@ func reset() -> void:
 	in_battle = false
 	morale = 0.0
 	damage_taken = 0.0
+	blocks = 0
+	evades = 0
 	allies_total = 0
 	allies_lost = 0
 	cinematic = false
@@ -267,9 +271,13 @@ func add_hit() -> void:
 	combo_changed.emit(combo)
 
 
-func add_ko() -> void:
+## A regime soldier is down (by the hero or the rebels): counts for the stage and gives the hero
+## experience (more for officers, armoured cars and bosses, see Progression.ko_xp).
+func add_ko(xp: int = 2) -> void:
 	ko_count += 1
 	ko_changed.emit(ko_count)
+	if player != null and is_instance_valid(player) and player.has_method("gain_xp"):
+		player.gain_xp(xp)
 	if ko_count % 100 == 0:
 		say("%d KO!" % ko_count, COL_GOLD)
 		add_morale(3.0)
@@ -351,6 +359,8 @@ func _setup_input() -> void:
 	_action("cam_reset", [KEY_R], [], [JOY_BUTTON_RIGHT_STICK], [])
 	_action("lock_on", [KEY_TAB, KEY_F], [], [JOY_BUTTON_LEFT_SHOULDER], [])
 	_action("toggle_hud", [KEY_H], [], [JOY_BUTTON_BACK], [])
+	_action("photo_mode", [KEY_V], [], [], [])
+	_action("guard", [KEY_CTRL, KEY_U], [MOUSE_BUTTON_XBUTTON1], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("subweapon", [KEY_E], [], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	_action("sub_next", [KEY_C], [MOUSE_BUTTON_WHEEL_DOWN], [JOY_BUTTON_DPAD_RIGHT], [])
 	_action("sub_prev", [KEY_X], [MOUSE_BUTTON_WHEEL_UP], [JOY_BUTTON_DPAD_LEFT], [])

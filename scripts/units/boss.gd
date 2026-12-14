@@ -174,6 +174,7 @@ func _vorn(d: float, to: Vector3, delta: float) -> void:
 func _leap(to: Vector3) -> void:
 	face_now(to)
 	start_attack("attack2", 1.15)
+	mark_unblockable(0.55, 6.8, 1.5)
 	_charge_t = 0.7
 
 
@@ -204,6 +205,8 @@ func _brask(d: float, to: Vector3, delta: float) -> void:
 			a = "attack3"   # no shield to bash with any more
 		face_now(to)
 		start_attack(a)
+		if a == "attack3":
+			mark_unblockable(0.55, 6.5, 1.6)
 		cooldown = randf_range(0.9, 1.8) / (1.0 + boss_phase * 0.2)
 	else:
 		nav_move(target.global_position, 1.0, delta)
@@ -223,6 +226,8 @@ func _start_rush(to: Vector3) -> void:
 	_hit_i = 0
 	var rush_anim := "charge" if has_anim("charge") else "run"
 	play(rush_anim, 0.1, move_rate(rush_anim, 13.0, 1.3), true)
+	unblockable = true
+	warn_danger(0.5)
 	Sfx.play("battle_cry", global_position, 2.0, 0.6, 0.0)
 	Game.say("Brask charges!", Game.COL_BAD)
 
@@ -286,6 +291,7 @@ func _ambush() -> void:
 	Fx.dust(global_position, 1.2)
 	face_now(flat_to(p.global_position))
 	start_attack("attack3" if has_anim("attack3") else "attack", 1.2)
+	mark_unblockable(0.45)   # out of the smoke behind you: dodge!
 	cooldown = 1.0
 
 
@@ -323,6 +329,8 @@ func _kreutz(d: float, to: Vector3, delta: float) -> void:
 func _lunge(to: Vector3) -> void:
 	face_now(to)
 	start_attack("attack2", 1.25 if boss_phase >= 2 else 1.0)
+	if boss_phase >= 1:
+		mark_unblockable(0.45)
 	_charge_t = 0.5
 	if boss_phase >= 2:
 		Fx.afterimage(self)
@@ -372,7 +380,7 @@ func _rush_control(delta: float) -> void:
 	var hit := false
 	for u in Game.units_near(global_position + forward() * 1.2, 2.0, Game.TEAM_REBEL):
 		if u.take_hit({"damage": damage * 0.9, "kind": "knockdown", "dir": _rush_dir, "force": 10.0,
-				"source": self, "guard_break": true}) > 0:
+				"source": self, "guard_break": true, "unblockable": true}) > 0:
 			hit = true
 	if hit:
 		Sfx.play("hit_heavy", global_position + Vector3(0, 1, 0), 0.0, 0.8)
@@ -433,8 +441,11 @@ func _on_attack_hit(n: String, i: int) -> void:
 					"radial": true}
 				Fx.shockwave(global_position, 4.2, Color(1.0, 0.85, 0.6), 0.3)
 	p["guard_break"] = true
-	p["spark"] = Color(1.0, 0.85, 0.6)
+	p["unblockable"] = unblockable
+	p["spark"] = Color(1.0, 0.25, 0.15) if unblockable else Color(1.0, 0.85, 0.6)
 	var landed := Combat.melee(self, p)
+	if unblockable:
+		_near_miss(float(p.get("radius", 3.0)) + float(p.get("offset", 0.0)))
 	Sfx.play("swing_heavy", global_position + Vector3(0, 1.2, 0), -4.0)
 	if landed > 0:
 		Sfx.play("hit_heavy", global_position + forward() + Vector3(0, 1, 0), -3.0)
