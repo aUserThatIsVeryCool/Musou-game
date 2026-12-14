@@ -97,11 +97,19 @@ func _tick(delta: float) -> void:
 		play("idle", 0.2)
 
 
+## How far an ally holding a post (guard_home) goes after a foe before returning to it.
+const POST_LEASH := 14.0
+
+
 func _choose_target() -> void:
-	var center := global_position
+	# an ally holding a post only fights foes near that post, so a chase never drags it away
+	var center := home if guard_home else global_position
 	var p := Game.player as Unit
 	if not guard_home and p and not p.dead and global_position.distance_to(p.global_position) > 20.0:
 		target = null  # catch up with the hero first
+		return
+	if guard_home and global_position.distance_to(home) > POST_LEASH + 4.0:
+		target = null  # chased too far: back to the post first
 		return
 	# the nearest foe, but rather one without a raised shield (or a tough officer) if there is
 	# one about as close - and don't drop a shield trooper that is busy hitting this ally
@@ -110,7 +118,7 @@ func _choose_target() -> void:
 		return
 	var best: Unit = null
 	var best_s := INF
-	for u in Game.units_near(center, 16.0, Game.TEAM_REGIME):
+	for u in Game.units_near(center, POST_LEASH if guard_home else 16.0, Game.TEAM_REGIME):
 		var e := u as Unit
 		if e == null or e.dead:
 			continue

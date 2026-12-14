@@ -53,7 +53,7 @@ with each stage's briefing, boss and best ranks.
 | Stage | Where and when | Goal | Boss |
 |---|---|---|---|
 | **1. The Foundry** | Ironworks, sunrise | Free six workshops, from the coke ovens and the ore yard (with an armoured car) to the workers' quarter (the workers rise with you), deal with the spotter balloon and its mortars, then defuse three charges on the blast furnace within 2:00 while relief columns march on it | **Overseer Brask**: shield wall, then bull rushes, then molten slag |
-| **2. Blackwater Prison** | Prison, deep night | Knock out three searchlight towers without being seen (a beam that finds you raises the alarm and the dogs come), get through the gate, smash open three cell blocks and free Ilya. Then **break out**: through the work gate, across the exercise yard and down the quarry road past three roadblocks to the quarry halt | **Warden Ilse Marr**: baton and pistol, then dogs and tear gas, then ambushes from the smoke |
+| **2. Blackwater Prison** | Prison, deep night | Knock out three searchlight towers without being seen (a beam that finds you raises the alarm and the dogs come), get through the gate, smash open three cell blocks and free Ilya. Then **break out**: through the work gate, across the exercise yard and down the quarry road past three roadblocks to the quarry halt (Ilya holds the work gate with the freed prisoners) | **Warden Ilse Marr**: baton and pistol, then dogs and tear gas, then ambushes from the smoke |
 | **3. Radio Kaldor** | Boulevard of Unity, dusk | Take the two relay stations and the three strongpoints round them (Old Arcades, Press House, Tram Depot, which also stops the armoured tram), then hold the plaza for 2 minutes against 13 marching waves while Dana broadcasts Ilya's call to rise (the broadcast stops while soldiers reach the transmitter) | **Colonel Anton Kreutz**, in a duel ring: parries, then riot police and side-steps, then lightning lunges |
 | **4. The Battle of Kaldor** | The whole city, dusk to dawn | Cross the river, liberate 7 of the 9 outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
 
@@ -83,8 +83,17 @@ buttons for the next stage, a retry, the stage select and the main menu.
 The stages keep the streets full without flooding them. Squads wait in their quarter until you come within
 about 115 m. Reinforcements and big waves form up at far street entrances, out of sight where possible, and
 march in as columns, mostly rank-and-file soldiers with officers and elites among them. A soft cap keeps
-about 250 Directorate soldiers alive at once; named officers, counterattacks, roadblock squads and boss guards
+about 450 Directorate soldiers alive at once (300 in Blackwater, where everything funnels down one road); named officers, counterattacks, roadblock squads and boss guards
 always come, cap or not.
+
+**Distant soldiers are a cheap crowd.** Only soldiers near you (about 34 m, see "Crowd detail" in the
+settings) are fully simulated with physics and animation. Farther away, rank-and-file soldiers, riflemen,
+shield troopers, flamers, dogs, riot police and rebels join a crowd: they think 2 to 4 times a second, share
+cached paths, keep marching in their columns, and fight each other with simple damage ticks. They are drawn as
+one batch per model with their run, idle, cheer and attack cycles baked into the GPU, with simpler meshes
+farther out. The moment one is hit, comes near you or the camera, is locked on to or is targeted by a nearby
+fighter, it steps back into full simulation in the same place and pose. Officers, bosses, duelists, snipers on
+towers and anyone named are always fully simulated. With 500 enemies a frame takes about 8 ms instead of 76 ms.
 
 ### Fighter levels
 
@@ -323,7 +332,8 @@ hero are left out of the photos.
 
 Main menu or pause menu: music and effects volume, mouse sensitivity, invert mouse Y, graphics quality
 (Low / Medium / High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden), damage
-numbers, controller vibration and touch controls (Auto / On / Off). Settings, the chosen fighter and the difficulty are
+numbers, controller vibration, touch controls (Auto / On / Off) and crowd detail (Low / Medium / High: how far
+out soldiers stay fully simulated, 26 / 34 / 46 m). Settings, the chosen fighter and the difficulty are
 saved to `user://settings.cfg`.
 
 ## Project layout
@@ -337,12 +347,14 @@ scripts/
                   audio buses, graphics presets), sfx.gd (audio), fx.gd (particles, damage numbers)
   units/          unit.gd (base), player.gd (the three fighters, lock-on, sub-weapons), enemy.gd (grunt /
                   rifle / shield / officer / flamethrower / sniper / dog / riot police / duelist),
-                  boss.gd (the four bosses and their phases), armored_car.gd, ally.gd, prisoner.gd
+                  boss.gd (the four bosses and their phases), armored_car.gd, ally.gd, prisoner.gd,
+                  crowd.gd (cheap simulation and batched, GPU-animated drawing of far-off soldiers)
   world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 4),
                   stages/ (foundry, prison, radio: mission + map per stage), level.gd (city builder,
                   A* grid, liberated districts), outpost.gd, civilians.gd, destructible.gd, duel.gd,
                   search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
-                  battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd
+                  battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd,
+                  train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram)
   ui/             hud.gd (with the results screen), sub_bar.gd, dialogue_box.gd, minimap.gd,
                   touch_controls.gd, main_menu.gd (with stage and fighter select),
                   settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots)

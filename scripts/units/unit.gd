@@ -23,6 +23,7 @@ var radius := 0.45
 var weight := 1.0
 var super_armor := false        # light/heavy hits don't interrupt
 var named := false              # show a health bar when engaged
+var damage_scale := 1.0         # multiplies the damage this unit takes (sturdy story allies)
 var invuln := false
 var dead := false
 var state := State.IDLE
@@ -454,7 +455,7 @@ func take_hit(h: Dictionary) -> int:
 	if _try_block(h, dir):
 		knock += dir * 2.5 / weight
 		return -1
-	var dmg: float = h.get("damage", 10.0)
+	var dmg: float = h.get("damage", 10.0) * damage_scale
 	hp -= dmg
 	last_attacker = h.get("source")
 	if h.get("kind", "light") != "burn":

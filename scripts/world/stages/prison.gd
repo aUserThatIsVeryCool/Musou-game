@@ -43,6 +43,7 @@ const ROADBLOCK_LEASH := 18.0
 const ROADBLOCK_HOLD := [80, 100, 120]
 const ROADBLOCK_R := 34.0
 const ROADBLOCK_FEED := 9.0     # seconds between two columns sent to the roadblock under attack
+const NORTH_GATE_REAR := PrisonLevel.NORTH_GATE + Vector3(0, 0, 7)   # Ilya and the prisoners wait here
 const SWEEPS := [
 	[Vector3(-44, 0, 34), Vector3(-30, 0, 56), Vector3(-10, 0, 66), Vector3(-6, 0, 44), Vector3(-24, 0, 40)],
 	[Vector3(44, 0, 34), Vector3(30, 0, 56), Vector3(10, 0, 66), Vector3(6, 0, 44), Vector3(24, 0, 40)],
@@ -97,6 +98,7 @@ func radio_speaker() -> String:
 
 
 func _setup_stage() -> void:
+	enemy_cap = 300   # the smallest map: everything funnels down one quarry road
 	audio.use_tracks("music_tension", "")
 	var lvl := level as PrisonLevel
 	for s in SQUADS:
@@ -339,6 +341,9 @@ func _start_breakout() -> void:
 	Game.talk("marr", "All units to Blackwater! Seal the quarry road - not one of them reaches the halt!", "broadcast")
 	_radio("The work gate is open! Dana's train waits at the quarry halt - fight your way down the quarry road!")
 	Game.say("BREAKOUT! Lead the prisoners through the work gate to the quarry halt.", Game.COL_GOLD)
+	_ilya_hold(NORTH_GATE_REAR)
+	if _ilya_state == 1:
+		Game.talk("ilya", "I'll hold the work gate with the prisoners. Break the roadblocks - Dana's train won't wait!")
 	# each roadblock is held by a squad that fights whoever comes to the barricade but never leaves it, so
 	# the road has to be broken one roadblock at a time; its officer comes forward once enough of its
 	# defenders are down
@@ -480,6 +485,18 @@ func _on_player_died(u: Unit) -> void:
 	if not ended:
 		phase = Phase.LOST
 	super._on_player_died(u)
+
+
+## During the breakout Ilya holds the work gate with the freed prisoners, away from the columns that march
+## on the roadblocks (the "Ilya Sorn survives" bonus is about getting him that far).
+func _ilya_hold(at: Vector3) -> void:
+	if _ilya_state != 1 or not is_instance_valid(ilya) or ilya.dead:
+		return
+	ilya.guard_home = true
+	ilya.damage_scale = 0.5   # behind the gate posts and the prisoners' improvised barricade
+	ilya.home = at
+	ilya.guard_dir = Vector3(0, 0, -1)
+	ilya.target = null
 
 
 ## Ilya catches his breath between fights: after 6 s without a wound he slowly recovers (the breakout is long).

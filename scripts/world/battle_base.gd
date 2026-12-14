@@ -53,6 +53,7 @@ var _columns: Array = []
 var _column_tick := 0.0
 var _wave_t := 100.0
 var max_alive := 0              # most Directorate soldiers alive at once so far (for tests)
+var enemy_cap := MAX_ALIVE_ENEMIES   # this stage's soft cap (a small map with narrow roads sets a lower one)
 var _waiting: Array = []        # squads waiting for the hero to come near: [pos, n, mix]
 var _waiting_t := 0.0
 
@@ -302,9 +303,10 @@ func results(victory: bool) -> Dictionary:
 	var kr := float(Game.ko_count) / maxf(1.0, float(st.get("ko_target", 400)))
 	var g_ko := _grade(kr, [1.0, 0.75, 0.5])
 	var dr := Game.damage_taken / maxf(1.0, player.max_hp if is_instance_valid(player) else 1400.0)
-	var g_dmg := _grade(-dr, [-0.5, -1.5, -3.0])
+	# stages run 18 to 25 minutes against hundreds of soldiers: taking a beating worth one health bar is still S
+	var g_dmg := _grade(-dr, [-1.0, -2.5, -5.0])
 	var saved := 1.0 - float(Game.allies_lost) / maxf(1.0, float(Game.allies_total))
-	var g_ally := _grade(saved, [0.85, 0.65, 0.4])
+	var g_ally := _grade(saved, [0.75, 0.55, 0.35])
 	var grades := [
 		["Clear time", "%02d:%02d  (par %02d:%02d)" % [int(t) / 60, int(t) % 60, int(par) / 60, int(par) % 60], g_time],
 		["KOs", "%d  /  %d" % [Game.ko_count, int(st.get("ko_target", 400))], g_ko],
@@ -326,7 +328,7 @@ func results(victory: bool) -> Dictionary:
 		pts += 0.15
 	var rank := "S" if pts >= 3.5 else ("A" if pts >= 2.75 else ("B" if pts >= 2.0 else "C"))
 	var score := Game.ko_count * 10 + Game.max_combo * 20 + done * 500 + int(maxf(0.0, par * 1.5 - t) * 5.0) \
-			- int(Game.damage_taken * 0.5) + Game.allies_total * 20 - Game.allies_lost * 30
+			- int(Game.damage_taken * 0.2) + Game.allies_total * 20 - Game.allies_lost * 30
 	if not victory:
 		rank = ""
 	return {"rank": rank, "score": maxi(0, score), "time": t, "ko": Game.ko_count, "combo": Game.max_combo,
@@ -662,11 +664,11 @@ func _outpost_lost(_o: Outpost) -> void:
 	pass
 
 
-## Room for more Directorate soldiers under the soft cap (MAX_ALIVE_ENEMIES).
+## Room for more Directorate soldiers under the stage's soft cap (enemy_cap).
 func enemy_room() -> int:
 	var n := Game.count_team(Game.TEAM_REGIME)
 	max_alive = maxi(max_alive, n)
-	return MAX_ALIVE_ENEMIES - n
+	return enemy_cap - n
 
 
 ## A street entrance between min_d and max_d from the hero, preferring ones he has no clear view of.
