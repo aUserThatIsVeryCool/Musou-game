@@ -72,7 +72,7 @@ func _ready() -> void:
 		Settings.touch_controls = i
 		Settings.apply())
 
-	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO  -  High: full quality.  Weather applies to the next battle.", 14,
+	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO / surface grain  -  High: full quality.  Weather and quality apply fully to the next battle.", 14,
 			Color(0.8, 0.75, 0.7, 0.8), 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
