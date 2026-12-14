@@ -130,6 +130,31 @@ def credits_card(lines):
     return im
 
 
+def poster(frame: Image.Image) -> Image.Image:
+    """README thumbnail: a frame of the trailer, darkened at the bottom, with the title and a play button."""
+    im = frame.convert("RGBA").resize((W, H))
+    shade = Image.new("L", (1, H))
+    for y in range(H):
+        shade.putpixel((0, y), int(215 * max(0.0, (y - H * 0.45) / (H * 0.55)) ** 1.3))
+    dark = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    dark.putalpha(shade.resize((W, H)))
+    im.alpha_composite(dark)
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    f = bebas(190)
+    w1 = d.textlength("RED ", font=f)
+    w2 = d.textlength("BANNER", font=f)
+    x, y = (W - (w1 + w2)) / 2, H - 330
+    d.text((x, y), "RED ", font=f, fill=RED)
+    d.text((x + w1, y), "BANNER", font=f, fill=WHITE)
+    _spaced(d, (W / 2, y + 196), "UPRISING  ·  TRAILER", oswald(44, "SemiBold"), WHITE, 18, "ma")
+    cx, cy, r = W / 2, H * 0.36, 92
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 120), outline=WHITE, width=6)
+    d.polygon([(cx - 30, cy - 46), (cx - 30, cy + 46), (cx + 50, cy)], fill=WHITE)
+    im.alpha_composite(_shadowed(layer, 12, 170))
+    return im.convert("RGB")
+
+
 if __name__ == "__main__":
     out = os.path.join(HERE, "_preview")
     os.makedirs(out, exist_ok=True)

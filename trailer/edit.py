@@ -152,3 +152,5 @@ TITLES = [
         "Bebas Neue, Oswald (SIL Open Font License)",
     ]), at="credits", dur=4.5, fade_in=0.5, fade_out=0.8),
 ]
+
+POSTER = "tower+1.1"        # the frame used for the README thumbnail

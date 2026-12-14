@@ -6,6 +6,7 @@
 <takes_dir> holds <take>.avi and <take>.json for the takes kaldor, foundry, prison and radio (see the
 header of tools/trailer.gd). The edit (which shot plays when), the title cards, the music and the sound
 hits are all in edit.py next to this file. Needs ffmpeg/ffprobe and Pillow."""
+import io
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import edit      # noqa: E402  (the edit decision list)
+from PIL import Image  # noqa: E402
 import titles    # noqa: E402
 
 FPS = 30
@@ -22,6 +24,13 @@ W, H = 1920, 1080
 CRF = 19          # final quality (lower = better and bigger)...
 MAXRATE, BUFSIZE = "4200k", "8400k"   # ...capped so the file stays under ~50 MB
 GRADE = "eq=contrast=1.07:saturation=1.12:gamma=0.98,vignette=angle=PI/5:mode=forward"
+
+
+def run_bytes(cmd):
+    r = subprocess.run(cmd, capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        raise SystemExit("ffmpeg failed: " + r.stderr.decode(errors="replace")[-2000:])
+    return r.stdout
 
 
 def run(cmd):
@@ -229,6 +238,13 @@ def build(takes_dir, work, out):
             "-movflags", "+faststart", "-c:a", "aac", "-b:a", "192k", "-shortest", out]
     run(cmd)
     print("wrote", out, f"({os.path.getsize(out) / 1e6:.1f} MB, {total:.1f} s)")
+    # a still for the README: <out>_poster.jpg
+    if getattr(edit, "POSTER", None) is not None:
+        png = run_bytes(["ffmpeg", "-v", "error", "-ss", f"{at(edit.POSTER):.3f}", "-i", out, "-frames:v", "1",
+                         "-f", "image2pipe", "-vcodec", "png", "-"])
+        still = os.path.splitext(out)[0] + "_poster.jpg"
+        titles.poster(Image.open(io.BytesIO(png))).resize((1280, 720), Image.LANCZOS).save(still, quality=86)
+        print("wrote", still)
 
 
 if __name__ == "__main__":
