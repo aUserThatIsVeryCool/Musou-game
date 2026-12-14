@@ -60,11 +60,11 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 				last_crits += 1
 				Fx.crit_burst(at)
 			else:
-				Fx.hit_spark(at, spark, h.kind != "light")
+				Fx.hit_spark(at, spark, h.kind != "light", dir)
 			if is_player:
 				Fx.damage_number(at, dmg, crit)
 		elif res < 0:
-			Fx.hit_spark(at, Color(0.8, 0.9, 1.0), false)
+			Fx.hit_spark(at, Color(0.8, 0.9, 1.0), false, -dir)
 			Sfx.play("clang", at, -3.0)
 	# the hero can hack at the legs of a watchtower, smash loudspeakers, billboards, doors ...
 	if is_player and Game.level != null:

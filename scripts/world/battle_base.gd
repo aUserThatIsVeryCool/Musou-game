@@ -351,35 +351,8 @@ func _environment() -> void:
 
 
 func _burning(p: Vector3) -> void:
-	var f := CPUParticles3D.new()
-	f.amount = 24
-	f.lifetime = 1.1
-	var q := QuadMesh.new()
-	q.size = Vector2(1.1, 1.1)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = Fx.SOFT
-	q.material = m
-	f.mesh = q
-	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	f.emission_box_extents = Vector3(0.7, 0.2, 1.2)
-	f.direction = Vector3.UP
-	f.spread = 12.0
-	f.initial_velocity_min = 1.2
-	f.initial_velocity_max = 2.6
-	f.gravity = Vector3(0, 1.2, 0)
-	f.scale_amount_min = 0.6
-	f.scale_amount_max = 1.5
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-	g.colors = PackedColorArray([Color(1.0, 0.8, 0.35, 1.0), Color(1.0, 0.3, 0.06, 0.8), Color(0.1, 0.08, 0.08, 0.0)])
-	f.color_ramp = g
+	var f := Fx.make_burning(Vector3(0.7, 0.2, 1.2), 1.1)
 	f.position = p + Vector3(0, 1.4, 0)
-	f.visibility_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 8, 6))
 	add_child(f)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.5, 0.2)
@@ -398,17 +371,7 @@ func _setup_embers() -> void:
 	_embers.amount = 70
 	_embers.lifetime = 5.0
 	_embers.preprocess = 5.0
-	var q := QuadMesh.new()
-	q.size = Vector2(0.07, 0.07)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = Fx.SOFT
-	q.material = m
-	_embers.mesh = q
+	_embers.mesh = FxAssets.quad("glow", 0.07)
 	_embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_embers.emission_box_extents = Vector3(22, 1, 22)
 	_embers.direction = Vector3(0.3, 1, 0.1)
