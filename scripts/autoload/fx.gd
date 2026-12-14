@@ -873,6 +873,52 @@ func make_burning(extents: Vector3, size: float = 1.1, embers: bool = true) -> C
 	return f
 
 
+## Fury ready: fine glowing motes whirl up around the fighter, with a few rising sparks (child 0).
+## Starts switched off; set `emitting` on both.
+func make_fury_aura() -> CPUParticles3D:
+	var aura := CPUParticles3D.new()
+	aura.amount = 34
+	aura.lifetime = 0.9
+	aura.emitting = false
+	aura.local_coords = false
+	aura.mesh = FxAssets.quad("glow", 0.11)
+	aura.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	aura.emission_sphere_radius = 0.6
+	aura.direction = Vector3.UP
+	aura.spread = 30.0
+	aura.initial_velocity_min = 0.6
+	aura.initial_velocity_max = 1.8
+	aura.gravity = Vector3(0, 1.6, 0)
+	aura.tangential_accel_min = -2.5
+	aura.tangential_accel_max = 2.5
+	aura.lifetime_randomness = 0.35
+	aura.scale_amount_min = 0.5
+	aura.scale_amount_max = 1.1
+	aura.scale_amount_curve = FxAssets.curve([Vector2(0, 0.6), Vector2(0.2, 1.0), Vector2(1, 0.15)])
+	aura.color_ramp = FxAssets.grad([0.0, 0.3, 1.0], [Color(2.6, 1.5, 0.6, 1.0), Color(2.0, 0.55, 0.15, 0.9),
+		Color(0.9, 0.12, 0.04, 0.0)])
+	aura.visibility_aabb = AABB(Vector3(-3, -2, -3), Vector3(6, 7, 6))
+	var sp := CPUParticles3D.new()
+	sp.amount = 10
+	sp.emitting = false
+	sp.lifetime = 0.6
+	sp.local_coords = false
+	sp.mesh = FxAssets.quad("spark", 0.025, 0.3)
+	sp.particle_flag_align_y = true
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sp.emission_sphere_radius = 0.5
+	sp.direction = Vector3.UP
+	sp.spread = 20.0
+	sp.initial_velocity_min = 2.0
+	sp.initial_velocity_max = 4.0
+	sp.gravity = Vector3(0, 1.0, 0)
+	sp.lifetime_randomness = 0.4
+	sp.color_ramp = FxAssets.grad([0.0, 1.0], [Color(2.8, 1.8, 0.8, 1.0), Color(1.6, 0.3, 0.08, 0.0)])
+	sp.visibility_aabb = AABB(Vector3(-3, -2, -3), Vector3(6, 8, 6))
+	aura.add_child(sp)
+	return aura
+
+
 ## Dark smoke column (damaged vehicles): billowing, slowly turning puffs that thin out as they rise.
 func make_smoke() -> CPUParticles3D:
 	var p := CPUParticles3D.new()

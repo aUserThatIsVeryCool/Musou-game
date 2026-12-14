@@ -5,7 +5,7 @@ extends Node3D
 ## Sheets: combat, blasts, fire, thrown, world - or "all" - or the name of a single effect.
 
 const SHEETS := {
-	"combat": ["spark_light", "spark_heavy", "spark_block", "crit", "fury", "muzzle", "trail", "afterimage"],
+	"combat": ["spark_light", "spark_heavy", "spark_block", "crit", "fury", "muzzle", "trail", "afterimage", "fury_aura"],
 	"blasts": ["dust_small", "dust_big", "shockwave", "explosion", "explosion_big", "quake"],
 	"fire": ["flame_jet", "fire_pool", "building_fire", "vehicle_smoke", "burning_car"],
 	"thrown": ["molotov", "dynamite", "smoke_grenade", "tear_gas", "flare"],
@@ -275,6 +275,19 @@ func _setup(fx_name: String) -> Callable:
 					var an := "run" if u.anim.has_animation("run") else u.anim.get_animation_list()[0]
 					u.anim.play(an)
 				_arm = u
+		"fury_aura":
+			_aim(3.2, 1.2)
+			return func():
+				var u := Game.model("hero").instantiate() as Node3D
+				stage.add_child(u)
+				var ap := u.find_child("AnimationPlayer", true, false) as AnimationPlayer
+				if ap and ap.has_animation("idle"):
+					ap.play("idle")
+				var a := Fx.make_fury_aura()
+				a.position = Vector3(0, 1.0, 0)
+				stage.add_child(a)
+				a.emitting = true
+				(a.get_child(0) as CPUParticles3D).emitting = true
 		"dust_small":
 			_aim(5.0, 0.6)
 			return func(): Fx.dust(Vector3.ZERO, 1.0)

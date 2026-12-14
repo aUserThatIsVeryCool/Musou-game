@@ -68,7 +68,12 @@ func _ready() -> void:
 	_aura.lifetime = 0.9
 	_aura.emitting = false
 	_aura.local_coords = false
-	_aura.mesh = FxAssets.quad("glow", 0.25)
+	_aura.mesh = FxAssets.quad("glow", 0.2)
+	_aura.lifetime_randomness = 0.35
+	_aura.tangential_accel_min = -2.0
+	_aura.tangential_accel_max = 2.0
+	_aura.scale_amount_curve = FxAssets.curve([Vector2(0, 0.6), Vector2(0.2, 1.0), Vector2(1, 0.15)])
+	_aura.color_ramp = FxAssets.grad([0.0, 1.0], [Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
 	_aura.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	_aura.emission_sphere_radius = 0.9
 	_aura.direction = Vector3.UP

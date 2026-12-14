@@ -218,6 +218,7 @@ var sub_sel := 0
 var _sub_kind := ""
 var _musou_dir := Vector3.ZERO
 var aura: CPUParticles3D
+var _aura_sparks: CPUParticles3D
 var _dodge_dir := Vector3.ZERO
 var _step_t := 0.0
 var _power := 1.0
@@ -317,32 +318,10 @@ func _setup_marker() -> void:
 
 
 func _setup_aura() -> void:
-	aura = CPUParticles3D.new()
-	aura.amount = 40
-	aura.lifetime = 0.8
-	aura.emitting = false
-	aura.local_coords = false
-	var q := QuadMesh.new()
-	q.size = Vector2(0.18, 0.18)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = preload("res://assets/textures/particle_soft.png")
-	q.material = m
-	aura.mesh = q
-	aura.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	aura.emission_sphere_radius = 0.7
-	aura.direction = Vector3.UP
-	aura.spread = 30.0
-	aura.initial_velocity_min = 0.6
-	aura.initial_velocity_max = 2.0
-	aura.gravity = Vector3(0, 1.5, 0)
-	aura.color = Color(1.0, 0.25, 0.1)
+	aura = Fx.make_fury_aura()
 	aura.position = Vector3(0, 1.0, 0)
 	add_child(aura)
+	_aura_sparks = aura.get_child(0)
 
 
 # --- input & control ----------------------------------------------------------------------
@@ -358,6 +337,7 @@ func _tick(delta: float) -> void:
 	if Effects.in_gas(global_position):
 		_wish *= 0.65   # tear gas: coughing, half blind
 	aura.emitting = fury >= FURY_MAX or attack_name == "musou" and state == State.ATTACK
+	_aura_sparks.emitting = aura.emitting
 	_update_lock()
 
 	var can_act := state in [State.IDLE, State.MOVE]
@@ -739,6 +719,7 @@ func _on_death(_h: Dictionary) -> void:
 	hp_changed.emit(0.0, max_hp)
 	_set_trail(false)
 	aura.emitting = false
+	_aura_sparks.emitting = false
 
 
 func _fade_out() -> void:
