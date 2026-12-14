@@ -4,8 +4,12 @@ extends Level
 ## searchlight towers watch the approach; the main gate in the south wall only opens once they are
 ## dark. Inside the walls: the courtyard, three cell blocks (Ilya Sorn is in block C, to the north),
 ## the kennels and the warden's house. The town's houses crowd round the outside of the walls.
+## Behind the north wall lies the way out for the breakout: the work gate opens onto the exercise yard,
+## the quarry road runs north through the lower town (Mill Street crosses it; the garrison's barracks
+## and the stone yard flank it) to the quarry halt, where the rebels' train waits. Wire fences seal the
+## lower town off from the approach until the breakout.
 
-const H := 80.0
+const BOUNDS_P := Rect2(-90, -196, 180, 276)   # x -90..90, z -196..80
 const WALL_S := 30.0      # south wall (with the gate)
 const WALL_N := -62.0
 const WALL_X := 50.0
@@ -18,50 +22,81 @@ const BLOCKS := [
 ]
 const KENNELS := [Vector3(-40, 0, 66), Vector3(40, 0, 20), Vector3(-38, 0, -32)]
 const WARDEN_HOUSE := Vector3(30, 0, -50)
+const NORTH_GATE := Vector3(0, 0, -62)         # the work gate, opened for the breakout
+const YARD := Rect2(-50, -112, 100, 46)        # the exercise yard behind the north wall
+const ROADBLOCKS := [Vector3(0, 0, -108), Vector3(0, 0, -146), Vector3(0, 0, -172)]
+const HALT := Vector3(0, 0, -184)
+## Street entrances: the approach and the town in the south (used until the breakout), the lower town's
+## in the north (used after it).
+const SOUTH_SPAWNS := [Vector3(-84, 0, 66), Vector3(84, 0, 66), Vector3(-40, 0, 40), Vector3(40, 0, 44),
+	Vector3(-40, 0, -50), Vector3(40, 0, -30), Vector3(0, 0, -56)]
+const NORTH_SPAWNS := [Vector3(-86, 0, -147), Vector3(86, 0, -147), Vector3(-56, 0, -192), Vector3(56, 0, -192),
+	Vector3(-46, 0, -168), Vector3(46, 0, -168), Vector3(60, 0, -126), Vector3(-70, 0, -126)]
 
 const P_OPEN := [
-	Rect2(-50, 31, 100, 49),          # approach (outside the south wall)
-	Rect2(-48, -60, 96, 88),          # courtyard
-	Rect2(-8, 22, 16, 16),            # gateway
-	Rect2(-80, 60, 160, 14),          # town road (east-west, south of the approach)
+	Rect2(-50, 31, 100, 49),          # 0 approach (outside the south wall)
+	Rect2(-48, -60, 96, 88),          # 1 courtyard
+	Rect2(-8, 22, 16, 16),            # 2 gateway
+	Rect2(-90, 60, 180, 14),          # 3 town road (east-west, south of the approach)
+	Rect2(-8, -70, 16, 12),           # 4 work gate
+	YARD,                             # 5 exercise yard
+	Rect2(-8, -196, 16, 84),          # 6 quarry road (north-south)
+	Rect2(-90, -152, 180, 10),        # 7 Mill Street (west-east)
+	Rect2(20, -138, 50, 22),          # 8 garrison barracks yard
+	Rect2(-78, -138, 50, 22),         # 9 stone yard
+	Rect2(-60, -196, 120, 24),        # 10 quarry halt
+	Rect2(-50, -172, 8, 20),          # 11 chapel lane
+	Rect2(42, -172, 8, 20),           # 12 coal lane
 ]
-const P_STREETS := [Rect2(-8, 30, 16, 50), Rect2(-80, 60, 160, 14), Rect2(-8, -40, 16, 66)]
+const P_STREETS := [Rect2(-8, 30, 16, 50), Rect2(-90, 60, 180, 14), Rect2(-8, -40, 16, 66),
+	Rect2(-8, -196, 16, 84), Rect2(-90, -152, 180, 10), Rect2(-50, -172, 8, 20), Rect2(42, -172, 8, 20)]
 
 var cell_doors: Array = []          # [Node3D door part or null] per block
 var block_nodes: Array = []
 var searchlights: Array = []        # {tower: Watchtower, lamp: Node3D}
+var north_doors: Array[Node3D] = []
+var north_body: StaticBody3D
+var _north_cells: Array[Vector2i] = []
 
 
 func build() -> void:
-	_init_world(H, 1952)
+	_init_world_rect(BOUNDS_P, 1952)
 	steps = false
 	gate_pos = GATE
 	streets = P_STREETS
 	open_rects = P_OPEN
-	facing_rects = [P_OPEN[3], P_OPEN[0]]
+	facing_rects = [P_OPEN[3], P_OPEN[0], P_OPEN[5], P_OPEN[6], P_OPEN[7], P_OPEN[8], P_OPEN[9], P_OPEN[10]]
 	fill_names = ["bld_block_a", "bld_block_b", "bld_house_a", "bld_house_b", "bld_house_c", "bld_shop"]
 	player_start = Vector3(0, 0, 72)
-	spawns = [Vector3(-74, 0, 66), Vector3(74, 0, 66), Vector3(-40, 0, 40), Vector3(40, 0, 44),
-		Vector3(-40, 0, -50), Vector3(40, 0, -30), Vector3(0, 0, -56)]
+	spawns = SOUTH_SPAWNS
 	map_areas = [[Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), Color(0.22, 0.2, 0.24, 0.9)],
-		[P_OPEN[0], Color(0.26, 0.24, 0.2, 0.8)]]
-	# the whole compound is off limits to the town's houses
+		[P_OPEN[0], Color(0.26, 0.24, 0.2, 0.8)], [YARD, Color(0.24, 0.22, 0.22, 0.85)],
+		[P_OPEN[8], Color(0.26, 0.24, 0.2, 0.85)], [P_OPEN[9], Color(0.3, 0.28, 0.26, 0.85)],
+		[P_OPEN[10], Color(0.25, 0.3, 0.35, 0.8)]]
+	# the whole compound is off limits to the town's houses, and so are the wire fences
 	_footprints.append(Rect2(-WALL_X - 2, WALL_N - 2, WALL_X * 2 + 4, WALL_S - WALL_N + 4))
+	for sx in [-1.0, 1.0]:
+		_footprints.append(Rect2(WALL_X if sx > 0 else -bounds.end.x, -68, bounds.end.x - WALL_X, 4))
 	_p_ground()
 	_p_walls()
 	_p_blocks()
 	_p_approach()
+	_p_north()
 	_fill_city()
 	_p_lamps()
 	_bounds()
 
 
 func _p_ground() -> void:
-	ground(Rect2(-H - 60, -H - 60, H * 2 + 120, H * 2 + 120), 0.0, "cobblestone", 5.0, Color(0.62, 0.6, 0.6))
+	ground(bounds.grow(60.0), 0.0, "cobblestone", 5.0, Color(0.62, 0.6, 0.6))
 	ground(Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), 0.04, "gravel", 5.0, Color(0.56, 0.54, 0.52))
 	ground(P_OPEN[0], 0.04, "dirt", 6.0, Color(0.5, 0.47, 0.44))
 	for s in P_STREETS:
 		ground(s, 0.05, "concrete", 6.0, Color(0.7, 0.68, 0.66))
+	ground(YARD, 0.04, "gravel", 5.0, Color(0.5, 0.48, 0.47))
+	for i in [8, 9]:
+		ground(P_OPEN[i], 0.045, "dirt", 6.0, Color(0.5, 0.47, 0.44))
+	ground(P_OPEN[10], 0.045, "gravel", 5.0, Color(0.56, 0.54, 0.52))
 
 
 func _p_walls() -> void:
@@ -72,8 +107,27 @@ func _p_walls() -> void:
 	for z in range(int(WALL_N) + 5, int(WALL_S), 10):
 		for sx in [-1.0, 1.0]:
 			place("prison_wall", Vector3(sx * WALL_X, 0, z), 90.0)
-	for x in range(-45, 50, 10):
-		place("prison_wall", Vector3(x, 0, WALL_N), 0.0)
+	for x in [13.0, 23.0, 33.0, 43.0]:     # the north wall, with the work gate in the middle
+		for sx in [-1.0, 1.0]:
+			place("prison_wall", Vector3(sx * x, 0, WALL_N), 0.0)
+	var ng := place("prison_gate", NORTH_GATE, 180.0, false)
+	var pp: Dictionary = AssetMeta.PROPS
+	if pp.has("prison_gate"):
+		for bx in pp["prison_gate"]["boxes"]:
+			if absf(float(bx.c[0])) > 5.5:
+				add_box(NORTH_GATE, 180.0, Vector3(bx.c[0], bx.c[1], bx.c[2]), Vector3(bx.s[0], bx.s[1], bx.s[2]))
+	else:
+		for sx in [-1.0, 1.0]:
+			add_box(NORTH_GATE, 180.0, Vector3(sx * 6.8, 4.5, 0), Vector3(2.6, 9, 6))
+	for side in [["door_L", -1.0], ["door_R", 1.0]]:
+		var d := ng.find_child(side[0], true, false) as Node3D
+		if d:
+			d.set_meta("swing", d.rotation.y + side[1] * deg_to_rad(-105.0))
+			north_doors.append(d)
+	north_body = StaticBody3D.new()
+	north_body.collision_layer = 1
+	add_child(north_body)
+	_north_cells = add_box(NORTH_GATE, 0.0, Vector3(0, 4, 0), Vector3(10.4, 8, 1.2), north_body)
 	# the gate: posts collide, the doors are opened by the mission
 	var g := place("prison_gate", GATE, 0.0, false)
 	var props: Dictionary = AssetMeta.PROPS   # not constant-folded: the prop may not be built yet
@@ -151,6 +205,84 @@ func _p_approach() -> void:
 	# regime banners on the wall
 	for x in [-23.0, 23.0]:
 		_banner(Vector3(x, 5.0, WALL_S + 0.6), 0.0, false)
+
+
+## The work gate swings open: the way out for the breakout.
+func open_north_gate() -> void:
+	for d in north_doors:
+		var t := d.create_tween()
+		t.tween_property(d, "rotation:y", float(d.get_meta("swing")), 2.5).set_trans(Tween.TRANS_SINE)
+	if north_body:
+		north_body.queue_free()
+		north_body = null
+	for c in _north_cells:
+		astar.set_point_solid(c, false)
+	Fx.dust(NORTH_GATE + Vector3(0, 0, -2), 3.0)
+
+
+## Behind the north wall: the wire that seals off the lower town, the exercise yard, the garrison's
+## barracks, the stone yard and the quarry halt with the rebels' train.
+func _p_north() -> void:
+	# wire from the prison's north corners to the edges of the town
+	for sx in [-1.0, 1.0]:
+		var x := WALL_X + 3.0
+		while x < bounds.end.x:
+			place("barbed_fence", Vector3(sx * x, 0, -66), 0.0)
+			x += 6.0
+	# the exercise yard: wire round it (gaps to the lanes of the town), towers, a guard post
+	for sx in [-1.0, 1.0]:
+		for z in [-69.0, -75.0, -81.0, -93.0, -99.0, -105.0]:
+			place("barbed_fence", Vector3(sx * YARD.end.x, 0, z), 90.0)
+		for x in [11.0, 17.0, 23.0, 29.0, 35.0, 41.0, 47.0]:
+			place("barbed_fence", Vector3(sx * x, 0, YARD.position.y), 0.0)
+	for p in [Vector3(-44, 0, -106), Vector3(44, 0, -72)]:
+		add_tower(p)
+	add_building("guard_house", Vector3(40, 0, -100), 270.0)
+	place("kennel", Vector3(-40, 0, -74), 180.0)
+	for c in [["sandbags", Vector3(-6, 0, -76), 0.0], ["sandbags", Vector3(6, 0, -76), 0.0],
+			["barricade", Vector3(-14, 0, -92), 20.0], ["barricade", Vector3(16, 0, -86), -15.0],
+			["crate", Vector3(-30, 0, -96), 10.0], ["bench", Vector3(-24, 0, -70), 0.0],
+			["bench", Vector3(24, 0, -70), 0.0], ["rubble", Vector3(30, 0, -90), 0.0]]:
+		place(c[0], c[1], c[2])
+	# roadblocks on the quarry road (the garrison mans them when the breakout starts)
+	for r in ROADBLOCKS:
+		for sx in [-1.0, 1.0]:
+			place("barricade", r + Vector3(sx * 4.5, 0, 2), 0.0)
+			place("sandbags", r + Vector3(sx * 6.5, 0, -2), 0.0)
+		place("hedgehog", r + Vector3(0, 0, -5), 30.0)
+	# the garrison's barracks yard
+	var b: Rect2 = P_OPEN[8]
+	for t in [[Vector3(30, 0, -131), 0.0], [Vector3(44, 0, -131), 0.0], [Vector3(58, 0, -131), 0.0]]:
+		place("tent", t[0], t[1])
+	for c in [["apc", Vector3(62, 0, -121), 90.0], ["crate", Vector3(26, 0, -120), 0.0],
+			["crate", Vector3(27.2, 0, -119), 30.0], ["booth", Vector3(22, 0, -134), 0.0]]:
+		place(c[0], c[1], c[2])
+	add_tower(Vector3(b.end.x - 3, 0, b.position.y + 3))
+	# the stone yard: heaps of quarry stone and coal for the prison's stoves
+	for h in [[Vector3(-68, 0, -130), 0.0], [Vector3(-54, 0, -122), 60.0], [Vector3(-38, 0, -130), 20.0]]:
+		place("coal_pile", h[0], h[1])
+	for c in [["steel_beams", Vector3(-62, 0, -119), 90.0], ["rubble", Vector3(-46, 0, -134), 0.0]]:
+		place(c[0], c[1], c[2])
+	# the quarry halt: a siding along the edge of the town with the rebels' train, a signal box
+	var x := bounds.position.x + 2.0
+	while x < bounds.end.x:
+		place("rail_track", Vector3(x + 6.0, 0, -190), 0.0, false)
+		x += 12.0
+	for w in [-40.0, -28.0, 30.0, 42.0]:
+		place("rail_wagon", Vector3(w, 0, -190), 0.0)
+	for c in [["booth", Vector3(-20, 0, -178), 0.0], ["crate", Vector3(20, 0, -178), 15.0],
+			["crate", Vector3(21.2, 0, -177), 40.0], ["car_wreck", Vector3(-46, 0, -180), 70.0],
+			["coal_pile", Vector3(50, 0, -180), 0.0]]:
+		place(c[0], c[1], c[2])
+	barrel_spots.append_array([Vector3(-20, 0, -100), Vector3(20, 0, -144), Vector3(-30, 0, -180),
+		Vector3(40, 0, -122)])
+	add_speaker(Vector3(-9, 0, -128), 90.0)
+	add_speaker(Vector3(9, 0, -160), -90.0)
+	for z in [-120.0, -136.0, -160.0]:
+		add_lamp(Vector3(-7.4, 0, z), 90.0, int(z) % 16 == 0)
+		add_lamp(Vector3(7.4, 0, z), -90.0, false)
+	for x2 in [-40.0, 40.0]:
+		add_lamp(Vector3(x2, 0, -142.6), 0.0, true)
 
 
 func _p_lamps() -> void:

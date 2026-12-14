@@ -1,7 +1,8 @@
 extends BattleBase
-## Stage 1: The Foundry. The morning before the uprising. Liberate the three workshops of the
+## Stage 1: The Foundry. The morning before the uprising. Liberate the six workshops of the
 ## ironworks (the workers rise with you), deal with the spotter balloon and its mortars, accept a
-## duel at the crossing, stop the sappers from blowing up the blast furnace, and defeat Overseer Brask.
+## duel at the crossing, stop the sappers from blowing up the blast furnace while the garrison's relief
+## columns pour in through the Ore Yard behind it, and defeat Overseer Brask.
 
 enum Phase { WORKSHOPS, SAPPERS, BOSS, WON, LOST }
 
@@ -10,6 +11,11 @@ const WORKSHOPS := [
 	{"id": "cast", "name": "Casting Shop", "pos": FoundryLevel.CAST, "commander": "Foreman Adler",
 		"kind": "checkpoint"},
 	{"id": "yard", "name": "Rail Yard", "pos": FoundryLevel.YARD, "commander": "Captain Rusk", "kind": "barracks"},
+	{"id": "coke", "name": "Coke Ovens", "pos": FoundryLevel.COKE, "commander": "Foreman Grell",
+		"kind": "checkpoint"},
+	{"id": "ore", "name": "Ore Yard", "pos": FoundryLevel.ORE, "commander": "Major Halder", "kind": "barracks"},
+	{"id": "quarter", "name": "Workers' Quarter", "pos": FoundryLevel.QUARTER, "commander": "Overseer Dask",
+		"kind": "camp"},
 ]
 const SQUADS := [
 	# position, size, mix (grunt, rifle, shield, flamer, riot, dog)
@@ -23,7 +29,29 @@ const SQUADS := [
 	[Vector3(0, 0, -38), 10, [0.8, 0.3, 0.5, 0.15]],
 	[Vector3(-14, 0, -62), 8, [0.8, 0.2, 0.6]],
 	[Vector3(14, 0, -62), 8, [0.8, 0.2, 0.6]],
+	# the railway east and the coke road
+	[Vector3(60, 0, 9), 10, [1.0, 0.2, 0.1]],
+	[Vector3(85, 0, 9), 12, [1.0, 0.2, 0.1, 0.0, 0.0, 0.2]],
+	[Vector3(85, 0, -30), 10, [1.0, 0.2, 0.2]],
+	[Vector3(85, 0, 50), 10, [1.0, 0.2, 0.1]],
+	# Coke Ovens
+	[Vector3(100, 0, -76), 10, [1.0, 0.3, 0.2, 0.1]],
+	[Vector3(112, 0, -44), 10, [1.0, 0.2, 0.2]],
+	# north road and the Ore Yard
+	[Vector3(-26, 0, -100), 10, [1.0, 0.2, 0.2]],
+	[Vector3(40, 0, -100), 10, [1.0, 0.2, 0.2]],
+	[Vector3(-40, 0, -126), 12, [1.0, 0.2, 0.3]],
+	[Vector3(30, 0, -124), 12, [1.0, 0.3, 0.2, 0.1]],
+	[Vector3(4, 0, -106), 10, [1.0, 0.2, 0.4]],
+	# Workers' Quarter and the gate road
+	[Vector3(60, 0, 67), 10, [1.0, 0.2, 0.1, 0.0, 0.0, 0.2]],
+	[Vector3(108, 0, 67), 10, [1.0, 0.2, 0.1]],
+	[Vector3(126, 0, 30), 8, [1.0, 0.2, 0.0, 0.0, 0.3]],
 ]
+## Relief columns of the second front: they march in from the north when the sappers go to work and
+## again when Brask takes the field. [spawn, size]
+const RELIEF := [[Vector3(-40, 0, -140), 14], [Vector3(56, 0, -140), 14], [Vector3(85, 0, -140), 12],
+	[Vector3(-76, 0, -100), 12], [Vector3(140, 0, -100), 12]]
 const CROSSING := Vector3(0, 0, 9)
 
 var balloon: SpotterBalloon
@@ -75,19 +103,22 @@ func _setup_stage() -> void:
 		o.captured.connect(_on_workshop_captured)
 		outposts.append(o)
 	for s in SQUADS:
-		_spawn_squad(s[0], s[1], s[2], false)
+		queue_squad(s[0], s[1], s[2])
+	wake_squads()
 	balloon = SpotterBalloon.new()
 	balloon.name = "SpotterBalloon"
 	add_child(balloon)
 	balloon.setup(level, FoundryLevel.WINCH, [Vector3(26, 0, -50), Vector3(0, 0, -40), Vector3(0, 0, -10),
-		Vector3(26, 0, 0), Vector3(50, 0, 10), Vector3(26, 0, 20), Vector3(0, 0, 25), Vector3(-25, 0, 9),
-		Vector3(0, 0, -30)])
+		Vector3(26, 0, 0), Vector3(50, 0, 10), Vector3(85, 0, 9), Vector3(108, 0, -50), Vector3(85, 0, -100),
+		Vector3(26, 0, -110), Vector3(26, 0, 20), Vector3(0, 0, 25), Vector3(-25, 0, 9), Vector3(0, 0, -30)])
 	balloon.destroyed.connect(func():
 		_balloon_down = true
 		_radio("The balloon's gone! Their mortars are blind now."))
 	civilians.use_models(["worker_a", "worker_b"])
 	civilians.scatter([FoundryLevel.MILL + Vector3(-8, 0, 10), FoundryLevel.CAST + Vector3(-8, 0, -10),
-		FoundryLevel.YARD + Vector3(10, 0, 12), Vector3(-26, 0, 30), Vector3(26, 0, -20), Vector3(-26, 0, -30)], 24)
+		FoundryLevel.YARD + Vector3(10, 0, 12), Vector3(-26, 0, 30), Vector3(26, 0, -20), Vector3(-26, 0, -30),
+		FoundryLevel.QUARTER + Vector3(-10, 0, 10), FoundryLevel.QUARTER + Vector3(10, 0, -10), Vector3(96, 0, 39),
+		FoundryLevel.COKE + Vector3(-10, 0, 18), FoundryLevel.ORE + Vector3(-20, 0, 8), Vector3(60, 0, 67)], 40)
 	civilians.crowd([Vector3(-14, 0, 64), Vector3(14, 0, 62)], 6)
 	bonus = [["Bring down the spotter balloon", false], ["Save the blast furnace", false],
 		["Win the duel at the crossing", false]]
@@ -104,25 +135,29 @@ func intro_done() -> void:
 		_:
 			Game.talk("player", "The workers have waited long enough. Today they put down their tools - and pick us up!")
 	_radio("Morning, comrade. The Directorate has turned the ironworks into a barracks and the workers into slaves.")
-	_radio("Free the three workshops and the workers will rise with you. Watch that balloon - it calls in mortars.")
-	Game.say("Liberate the three workshops of the ironworks.", Game.COL_GOLD)
+	_radio("Free the six workshops and the workers will rise with you. Watch that balloon - it calls in mortars.")
+	Game.say("Liberate the six workshops of the ironworks.", Game.COL_GOLD)
 
 
 func intro_data() -> Dictionary:
-	return {"pts": [Vector3(30, 40, -96), Vector3(18, 26, -70), Vector3(-10, 18, -40), Vector3(-28, 14, 0),
-			Vector3(-12, 12, 36), Vector3(6, 7, 80)],
-		"looks": [FoundryLevel.FURNACE + Vector3(0, 12, 0), FoundryLevel.FURNACE + Vector3(0, 8, 0),
-			Vector3(0, 4, -20), Vector3(0, 2, 10), Vector3(0, 1.5, 50), Vector3(0, 1.5, 64)],
+	return {"pts": [Vector3(-40, 44, -150), Vector3(10, 34, -128), Vector3(30, 28, -90), Vector3(96, 26, -84),
+			Vector3(100, 22, -10), Vector3(96, 18, 60), Vector3(40, 12, 76), Vector3(6, 7, 84)],
+		"looks": [FoundryLevel.ORE + Vector3(0, 2, 0), FoundryLevel.FURNACE + Vector3(0, 12, 0),
+			FoundryLevel.FURNACE + Vector3(0, 8, 0), FoundryLevel.COKE + Vector3(10, 4, 0),
+			FoundryLevel.YARD + Vector3(0, 2, 0), FoundryLevel.QUARTER + Vector3(0, 2, 0), Vector3(0, 1.5, 50),
+			Vector3(0, 1.5, 64)],
 		"title": "THE FOUNDRY", "subtitle": "Ironworks District  -  the morning before the uprising",
 		"lines": [["brask", "Shift three, to the furnace! Anyone who stops working answers to me!", "broadcast"],
-			["brask", "The Directorate needs steel. You will give it - or you will give your hands.", "broadcast"]],
-		"broadcast": true, "duration": 16.0}
+			["brask", "The Directorate needs steel. You will give it - or you will give your hands.", "broadcast"],
+			["brask", "The coke shift, the ore gangs, the quarter - every hand to the furnace!", "broadcast"]],
+		"broadcast": true, "duration": 24.0}
 
 
 func _set_objective() -> void:
 	match phase:
 		Phase.WORKSHOPS:
-			Game.objective_changed.emit("Liberate the workshops of the ironworks  (%d/3)" % captured)
+			Game.objective_changed.emit("Liberate the workshops of the ironworks  (%d/%d)" % [captured,
+					WORKSHOPS.size()])
 		Phase.SAPPERS:
 			Game.objective_changed.emit("Stop the sappers - defuse the charges on the blast furnace  (%d/3)" % _defused)
 		Phase.BOSS:
@@ -147,7 +182,7 @@ func end_text(victory: bool) -> String:
 
 
 func result_lines() -> Array:
-	return [["Workshops liberated", "%d / 3" % captured], ["Charges defused", "%d / 3" % _defused]]
+	return [["Workshops liberated", "%d / %d" % [captured, WORKSHOPS.size()]], ["Charges defused", "%d / 3" % _defused]]
 
 
 # --- mission flow -----------------------------------------------------------------------------------------------
@@ -164,11 +199,14 @@ func _on_workshop_captured(o: Outpost) -> void:
 	Sfx.play("crowd_cheer", null, -10.0, 1.0, 0.05)
 	if captured == 1:
 		Game.talk("worker", "Brothers, down tools! Pick up the hammers - the overseers are running!")
-	if captured >= 3:
+	if captured >= WORKSHOPS.size():
 		_start_sappers()
+	elif captured == WORKSHOPS.size() - 1:
+		_radio("%s is ours. One workshop left - then Brask has nowhere to hide!" % o.title)
 	else:
 		_radio(["%s is free! The workers are pouring out of the halls." % o.title,
-			"%s is ours. Two shifts down, one to go!" % o.title][captured - 1])
+			"%s is ours. The whole shift is downing tools!" % o.title,
+			"%s is free. Word is spreading through the works!" % o.title][(captured - 1) % 3])
 
 
 func _start_sappers() -> void:
@@ -191,6 +229,25 @@ func _start_sappers() -> void:
 			e.home = p + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 	_spawn_named(Enemy.Kind.OFFICER, FoundryLevel.FURNACE + Vector3(-6, 0, 14), "Sapper Captain Lenz")
 	_sapper_t = 120.0
+	_relief(3, "The garrison's relief is coming through the Ore Yard - hold the furnace!")
+
+
+## The second front: `n` relief columns march from the north entrances on the furnace.
+func _relief(n: int, line: String) -> void:
+	var cols := RELIEF.duplicate()
+	cols.shuffle()
+	var sent := 0
+	for c in cols:
+		var room := enemy_room()
+		if sent >= n or room < 8:
+			break
+		if is_instance_valid(player) and (c[0] as Vector3).distance_to(player.global_position) < SPAWN_MIN_DIST * 0.8:
+			continue
+		march(c[0], mini(c[1], room), wave_mix(), FoundryLevel.FURNACE + Vector3(0, 0, 18))
+		sent += 1
+	if sent > 0:
+		Sfx.play("whistle", null, -6.0, 0.9, 0.0)
+		_radio(line)
 
 
 func _on_charge_defused(_c: PlantedCharge) -> void:
@@ -232,6 +289,7 @@ func _start_boss() -> void:
 	_spawn_boss("brask", FoundryLevel.FURNACE + Vector3(0, 0, 12))
 	_spawn_squad(FoundryLevel.FURNACE + Vector3(-8, 0, 16), 8, [0.6, 0.2, 1.0], false)
 	_spawn_squad(FoundryLevel.FURNACE + Vector3(8, 0, 16), 8, [0.6, 0.2, 1.0], false)
+	_relief(4, "Brask has called in the whole garrison - columns on the north road and in the Ore Yard!")
 	if not Game.skip_cutscenes:
 		await cine.boss_entrance(boss)
 		if ended or not is_instance_valid(boss):

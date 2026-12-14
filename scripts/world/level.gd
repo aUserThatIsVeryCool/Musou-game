@@ -1,22 +1,39 @@
 class_name Level
 extends Node3D
 ## Builds the city of Kaldor from the generated props: streets, plazas, the
-## four outposts, the walled Ministry district, collision and the A* grid
-## used by the AI. The layout is deterministic (fixed random seed).
+## nine outposts, the walled Ministry district, the river with its bridges, collision and the A*
+## grid used by the AI. The layout is deterministic (fixed random seed).
 ## The other stages (stages/*_level.gd) extend this class and build their own maps with the same
-## helpers; they set the instance values below (half size, streets, spawn points, start).
+## helpers; they set the instance values below (bounds, streets, spawn points, start).
+##
+## Kaldor, south to north: the workers' quarter on the south bank of the Kalda (the rebels' camp),
+## three bridges, the quay with Bridge Square, the old centre (Market Street, Unity Plaza, Foundry
+## Street, the Ministry behind its wall). West of the centre the Tenements (tall blocks, narrow
+## alleys round a courtyard) and the rail yard where an armoured train patrols; east the Old Market
+## (stalls and kiosks) and the park with the regime's parade ground.
 
-const HALF := 112.0
+const HALF := 176.0
+const BOUNDS := Rect2(-176, -112, 352, 288)
 const NAV_CELL := 2.0
 const AGENT_PAD := 0.55
+const PATH_LOOKAHEAD := 36     # cells the string pulling looks ahead along an A* path
+
+## The river Kalda between its quay walls, and the bridges over it.
+const RIVER := Rect2(-176, 120, 352, 18)
+const BRIDGES := [Rect2(-150, 118, 12, 22), Rect2(-9, 118, 18, 22), Rect2(138, 118, 12, 22)]
+const RAIL_X := [-168.0, -158.0, -148.0]   # the rail yard's three tracks (north-south)
+const TRAIN_TRACK := 1                      # the armoured train runs on the middle one
+const PARADE := Rect2(112, -100, 52, 46)    # the parade ground's paving
+const TRIBUNE_POS := Vector3(138, 0, -101)
+const MARKET_SQ := Rect2(120, -14, 48, 44)
 
 ## Areas that must stay free of buildings: Rect2(x_min, z_min, width, depth).
 const OPEN := [
-	Rect2(-10, -62, 20, 184),    # Avenue of the Revolution (north-south)
-	Rect2(-112, 31, 224, 18),    # Market Street (east-west)
-	Rect2(-112, -34, 224, 18),   # Foundry Street (east-west)
+	Rect2(-10, -62, 20, 238),    # Avenue of the Revolution (north-south, over the Avenue Bridge to the camp)
+	Rect2(-176, 31, 352, 18),    # Market Street (east-west)
+	Rect2(-176, -34, 352, 18),   # Foundry Street (east-west)
 	Rect2(-28, -6, 56, 34),      # Unity Plaza
-	Rect2(-32, 76, 64, 40),      # rebel camp
+	Rect2(-32, 76, 64, 32),      # Bridge Square
 	Rect2(-55, -34, 11, 83),     # west alley
 	Rect2(44, -34, 11, 83),      # east alley
 	Rect2(-94, 22, 36, 36),      # West Checkpoint
@@ -24,26 +41,58 @@ const OPEN := [
 	Rect2(-94, -43, 36, 36),     # Labor Camp 7
 	Rect2(58, -43, 36, 36),      # Iron Guard Barracks
 	Rect2(-66, -114, 132, 60),   # Ministry district (walled)
+	Rect2(-176, 108, 352, 12),   # the quay (north bank)
+	Rect2(-176, 120, 352, 18),   # the river
+	Rect2(-176, 138, 352, 9),    # the south bank
+	Rect2(-36, 147, 72, 29),     # rebel camp
+	Rect2(-176, -112, 80, 78),   # rail yard
+	Rect2(-96, -112, 10, 78),    # Depot Road
+	Rect2(86, -112, 10, 78),     # Park Road
+	Rect2(96, -112, 80, 78),     # the park and the parade ground
+	Rect2(-147, -16, 6, 47),     # Tenements: Stair Alley (north)
+	Rect2(-176, 4, 64, 6),       # Tenements: Laundry Alley (east-west)
+	Rect2(-147, 49, 6, 59),      # Tenements: Well Alley (south, through the courtyard to the bridge)
+	Rect2(-162, 60, 36, 36),     # Tenement Yard
+	Rect2(-126, 75, 94, 6),      # Weavers' Lane (Tenements to Bridge Square)
+	Rect2(32, 75, 144, 6),       # Stall Row (Bridge Square to the Old Market)
+	Rect2(141, 49, 6, 59),       # Fish Lane (Market Street to the East Bridge)
+	Rect2(120, -14, 48, 44),     # Old Market square
 ]
 const STREETS := [
-	Rect2(-10, -54, 20, 130), Rect2(-112, 31, 224, 18), Rect2(-112, -34, 224, 18),
-	Rect2(-55, -16, 11, 47), Rect2(44, -16, 11, 47),
+	Rect2(-10, -54, 20, 130), Rect2(-176, 31, 352, 18), Rect2(-176, -34, 352, 18),
+	Rect2(-55, -16, 11, 47), Rect2(44, -16, 11, 47), Rect2(-176, 108, 352, 12), Rect2(-176, 138, 352, 9),
+	Rect2(-10, 147, 20, 29), Rect2(-96, -112, 10, 78), Rect2(86, -112, 10, 78), Rect2(-147, -16, 6, 47),
+	Rect2(-176, 4, 64, 6), Rect2(-147, 49, 6, 59), Rect2(-126, 75, 94, 6), Rect2(32, 75, 144, 6),
+	Rect2(141, 49, 6, 59), Rect2(-150, 118, 12, 22), Rect2(-9, 118, 18, 22), Rect2(138, 118, 12, 22),
 ]
 const BASES := [
+	{"id": "bridge", "name": "Bridgehead", "pos": Vector3(0, 0, 92), "commander": "Captain Varga",
+		"kind": "checkpoint", "strength": 40},
 	{"id": "west", "name": "West Checkpoint", "pos": Vector3(-76, 0, 40), "commander": "Captain Hessler",
 		"kind": "checkpoint"},
 	{"id": "east", "name": "East Checkpoint", "pos": Vector3(76, 0, 40), "commander": "Captain Ostrova",
+		"kind": "checkpoint"},
+	{"id": "tenements", "name": "Tenement Yard", "pos": Vector3(-144, 0, 78), "commander": "Lieutenant Pell",
+		"kind": "camp"},
+	{"id": "market", "name": "Old Market", "pos": Vector3(144, 0, 8), "commander": "Quartermaster Dorn",
 		"kind": "checkpoint"},
 	{"id": "camp", "name": "Labor Camp 7", "pos": Vector3(-76, 0, -25), "commander": "Commissar Dragan",
 		"kind": "camp"},
 	{"id": "barracks", "name": "Iron Guard Barracks", "pos": Vector3(76, 0, -25), "commander": "Colonel Brandt",
 		"kind": "barracks"},
+	{"id": "depot", "name": "Rail Depot", "pos": Vector3(-116, 0, -72), "commander": "Major Kobel",
+		"kind": "barracks"},
+	{"id": "parade", "name": "Parade Ground", "pos": Vector3(138, 0, -74), "commander": "Colonel Strakh",
+		"kind": "barracks"},
 ]
+## Street entrances at the edge of the city where the Directorate's columns march in.
 const SPAWNS := [
-	Vector3(-104, 0, 40), Vector3(104, 0, 40), Vector3(-104, 0, -25), Vector3(104, 0, -25),
-	Vector3(-49, 0, -28), Vector3(49, 0, -28), Vector3(0, 0, -47),
+	Vector3(-172, 0, -25), Vector3(172, 0, -25), Vector3(-172, 0, 40), Vector3(172, 0, 40),
+	Vector3(-172, 0, 114), Vector3(172, 0, 114), Vector3(-91, 0, -108), Vector3(91, 0, -108),
+	Vector3(-138, 0, -108), Vector3(150, 0, -108), Vector3(-172, 0, 7), Vector3(172, 0, 78),
+	Vector3(-172, 0, 142), Vector3(172, 0, 142), Vector3(-49, 0, -28), Vector3(49, 0, -28), Vector3(0, 0, -47),
 ]
-const PLAYER_START := Vector3(0, 0, 96)
+const PLAYER_START := Vector3(0, 0, 160)
 const MINISTRY_POS := Vector3(0, 0, -99)
 const STATUE_POS := Vector3(0, 0, -72)
 const GATE_POS := Vector3(0, 0, -55)
@@ -68,6 +117,12 @@ const NO_COLLISION := ["rail_track", "searchlight", "balloon"]
 static var steps := true
 
 var half := HALF
+## Playable area: Rect2(x_min, z_min, width, depth). The navigation grid covers exactly this.
+var bounds := BOUNDS
+var nav_w := 0
+var nav_h := 0
+## District-specific building sets for the city fill: [[Rect2, names, small names (optional)], ...]
+var fill_zones: Array = []
 var streets: Array = STREETS
 var spawns: Array = SPAWNS
 var player_start := PLAYER_START
@@ -75,7 +130,7 @@ var player_start := PLAYER_START
 var map_areas: Array = []
 ## City fill: buildings never overlap these rects and turn their fronts towards the facing rects.
 var open_rects: Array = OPEN
-var facing_rects: Array = STREETS + [OPEN[3], OPEN[4]]
+var facing_rects: Array = STREETS + [OPEN[3], OPEN[4], OPEN[23], OPEN[27]]
 var fill_names: Array = FILL_BUILDINGS
 var astar := AStarGrid2D.new()
 var nav_size := 0
@@ -99,6 +154,8 @@ var towers: Array[Watchtower] = []
 var destructibles: Array = []   # Destructible: loudspeakers, billboards, doors, winches ...
 var gate_open := false
 var gate_pos := GATE_POS         # the stage's gate (Kaldor: the Ministry gate)
+var train: Node3D                # Kaldor: the armoured train in the rail yard (ArmouredTrain)
+var water_mats: Array[StandardMaterial3D] = []
 var _scenes: Dictionary = {}
 var _footprints: Array = []   # [Rect2] of placed buildings
 var _gate_cells: Array[Vector2i] = []
@@ -106,16 +163,32 @@ var _tex: Dictionary = {}
 
 
 func build() -> void:
-	_init_world(HALF, 1917)
+	_init_world_rect(BOUNDS, 1917)
 	steps = true
 	map_areas = [[Rect2(-66, -114, 132, 60), Color(0.32, 0.1, 0.09, 0.55)],
-		[Rect2(-28, -6, 56, 34), Color(0.3, 0.28, 0.27, 0.9)], [Rect2(-20, -108, 40, 21), Color(0.45, 0.12, 0.1)]]
+		[Rect2(-28, -6, 56, 34), Color(0.3, 0.28, 0.27, 0.9)], [Rect2(-20, -108, 40, 21), Color(0.45, 0.12, 0.1)],
+		[RIVER, Color(0.12, 0.2, 0.26, 0.95)], [Rect2(-176, -112, 80, 78), Color(0.24, 0.21, 0.18, 0.85)],
+		[Rect2(96, -112, 80, 78), Color(0.16, 0.22, 0.13, 0.85)], [PARADE, Color(0.3, 0.28, 0.27, 0.9)],
+		[MARKET_SQ, Color(0.33, 0.27, 0.2, 0.85)], [Rect2(-162, 60, 36, 36), Color(0.26, 0.24, 0.22, 0.85)],
+		[Rect2(-36, 147, 72, 29), Color(0.25, 0.3, 0.35, 0.8)]]
+	fill_zones = [
+		[Rect2(-176, -16, 64, 124), ["bld_block_b", "bld_block_a", "bld_block_b", "bld_block_c"],
+			["bld_house_b", "bld_house_a"]],
+		[Rect2(112, -16, 64, 124), ["bld_shop", "bld_house_a", "bld_house_b", "bld_house_c", "bld_shop"],
+			["bld_shop", "bld_house_c", "bld_house_a"]],
+		[Rect2(-176, 138, 352, 38), ["bld_house_a", "bld_house_b", "bld_house_c", "bld_shop"]],
+	]
 	_ground()
+	_river()
 	_ministry_district()
 	_camp()
 	_plaza()
 	for b in BASES:
 		_base_decor(b)
+	_rail_yard()
+	_park()
+	_market()
+	_tenements()
 	_fill_city()
 	_street_props()
 	_loudspeakers()
@@ -124,7 +197,13 @@ func build() -> void:
 
 ## Empty map of the given half size: props root, collision body, navigation grid.
 func _init_world(h: float, seed_: int) -> void:
-	half = h
+	_init_world_rect(Rect2(-h, -h, h * 2.0, h * 2.0), seed_)
+
+
+## Empty map covering `r` (x, z extent; need not be square or centred on the origin).
+func _init_world_rect(r: Rect2, seed_: int) -> void:
+	bounds = r
+	half = maxf(r.size.x, r.size.y) * 0.5
 	rng.seed = seed_
 	props_root = Node3D.new()
 	props_root.name = "Props"
@@ -133,8 +212,10 @@ func _init_world(h: float, seed_: int) -> void:
 	body.name = "Collision"
 	body.collision_layer = 1
 	add_child(body)
-	nav_size = int(half * 2.0 / NAV_CELL)
-	astar.region = Rect2i(0, 0, nav_size, nav_size)
+	nav_w = int(ceilf(r.size.x / NAV_CELL))
+	nav_h = int(ceilf(r.size.y / NAV_CELL))
+	nav_size = maxi(nav_w, nav_h)
+	astar.region = Rect2i(0, 0, nav_w, nav_h)
 	astar.cell_size = Vector2(NAV_CELL, NAV_CELL)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -367,8 +448,8 @@ func _mark_rect(center: Vector3, size: Vector3, rot_deg: float, solid: bool) -> 
 	var a := -deg_to_rad(rot_deg)
 	var c0 := world_to_cell(center - Vector3(r, 0, r))
 	var c1 := world_to_cell(center + Vector3(r, 0, r))
-	for x in range(maxi(c0.x, 0), mini(c1.x, nav_size - 1) + 1):
-		for y in range(maxi(c0.y, 0), mini(c1.y, nav_size - 1) + 1):
+	for x in range(maxi(c0.x, 0), mini(c1.x, nav_w - 1) + 1):
+		for y in range(maxi(c0.y, 0), mini(c1.y, nav_h - 1) + 1):
 			var w := cell_to_world(Vector2i(x, y)) - center
 			var lx := w.x * cos(a) + w.z * sin(a)
 			var lz := -w.x * sin(a) + w.z * cos(a)
@@ -379,15 +460,16 @@ func _mark_rect(center: Vector3, size: Vector3, rot_deg: float, solid: bool) -> 
 
 
 func world_to_cell(p: Vector3) -> Vector2i:
-	return Vector2i(floori((p.x + half) / NAV_CELL), floori((p.z + half) / NAV_CELL))
+	return Vector2i(floori((p.x - bounds.position.x) / NAV_CELL), floori((p.z - bounds.position.y) / NAV_CELL))
 
 
 func cell_to_world(c: Vector2i) -> Vector3:
-	return Vector3(c.x * NAV_CELL - half + NAV_CELL * 0.5, 0.0, c.y * NAV_CELL - half + NAV_CELL * 0.5)
+	return Vector3(c.x * NAV_CELL + bounds.position.x + NAV_CELL * 0.5, 0.0,
+			c.y * NAV_CELL + bounds.position.y + NAV_CELL * 0.5)
 
 
 func _solid(c: Vector2i) -> bool:
-	if c.x < 0 or c.y < 0 or c.x >= nav_size or c.y >= nav_size:
+	if c.x < 0 or c.y < 0 or c.x >= nav_w or c.y >= nav_h:
 		return true
 	return astar.is_point_solid(c)
 
@@ -425,11 +507,12 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var ids := astar.get_id_path(a, b, true)
 	if ids.is_empty():
 		return out
-	# string pulling: keep only the waypoints needed to avoid walls
+	# string pulling: keep only the waypoints needed to avoid walls. The look-ahead is bounded, so a
+	# long march across the city costs a few hundred cheap line checks, not the square of its length.
 	var cur := from
 	var i := 0
 	while i < ids.size():
-		var j := ids.size() - 1
+		var j := mini(ids.size() - 1, i + PATH_LOOKAHEAD)
 		while j > i:
 			if line_clear(cur, cell_to_world(ids[j])):
 				break
@@ -480,22 +563,140 @@ func _ground_plane(rect: Rect2, y: float, texture: String, tile: float, tint := 
 
 
 func _ground() -> void:
-	_ground_plane(Rect2(-HALF - 60, -HALF - 60, HALF * 2 + 120, HALF * 2 + 120), 0.0, "cobblestone", 5.0,
-			Color(0.85, 0.82, 0.8))
+	var b := bounds.grow(60.0)
+	var tint := Color(0.85, 0.82, 0.8)
+	# the land north and south of the Kalda (the river runs below in its channel)
+	_ground_plane(Rect2(b.position.x, b.position.y, b.size.x, RIVER.position.y - b.position.y), 0.0, "cobblestone",
+			5.0, tint)
+	_ground_plane(Rect2(b.position.x, RIVER.end.y, b.size.x, b.end.y - RIVER.end.y), 0.0, "cobblestone", 5.0, tint)
 	for s in STREETS:
-		_ground_plane(s, 0.03, "asphalt", 6.0)
+		if not (s as Rect2).intersects(RIVER):
+			_ground_plane(s, 0.03, "asphalt", 6.0)
 	_ground_plane(Rect2(-28, -6, 56, 34), 0.06, "plaza_tiles", 8.0)
 	_ground_plane(Rect2(-60, -110, 120, 54), 0.06, "plaza_tiles", 8.0, Color(0.9, 0.88, 0.86))
-	_ground_plane(Rect2(-32, 76, 64, 40), 0.06, "dirt", 6.0, Color(0.72, 0.66, 0.6))
-	for b in BASES:
-		var p: Vector3 = b.pos
+	_ground_plane(Rect2(-32, 76, 64, 32), 0.05, "plaza_tiles", 8.0, Color(0.8, 0.78, 0.76))
+	_ground_plane(Rect2(-36, 147, 72, 29), 0.06, "dirt", 6.0, Color(0.72, 0.66, 0.6))
+	for bs in BASES:
+		var p: Vector3 = bs.pos
+		if bs.id in ["bridge", "market", "parade"]:
+			continue   # paved squares
 		_ground_plane(Rect2(p.x - 17, p.z - 17, 34, 34), 0.05, "dirt", 6.0, Color(0.68, 0.64, 0.6))
 
 
+## A box of stone / concrete (quay walls, bridge decks, piers) with a world-aligned texture.
+func _slab(center: Vector3, size: Vector3, texture: String, tile: float, tint := Color.WHITE,
+		shadow := true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex(texture)
+	m.albedo_color = tint
+	m.roughness = 0.92
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / tile
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mi.material_override = m
+	mi.position = center
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	props_root.add_child(mi)
+	return mi
+
+
+## The Kalda: dark water in a stone channel, railings along both quays, three bridges.
+func _river() -> void:
+	var b := bounds.grow(60.0)
+	var water := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(b.size.x, RIVER.size.y)
+	water.mesh = pm
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.09, 0.14, 0.16)
+	wm.roughness = 0.06
+	wm.metallic = 0.3
+	wm.metallic_specular = 0.7
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.04
+	var nt := NoiseTexture2D.new()
+	nt.width = 256
+	nt.height = 256
+	nt.seamless = true
+	nt.as_normal_map = true
+	nt.bump_strength = 2.0
+	nt.noise = n
+	wm.normal_enabled = true
+	wm.normal_texture = nt
+	wm.normal_scale = 0.6
+	wm.uv1_scale = Vector3(b.size.x / 14.0, RIVER.size.y / 14.0, 1.0)
+	water.material_override = wm
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.position = Vector3(b.get_center().x, -1.15, RIVER.get_center().y)
+	add_child(water)
+	water_mats.append(wm)
+	var flow := create_tween().set_loops()   # the current drifts slowly west
+	flow.tween_property(wm, "uv1_offset", Vector3(1.0, 0.0, 0.0), 120.0).from(Vector3.ZERO)
+	# quay walls down to the water, with a coping stone along the top
+	for z in [RIVER.position.y, RIVER.end.y]:
+		var inward := 1.0 if z == RIVER.position.y else -1.0
+		_slab(Vector3(b.get_center().x, -1.3, z + inward * 0.4), Vector3(b.size.x, 2.6, 0.8), "concrete", 3.0,
+				Color(0.62, 0.6, 0.58), false)
+	# no walking into the river
+	_mark_rect(Vector3(RIVER.get_center().x, 0, RIVER.get_center().y), Vector3(RIVER.size.x, 1, RIVER.size.y - 0.4),
+			0.0, true)
+	# bridges: deck, piers, parapets
+	for br in BRIDGES:
+		var r := br as Rect2
+		var c := Vector3(r.get_center().x, 0, r.get_center().y)
+		_slab(c + Vector3(0, -0.35, 0), Vector3(r.size.x, 0.8, r.size.y), "concrete", 3.0, Color(0.7, 0.68, 0.65))
+		_ground_plane(Rect2(r.position.x + 0.5, r.position.y, r.size.x - 1.0, r.size.y), 0.06, "asphalt", 6.0)
+		for pz in [RIVER.position.y + 6.0, RIVER.end.y - 6.0]:
+			_slab(Vector3(c.x, -1.4, pz), Vector3(r.size.x - 1.0, 2.0, 1.8), "concrete", 3.0, Color(0.55, 0.53, 0.5),
+					false)
+		_mark_rect(c, Vector3(r.size.x - 2.0 * AGENT_PAD - 0.2, 1, RIVER.size.y + 2.0), 0.0, false)
+		for sx in [-1.0, 1.0]:
+			_railing_run(Vector3(c.x + sx * (r.size.x * 0.5 - 0.3), 0, r.position.y + 0.6),
+					Vector3(c.x + sx * (r.size.x * 0.5 - 0.3), 0, r.end.y - 0.6))
+	# railings along both quays, leaving the bridges open
+	for z in [RIVER.position.y - 0.25, RIVER.end.y + 0.25]:
+		var x0 := bounds.position.x - 30.0
+		var cuts: Array = BRIDGES.duplicate()
+		cuts.sort_custom(func(a, b2): return a.position.x < b2.position.x)
+		for br in cuts:
+			_railing_run(Vector3(x0, 0, z), Vector3((br as Rect2).position.x + 0.3, 0, z))
+			x0 = (br as Rect2).end.x - 0.3
+		_railing_run(Vector3(x0, 0, z), Vector3(bounds.end.x + 30.0, 0, z))
+
+
+## A straight railing from a to b: 10 m sections (the last one stretched to fit) and one collision box.
+func _railing_run(a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var length := d.length()
+	if length < 0.5:
+		return
+	var rot := rad_to_deg(atan2(-d.z, d.x))
+	var n := maxi(1, int(round(length / 10.0)))
+	var seg := length / n
+	for i in n:
+		var inst := place(_railing(), a + d * ((i + 0.5) / n), rot, false)
+		inst.scale.x = seg / 10.0
+	add_box((a + b) * 0.5, rot, Vector3(0, 0.6, 0), Vector3(length, 1.2, 0.5))
+
+
+func _railing() -> String:
+	return "quay_railing" if ResourceLoader.exists("res://assets/models/quay_railing.glb") else "barbed_fence"
+
+
 func _bounds() -> void:
-	var e := half + 1.0
-	for spec in [[Vector3(0, 5, -e), Vector3(half * 2 + 4, 10, 2)], [Vector3(0, 5, e), Vector3(half * 2 + 4, 10, 2)],
-			[Vector3(-e, 5, 0), Vector3(2, 10, half * 2 + 4)], [Vector3(e, 5, 0), Vector3(2, 10, half * 2 + 4)]]:
+	var b := bounds
+	var c := b.get_center()
+	for spec in [[Vector3(c.x, 5, b.position.y - 1.0), Vector3(b.size.x + 4, 10, 2)],
+			[Vector3(c.x, 5, b.end.y + 1.0), Vector3(b.size.x + 4, 10, 2)],
+			[Vector3(b.position.x - 1.0, 5, c.y), Vector3(2, 10, b.size.y + 4)],
+			[Vector3(b.end.x + 1.0, 5, c.y), Vector3(2, 10, b.size.y + 4)]]:
 		add_box(Vector3.ZERO, 0.0, spec[0], spec[1], null, false)
 
 
@@ -609,6 +810,124 @@ func _base_decor(b: Dictionary) -> void:
 	barrel_spots.append(p + Vector3(-sx * 9, 0, -4))
 
 
+# --- the new districts --------------------------------------------------------------------------------------
+
+## A prop if its model has been built, else a stand-in that has (e.g. "tree" -> "tree_dead").
+func _have(n: String, fallback: String) -> String:
+	return n if ResourceLoader.exists("res://assets/models/%s.glb" % n) else fallback
+
+
+## North-west: the rail yard. Three tracks run north-south; freight wagons stand on the outer two as
+## cover, the armoured train shuttles up and down the middle one. The Rail Depot (an outpost) holds the
+## yard's east side in front of the locomotive shed.
+func _rail_yard() -> void:
+	_ground_plane(Rect2(-176, -112, 80, 78), 0.04, "gravel", 5.0, Color(0.58, 0.54, 0.5))
+	for x in RAIL_X:
+		var z := -112.0
+		while z < -34.0:
+			place("rail_track", Vector3(x, 0, z + 6.0), 90.0, false)
+			z += 12.0
+	for w in [[0, -100.0], [0, -86.0], [0, -58.0], [2, -96.0], [2, -72.0], [2, -48.0], [0, -44.0]]:
+		place("rail_wagon", Vector3(RAIL_X[w[0]], 0, w[1]), 90.0)
+	add_building("factory_hall", Vector3(-116, 0, -101), 180.0)    # locomotive shed
+	var clutter := [
+		["coal_pile", Vector3(-138, 0, -46), 10.0], ["coal_pile", Vector3(-139, 0, -100), 80.0],
+		["steel_beams", Vector3(-136, 0, -62), 90.0], ["steel_beams", Vector3(-139, 0, -80), 90.0],
+		["crate", Vector3(-137, 0, -70), 10.0], ["crate", Vector3(-137.6, 0, -71.2), 40.0],
+		["booth", Vector3(-140, 0, -56), 0.0], ["barrel", Vector3(-100, 0, -46), 0.0],
+		["rubble", Vector3(-104, 0, -40), 20.0], ["car_wreck", Vector3(-91, 0, -70), 5.0],
+	]
+	for c in clutter:
+		place(c[0], c[1], c[2])
+	place("smokestack", Vector3(-100, 0, -110), 0.0)
+	barrel_spots.append_array([Vector3(-136, 0, -86), Vector3(-104, 0, -58)])
+	var t := ArmouredTrain.new()
+	t.name = "ArmouredTrain"
+	add_child(t)
+	t.setup(self, RAIL_X[TRAIN_TRACK], -104.0, -40.0)
+	train = t
+	for z in [-96.0, -64.0]:
+		add_lamp(Vector3(-131, 0, z), 90.0, z > -80.0)
+
+
+## North-east: the park and the regime's parade ground: a paved square in front of the reviewing stand,
+## flags on both sides, lawns and avenues of trees round it.
+func _park() -> void:
+	_ground_plane(Rect2(96, -112, 80, 78), 0.04, "dirt", 5.0, Color(0.42, 0.5, 0.32))
+	_ground_plane(PARADE, 0.06, "plaza_tiles", 6.0, Color(0.82, 0.8, 0.78))
+	for r in [Rect2(96, -50, 80, 5), Rect2(108, -112, 4, 62), Rect2(166, -112, 4, 62)]:
+		_ground_plane(r, 0.05, "gravel", 4.0, Color(0.66, 0.62, 0.56))
+	add_building(_have("tribune", "booth"), TRIBUNE_POS, 0.0)
+	for x in [116.0, 126.0, 150.0, 160.0]:
+		ministry_flags.append(place("flag_regime", Vector3(x, 0, -101), 0.0))
+	for z in [-92.0, -80.0, -68.0, -58.0]:
+		ministry_flags.append(place("flag_regime", Vector3(PARADE.position.x - 1.5, 0, z), 90.0))
+		ministry_flags.append(place("flag_regime", Vector3(PARADE.end.x + 1.5, 0, z), -90.0))
+	# avenues of trees along the paths, groves in the corners
+	var tree := _have("tree", "tree_dead")
+	var spots: Array = []
+	for z in range(-106, -52, 9):
+		spots.append(Vector3(104, 0, z))
+		spots.append(Vector3(173, 0, z))
+	for x in range(100, 172, 9):
+		spots.append(Vector3(x, 0, -40))
+		spots.append(Vector3(x + 4, 0, -45 + (x % 2)))
+	for i in 10:
+		spots.append(Vector3(rng.randf_range(98, 108), 0, rng.randf_range(-48, -38)))
+	for p in spots:
+		if PARADE.grow(2.0).has_point(Vector2(p.x, p.z)):
+			continue
+		var tr := place(tree, p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)), rng.randf_range(0, 360))
+		tr.scale = Vector3.ONE * rng.randf_range(0.85, 1.2)
+	for b in [[Vector3(112, 0, -47), 0.0], [Vector3(130, 0, -47), 0.0], [Vector3(150, 0, -47), 0.0]]:
+		place("bench", b[0], b[1])
+	for x in [118.0, 158.0]:
+		add_lamp(Vector3(x, 0, -52), 0.0, true)
+	_banner(TRIBUNE_POS + Vector3(-7, 7.5, 2.6), 0.0, false)
+	_banner(TRIBUNE_POS + Vector3(7, 7.5, 2.6), 0.0, false)
+
+
+## East: the Old Market. Rows of stalls round the square (the Directorate's quartermasters hold it as an
+## outpost), more along Stall Row; kiosks and crates everywhere.
+func _market() -> void:
+	_ground_plane(MARKET_SQ, 0.05, "cobblestone", 4.0, Color(0.86, 0.78, 0.68))
+	var stall := _have("market_stall", "kiosk")
+	for z in range(-8, 28, 5):
+		place(stall, Vector3(MARKET_SQ.position.x + 2.4, 0, z), 90.0)
+		place(stall, Vector3(MARKET_SQ.end.x - 2.4, 0, z), -90.0)
+	for x in range(128, 164, 6):
+		place(stall, Vector3(x, 0, MARKET_SQ.position.y + 2.2), 0.0)
+		if absf(x - 144) > 4:
+			place(stall, Vector3(x, 0, MARKET_SQ.end.y - 2.2), 180.0)
+	for x in range(40, 176, 7):
+		if x > 138 and x < 150:
+			continue
+		place(stall, Vector3(x, 0, 74.4), 0.0)
+	for k in [[Vector3(118, 0, 33), 0.0], [Vector3(170, 0, 47), 0.0], [Vector3(150, 0, 83), 0.0]]:
+		place("kiosk", k[0], k[1])
+	for c in [["crate", Vector3(126, 0, -3), 15.0], ["crate", Vector3(127, 0, -1.8), 40.0],
+			["crate", Vector3(162, 0, 18), 0.0], ["barrel", Vector3(161, 0, 20), 0.0],
+			["car_wreck", Vector3(130, 0, 40), 80.0], ["rubble", Vector3(158, 0, 36), 0.0]]:
+		place(c[0], c[1], c[2])
+	barrel_spots.append_array([Vector3(126, 0, 24), Vector3(100, 0, 79)])
+	for x in [60.0, 92.0, 124.0, 160.0]:
+		add_lamp(Vector3(x, 0, 80.4), 180.0, int(x) % 64 == 60)
+
+
+## West: the Tenements. Tall blocks with narrow alleys between them (the city fill puts the blocks up)
+## round an inner courtyard - the Tenement Yard outpost.
+func _tenements() -> void:
+	_ground_plane(Rect2(-162, 60, 36, 36), 0.04, "cobblestone", 4.0, Color(0.62, 0.6, 0.58))
+	for c in [["rubble", Vector3(-144, 0, 22), 10.0], ["car_wreck", Vector3(-160, 0, 7), 90.0],
+			["crate", Vector3(-144, 0, -8), 30.0], ["barricade", Vector3(-144, 0, 52), 0.0],
+			["rubble", Vector3(-118, 0, 78), 90.0], ["barricade", Vector3(-88, 0, 78), 90.0],
+			["coal_pile", Vector3(-158, 0, 92), 0.0], ["barrel", Vector3(-128, 0, 64), 0.0]]:
+		place(c[0], c[1], c[2])
+	barrel_spots.append_array([Vector3(-144, 0, 2), Vector3(-60, 0, 78)])
+	for z in [-6.0, 20.0, 56.0, 100.0]:
+		add_lamp(Vector3(-141.4, 0, z), -90.0, z > 50.0)
+
+
 # --- city fill ------------------------------------------------------------------------------------------------
 
 func _overlaps_open(r: Rect2) -> bool:
@@ -640,22 +959,33 @@ func _fill_city() -> void:
 	var offsets := [Vector2.ZERO, Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3),
 		Vector2(4, 4), Vector2(-4, 4), Vector2(4, -4), Vector2(-4, -4), Vector2(6, 0), Vector2(-6, 0),
 		Vector2(0, 6), Vector2(0, -6)]
+	seed(rng.seed)   # the fill shuffles with the global generator: same city every time ...
 	for pass_i in 2:
 		var step := 16.0 if pass_i == 0 else 11.0
-		var start := -half + 8.0 + (0.0 if pass_i == 0 else 5.0)
-		var z := start
-		while z < half:
-			var x := start
-			while x < half:
+		var off := 8.0 + (0.0 if pass_i == 0 else 5.0)
+		var z := bounds.position.y + off
+		while z < bounds.end.y:
+			var x := bounds.position.x + off
+			while x < bounds.end.x:
 				_try_building(Vector3(x, 0, z), offsets, pass_i == 1)
 				x += step
 			z += step
+	randomize()   # ... but not the same battle
 
 
 func _try_building(c: Vector3, offsets: Array, small_only: bool) -> void:
 	var names := fill_names.duplicate()
+	var small := ["bld_house_a", "bld_house_b", "bld_house_c", "bld_shop"]
+	for z in fill_zones:
+		if (z[0] as Rect2).has_point(Vector2(c.x, c.z)):
+			names = (z[1] as Array).duplicate()
+			if z.size() > 2:
+				small = z[2]
+			break
 	if small_only:
-		names = ["bld_house_a", "bld_house_b", "bld_house_c", "bld_shop"]
+		names = small.duplicate()
+	if names.is_empty():
+		return
 	names.shuffle()
 	for off in offsets:
 		var pos := c + Vector3(off.x, 0, off.y)
@@ -669,8 +999,8 @@ func _try_building(c: Vector3, offsets: Array, small_only: bool) -> void:
 				w = d
 				d = tmp
 			var r := Rect2(pos.x - w / 2 - 1.2, pos.z - d / 2 - 1.2, w + 2.4, d + 2.4)
-			if pos.x - w / 2 < -half - 6 or pos.x + w / 2 > half + 6 or pos.z - d / 2 < -half - 6 \
-					or pos.z + d / 2 > half + 6:
+			if pos.x - w / 2 < bounds.position.x - 6 or pos.x + w / 2 > bounds.end.x + 6 \
+					or pos.z - d / 2 < bounds.position.y - 6 or pos.z + d / 2 > bounds.end.y + 6:
 				continue
 			if _overlaps_open(r):
 				continue
@@ -728,12 +1058,14 @@ func _street_props() -> void:
 	# lamps along the avenue
 	var z := -44.0
 	var i := 0
-	while z < 74.0:
+	while z < 107.0:
 		for side in [-1.0, 1.0]:
 			if z > -6.0 and z < 28.0:
 				continue
 			if z > 30.0 and z < 50.0:
 				continue
+			if z > 76.0 and z < 108.0 and side < 0.0:
+				continue   # Bridge Square: only the east side
 			place("lamp", Vector3(side * 9.2, 0, z), -90.0 * side)
 			if i % 2 == 0 and side > 0:
 				var l := OmniLight3D.new()
@@ -745,6 +1077,15 @@ func _street_props() -> void:
 				lamp_lights.append(l)
 		z += 16.0
 		i += 1
+	# lamps along both quays
+	var x := -168.0
+	i = 0
+	while x < 170.0:
+		if not BRIDGES.any(func(br): return absf((br as Rect2).get_center().x - x) < 12.0):
+			add_lamp(Vector3(x, 0, 118.6), 0.0, i % 3 == 0)
+			add_lamp(Vector3(x + 12.0, 0, 139.4), 180.0, i % 3 == 1)
+		x += 24.0
+		i += 1
 	# wrecks, rubble and roadblocks give the streets some cover
 	var clutter := [
 		["car_wreck", Vector3(-5, 0, 62), 15.0], ["rubble", Vector3(5, 0, 55), 0.0],
@@ -755,14 +1096,28 @@ func _street_props() -> void:
 		["barricade", Vector3(4, 0, -36), 0.0], ["hedgehog", Vector3(-6, 0, -44), 10.0],
 		["car_wreck", Vector3(-49, 0, 8), 5.0], ["rubble", Vector3(49, 0, 14), 40.0],
 		["crate", Vector3(-48, 0, -8), 15.0], ["crate", Vector3(50, 0, 22), 40.0],
-		["car_wreck", Vector3(-96, 0, 34), 80.0], ["car_wreck", Vector3(98, 0, -20), 100.0],
-		["rubble", Vector3(-100, 0, -30), 0.0], ["rubble", Vector3(100, 0, 44), 0.0],
+		["car_wreck", Vector3(-104, 0, 34), 80.0], ["car_wreck", Vector3(106, 0, -20), 100.0],
+		["rubble", Vector3(-112, 0, -30), 0.0], ["rubble", Vector3(110, 0, 44), 0.0],
+		["car_wreck", Vector3(-150, 0, 40), 85.0], ["rubble", Vector3(160, 0, -22), 30.0],
+		["car_wreck", Vector3(-70, 0, 112), 95.0], ["rubble", Vector3(80, 0, 114), 0.0],
+		["car_wreck", Vector3(-110, 0, 142), 85.0], ["crate", Vector3(60, 0, 143), 20.0],
+		["tram", Vector3(-40, 0, 114), 0.0], ["bench", Vector3(40, 0, 117), 180.0],
+		["bench", Vector3(-100, 0, 117), 180.0], ["car_wreck", Vector3(-150, 0, -25), 90.0],
 	]
 	for c in clutter:
 		place(c[0], c[1], c[2])
+	# the Directorate's posts at the north ends of the bridges: sandbags and hedgehogs, a gap to pass
+	for br in BRIDGES:
+		var bx := (br as Rect2).get_center().x
+		var w := (br as Rect2).size.x
+		place("sandbags", Vector3(bx - w * 0.3, 0, 115.0), 180.0)
+		place("sandbags", Vector3(bx + w * 0.3, 0, 115.0), 180.0)
+		place("hedgehog", Vector3(bx - w * 0.5 - 2.0, 0, 112.0), 20.0)
+		place("hedgehog", Vector3(bx + w * 0.5 + 2.0, 0, 112.0), 60.0)
 	barrel_spots.append(Vector3(-24, 0, 37))
 	barrel_spots.append(Vector3(24, 0, -29))
 	barrel_spots.append(Vector3(-3, 0, 48))
+	barrel_spots.append(Vector3(14, 0, 113))
 
 
 # --- events ------------------------------------------------------------------------------------------------------
@@ -837,7 +1192,9 @@ func _loudspeakers() -> void:
 		var sx := -1.0 if p.x < 0 else 1.0
 		spots.append([p + Vector3(-sx * 14, 0, -15), 90.0 * sx])
 	spots.append_array([[Vector3(-24, 0, 26), 135.0], [Vector3(24, 0, -4), -45.0], [Vector3(8.8, 0, 60), -90.0],
-		[Vector3(-8.8, 0, -20), 90.0], [Vector3(-20, 0, -62), 180.0], [Vector3(20, 0, -62), 180.0]])
+		[Vector3(-8.8, 0, -20), 90.0], [Vector3(-20, 0, -62), 180.0], [Vector3(20, 0, -62), 180.0],
+		[Vector3(-141.6, 0, 30), -90.0], [Vector3(141.6, 0, 60), 90.0], [Vector3(-60, 0, 108.6), 0.0],
+		[Vector3(60, 0, 108.6), 0.0], [Vector3(-132, 0, -40), 90.0], [Vector3(114, 0, -50), 0.0]])
 	for sp in spots:
 		var n := place("loudspeaker", sp[0], sp[1])
 		speakers.append({"node": n, "pos": sp[0], "active": true, "ministry": (sp[0] as Vector3).z < GATE_POS.z})

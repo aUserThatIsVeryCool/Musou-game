@@ -1,7 +1,9 @@
 extends BattleBase
-## Stage 3: Radio Kaldor, at dusk. Fight up the Boulevard of Unity and take the two relay stations,
-## then hold the plaza in front of the broadcasting house while Dana puts Ilya's call to rise on the
-## air. Colonel Kreutz, the Iron Guard's champion, answers the broadcast himself - with a duel.
+## Stage 3: Radio Kaldor, at dusk. Fight up the Boulevard of Unity and take the two relay stations and
+## the three strongpoints that cover them (the Old Arcades, the Press House and the Tram Depot - which
+## also stops the armoured tram), then hold the plaza in front of the broadcasting house while Dana puts
+## Ilya's call to rise on the air and the Iron Guard storms in over the Mast Field. Colonel Kreutz, the
+## Iron Guard's champion, answers the broadcast himself - with a duel.
 
 enum Phase { RELAYS, HOLD, BOSS, WON, LOST }
 
@@ -9,6 +11,12 @@ const RELAYS := [
 	{"id": "relay_w", "name": "West Relay", "pos": RadioLevel.RELAY_W, "commander": "Signals Major Oster",
 		"kind": "checkpoint"},
 	{"id": "relay_e", "name": "East Relay", "pos": RadioLevel.RELAY_E, "commander": "Captain Wendt", "kind": "camp"},
+	{"id": "arcades", "name": "Old Arcades", "pos": RadioLevel.ARCADES, "commander": "Lieutenant Sobel",
+		"kind": "camp"},
+	{"id": "press", "name": "Press House", "pos": RadioLevel.PRESS, "commander": "Censor Grau",
+		"kind": "checkpoint"},
+	{"id": "depot", "name": "Tram Depot", "pos": RadioLevel.DEPOT, "commander": "Captain Lorenz",
+		"kind": "barracks"},
 ]
 const SQUADS := [
 	# position, size, mix (grunt, rifle, shield, flamer, riot, dog)
@@ -24,18 +32,43 @@ const SQUADS := [
 	[Vector3(0, 0, -46), 10, [0.6, 0.3, 0.5, 0.0, 0.6]],
 	[Vector3(-58, 0, -28), 7, [1.0, 0.4, 0.2]],
 	[Vector3(29, 0, 34), 6, [1.0, 0.3, 0.0, 0.0, 0.0, 0.4]],
+	# the Old Arcades and the arcade lane
+	[Vector3(-50, 0, 54), 10, [1.0, 0.2, 0.1]],
+	[Vector3(-110, 0, 48), 10, [1.0, 0.2, 0.1, 0.0, 0.2]],
+	[Vector3(-90, 0, 7), 12, [1.0, 0.2, 0.2]],
+	# the Press House and the ring road
+	[Vector3(-96, 0, -28), 10, [1.0, 0.3, 0.2]],
+	[Vector3(-100, 0, -84), 10, [1.0, 0.2, 0.2, 0.1]],
+	[Vector3(-40, 0, -84), 10, [1.0, 0.2, 0.3]],
+	[Vector3(40, 0, -84), 10, [1.0, 0.2, 0.3]],
+	# the Tram Depot, the mast road and the depot lane
+	[Vector3(90, 0, 7), 12, [1.0, 0.2, 0.1, 0.0, 0.2]],
+	[Vector3(56, 0, 44), 10, [1.0, 0.2, 0.1]],
+	[Vector3(78, 0, -40), 10, [1.0, 0.3, 0.2]],
+	[Vector3(100, 0, -28), 10, [1.0, 0.2, 0.2, 0.0, 0.3]],
+	# the Mast Field
+	[Vector3(-30, 0, -112), 12, [1.0, 0.3, 0.3]],
+	[Vector3(30, 0, -112), 12, [1.0, 0.3, 0.3, 0.1]],
 ]
-const HOLD_TIME := 90.0
+const HOLD_TIME := 120.0
 const HOLD_R := 9.0
 const DUEL_AT := Vector3(0, 0, -44)
 const WAVES := [
-	# seconds into the broadcast, spawn, size, mix
-	[4.0, Vector3(-76, 0, -28), 7, [1.0, 0.3, 0.3, 0.0, 0.4]],
-	[18.0, Vector3(76, 0, -28), 8, [1.0, 0.3, 0.3, 0.1, 0.5]],
-	[32.0, Vector3(-32, 0, -76), 7, [0.6, 0.2, 0.4, 0.0, 0.8, 0.3]],
-	[46.0, Vector3(76, 0, -28), 8, [1.0, 0.4, 0.4, 0.2, 0.4]],
-	[60.0, Vector3(-76, 0, -28), 9, [0.8, 0.3, 0.6, 0.1, 0.6, 0.3]],
-	[74.0, Vector3(34, 0, -50), 8, [0.6, 0.3, 0.6, 0.2, 0.8]],
+	# seconds into the broadcast, entrance, size, mix: columns march on the transmitter from every side,
+	# the heaviest over the Mast Field behind the broadcasting house
+	[2.0, Vector3(-40, 0, -130), 14, [1.0, 0.2, 0.2, 0.0, 0.3]],
+	[8.0, Vector3(120, 0, -28), 12, [1.0, 0.3, 0.3, 0.0, 0.4]],
+	[16.0, Vector3(40, 0, -130), 14, [1.0, 0.3, 0.3, 0.1, 0.5]],
+	[24.0, Vector3(-120, 0, -84), 12, [1.0, 0.2, 0.2, 0.0, 0.3]],
+	[32.0, Vector3(-40, 0, -130), 14, [0.6, 0.2, 0.4, 0.0, 0.8, 0.3]],
+	[42.0, Vector3(120, 0, -84), 12, [1.0, 0.4, 0.4, 0.2, 0.4]],
+	[52.0, Vector3(40, 0, -130), 16, [1.0, 0.2, 0.2, 0.0, 0.3]],
+	[62.0, Vector3(-120, 0, -28), 12, [0.8, 0.3, 0.6, 0.1, 0.6, 0.3]],
+	[72.0, Vector3(-40, 0, -130), 16, [1.0, 0.2, 0.3, 0.1, 0.4]],
+	[82.0, Vector3(120, 0, -28), 12, [0.6, 0.3, 0.6, 0.2, 0.8]],
+	[92.0, Vector3(40, 0, -130), 16, [1.0, 0.2, 0.3, 0.1, 0.4]],
+	[102.0, Vector3(-120, 0, -84), 14, [0.8, 0.3, 0.5, 0.1, 0.6]],
+	[110.0, Vector3(-40, 0, -130), 14, [1.0, 0.3, 0.3, 0.1, 0.5]],
 ]
 
 var dana: Ally
@@ -67,7 +100,7 @@ func _start_allies() -> int:
 
 
 func _fire_spots() -> Array:
-	return [Vector3(-5, 0, 20), Vector3(60, 0, 8)]
+	return [Vector3(-5, 0, 20), Vector3(60, 0, -28)]
 
 
 func _burning_spots() -> Array:
@@ -87,14 +120,16 @@ func _setup_stage() -> void:
 		o.captured.connect(_on_relay_captured)
 		outposts.append(o)
 	for s in SQUADS:
-		_spawn_squad(s[0], s[1], s[2], false)
+		queue_squad(s[0], s[1], s[2])
+	wake_squads()
 	_spawn_named(Enemy.Kind.OFFICER, Vector3(0, 0, -50), "Major Ilona Brandt")
 	for d in level.destructibles:
 		if d.kind == "billboard":
 			_billboards_total += 1
 	civilians.scatter([Vector3(-20, 0, 60), Vector3(20, 0, 56), Vector3(-8, 0, 30), Vector3(8, 0, -6),
 		Vector3(-40, 0, 7), Vector3(40, 0, 7), Vector3(-29, 0, -10), Vector3(29, 0, 30), Vector3(0, 0, -30),
-		Vector3(-60, 0, -28), Vector3(60, 0, -28)], 40)
+		Vector3(-60, 0, -28), Vector3(60, 0, -28), Vector3(-100, 0, 40), Vector3(-80, 0, 60), Vector3(-50, 0, 54),
+		Vector3(56, 0, 44), Vector3(100, 0, 7), Vector3(-100, 0, -28), Vector3(-90, 0, -84)], 56)
 	civilians.crowd([Vector3(-16, 0, 66), Vector3(16, 0, 66)], 10)
 	bonus = [["Tear down every propaganda billboard", false], ["Dana survives the broadcast", false],
 		["Beat Kreutz without leaving the ring", false]]
@@ -111,25 +146,29 @@ func intro_done() -> void:
 		_:
 			Game.talk("player", "Kaldor has listened to their lies long enough. Tonight it hears the truth!")
 	_radio("Dana here. The broadcasting house only goes out to the city through its two relay stations.")
-	_radio("Take the west and the east relay. Then I can get Ilya's broadcast on the air.")
-	Game.say("Take the two relay stations of Radio Kaldor.", Game.COL_GOLD)
+	_radio("Take both relays - and the Arcades, the Press House and the Tram Depot that guard them. Then I can get Ilya's broadcast on the air.")
+	Game.say("Take the relay stations of Radio Kaldor and the strongpoints round them.", Game.COL_GOLD)
 
 
 func intro_data() -> Dictionary:
-	return {"pts": [Vector3(30, 46, -100), Vector3(20, 30, -70), Vector3(-14, 20, -36), Vector3(-20, 14, 6),
+	return {"pts": [Vector3(-20, 50, -150), Vector3(30, 40, -110), Vector3(20, 30, -70), Vector3(80, 26, -20),
+			Vector3(60, 20, 30), Vector3(-14, 20, -36), Vector3(-70, 18, 10), Vector3(-60, 12, 60),
 			Vector3(-8, 10, 40), Vector3(4, 6, 84)],
-		"looks": [RadioLevel.RADIO_HOUSE + Vector3(0, 14, 0), RadioLevel.MAST + Vector3(0, 20, 0), Vector3(0, 4, -40),
-			Vector3(0, 2, -4), Vector3(0, 2, 40), Vector3(0, 1.5, 66)],
+		"looks": [RadioLevel.RADIO_HOUSE + Vector3(0, 14, 0), RadioLevel.MAST + Vector3(0, 20, 0),
+			RadioLevel.RADIO_HOUSE + Vector3(0, 8, 0), RadioLevel.DEPOT + Vector3(0, 2, 0), Vector3(0, 2, 7),
+			Vector3(0, 4, -40), RadioLevel.ARCADES + Vector3(0, 2, 0), Vector3(-20, 2, 54), Vector3(0, 2, 40),
+			Vector3(0, 1.5, 66)],
 		"title": "RADIO KALDOR", "subtitle": "Boulevard of Unity  -  dusk",
 		"lines": [["kreutz", "This is Radio Kaldor. The disturbances at the ironworks and Blackwater are over.", "broadcast"],
 			["kreutz", "Remain calm. Remain indoors. The Iron Guard has the city in hand.", "broadcast"]],
-		"broadcast": true, "duration": 16.0}
+		"broadcast": true, "duration": 24.0}
 
 
 func _set_objective() -> void:
 	match phase:
 		Phase.RELAYS:
-			Game.objective_changed.emit("Take the relay stations  (%d/2)" % captured)
+			Game.objective_changed.emit("Take the relay stations and their strongpoints  (%d/%d)" % [captured,
+					RELAYS.size()])
 		Phase.HOLD:
 			Game.objective_changed.emit("Hold the plaza - keep soldiers away from the transmitter  (%d %%)" %
 					int(100.0 * broadcast / HOLD_TIME))
@@ -159,7 +198,7 @@ func end_text(victory: bool) -> String:
 
 
 func result_lines() -> Array:
-	return [["Relay stations taken", "%d / 2" % captured],
+	return [["Relays and strongpoints taken", "%d / %d" % [captured, RELAYS.size()]],
 		["Broadcast sent", "%d %%" % int(100.0 * broadcast / HOLD_TIME)],
 		["Billboards torn down", "%d / %d" % [_billboards_down(), _billboards_total]]]
 
@@ -175,19 +214,24 @@ func _on_relay_captured(o: Outpost) -> void:
 	level.liberate_area(o.global_position, 40.0)
 	civilians.liberate(o.global_position, 45.0)
 	_spawn_allies(o.global_position, 3)
-	day.target = 0.12 * captured
+	day.target = 0.24 * captured / RELAYS.size()
 	Sfx.play("crowd_cheer", null, -10.0, 1.0, 0.05)
-	if captured >= 2:
+	if o.id == "depot" and is_instance_valid(level.train):
+		level.train.stop()
+		_radio("The depot crew have cut the power - their armoured tram is stuck where it stands!")
+	if captured >= RELAYS.size():
 		_start_hold()
-	else:
+	elif captured == RELAYS.size() - 1:
 		_radio("%s is ours! One more and the transmitter reaches the whole city." % o.title)
+	else:
+		_radio("%s is ours! %d to go." % [o.title, RELAYS.size() - captured])
 
 
 func _start_hold() -> void:
 	phase = Phase.HOLD
 	_set_objective()
 	day.target = 0.3
-	_radio("Both relays are ours! I'm going into the broadcasting house - keep them off the transmitter!")
+	_radio("The relays are ours! I'm going into the broadcasting house - keep them off the transmitter!")
 	await get_tree().create_timer(2.0, false).timeout
 	if ended:
 		return
@@ -236,15 +280,16 @@ func _hold_tick(delta: float) -> void:
 				_broadcast_line(int(m * 4.0))
 	while _wave < WAVES.size() and broadcast + 0.001 >= float(WAVES[_wave][0]):
 		var w: Array = WAVES[_wave]
-		var sq := _spawn_squad(w[1], w[2], w[3], false)
-		for e in sq:
-			e.home = RadioLevel.TRANSMIT + Vector3(randf_range(-5, 5), 0, randf_range(-2, 6))
+		var n := mini(int(w[2]), enemy_room())
+		if n >= 4:
+			march(w[1], n, w[3], RadioLevel.TRANSMIT + Vector3(0, 0, 4))
 		if _wave == 2:
 			_spawn_named(Enemy.Kind.OFFICER, w[1], "Captain Feliks Durm").home = RadioLevel.TRANSMIT
 		_wave += 1
 		if _wave % 2 == 0:
 			Sfx.play("whistle", null, -8.0, 1.0, 0.0)
-			Game.say("More soldiers are marching on the broadcasting house!", Game.COL_BAD)
+			Game.say("More soldiers are marching on the broadcasting house - %s!" % (
+				"over the Mast Field" if (w[1] as Vector3).z < -100.0 else "along the streets"), Game.COL_BAD)
 	if broadcast >= HOLD_TIME:
 		_broadcast_done()
 

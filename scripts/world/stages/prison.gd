@@ -1,9 +1,11 @@
 extends BattleBase
 ## Stage 2: Blackwater Prison, at night. Knock out the three searchlight towers (if a beam catches the
 ## hero the alarm goes off and the dogs are let loose), get through the gate, smash open the three cell
-## blocks to free the political prisoners and Ilya Sorn, and defeat Warden Ilse Marr.
+## blocks to free the political prisoners and Ilya Sorn - then lead the breakout: out through the work
+## gate and the exercise yard, down the quarry road past the garrison's roadblocks while the whole
+## garrison of the town converges on it, to the quarry halt where Warden Ilse Marr makes her stand.
 
-enum Phase { LIGHTS, CELLS, BOSS, WON, LOST }
+enum Phase { LIGHTS, CELLS, BREAKOUT, BOSS, WON, LOST }
 
 const SQUADS := [
 	# position, size, mix (grunt, rifle, shield, flamer, riot, dog)
@@ -19,6 +21,28 @@ const SQUADS := [
 	[Vector3(20, 0, -30), 8, [1.0, 0.3, 0.3, 0.0, 0.3]],
 	[Vector3(0, 0, -36), 10, [0.6, 0.2, 0.4, 0.0, 0.8]],
 ]
+## The lower town's garrison behind the north wall: shut out of the prison until the breakout opens the
+## work gate (they take the field once the hero is inside the walls).
+const NORTH_SQUADS := [
+	[Vector3(-26, 0, -84), 12, [1.0, 0.2, 0.2, 0.0, 0.3]],
+	[Vector3(26, 0, -96), 12, [1.0, 0.2, 0.2, 0.0, 0.3, 0.2]],
+	[Vector3(0, 0, -124), 12, [1.0, 0.2, 0.3]],
+	[Vector3(44, 0, -126), 12, [1.0, 0.3, 0.2]],
+	[Vector3(-52, 0, -126), 10, [1.0, 0.2, 0.1]],
+	[Vector3(-60, 0, -147), 10, [1.0, 0.2, 0.1, 0.0, 0.2]],
+	[Vector3(60, 0, -147), 10, [1.0, 0.2, 0.1, 0.0, 0.2]],
+	[Vector3(0, 0, -160), 12, [1.0, 0.3, 0.3, 0.0, 0.4]],
+	[Vector3(-30, 0, -184), 12, [1.0, 0.2, 0.2]],
+	[Vector3(30, 0, -184), 12, [1.0, 0.2, 0.2, 0.0, 0.3]],
+]
+const ROADBLOCK_OFFICERS := ["Sergeant Major Krall", "Lieutenant Odo Fenn", "Captain Mira Stahl"]
+## A roadblock's officer gives up the chase (and goes back behind his barricade) once his foe is this far.
+const ROADBLOCK_LEASH := 18.0
+## Defenders to beat at each roadblock (KOs made within ROADBLOCK_R of it) before its officer comes forward;
+## the garrison keeps feeding columns to the roadblock under attack until then.
+const ROADBLOCK_HOLD := [80, 100, 120]
+const ROADBLOCK_R := 34.0
+const ROADBLOCK_FEED := 9.0     # seconds between two columns sent to the roadblock under attack
 const SWEEPS := [
 	[Vector3(-44, 0, 34), Vector3(-30, 0, 56), Vector3(-10, 0, 66), Vector3(-6, 0, 44), Vector3(-24, 0, 40)],
 	[Vector3(44, 0, 34), Vector3(30, 0, 56), Vector3(10, 0, 66), Vector3(6, 0, 44), Vector3(24, 0, 40)],
@@ -34,6 +58,11 @@ var ilya: Ally
 var _ilya_state := 0           # 0 locked up, 1 free, 2 fallen
 var _ev := 0.0
 var _alarm_t := 0.0
+var roadblocks: Array = []     # the officer of each roadblock once he has come forward (null before / once down)
+var _blocks_cleared := 0       # = the roadblock under attack
+var _block_left := 0           # its defenders still to beat before the officer comes forward
+var _block_ko := 0             # Game.ko_count when last counted
+var _feed_t := 0.0
 
 
 func stage_key() -> String:
@@ -100,8 +129,11 @@ func _setup_stage() -> void:
 		d.broken.connect(_on_door_broken.bind(i))
 		doors.append(d)
 	_spawn_named(Enemy.Kind.OFFICER, Vector3(0, 0, -36), "Chief Guard Hollis")
+	for s in NORTH_SQUADS:
+		queue_squad(s[0], s[1], s[2])
 	# townsfolk on the road outside, too scared to come near the walls
-	civilians.scatter([Vector3(-50, 0, 66), Vector3(50, 0, 66), Vector3(-26, 0, 72), Vector3(28, 0, 70)], 14)
+	civilians.scatter([Vector3(-50, 0, 66), Vector3(50, 0, 66), Vector3(-26, 0, 72), Vector3(28, 0, 70),
+		Vector3(-70, 0, -147), Vector3(70, 0, -147), Vector3(-30, 0, -180), Vector3(30, 0, -182)], 26)
 	bonus = [["Raise no more than one alarm", true], ["Silence every loudspeaker", false],
 		["Ilya Sorn survives", false]]
 
@@ -121,14 +153,14 @@ func intro_done() -> void:
 
 
 func intro_data() -> Dictionary:
-	return {"pts": [Vector3(-30, 34, -90), Vector3(-20, 24, -50), Vector3(10, 18, -10), Vector3(26, 14, 26),
-			Vector3(12, 9, 60), Vector3(4, 6, 86)],
-		"looks": [Vector3(0, 4, -40), Vector3(0, 3, -20), Vector3(0, 2, 10), Vector3(0, 5, 40), Vector3(0, 3, 58),
-			Vector3(0, 1.5, 70)],
+	return {"pts": [Vector3(-30, 40, -200), Vector3(20, 32, -160), Vector3(-30, 34, -100), Vector3(-20, 24, -50),
+			Vector3(10, 18, -10), Vector3(26, 14, 26), Vector3(12, 9, 60), Vector3(4, 6, 86)],
+		"looks": [PrisonLevel.HALT + Vector3(0, 2, 0), Vector3(0, 2, -120), Vector3(0, 4, -60), Vector3(0, 4, -40),
+			Vector3(0, 2, 10), Vector3(0, 5, 40), Vector3(0, 3, 58), Vector3(0, 1.5, 70)],
 		"title": "BLACKWATER PRISON", "subtitle": "The night after the Foundry",
 		"lines": [["marr", "Lights out in Blackwater. Any prisoner seen at a window will be shot.", "broadcast"],
 			["marr", "And the rebel Ilya Sorn will hang at dawn. Let the city watch.", "broadcast"]],
-		"broadcast": true, "duration": 16.0}
+		"broadcast": true, "duration": 20.0}
 
 
 func _set_objective() -> void:
@@ -137,6 +169,15 @@ func _set_objective() -> void:
 			Game.objective_changed.emit("Knock out the searchlight towers  (%d/3)" % _lights_out)
 		Phase.CELLS:
 			Game.objective_changed.emit("Break open the cell blocks  (%d/3)  -  Ilya is in block C" % _blocks_open)
+		Phase.BREAKOUT:
+			var n := PrisonLevel.ROADBLOCKS.size()
+			var i := mini(_blocks_cleared, n - 1)
+			if i < roadblocks.size() and is_instance_valid(roadblocks[i]):
+				Game.objective_changed.emit("Break out! Bring down %s at roadblock %d/%d" % [
+					roadblocks[i].display_name, i + 1, n])
+			else:
+				Game.objective_changed.emit("Break out! Beat the defenders of roadblock %d/%d  (%d left)" % [
+					i + 1, n, maxi(_block_left, 0)])
 		Phase.BOSS:
 			Game.objective_changed.emit("Defeat Warden Ilse Marr")
 		Phase.WON:
@@ -146,7 +187,16 @@ func _set_objective() -> void:
 
 
 func reinforce_active() -> bool:
-	return phase == Phase.LIGHTS or phase == Phase.CELLS
+	return phase == Phase.LIGHTS or phase == Phase.CELLS or phase == Phase.BREAKOUT
+
+
+## The breakout brings the whole town garrison: columns come thick and fast.
+func reinforce_interval() -> Vector2:
+	return Vector2(10.0, 14.0) if phase == Phase.BREAKOUT else Vector2(18.0, 26.0)
+
+
+func wave_interval() -> float:
+	return 55.0 if phase == Phase.BREAKOUT else 110.0
 
 
 func reinforce_mix() -> Array:
@@ -159,7 +209,8 @@ func end_text(victory: bool) -> String:
 
 
 func result_lines() -> Array:
-	return [["Alarms raised", "%d" % alarms], ["Cell blocks opened", "%d / 3" % _blocks_open]]
+	return [["Alarms raised", "%d" % alarms], ["Cell blocks opened", "%d / 3" % _blocks_open],
+		["Roadblocks broken", "%d / %d" % [_blocks_cleared, PrisonLevel.ROADBLOCKS.size()]]]
 
 
 # --- searchlights and alarms -----------------------------------------------------------------------------------
@@ -239,7 +290,7 @@ func _on_door_broken(_d: Destructible, i: int) -> void:
 		Game.talk("prisoner", ["Free! Give us their batons - we fight with you!",
 			"They told us nobody ever leaves Blackwater. Watch us!"][_blocks_open % 2])
 	if _blocks_open >= 3:
-		_start_boss()
+		_start_breakout()
 
 
 func _prisoners_can_fight() -> bool:
@@ -264,6 +315,122 @@ func _free_ilya(at: Vector3) -> void:
 	Game.talk("ilya", "%s! I knew you'd come. Give me a rifle - Marr is mine to see fall." % Game.player_short_name())
 
 
+# --- the breakout ------------------------------------------------------------------------------------------------
+
+## The cells are open: the prisoners break out to the north while the garrison of the town comes down on
+## the prison. The work gate opens, the roadblocks on the quarry road are manned, the entrances switch to
+## the lower town's, and the first wave is already marching.
+func _start_breakout() -> void:
+	if phase != Phase.CELLS or ended:
+		return
+	phase = Phase.BREAKOUT
+	_set_objective()
+	await get_tree().create_timer(2.0, false).timeout
+	if ended:
+		return
+	var lvl := level as PrisonLevel
+	lvl.open_north_gate()
+	lvl.spawns = PrisonLevel.NORTH_SPAWNS
+	Sfx.play("door_break", PrisonLevel.NORTH_GATE, 4.0, 0.6, 0.0)
+	Sfx.play("alarm", null, -4.0, 0.8, 0.0)
+	Game.shake(0.4)
+	Game.talk("marr", "All units to Blackwater! Seal the quarry road - not one of them reaches the halt!", "broadcast")
+	_radio("The work gate is open! Dana's train waits at the quarry halt - fight your way down the quarry road!")
+	Game.say("BREAKOUT! Lead the prisoners through the work gate to the quarry halt.", Game.COL_GOLD)
+	# each roadblock is held by a squad that fights whoever comes to the barricade but never leaves it, so
+	# the road has to be broken one roadblock at a time; its officer comes forward once enough of its
+	# defenders are down
+	for i in PrisonLevel.ROADBLOCKS.size():
+		var at: Vector3 = PrisonLevel.ROADBLOCKS[i]
+		roadblocks.append(null)
+		for e in _spawn_squad(at + Vector3(0, 0, -4), 14 + i * 4, [1.0, 0.4, 0.4, 0.0, 0.5], false):
+			_hold_roadblock(e, at)
+	_block_left = ROADBLOCK_HOLD[0]
+	_block_ko = Game.ko_count
+	_feed_t = 6.0
+	_set_objective()
+	# the freed prisoners gather in the courtyard and follow the hero out
+	_spawn_allies(PrisonLevel.NORTH_GATE + Vector3(0, 0, 8), 6, ["prisoner_a", "prisoner_b"] if _prisoners_can_fight() else [])
+	_reinforce_t = 4.0
+	_wave_t = 20.0
+	Game.add_morale(8.0, "The prisoners break out!")
+
+
+func _hold_roadblock(e: Enemy, at: Vector3) -> void:
+	e.home = at + Vector3(randf_range(-6, 6), 0, randf_range(-8, 2))
+	e.leash = ROADBLOCK_LEASH + 8.0
+
+
+## Counts the KOs made at the roadblock under attack, brings its officer forward once its defenders are
+## beaten, and meanwhile keeps feeding it columns from the lower town.
+func _breakout_tick(dt: float) -> void:
+	var i := _blocks_cleared
+	if i >= PrisonLevel.ROADBLOCKS.size() or not is_instance_valid(player):
+		return
+	var at: Vector3 = PrisonLevel.ROADBLOCKS[i]
+	var ko := Game.ko_count
+	if player.global_position.distance_to(at) < ROADBLOCK_R and _block_left > 0 and ko > _block_ko:
+		_block_left -= ko - _block_ko
+		if _block_left <= 0:
+			_officer_forward(i)
+		_set_objective()
+	_block_ko = ko
+	if _block_left <= 0:
+		return
+	_feed_t -= dt
+	if _feed_t > 0.0:
+		return
+	_feed_t = ROADBLOCK_FEED / Game.difficulty
+	var room := enemy_room()
+	if room < 10:
+		return
+	# the entrance nearest the roadblock that is out of the hero's sight
+	var from := Vector3.INF
+	var best := INF
+	for sp in PrisonLevel.NORTH_SPAWNS:
+		var d: float = sp.distance_to(at)
+		if sp.distance_to(player.global_position) < 40.0 or level.line_clear(sp, player.global_position):
+			d += 500.0
+		if d < best:
+			best = d
+			from = sp
+	march(from, mini(randi_range(10, 13), room), reinforce_mix(), at)
+
+
+func _officer_forward(i: int) -> void:
+	var at: Vector3 = PrisonLevel.ROADBLOCKS[i]
+	var o := _spawn_named(Enemy.Kind.OFFICER, at + Vector3(0, 0, -3), ROADBLOCK_OFFICERS[i])
+	o.home = at + Vector3(0, 0, -3)
+	o.leash = ROADBLOCK_LEASH
+	o.died.connect(_on_roadblock_down.bind(i))
+	roadblocks[i] = o
+	for e in _spawn_squad(at + Vector3(0, 0, -6), 6, [0.6, 0.3, 0.6, 0.0, 0.6], false):
+		_hold_roadblock(e, at)
+	Sfx.play("whistle", at, 0.0, 1.0, 0.05)
+	Game.say("%s takes command of the roadblock - bring the officer down!" % o.display_name, Game.COL_GOLD)
+	Game.focus_changed.emit(o)
+
+
+func _on_roadblock_down(_u: Unit, i: int) -> void:
+	if ended or phase != Phase.BREAKOUT:
+		return
+	roadblocks[i] = null
+	_blocks_cleared += 1
+	if _blocks_cleared < PrisonLevel.ROADBLOCKS.size():
+		_block_left = ROADBLOCK_HOLD[_blocks_cleared]
+		_block_ko = Game.ko_count
+		_feed_t = 4.0
+	_set_objective()
+	Game.add_morale(8.0, "Roadblock broken!")
+	Sfx.play("crowd_cheer", null, -8.0, 1.0, 0.05)
+	_spawn_allies(PrisonLevel.ROADBLOCKS[i] + Vector3(0, 0, 6), 3, ["prisoner_a", "prisoner_b"] if _prisoners_can_fight() else [])
+	if _blocks_cleared >= PrisonLevel.ROADBLOCKS.size():
+		_start_boss()
+	else:
+		_radio(["The yard gate is ours! Down the road - Mill Street is next.",
+			"Mill Street is clear! One more roadblock before the halt."][_blocks_cleared - 1])
+
+
 func _start_boss() -> void:
 	if phase == Phase.BOSS or ended:
 		return
@@ -272,7 +439,7 @@ func _start_boss() -> void:
 	await get_tree().create_timer(2.5, false).timeout
 	if ended:
 		return
-	var at := PrisonLevel.WARDEN_HOUSE + Vector3(-4, 0, 9)
+	var at := PrisonLevel.HALT + Vector3(0, 0, 6)
 	_spawn_boss("marr", at)
 	_spawn_squad(at + Vector3(-6, 0, 4), 6, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0], false)
 	_spawn_squad(at + Vector3(6, 0, 4), 7, [0.6, 0.2, 0.4, 0.0, 0.8], false)
@@ -283,7 +450,7 @@ func _start_boss() -> void:
 	boss.alert()
 	Game.focus_changed.emit(boss)
 	audio.set_mode("boss")
-	Game.talk("player", "Your prison is empty, Warden. Only you are left.")
+	Game.talk("player", "Your prison is empty, Warden, and the train is waiting. Only you are left.")
 
 
 func _on_boss_phase(e: Enemy, p: int) -> void:
@@ -321,6 +488,8 @@ func _stage_tick(delta: float) -> void:
 	_ev = 0.4
 	if phase == Phase.LIGHTS:
 		_check_lights()
+	elif phase == Phase.BREAKOUT:
+		_breakout_tick(0.4)
 	bonus[0][1] = alarms <= 1
 	var speakers_up := 0
 	for sp in level.speakers:
@@ -360,6 +529,14 @@ func map_markers() -> Array:
 		for d in doors:
 			if d.standing():
 				out.append([d.global_position, Color(1.0, 0.6, 0.2)])
+	elif phase == Phase.BREAKOUT:
+		# the roadblock under attack (its officer once he is out), then the way on to the halt
+		var i := _blocks_cleared
+		if i < roadblocks.size():
+			var r = roadblocks[i]
+			out.append([r.global_position if is_instance_valid(r) and not r.dead else PrisonLevel.ROADBLOCKS[i],
+				Color(1.0, 0.6, 0.2)])
+		out.append([PrisonLevel.HALT, Color(0.4, 1.0, 0.5)])
 	if _ilya_state == 1 and is_instance_valid(ilya):
 		out.append([ilya.global_position, Color(0.4, 1.0, 0.5)])
 	return out

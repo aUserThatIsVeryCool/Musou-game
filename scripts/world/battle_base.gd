@@ -5,6 +5,22 @@ extends Node3D
 ## (battle.gd = the Battle of Kaldor, stages/*.gd = the other stages) builds its map and runs
 ## its mission through the hooks below.
 
+## Most Directorate soldiers alive at once (soft cap). Reinforcements, waves and the outposts' squads
+## wait while this many are on the field, so a long fight never piles up more than the frame can take.
+## 250 keeps the full per-soldier simulation smooth; with cheap simulation of distant soldiers (crowd
+## LOD) it can go to 400-500.
+const MAX_ALIVE_ENEMIES := 250
+## Reinforcements appear at the stage's street entrances at least this far from the hero (off-screen)
+## and march in along the streets.
+const SPAWN_MIN_DIST := 75.0
+const SPAWN_MAX_DIST := 240.0
+## A marching column breaks into a charge this close to the hero.
+const MARCH_ENGAGE_DIST := 50.0
+## Marching soldiers step out a little faster than their patrol walk.
+const MARCH_PACE := 1.45
+## A stage's waiting squads (queue_squad) take the field once the hero comes this close.
+const LAZY_SQUAD_DIST := 115.0
+
 ## Stage results shown on the results screen: [title, done] for every bonus objective.
 var bonus: Array = []
 var level: Level
@@ -33,6 +49,13 @@ var counter_repelled := 0
 var outposts_lost := 0
 var _counter_t := 80.0
 var _counter: Dictionary = {}   # {outpost, officer}
+# reinforcements on the march: [{units, path, i}]
+var _columns: Array = []
+var _column_tick := 0.0
+var _wave_t := 100.0
+var max_alive := 0              # most Directorate soldiers alive at once so far (for tests)
+var _waiting: Array = []        # squads waiting for the hero to come near: [pos, n, mix]
+var _waiting_t := 0.0
 
 
 func _ready() -> void:
@@ -189,6 +212,31 @@ func reinforce_active() -> bool:
 ## Mix of a reinforcement squad: weights for grunt, rifle, shield, flamer, riot, dog.
 func reinforce_mix() -> Array:
 	return [1.0, 0.35, 0.35, 0.15]
+
+
+## Seconds between two reinforcement columns (before difficulty).
+func reinforce_interval() -> Vector2:
+	return Vector2(18.0, 26.0)
+
+
+## Soldiers in one reinforcement column (before difficulty).
+func reinforce_size() -> Vector2i:
+	return Vector2i(10, 14)
+
+
+## Seconds between two big waves (several columns at once, from different sides); 0 = none.
+func wave_interval() -> float:
+	return 110.0
+
+
+## Columns in a big wave.
+func wave_columns() -> int:
+	return 3
+
+
+## Mix of a big wave: mostly fodder.
+func wave_mix() -> Array:
+	return [1.0, 0.18, 0.12, 0.04, 0.06, 0.05]
 
 
 func _set_objective() -> void:
@@ -422,6 +470,26 @@ func _spawn_squad(center: Vector3, n: int, mix: Array, hunting: bool) -> Array:
 	return out
 
 
+## A squad that stands at `pos` from the moment the hero first comes within LAZY_SQUAD_DIST (and there
+## is room for it under the soft cap): the whole city is manned, but only the part around the hero is
+## on the field. Call wake_squads() after queueing the start positions to place the ones nearby at once.
+func queue_squad(pos: Vector3, n: int, mix: Array) -> void:
+	_waiting.append([pos, n, mix])
+
+
+func wake_squads() -> void:
+	if _waiting.is_empty() or not is_instance_valid(player) or ended:
+		return
+	var room := enemy_room()
+	for w in _waiting.duplicate():
+		if room <= 0:
+			break
+		if (w[0] as Vector3).distance_to(player.global_position) > LAZY_SQUAD_DIST:
+			continue
+		_waiting.erase(w)
+		room -= _spawn_squad(w[0], mini(w[1], room), w[2], false).size()
+
+
 func _spawn_named(k: int, pos: Vector3, title: String) -> Enemy:
 	var e := Enemy.new().configure(k)
 	e.display_name = title
@@ -495,8 +563,22 @@ func _physics_process(delta: float) -> void:
 	if reinforce_active():
 		_reinforce_t -= delta
 		if _reinforce_t <= 0.0:
-			_reinforce_t = randf_range(28.0, 40.0) / Game.difficulty
+			var iv := reinforce_interval()
+			_reinforce_t = randf_range(iv.x, iv.y) / Game.difficulty
 			_reinforce()
+		if wave_interval() > 0.0:
+			_wave_t -= delta
+			if _wave_t <= 0.0:
+				_wave_t = wave_interval() * randf_range(0.85, 1.15) / Game.difficulty
+				_send_wave()
+	_column_tick -= delta
+	if _column_tick <= 0.0:
+		_column_tick = 0.4
+		_march_columns()
+	_waiting_t -= delta
+	if _waiting_t <= 0.0:
+		_waiting_t = 1.0
+		wake_squads()
 	_stage_tick(delta)
 	_counter_tick(delta)
 
@@ -537,15 +619,21 @@ func _start_counterattack() -> void:
 		_counter_t = 10.0
 		return
 	var o: Outpost = options.pick_random()
+	# the street entrance nearest the outpost that the hero cannot see from where he stands
 	var from: Vector3 = level.spawns[0]
+	var best := INF
 	for sp in level.spawns:
-		if sp.distance_to(o.global_position) < from.distance_to(o.global_position):
+		var d: float = sp.distance_to(o.global_position)
+		if sp.distance_to(player.global_position) < SPAWN_MIN_DIST * 0.8:
+			d += 1000.0
+		if d < best:
+			best = d
 			from = sp
 	var names := counter_officers()
 	var officer := _spawn_named(Enemy.Kind.OFFICER, from, names[(counter_repelled + outposts_lost) % names.size()])
 	officer.home = o.global_position
 	officer.wakeful = true
-	var squad := _spawn_squad(from + Vector3(0, 0, 3), 7, reinforce_mix(), false)
+	var squad := _spawn_squad(from + Vector3(0, 0, 3), 11, reinforce_mix(), false)
 	for e in squad:
 		e.home = o.global_position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
 		e.wakeful = true
@@ -575,22 +663,173 @@ func _outpost_lost(_o: Outpost) -> void:
 	pass
 
 
-func _reinforce() -> void:
-	if Game.count_team(Game.TEAM_REGIME) > 130 or not is_instance_valid(player):
-		return
-	var options: Array = []
+## Room for more Directorate soldiers under the soft cap (MAX_ALIVE_ENEMIES).
+func enemy_room() -> int:
+	var n := Game.count_team(Game.TEAM_REGIME)
+	max_alive = maxi(max_alive, n)
+	return MAX_ALIVE_ENEMIES - n
+
+
+## A street entrance between min_d and max_d from the hero, preferring ones he has no clear view of.
+## Returns Vector3.INF if there is none; `avoid` keeps away from entrances already used.
+func far_spawn(min_d := SPAWN_MIN_DIST, max_d := SPAWN_MAX_DIST, avoid: Array = []) -> Vector3:
+	if not is_instance_valid(player):
+		return Vector3.INF
+	var hidden: Array = []
+	var seen: Array = []
 	for s in level.spawns:
 		var d: float = s.distance_to(player.global_position)
-		if d > 35.0 and d < 95.0:
-			options.append(s)
-	if options.is_empty():
+		if d < min_d or d > max_d or avoid.any(func(a): return a.distance_to(s) < 30.0):
+			continue
+		if level.line_clear(s, player.global_position):
+			seen.append(s)
+		else:
+			hidden.append(s)
+	if not hidden.is_empty():
+		return hidden.pick_random()
+	if not seen.is_empty():
+		return seen.pick_random()
+	return Vector3.INF
+
+
+func _reinforce() -> void:
+	if not is_instance_valid(player):
 		return
-	var sp: Vector3 = options.pick_random()
-	_spawn_squad(sp, randi_range(7, 10), reinforce_mix(), true)
+	var room := enemy_room()
+	if room < 6:
+		_reinforce_t = minf(_reinforce_t, 5.0)   # the field is full: try again shortly
+		return
+	var sp := far_spawn()
+	if sp == Vector3.INF:
+		return
+	var sz := reinforce_size()
+	var n := mini(randi_range(sz.x, sz.y), room)
+	march(sp, n, reinforce_mix(), player.global_position)
 	Game.add_morale(-3.0)
-	var dir := "north" if sp.z < player.global_position.z - 20 else ("south" if sp.z > player.global_position.z + 20 else
-			("west" if sp.x < player.global_position.x else "east"))
-	Game.say("Directorate reinforcements approaching from the %s!" % dir, Game.COL_BAD)
+	Game.say("Directorate reinforcements approaching from the %s!" % _direction(sp), Game.COL_BAD)
+
+
+## A big wave: several columns at once from different sides, mostly fodder.
+func _send_wave() -> void:
+	if not is_instance_valid(player):
+		return
+	var room := enemy_room()
+	if room < 20:
+		_wave_t = 15.0
+		return
+	var used: Array = []
+	var total := 0
+	var sz := reinforce_size()
+	for i in wave_columns():
+		var sp := far_spawn(SPAWN_MIN_DIST, SPAWN_MAX_DIST, used)
+		if sp == Vector3.INF:
+			break
+		used.append(sp)
+		var n := mini(randi_range(sz.x + 2, sz.y + 4), room - total)
+		if n < 4:
+			break
+		march(sp, n, wave_mix(), player.global_position)
+		total += n
+	if total == 0:
+		return
+	Sfx.play("whistle", null, -6.0, 0.9, 0.0)
+	Game.add_morale(-5.0)
+	var dirs := PackedStringArray()
+	for sp in used:
+		var d := _direction(sp)
+		if not d in dirs:
+			dirs.append(d)
+	Game.say("A wave of Directorate troops is marching in from the %s!" % " and ".join(dirs), Game.COL_BAD)
+
+
+func _direction(sp: Vector3) -> String:
+	var to := sp - player.global_position
+	if absf(to.z) > absf(to.x):
+		return "north" if to.z < 0.0 else "south"
+	return "west" if to.x < 0.0 else "east"
+
+
+## A column of n soldiers forms up at a street entrance and marches along the streets towards `goal`;
+## close to the hero (or once attacked) it breaks into a charge. Returns the soldiers.
+func march(from: Vector3, n: int, mix: Array, goal: Vector3) -> Array:
+	var path := level.find_path(from, goal)
+	if path.is_empty():
+		path = PackedVector3Array([goal])
+	var head := path[0] - from
+	head.y = 0.0
+	var dir := head.normalized() if head.length() > 0.5 else Vector3(-from.x, 0, -from.z).normalized()
+	var right := dir.cross(Vector3.UP)
+	n = int(round(n * clampf(Game.difficulty, 0.7, 1.4)))
+	var out: Array = []
+	for k in n:
+		var row := k / 3
+		var p := from + dir * (8.0 - row * 1.9) + right * ((k % 3) - 1) * 1.7
+		if not level.is_open(p):
+			p = from + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+			if not level.is_open(p):
+				p = from
+		var e := Enemy.new().configure(_mix_kind(mix))
+		e.position = p
+		e.rotation.y = atan2(dir.x, dir.z)
+		units_root.add_child(e)
+		e.wakeful = true
+		e.move_speed *= MARCH_PACE
+		e.home = path[0]
+		out.append(e)
+	_columns.append({"units": out, "path": path, "i": 0, "dir": dir})
+	return out
+
+
+## Moves the marching columns on: each soldier heads for the column's current waypoint (keeping his
+## place in the ranks); the waypoint moves on once the column has reached it.
+func _march_columns() -> void:
+	if _columns.is_empty():
+		return
+	var pp := player.global_position if is_instance_valid(player) else Vector3.ZERO
+	for c in _columns.duplicate():
+		var alive: Array = c.units.filter(func(e): return is_instance_valid(e) and not e.dead)
+		c.units = alive
+		if alive.is_empty():
+			_columns.erase(c)
+			continue
+		var mid := Vector3.ZERO
+		var engaged := false
+		for e in alive:
+			mid += e.global_position
+			if e.aggro or e.passive > 0:
+				engaged = true
+		mid /= alive.size()
+		var path: PackedVector3Array = c.path
+		var i: int = c.i
+		while i < path.size() and Vector2(mid.x - path[i].x, mid.z - path[i].z).length() < 7.0:
+			i += 1
+		c.i = i
+		if engaged or i >= path.size() or mid.distance_to(pp) < MARCH_ENGAGE_DIST or ended:
+			_release_column(c)
+			_columns.erase(c)
+			continue
+		var wp: Vector3 = path[i]
+		var to := wp - (path[i - 1] if i > 0 else mid)
+		to.y = 0.0
+		var dir: Vector3 = to.normalized() if to.length() > 0.5 else c.dir
+		c.dir = dir
+		var right := dir.cross(Vector3.UP)
+		for k in alive.size():
+			var e: Enemy = alive[k]
+			var h := wp + right * ((k % 3) - 1) * 1.7 - dir * (k / 3) * 1.9
+			e.home = h if level.is_open(h) else wp
+
+
+## The column has arrived: its soldiers charge the hero (or keep fighting whoever they met).
+func _release_column(c: Dictionary) -> void:
+	for e in c.units:
+		if not is_instance_valid(e) or e.dead:
+			continue
+		e.move_speed /= MARCH_PACE
+		e.wakeful = false
+		if e.passive == 0 and not ended:
+			e.aggro = true
+			e.leash = 160.0
 
 
 # --- bosses, victory, defeat -----------------------------------------------------------------------------

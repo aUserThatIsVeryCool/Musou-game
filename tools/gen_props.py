@@ -5911,6 +5911,284 @@ def winch():
     collide("winch", ((0, 1.6, 0), (2.6, 3.2, 7)))
 
 
+# ---------------------------------------------------------------------------
+# Kaldor's new districts: the river quay, the Old Market, the park's parade ground, the rail yard
+# ---------------------------------------------------------------------------
+
+@tessellation(0.05, 12)
+def quay_railing():
+    """10 m of cast-iron quay railing along x: stone kerb, square newel posts with ball finials every
+    2.5 m, top and bottom rails, round balusters with a ring at mid height. Laid end to end along the
+    river (the level stretches the last piece and adds one collision box per run)."""
+    g = Geo()
+    C = "black"
+    L = 10.0
+    sbox(g, (0, 0.11, 0), (L, 0.22, 0.42), "concrete", "stone", "xXyYzZ")  # kerb
+    qbox(g, (0, 0.225, 0), (L, 0.01, 0.3), "concrete_light", "stone", "Y")
+    for i in range(4):
+        x = -L / 2 + 0.08 + i * 2.5 - (0.08 if i else 0.0)
+        bbox(g, (x, 0.75, 0), (0.16, 1.05, 0.16), C, "metal", 0.02)
+        g.sphere((x, 1.36, 0), (0.1, 0.1, 0.1), C, 0, "metal", rings=3, segs=8)
+        g.lathe((x, 1.27, 0), (0, 1, 0), [(0.11, 0.0), (0.11, 0.03), (0.07, 0.06)], C, 0, "metal", sides=8,
+                caps=False)
+    beam(g, (-L / 2, 1.18, 0), (L / 2, 1.18, 0), 0.08, 0.06, C, "metal")
+    beam(g, (-L / 2, 0.36, 0), (L / 2, 0.36, 0), 0.06, 0.05, C, "metal", faces="xXyYzZ")
+    n = 40
+    for i in range(n):
+        x = -L / 2 + (i + 0.5) * L / n
+        if abs(((x + L / 2) % 2.5)) < 0.16 or abs(((x + L / 2) % 2.5) - 2.5) < 0.16:
+            continue
+        g.tube((x, 0.36, 0), (x, 1.15, 0), 0.018, 0.018, C, 0, "metal", sides=5, caps=False)
+        g.sphere((x, 0.76, 0), (0.035, 0.035, 0.035), C, 0, "metal", rings=2, segs=5)
+    write_static(os.path.join(OUT, "quay_railing.glb"), g)
+    collide("quay_railing", ((0, 0.6, 0), (10.0, 1.2, 0.42)))
+
+
+@tessellation(0.05, 16)
+def market_stall():
+    """Market stall, 3 m wide and 2 m deep (front to +z): a timber frame with a striped canvas roof, a
+    counter of trestles and planks with crates and baskets of produce, sacks and a scale; a hand cart
+    behind it."""
+    g = Geo()
+    rng = random.Random(171)
+    W, D = 3.0, 2.0
+    wd = "wood_dark"
+    for x in (-W / 2 + 0.06, W / 2 - 0.06):
+        for z, h in ((D / 2 - 0.06, 2.25), (-D / 2 + 0.06, 2.6)):
+            beam(g, (x, 0, z), (x, h, z), 0.08, 0.08, wd, "cloth", faces="xXzZY")
+        beam(g, (x, 2.25, D / 2 - 0.06), (x, 2.6, -D / 2 + 0.06), 0.07, 0.06, wd, "cloth")
+    for z, h in ((D / 2 - 0.06, 2.25), (-D / 2 + 0.06, 2.6)):
+        beam(g, (-W / 2, h, z), (W / 2, h, z), 0.07, 0.07, wd, "cloth")
+    # striped canvas roof, sloping to the front, with a scalloped valance
+    n = 6
+    for i in range(n):
+        xa, xb = -W / 2 - 0.1 + i * (W + 0.2) / n, -W / 2 - 0.1 + (i + 1) * (W + 0.2) / n
+        col = "red" if i % 2 == 0 else "cream"
+        pts = [v3(xa, 2.66, -D / 2 - 0.05), v3(xb, 2.66, -D / 2 - 0.05), v3(xb, 2.28, D / 2 + 0.25),
+               v3(xa, 2.28, D / 2 + 0.25)]
+        quad(g, pts[::-1], col, "cloth", double=True)
+        val = [v3(xa, 2.28, D / 2 + 0.25), v3(xb, 2.28, D / 2 + 0.25)]
+        for k in range(5):
+            xx = xb - (xb - xa) * k / 4
+            val.append(v3(xx, 2.0 - 0.08 * math.sin(math.pi * k / 4), D / 2 + 0.26))
+        quad(g, val, col, "cloth", double=True)
+    # back and side cloths
+    quad(g, [(-W / 2, 0.9, -D / 2 + 0.02), (W / 2, 0.9, -D / 2 + 0.02), (W / 2, 2.55, -D / 2 + 0.02),
+             (-W / 2, 2.55, -D / 2 + 0.02)], "khaki", "cloth", double=True)
+    # counter: two trestles and planks
+    for x in (-W / 2 + 0.35, W / 2 - 0.35):
+        for dz in (-0.25, 0.25):
+            beam(g, (x - 0.2, 0, 0.45 + dz), (x, 0.9, 0.45 + dz), 0.05, 0.05, "wood", "cloth")
+            beam(g, (x + 0.2, 0, 0.45 + dz), (x, 0.9, 0.45 + dz), 0.05, 0.05, "wood", "cloth")
+    for k in range(4):
+        g.rbox((0, 0.93, 0.15 + k * 0.2), (W - 0.1, 0.05, 0.19), rng.choice(["wood", "wood_dark", "wood"]), 0,
+               "cloth", bevel=0.01)
+    produce = [("red", "red_dark"), ("yellow", "gold_dark"), ("green", "olive"), ("brown", "khaki"),
+               ("olive", "dark_green")]
+    for j, x in enumerate((-1.05, -0.35, 0.35, 1.05)):
+        ca, cb = produce[(j + rng.randrange(5)) % 5]
+        g.rbox((x, 1.02, 0.5), (0.6, 0.14, 0.5), "wood", 0, "cloth", bevel=0.015)  # shallow crate, tilted toward the front
+        for _ in range(9):
+            px, pz = x + rng.uniform(-0.24, 0.24), 0.5 + rng.uniform(-0.19, 0.19)
+            r = rng.uniform(0.045, 0.07)
+            g.sphere((px, 1.12 + r * 0.6, pz), (r, r * 0.9, r), rng.choice([ca, ca, cb]), 0, "cloth", rings=2, segs=6)
+    # baskets and sacks in front, crates behind
+    for x in (-0.9, 0.7):
+        g.lathe((x, 0, 1.25), (0, 1, 0), [(0.18, 0.0), (0.24, 0.32), (0.26, 0.36), (0.0, 0.36)], "rope", 0, "cloth",
+                sides=10, caps=False)
+        for _ in range(5):
+            r = rng.uniform(0.05, 0.07)
+            g.sphere((x + rng.uniform(-0.12, 0.12), 0.36 + r * 0.5, 1.25 + rng.uniform(-0.12, 0.12)), (r, r, r),
+                     rng.choice(["red", "yellow", "green", "brown"]), 0, "cloth", rings=2, segs=6)
+    sack(g, (0.05, 0.2, 1.25), 0.55, 0.4, 0.4, "sandbag", rng, tied=1)
+    for k, (x, z) in enumerate(((-1.0, -0.55), (-0.45, -0.6), (0.9, -0.5))):
+        g.rbox((x, 0.21, z), (0.5, 0.42, 0.42), "wood" if k % 2 else "wood_dark", 0, "cloth", bevel=0.02)
+    g.rbox((-1.0, 0.63, -0.55), (0.46, 0.42, 0.4), "wood", 0, "cloth", bevel=0.02)
+    # a balance scale on the counter
+    g.tube((0.0, 0.955, 0.3), (0.0, 1.35, 0.3), 0.015, 0.015, "steel_dark", 0, "metal", sides=5)
+    beam(g, (-0.22, 1.35, 0.3), (0.22, 1.35, 0.3), 0.02, 0.02, "steel_dark", "metal")
+    for x in (-0.22, 0.22):
+        g.lathe((x, 1.15, 0.3), (0, 1, 0), [(0.1, 0.0), (0.12, 0.03), (0.0, 0.03)], "bronze", 0, "metal", sides=8,
+                caps=False)
+    # price board hanging under the roof
+    qbox(g, (0, 1.95, D / 2 + 0.1), (0.9, 0.3, 0.03), "black", "cloth", "zZxXyY")
+    sign_text(g, rng, 0, 1.95, D / 2 + 0.117, 0.7, 0.12, "white", 4)
+    write_static(os.path.join(OUT, "market_stall.glb"), g)
+    collide("market_stall", ((0, 0.9, 0.2), (3.0, 1.8, 1.9)))
+
+
+@tessellation(0.06, 16)
+def tribune():
+    """The reviewing stand of the parade ground (front to +z), 18 m wide: a stepped granite base with a
+    central rostrum and the Directorate's emblem, stairs at both ends, a colonnaded canopy over the
+    leaders' gallery and long red drapes; floodlights on the roof."""
+    g = Geo()
+    rng = random.Random(173)
+    W, D = 18.0, 7.0
+    # stepped base: three terraces rising to the back
+    for k, (z0, z1, h) in enumerate(((0.6, 3.5, 1.0), (-1.2, 0.6, 2.0), (-3.5, -1.2, 3.0))):
+        sbox(g, (0, h / 2, (z0 + z1) / 2), (W, h, z1 - z0), "concrete" if k % 2 else "concrete_light", "stone",
+             "xXyYzZ")
+        qbox(g, (0, h + 0.05, (z0 + z1) / 2), (W + 0.1, 0.1, z1 - z0 + 0.1), "marble", "stone", "xXyYzZ")
+    # front wall: plinth, dark granite panels
+    for i in range(6):
+        x = -W / 2 + 1.5 + i * 3.0
+        if abs(x) < 2.5:
+            continue
+        qbox(g, (x, 0.5, 3.52), (2.4, 0.7, 0.04), "charcoal", "stone", "Z")
+    # rostrum: a projecting pulpit at the front centre with the emblem
+    sbox(g, (0, 1.4, 4.1), (3.6, 2.8, 1.4), "marble", "stone", "xXyYzZ")
+    sbox(g, (0, 2.85, 4.1), (3.9, 0.12, 1.6), "concrete_light", "stone", "xXyYzZ")
+    emblem(g, (0, 1.55, 4.82), 0.9, lit=False)
+    for x in (-1.2, 1.2):  # microphones
+        g.tube((x, 2.9, 4.6), (x, 3.3, 4.7), 0.012, 0.012, "black", 0, "metal", sides=4)
+        g.sphere((x, 3.33, 4.72), (0.04, 0.05, 0.04), "steel_dark", 0, "metal", rings=2, segs=6)
+    # stairs at both ends, up to the top terrace
+    for s in (-1, 1):
+        for k in range(10):
+            sbox(g, (s * (W / 2 + 0.75), 0.15 + k * 0.3 - 0.15 * 0, 2.8 - k * 0.6), (1.5, 0.3 + k * 0.3, 0.6),
+                 "concrete", "stone", "xXyYzZ")
+    # leaders' gallery: canopy on square columns over the top terrace
+    for x in (-8.0, -4.0, 0.0, 4.0, 8.0):
+        for z in (-3.1, -1.5):
+            sbox(g, (x, 4.75, z), (0.4, 3.5, 0.4), "marble", "stone", "xXzZ")
+    sbox(g, (0, 6.75, -2.3), (W + 0.6, 0.5, 3.0), "concrete_light", "stone", "xXyYzZ")
+    sbox(g, (0, 7.15, -2.3), (W - 1.0, 0.3, 2.4), "concrete", "stone", "xXyYzZ")
+    qbox(g, (0, 6.75, -0.79), (8.0, 0.36, 0.02), "red_dark", "cloth", "Z")
+    sign_text(g, rng, 0, 6.75, -0.775, 7.0, 0.26, "gold", 9)
+    # parapet along the front of the top terrace
+    sbox(g, (0, 3.45, -1.15), (W - 3.0, 0.9, 0.2), "marble", "stone", "xXyYzZ")
+    # long red drapes down the front of the terraces
+    for x in (-7.5, -4.5, 4.5, 7.5):
+        quad(g, [(x - 0.7, 0.1, 3.53), (x + 0.7, 0.1, 3.53), (x + 0.7, 1.0, 3.53), (x - 0.7, 1.0, 3.53)], "red",
+             "cloth")
+        quad(g, [(x - 0.7, 2.02, 0.62), (x + 0.7, 2.02, 0.62), (x + 0.7, 3.0, -1.04), (x - 0.7, 3.0, -1.04)][::-1],
+             "red", "cloth", double=True)
+        for y in (0.15, 0.95):
+            qbox(g, (x, y, 3.54), (1.4, 0.06, 0.02), "gold_dark", "cloth", "Z")
+    # back wall
+    sbox(g, (0, 4.75, -3.45), (W, 3.5, 0.2), "concrete_dark", "stone", "xXyYzZ")
+    for x in (-6.0, 6.0):  # floodlights on the roof
+        g.tube((x, 7.3, -2.0), (x, 8.0, -2.0), 0.05, 0.05, "steel_dark", 0, "metal", sides=6)
+        g.rbox((x, 8.15, -1.95), (0.5, 0.4, 0.35), "steel_dark", 0, "metal", bevel=0.04,
+               rot=euler_deg(-25, 0, 0))
+        quad(g, [(x - 0.2, 8.0, -1.76), (x + 0.2, 8.0, -1.76), (x + 0.2, 8.3, -1.7), (x - 0.2, 8.3, -1.7)],
+             "glow_white", "glow")
+    write_static(os.path.join(OUT, "tribune.glb"), g)
+    collide("tribune", ((0, 1.5, 0.0), (W + 3.0, 3.0, 7.0)), ((0, 5.25, -2.3), (W, 4.5, 2.6)),
+            ((0, 1.4, 4.1), (3.6, 2.8, 1.4)))
+
+
+@tessellation(0.12, 12)
+def tree():
+    """Leafy park tree, about 7 m tall: a forked trunk and a crown of overlapping, lumpy leaf clusters in
+    three greens (low-poly, it stands by the dozen along the park's avenues)."""
+    g = Geo()
+    rng = random.Random(177)
+    bark = "brown_dark"
+    curve_tube(g, [(0, -0.05, 0), (0.05, 1.2, 0.0), (0.1, 2.4, 0.05)], 0.26, bark, "cloth", sides=7, r_end=0.18)
+    for a, L in ((0.3, 2.2), (2.4, 2.0), (4.3, 1.9)):
+        d = v3(math.cos(a) * 0.55, 1.0, math.sin(a) * 0.55)
+        curve_tube(g, [(0.1, 2.3, 0.05), v3(0.1, 2.3, 0.05) + d * L * 0.5, v3(0.1, 2.3, 0.05) + d * L], 0.15, bark,
+                   "cloth", sides=6, r_end=0.07)
+    for i in range(5):  # root flare
+        a = 2 * math.pi * i / 5 + 0.3
+        curve_tube(g, [(math.cos(a) * 0.1, 0.4, math.sin(a) * 0.1), (math.cos(a) * 0.45, 0.05, math.sin(a) * 0.45)],
+                   0.11, bark, "cloth", sides=5, r_end=0.04)
+    blobs = [((0.0, 4.6, 0.0), 2.2), ((1.3, 4.0, 0.4), 1.5), ((-1.2, 4.1, 0.6), 1.5), ((0.4, 4.2, -1.3), 1.5),
+             ((-0.5, 5.6, -0.3), 1.6), ((0.7, 5.5, 0.7), 1.4), ((-0.9, 4.0, -0.9), 1.3), ((0.2, 6.3, 0.2), 1.1)]
+    cols = ["dark_green", "green", "olive", "camo"]
+    for k, (c, r) in enumerate(blobs):
+        g.sphere(c, (r, r * 0.82, r), cols[k % len(cols)], 0, "cloth", rings=4, segs=8, smooth=False)
+    write_static(os.path.join(OUT, "tree.glb"), g)
+    collide("tree", ((0, 1.5, 0), (0.6, 3.0, 0.6)))
+
+
+def armored_loco():
+    """The Directorate's armoured locomotive (10.6 m over the buffers, along x like rail_wagon): bogies on
+    the rails, a hull of sloped riveted plates in camouflage over the boiler, a stubby chimney, a raised
+    cab with vision slits, a turret with a cannon on the front deck, a headlamp and a cow-catcher plough;
+    the regime's emblem on the cab sides."""
+    g = Geo()
+    rng = random.Random(179)
+    wr = 0.5
+    ya = RAIL_TOP + wr
+    uf = "black"
+    for bx in (-3.3, 0.0, 3.3):  # three driving axles under skirts
+        for s in (-1, 1):
+            g.lathe((bx, ya, s * RAIL_Z), (0, 0, s), [(0.12, -0.09), (0.51, -0.07), (wr, -0.02), (wr - 0.006, 0.06),
+                                                      (0.15, 0.06), (0.0, 0.085)], "iron", 0, "metal", sides=12,
+                    crease=50, colors=["black", "iron", "steel", "iron", "black"])
+        g.tube((bx, ya, -RAIL_Z + 0.05), (bx, ya, RAIL_Z - 0.05), 0.08, 0.08, "iron", 0, "metal", sides=6, caps=False)
+    for s in (-1, 1):  # coupling rods
+        beam(g, (-3.3, ya - 0.15, s * (RAIL_Z + 0.12)), (3.3, ya - 0.15, s * (RAIL_Z + 0.12)), 0.1, 0.05, "steel",
+             "metal", up=(0, 0, 1))
+    yf = 1.35
+    qbox(g, (0, yf - 0.2, 0), (9.6, 0.4, 2.6), uf, "metal", "xXyYzZ")  # frame
+    # armoured skirts down over the wheels
+    for s in (-1, 1):
+        pts = [(-4.6, 0.45), (4.6, 0.45), (4.75, yf), (-4.75, yf)]
+        g._oriented([v3(x, y, s * 1.5) for x, y in pts], v3(0, 0, s), "camo_dark", 0, "metal")
+        g._oriented([v3(x, y, s * 1.49) for x, y in pts], v3(0, 0, -s), "black", 0, "metal")
+        rivets(g, [(x, yf - 0.1, s * 1.51) for x in np.linspace(-4.4, 4.4, 14)], (0, 0, s), "iron", 0.03)
+    # hull: sloped plates over the boiler (a long hexagonal section), raised cab at the back (-x)
+    def hull(x0, x1, y0, h, w0, w1, col):
+        sec = [(-w0, y0), (w0, y0), (w1, y0 + h), (-w1, y0 + h)]
+        yc = y0 + h / 2
+        for (za, ya_), (zb, yb) in zip(sec, sec[1:] + sec[:1]):
+            pts = [v3(x0, ya_, za), v3(x1, ya_, za), v3(x1, yb, zb), v3(x0, yb, zb)]
+            g._oriented(pts, v3(0, (ya_ + yb) / 2 - yc, (za + zb) / 2), col, 0, "metal")
+        for x, sgn in ((x0, -1), (x1, 1)):
+            g._oriented([v3(x, y, z) for z, y in sec], v3(sgn, 0, 0), col, 0, "metal")
+    hull(-1.4, 4.2, yf, 1.6, 1.45, 0.95, "camo")       # boiler casing
+    hull(-4.7, -1.4, yf, 2.5, 1.5, 1.2, "camo")       # cab
+    qbox(g, (-3.05, yf + 2.55, 0), (3.2, 0.1, 2.3), "camo_dark", "metal", "xXyYzZ")  # cab roof
+    for s in (-1, 1):
+        for x in (-4.1, -3.3, -2.5):
+            qbox(g, (x, yf + 1.9, s * 1.27), (0.5, 0.07, 0.02), "black", "metal", "zZ")  # vision slits
+        with frame(g, (0, 0, 0), (s, 0, 0), (0, 0, s)):  # the far side: the same, turned round
+            emblem(g, (s * -3.05, yf + 1.1, 1.5), 0.42, lit=False)
+        rivets(g, [(x, yf + 0.08, s * 1.46) for x in np.linspace(-4.5, 4.0, 16)], (0, 0, s), "iron", 0.028)
+    # camouflage blotches on the boiler casing
+    for _ in range(10):
+        x, y = rng.uniform(-1.0, 3.8), rng.uniform(yf + 0.2, yf + 1.3)
+        w_, h_ = rng.uniform(0.4, 0.9), rng.uniform(0.2, 0.4)
+        col = rng.choice(["camo_dark", "olive_dark", "army"])
+        for s in (-1, 1):
+            def zz(yy, s=s):
+                return s * (1.45 - (yy - yf) / 1.6 * 0.5 + 0.012)
+            g._oriented([v3(x, y, zz(y)), v3(x + w_, y, zz(y)), v3(x + w_ * 0.8, y + h_, zz(y + h_)),
+                         v3(x + 0.15, y + h_, zz(y + h_))], v3(0, 0.3, s), col, 0, "metal")
+    # chimney, dome and a headlamp at the front (+x)
+    g.tube((3.2, yf + 1.6, 0), (3.2, yf + 2.25, 0), 0.32, 0.36, "iron", 0, "metal", sides=10)
+    g.lathe((3.2, yf + 2.25, 0), (0, 1, 0), [(0.36, 0.0), (0.42, 0.08), (0.3, 0.12)], "black", 0, "metal", sides=10,
+            caps=False)
+    g.lathe((0.9, yf + 1.6, 0), (0, 1, 0), [(0.45, 0.0), (0.4, 0.2), (0.2, 0.36), (0.0, 0.4)], "camo_dark", 0, "metal",
+            sides=10, caps=False)
+    g.tube((4.22, yf + 1.2, 0), (4.4, yf + 1.2, 0), 0.22, 0.22, "steel_dark", 0, "metal", sides=10)
+    g.lathe((4.4, yf + 1.2, 0), (1, 0, 0), [(0.18, 0.0), (0.0, 0.01)], "glow_white", 0, "glow", sides=10, caps=False)
+    # turret with a cannon on the front deck, over the boiler
+    g.lathe((1.9, yf + 1.6, 0), (0, 1, 0), [(0.95, 0.0), (0.95, 0.55), (0.7, 0.8), (0.0, 0.82)], "camo", 0, "metal",
+            sides=12, caps=False, crease=40)
+    g.tube((2.5, yf + 2.0, 0), (4.6, yf + 2.05, 0), 0.1, 0.08, "gunmetal", 0, "metal", sides=8)
+    g.tube((4.4, yf + 2.04, 0), (4.7, yf + 2.06, 0), 0.12, 0.12, "black", 0, "metal", sides=8)
+    # buffers, plough
+    for sx in (-1, 1):
+        x = sx * 4.85
+        qbox(g, (x, 1.2, 0), (0.25, 0.45, 2.9), uf, "metal", "xXyYzZ")
+        for z in (-0.875, 0.875):
+            g.tube((sx * 4.97, 1.2, z), (sx * 5.2, 1.2, z), 0.13, 0.11, uf, 0, "metal", sides=8)
+            g.tube((sx * 5.2, 1.2, z), (sx * 5.28, 1.2, z), 0.2, 0.2, "iron", 0, "metal", sides=10)
+    plough = [(4.97, 0.95, -1.4), (4.97, 0.95, 1.4), (5.25, 0.12, 0.0)]
+    g._oriented([v3(p) for p in plough], v3(1, 0.3, 0), "red_dark", 0, "metal")
+    for s in (-1, 1):
+        g._oriented([v3(4.97, 0.95, s * 1.4), v3(5.25, 0.12, 0.0), v3(4.97, 0.12, s * 1.3)], v3(0.4, 0, s), "red_dark",
+                    0, "metal")
+    write_static(os.path.join(OUT, "armored_loco.glb"), g)
+    collide("armored_loco", ((0, 1.9, 0), (10.6, 3.8, 3.0)))
+
+
+
 def build_all(out_dir):
     global OUT
     OUT = out_dir
@@ -5975,4 +6253,10 @@ def build_all(out_dir):
     kiosk()
     balloon()
     winch()
+    # Kaldor's new districts
+    quay_railing()
+    market_stall()
+    tribune()
+    tree()
+    armored_loco()
     print(f"props: {len(META)} written")

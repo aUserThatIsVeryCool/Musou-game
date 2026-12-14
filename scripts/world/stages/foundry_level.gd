@@ -1,63 +1,94 @@
 class_name FoundryLevel
 extends Level
 ## Stage 1 map: the Ironworks district on a smoky morning. A road runs north from the works gate to the
-## blast furnace yard; a railway line crosses the district from west to east. Three workshops are held
-## by the Directorate: the Rolling Mill (south-west), the Casting Shop (north-west) and the Rail Yard
-## (east). A spotter balloon hangs over the eastern yards.
+## blast furnace yard; a railway line crosses the district from west to east. Six workshops are held by
+## the Directorate: the Rolling Mill (south-west), the Casting Shop (north-west) and the Rail Yard (centre
+## east) in the old works; the Coke Ovens (north-east, a battery of ovens and quench towers on the coke
+## road), the Ore Yard (the big open courtyard of ore heaps and sidings behind the furnace, north) and the
+## Workers' Quarter (south-east, the company barracks round a square). A spotter balloon hangs over the
+## eastern yards. Reinforcements come in along the railway, the coke road and the north road.
 
-const H := 80.0
+const BOUNDS_F := Rect2(-80, -144, 224, 224)    # x -80..144, z -144..80
 const MILL := Vector3(-49, 0, 39)
 const CAST := Vector3(-49, 0, -29)
 const YARD := Vector3(50, 0, 9)
+const COKE := Vector3(108, 0, -62)
+const ORE := Vector3(4, 0, -122)
+const QUARTER := Vector3(120, 0, 39)
 const FURNACE := Vector3(0, 0, -58)
 const WINCH := Vector3(38, 0, -40)
 const CHARGES := [Vector3(-9, 0, -46), Vector3(9, 0, -46), Vector3(0, 0, -68)]
 
 const F_OPEN := [
-	Rect2(-9, -72, 18, 152),      # works road (north-south)
-	Rect2(-80, 1, 160, 16),       # railway line (west-east)
-	Rect2(-32, -78, 64, 50),      # blast furnace yard
-	Rect2(-24, 48, 48, 32),       # works gate (start)
-	Rect2(-68, 22, 38, 34),       # Rolling Mill yard
-	Rect2(-68, -46, 38, 34),      # Casting Shop yard
-	Rect2(30, -10, 42, 38),       # Rail Yard
-	Rect2(-31, -46, 11, 100),     # west lane
-	Rect2(20, -62, 11, 80),       # east lane
-	Rect2(30, -52, 22, 24),       # balloon winch yard
+	Rect2(-9, -72, 18, 152),      # 0 works road (north-south)
+	Rect2(-80, 1, 224, 16),       # 1 railway line (west-east)
+	Rect2(-32, -78, 64, 50),      # 2 blast furnace yard
+	Rect2(-24, 48, 48, 32),       # 3 works gate (start)
+	Rect2(-68, 22, 38, 34),       # 4 Rolling Mill yard
+	Rect2(-68, -46, 38, 34),      # 5 Casting Shop yard
+	Rect2(30, -10, 42, 38),       # 6 Rail Yard
+	Rect2(-31, -96, 11, 150),     # 7 west lane
+	Rect2(20, -96, 11, 114),      # 8 east lane
+	Rect2(30, -52, 22, 24),       # 9 balloon winch yard
+	Rect2(-64, -140, 136, 36),    # 10 Ore Yard (the courtyard behind the furnace)
+	Rect2(-80, -104, 224, 8),     # 11 north road (west-east)
+	Rect2(80, -144, 10, 224),     # 12 coke road (north-south, east edge of the old works)
+	Rect2(92, -88, 32, 52),       # 13 Coke Ovens yard
+	Rect2(104, 24, 32, 30),       # 14 Workers' Quarter square
+	Rect2(24, 62, 120, 10),       # 15 gate road (east from the works gate)
+	Rect2(90, 36, 14, 6),         # 16 quarter lane (coke road - square)
+	Rect2(116, 17, 8, 7),         # 17 quarter lane (railway - square)
+	Rect2(116, 54, 8, 8),         # 18 quarter lane (square - gate road)
+	Rect2(-9, -96, 18, 18),       # 19 furnace back road (north of the furnace yard)
 ]
-const F_STREETS := [Rect2(-9, -72, 18, 152), Rect2(-80, 1, 160, 16), Rect2(-31, -46, 11, 100),
-	Rect2(20, -62, 11, 80)]
+const F_STREETS := [Rect2(-9, -72, 18, 152), Rect2(-80, 1, 224, 16), Rect2(-31, -96, 11, 150),
+	Rect2(20, -96, 11, 114), Rect2(-80, -104, 224, 8), Rect2(80, -144, 10, 224), Rect2(24, 62, 120, 10),
+	Rect2(90, 36, 14, 6), Rect2(116, 17, 8, 7), Rect2(116, 54, 8, 8), Rect2(-9, -96, 18, 18)]
 
 
 func build() -> void:
-	_init_world(H, 1931)
+	_init_world_rect(BOUNDS_F, 1931)
 	steps = false
 	streets = F_STREETS
 	open_rects = F_OPEN
-	facing_rects = F_STREETS + [F_OPEN[2], F_OPEN[4], F_OPEN[5], F_OPEN[6]]
+	facing_rects = F_STREETS + [F_OPEN[2], F_OPEN[4], F_OPEN[5], F_OPEN[6], F_OPEN[10], F_OPEN[13], F_OPEN[14]]
 	fill_names = ["bld_block_a", "bld_block_b", "bld_block_c", "bld_house_a", "bld_house_b", "bld_shop"]
+	# the company houses of the Workers' Quarter; sheds and offices round the north yards
+	fill_zones = [
+		[Rect2(90, 17, 54, 63), ["bld_house_c", "bld_house_a", "bld_house_b", "bld_house_c"],
+			["bld_house_c", "bld_house_a"]],
+		[Rect2(-80, -144, 224, 48), ["bld_block_c", "bld_house_b", "bld_block_c"], ["bld_house_b", "bld_house_c"]],
+	]
 	player_start = Vector3(0, 0, 66)
-	spawns = [Vector3(-76, 0, 9), Vector3(76, 0, 9), Vector3(0, 0, -74), Vector3(-62, 0, -40), Vector3(64, 0, -4),
-		Vector3(-62, 0, 48), Vector3(26, 0, -58)]
+	spawns = [Vector3(-76, 0, 9), Vector3(140, 0, 9), Vector3(-76, 0, -100), Vector3(140, 0, -100),
+		Vector3(-40, 0, -140), Vector3(56, 0, -140), Vector3(85, 0, -140), Vector3(85, 0, 76), Vector3(140, 0, 67),
+		Vector3(-62, 0, 48), Vector3(-62, 0, -40), Vector3(26, 0, -58), Vector3(4, 0, -94)]
 	map_areas = [[F_OPEN[2], Color(0.34, 0.14, 0.08, 0.75)], [F_OPEN[4], Color(0.3, 0.26, 0.22, 0.85)],
 		[F_OPEN[5], Color(0.3, 0.26, 0.22, 0.85)], [F_OPEN[6], Color(0.3, 0.26, 0.22, 0.85)],
-		[F_OPEN[3], Color(0.25, 0.3, 0.35, 0.8)]]
+		[F_OPEN[3], Color(0.25, 0.3, 0.35, 0.8)], [F_OPEN[10], Color(0.27, 0.2, 0.17, 0.85)],
+		[F_OPEN[13], Color(0.22, 0.18, 0.16, 0.85)], [F_OPEN[14], Color(0.3, 0.28, 0.24, 0.85)]]
 	_f_ground()
 	_f_works()
 	_f_rail()
 	_f_yards()
+	_f_ore_yard()
+	_f_coke()
+	_f_quarter()
 	_fill_city()
 	_f_street()
 	_bounds()
 
 
 func _f_ground() -> void:
-	ground(Rect2(-H - 60, -H - 60, H * 2 + 120, H * 2 + 120), 0.0, "concrete", 6.0, Color(0.72, 0.7, 0.68))
+	ground(bounds.grow(60.0), 0.0, "concrete", 6.0, Color(0.72, 0.7, 0.68))
 	for s in F_STREETS:
 		ground(s, 0.03, "asphalt", 6.0, Color(0.85, 0.83, 0.8))
 	for i in [2, 4, 5, 6, 9]:
 		ground(F_OPEN[i], 0.05, "gravel", 5.0, Color(0.62, 0.58, 0.54))
 	ground(F_OPEN[3], 0.05, "concrete", 6.0, Color(0.8, 0.78, 0.75))
+	ground(F_OPEN[10], 0.05, "dirt", 6.0, Color(0.55, 0.42, 0.36))      # red ore dust
+	ground(F_OPEN[13], 0.05, "gravel", 5.0, Color(0.36, 0.34, 0.33))    # coke breeze
+	ground(F_OPEN[14], 0.05, "cobblestone", 4.0, Color(0.72, 0.68, 0.64))
 
 
 ## The blast furnace with its smokestacks and the big halls around the yards.
@@ -76,8 +107,7 @@ func _f_works() -> void:
 	if glow:
 		glow.set_meta("furnace_glow", true)
 	for p in [Vector3(-22, 0, -70), Vector3(22, 0, -70), Vector3(-72, 0, 66), Vector3(70, 0, -70), Vector3(-72, 0, -64)]:
-		place("smokestack", p, 0.0)
-		_smoke_plume(p + Vector3(0, 27, 0))
+		_stack(p)
 	# halls facing their yards
 	add_building("factory_hall", Vector3(-49, 0, 66), 180.0)     # Rolling Mill
 	add_building("factory_hall", Vector3(-49, 0, -63), 0.0)      # Casting Shop
@@ -87,6 +117,16 @@ func _f_works() -> void:
 	_base_decor({"pos": MILL, "kind": "camp"})
 	_base_decor({"pos": CAST, "kind": "checkpoint"})
 	_base_decor({"pos": YARD, "kind": "barracks"})
+	_base_decor({"pos": COKE, "kind": "checkpoint"})
+	_base_decor({"pos": ORE, "kind": "barracks"})
+	_base_decor({"pos": QUARTER, "kind": "camp"})
+
+
+## A factory chimney with its plume (the city fill keeps clear of it).
+func _stack(p: Vector3) -> void:
+	place("smokestack", p, 0.0)
+	_smoke_plume(p + Vector3(0, 27, 0))
+	_footprints.append(Rect2(p.x - 2.5, p.z - 2.5, 5, 5))
 
 
 ## A column of dark smoke from a chimney.
@@ -122,14 +162,15 @@ func _smoke_plume(top: Vector3) -> void:
 
 
 func _f_rail() -> void:
-	var x := -H + 2.0
-	while x < H:
+	var x := bounds.position.x + 2.0
+	while x < bounds.end.x:
 		for z in [6.0, 12.0]:
 			place("rail_track", Vector3(x + 6.0, 0, z), 0.0, false)
 		x += 12.0
 	# wagons standing on the tracks give cover (gaps left for the roads)
 	for w in [[Vector3(-56, 0, 6), 0.0], [Vector3(-40, 0, 12), 0.0], [Vector3(44, 0, 6), 0.0], [Vector3(46, 0, 12), 0.0],
-			[Vector3(62, 0, 6), 0.0], [Vector3(-68, 0, 12), 0.0]]:
+			[Vector3(62, 0, 6), 0.0], [Vector3(-68, 0, 12), 0.0], [Vector3(104, 0, 12), 0.0],
+			[Vector3(132, 0, 6), 0.0], [Vector3(116, 0, 6), 0.0]]:
 		place("rail_wagon", w[0], w[1])
 
 
@@ -160,6 +201,73 @@ func _f_yards() -> void:
 			var basis := Basis(Vector3.UP, deg_to_rad(b.rot))
 			_banner(b.pos + basis * Vector3(0, 7.5, b.size.y * 0.5 + 0.2 if absf(b.rot) != 90.0 else b.size.x * 0.5 + 0.2),
 					b.rot, false)
+
+
+## North: the Ore Yard, the works' big courtyard behind the furnace - heaps of ore and coal, a siding of
+## loaded wagons across it, an ore bridge (pipe racks on legs) and the stores along its north side. The
+## Directorate's garrison barracks hold its middle; the relief columns come down the coke road and the
+## north road into it.
+func _f_ore_yard() -> void:
+	var r: Rect2 = F_OPEN[10]
+	# a siding across the yard with a gap in the middle for the works road
+	var x := r.position.x + 2.0
+	while x < r.end.x - 4.0:
+		if absf(x + 6.0 - ORE.x) > 14.0:
+			place("rail_track", Vector3(x + 6.0, 0, -134), 0.0, false)
+		x += 12.0
+	for w in [-52.0, -36.0, 40.0, 58.0]:
+		place("rail_wagon", Vector3(w, 0, -134), 0.0)
+	# ore heaps and coal in rows, the ore bridge between them
+	for h in [[Vector3(-50, 0, -116), 0.0], [Vector3(-40, 0, -112), 40.0], [Vector3(-26, 0, -124), 80.0],
+			[Vector3(34, 0, -116), 20.0], [Vector3(46, 0, -127), 70.0], [Vector3(60, 0, -112), 0.0]]:
+		place("coal_pile", h[0], h[1])
+	for p in [Vector3(-34, 0, -118), Vector3(52, 0, -118)]:
+		place("pipe_rack", p, 0.0)
+	for c in [["steel_beams", Vector3(-58, 0, -128), 0.0], ["steel_beams", Vector3(-18, 0, -110), 90.0],
+			["crate", Vector3(24, 0, -128), 10.0], ["crate", Vector3(25.2, 0, -129), 40.0],
+			["barricade", Vector3(-12, 0, -100), 0.0], ["barricade", Vector3(20, 0, -100), 0.0],
+			["car_wreck", Vector3(66, 0, -128), 75.0], ["rubble", Vector3(-62, 0, -102), 0.0]]:
+		place(c[0], c[1], c[2])
+	for p in [Vector3(-64, 0, -142), Vector3(70, 0, -142)]:
+		_stack(p)
+	barrel_spots.append_array([Vector3(-30, 0, -106), Vector3(30, 0, -132), Vector3(12, 0, -108)])
+	add_speaker(Vector3(-10.5, 0, -88), 90.0)
+	add_speaker(Vector3(66, 0, -106), 180.0)
+	for p in [Vector3(-44, 0, -103.5), Vector3(-8, 0, -103.5), Vector3(28, 0, -103.5), Vector3(62, 0, -103.5)]:
+		add_lamp(p, 180.0, int(p.x) % 2 == 0)
+
+
+## North-east: the Coke Ovens - a battery of ovens (a long hall) with quench towers and coal bunkers, on a
+## yard black with coke breeze, between the coke road and the eastern edge of the works.
+func _f_coke() -> void:
+	add_building("factory_hall", Vector3(133, 0, -62), -90.0)    # the oven battery
+	add_building("factory_hall", Vector3(106, 0, -120), 0.0)    # the coal bunker hall
+	for p in [Vector3(136, 0, -94), Vector3(136, 0, -30)]:
+		_stack(p)
+	for c in [["coal_pile", Vector3(98, 0, -82), 30.0], ["coal_pile", Vector3(98, 0, -44), 70.0],
+			["pipe_rack", Vector3(108, 0, -86), 0.0], ["pipe_rack", Vector3(118, 0, -40), 0.0],
+			["steel_beams", Vector3(120, 0, -70), 90.0], ["crate", Vector3(94, 0, -60), 15.0],
+			["barricade", Vector3(85, 0, -36), 0.0], ["hedgehog", Vector3(86, 0, -92), 30.0],
+			["rail_wagon", Vector3(85, 0, -122), 90.0]]:
+		place(c[0], c[1], c[2])
+	barrel_spots.append_array([Vector3(96, 0, -70), Vector3(118, 0, -52)])
+	add_speaker(Vector3(91, 0, -62), -90.0)
+	for z in [-120.0, -80.0, -40.0, 30.0, 76.0]:
+		add_lamp(Vector3(89.4, 0, z), -90.0, int(z) % 80 == 0)
+	_banner(Vector3(124 - 0.2, 7.5, -62), -90.0, false)
+
+
+## South-east: the Workers' Quarter - the company's barracks of brick houses round a square where the
+## overseers hold roll call; the city fill puts up the houses.
+func _f_quarter() -> void:
+	for c in [["bench", Vector3(108, 0, 50), 0.0], ["bench", Vector3(132, 0, 28), 180.0],
+			["crate", Vector3(110, 0, 27), 20.0], ["car_wreck", Vector3(60, 0, 67), 100.0],
+			["rubble", Vector3(98, 0, 67), 0.0], ["sandbags", Vector3(112, 0, 58), 90.0]]:
+		place(c[0], c[1], c[2])
+	barrel_spots.append_array([Vector3(132, 0, 50), Vector3(70, 0, 66)])
+	add_speaker(Vector3(104.6, 0, 39), 90.0)
+	for x in [40.0, 72.0, 104.0, 136.0]:
+		add_lamp(Vector3(x, 0, 62.6), 0.0, int(x) % 64 == 40)
 
 
 func _f_street() -> void:

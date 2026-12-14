@@ -1,25 +1,66 @@
 extends BattleBase
-## Stage 4: the Battle of Kaldor. Liberate the four outposts, storm the Ministry, defeat Vorn.
-## Mission events along the way: rescue the rebel leader Ilya Sorn, free a prisoner convoy, an
-## armoured car, counterattacks on liberated outposts and a time limit at the Ministry gate.
+## Stage 4: the Battle of Kaldor. Cross the river, liberate seven of the city's nine outposts, storm the
+## Ministry, defeat Vorn. Mission events along the way: rescue the rebel leader Ilya Sorn, free a prisoner
+## convoy, an armoured car, the parade on the parade ground, the armoured train in the rail yard,
+## counterattacks on liberated outposts and a time limit at the Ministry gate. Soldiers knocked into the
+## river do not come back.
 
 enum Phase { OUTPOSTS, MINISTRY, BOSS, WON, LOST }
 
+## Outposts to liberate before the workers can seize the Ministry's gate machinery (of Level.BASES).
+const OUTPOSTS_NEEDED := 7
 const SQUADS := [
 	# position, size, mix (grunt, rifle, shield[, flamethrower[, riot[, dog]]] weights)
-	[Vector3(0, 0, 58), 7, [1.0, 0.3, 0.0]],
-	[Vector3(-26, 0, 40), 8, [1.0, 0.3, 0.2]],
-	[Vector3(26, 0, 40), 8, [1.0, 0.3, 0.2]],
+	# the old centre
+	[Vector3(0, 0, 58), 8, [1.0, 0.3, 0.0]],
+	[Vector3(-26, 0, 40), 9, [1.0, 0.3, 0.2]],
+	[Vector3(26, 0, 40), 9, [1.0, 0.3, 0.2]],
 	[Vector3(0, 0, 40), 10, [1.0, 0.4, 0.3]],
 	[Vector3(-12, 0, 8), 12, [1.0, 0.3, 0.4, 0.12, 0.15]],
 	[Vector3(12, 0, 18), 12, [1.0, 0.3, 0.4, 0.12, 0.15]],
-	[Vector3(-49, 0, 8), 8, [1.0, 0.2, 0.2]],
-	[Vector3(49, 0, 8), 8, [1.0, 0.2, 0.2]],
+	[Vector3(-49, 0, 8), 9, [1.0, 0.2, 0.2]],
+	[Vector3(49, 0, 8), 9, [1.0, 0.2, 0.2]],
 	[Vector3(-30, 0, -25), 10, [1.0, 0.3, 0.3, 0.0, 0.0, 0.3]],
 	[Vector3(30, 0, -25), 10, [1.0, 0.3, 0.3, 0.0, 0.2]],
 	[Vector3(0, 0, -28), 12, [1.0, 0.4, 0.5, 0.15, 0.2]],
 	[Vector3(0, 0, -46), 8, [0.6, 0.2, 0.6]],
+	# the river: the south bank, the bridges' north ends, the quay
+	[Vector3(-56, 0, 142), 7, [1.0, 0.2, 0.0]],
+	[Vector3(56, 0, 142), 7, [1.0, 0.2, 0.0]],
+	[Vector3(0, 0, 112), 10, [1.0, 0.4, 0.3]],
+	[Vector3(-144, 0, 112), 9, [1.0, 0.4, 0.2]],
+	[Vector3(144, 0, 112), 9, [1.0, 0.4, 0.2]],
+	[Vector3(-72, 0, 114), 8, [1.0, 0.2, 0.1]],
+	[Vector3(72, 0, 114), 8, [1.0, 0.2, 0.1]],
+	# the Tenements
+	[Vector3(-144, 0, 20), 9, [1.0, 0.2, 0.2]],
+	[Vector3(-160, 0, 7), 8, [1.0, 0.1, 0.1, 0.0, 0.2]],
+	[Vector3(-128, 0, 40), 10, [1.0, 0.3, 0.2]],
+	[Vector3(-144, 0, 103), 8, [1.0, 0.2, 0.1]],
+	[Vector3(-100, 0, 78), 8, [1.0, 0.2, 0.1, 0.0, 0.2]],
+	# the Old Market
+	[Vector3(130, 0, 40), 10, [1.0, 0.3, 0.2]],
+	[Vector3(160, 0, 78), 9, [1.0, 0.2, 0.1, 0.0, 0.3]],
+	[Vector3(144, 0, 60), 8, [1.0, 0.2, 0.2]],
+	[Vector3(100, 0, 78), 8, [1.0, 0.2, 0.1]],
+	# the rail yard
+	[Vector3(-138, 0, -60), 10, [1.0, 0.3, 0.2, 0.0, 0.0, 0.3]],
+	[Vector3(-140, 0, -40), 8, [1.0, 0.3, 0.2, 0.1]],
+	[Vector3(-91, 0, -62), 7, [1.0, 0.3, 0.2]],
+	# the park and the parade ground
+	[Vector3(104, 0, -62), 8, [1.0, 0.3, 0.2]],
+	[Vector3(150, 0, -44), 10, [1.0, 0.3, 0.2, 0.0, 0.2]],
+	[Vector3(91, 0, -82), 7, [1.0, 0.3, 0.2]],
 ]
+## Where Ilya can be ambushed: [position, street].
+const ILYA_SPOTS := [
+	[Vector3(-36, 0, 40), "Market Street"], [Vector3(36, 0, 40), "Market Street"],
+	[Vector3(-28, 0, -25), "Foundry Street"], [Vector3(28, 0, -25), "Foundry Street"],
+	[Vector3(-128, 0, 40), "Market Street"], [Vector3(128, 0, 40), "Market Street"],
+	[Vector3(-70, 0, 78), "Weavers' Lane"], [Vector3(70, 0, 78), "Stall Row"],
+	[Vector3(-60, 0, 114), "the quay"], [Vector3(60, 0, 114), "the quay"],
+]
+const PARADE_AT := Vector3(124, 0, -86)
 
 var _boss_intro := false
 # mission events
@@ -43,6 +84,10 @@ var _gate_warned := 0
 var _duel: Duel
 var _duel_state := 0          # 0 waiting, 1 running, 2 won, 3 lost
 var _gate_closed_once := false
+var _parade: Array = []
+var _parade_state := 0        # 0 not formed up, 1 standing in ranks, 2 charging
+var _river_t := 0.0
+var drowned := 0
 
 
 func _setup_stage() -> void:
@@ -52,12 +97,18 @@ func _setup_stage() -> void:
 		o.captured.connect(_on_outpost_captured)
 		outposts.append(o)
 	for s in SQUADS:
-		_spawn_squad(s[0], s[1], s[2], false)
+		queue_squad(s[0], s[1], s[2])
+	wake_squads()
 	civilians.scatter([Vector3(-30, 0, 40), Vector3(30, 0, 40), Vector3(-20, 0, 12), Vector3(20, 0, 14),
-		Vector3(-49, 0, 0), Vector3(49, 0, 0), Vector3(-30, 0, -25), Vector3(30, 0, -25), Vector3(0, 0, 66)], 26)
-	# the regime's billboards along the avenue and on the plaza
+		Vector3(-49, 0, 0), Vector3(49, 0, 0), Vector3(-30, 0, -25), Vector3(30, 0, -25), Vector3(0, 0, 66),
+		Vector3(136, 0, 40), Vector3(150, 0, 70), Vector3(120, 0, 78), Vector3(-144, 0, 40), Vector3(-150, 0, 7),
+		Vector3(-110, 0, 78), Vector3(-40, 0, 142), Vector3(40, 0, 143), Vector3(-90, 0, 113), Vector3(100, 0, 113),
+		Vector3(120, 0, -46)], 48)
+	civilians.crowd([Vector3(-14, 0, 150), Vector3(14, 0, 150)], 6)
+	# the regime's billboards along the avenue, on the plaza, the quay and in the market
 	for b in [[Vector3(-13.5, 0, 52), 90.0], [Vector3(13.5, 0, -22), -90.0], [Vector3(-26, 0, 22), 45.0],
-			[Vector3(30, 0, 52), 180.0]]:
+			[Vector3(30, 0, 52), 180.0], [Vector3(-26, 0, 106), 0.0], [Vector3(118, 0, 28), 90.0],
+			[Vector3(-118, 0, 51), 0.0], [Vector3(118, 0, -50), 0.0]]:
 		if level.is_open(b[0]):
 			Destructible.create(level, "billboard", "billboard", b[0], b[1], 260.0)
 	bonus = [["Rescue Ilya Sorn", false], ["Free the prisoner convoy", false], ["Destroy the armored car", false],
@@ -74,8 +125,9 @@ func end_text(victory: bool) -> String:
 
 
 func result_lines() -> Array:
-	return [["Outposts liberated", "%d / 4" % captured], ["Counterattacks repelled", "%d" % counter_repelled],
-			["Outposts lost again", "%d" % outposts_lost]]
+	return [["Outposts liberated", "%d / %d" % [captured, outposts.size()]],
+			["Counterattacks repelled", "%d" % counter_repelled], ["Outposts lost again", "%d" % outposts_lost],
+			["Soldiers sent into the river", "%d" % drowned]]
 
 
 func _update_bonus() -> void:
@@ -87,12 +139,13 @@ func _update_bonus() -> void:
 
 
 func _fire_spots() -> Array:
-	return [Vector3(-34, 0, 48), Vector3(30, 0, -18), Vector3(22, 0, 62)]
+	return [Vector3(-34, 0, 48), Vector3(30, 0, -18), Vector3(22, 0, 62), Vector3(-150, 0, 36), Vector3(-70, 0, 108)]
 
 
 func _burning_spots() -> Array:
 	return [Vector3(-30, 0, 44), Vector3(28, 0, -22), Vector3(-62, 0, 34), Vector3(-5, 0, 62),
-		Vector3(-96, 0, 34), Vector3(98, 0, -20)]
+		Vector3(-104, 0, 34), Vector3(106, 0, -20), Vector3(-70, 0, 112), Vector3(130, 0, 40),
+		Vector3(-150, 0, -25)]
 
 
 func reinforce_active() -> bool:
@@ -100,7 +153,7 @@ func reinforce_active() -> bool:
 
 
 func reinforce_mix() -> Array:
-	return [1.0, 0.35, 0.35, 0.15, 0.2, 0.15]
+	return [1.0, 0.25, 0.22, 0.08, 0.12, 0.1]
 
 
 ## Called when the intro flight is over (or skipped): the uprising begins.
@@ -115,8 +168,9 @@ func intro_done() -> void:
 		_:
 			Game.talk("player", "Today the city takes back its streets. With me, comrades!")
 	_radio("This is Ilya. The whole city heard that broadcast - now let them hear us.")
-	_radio("Four Directorate outposts hold the districts. Take them and the gate machinery is ours.")
-	Game.say("Liberate the four outposts to break open the Ministry gate.", Game.COL_GOLD)
+	_radio("They hold the bridges and nine outposts across the city. Take seven and the gate machinery is ours.")
+	Game.say("Cross the river and liberate %d of the %d outposts to break open the Ministry gate." % [OUTPOSTS_NEEDED,
+			outposts.size()], Game.COL_GOLD)
 
 
 ## Ilya on the radio - or Dana, if Ilya has fallen.
@@ -125,13 +179,17 @@ func radio_speaker() -> String:
 
 
 func intro_data() -> Dictionary:
+	# over the Ministry and the statue, out over the parade ground and the market, back across the
+	# centre to the river and the bridges, down to the rebels' camp on the south bank
 	return {"pts": [Vector3(-36, 58, -152), Vector3(-22, 36, -114), Vector3(12, 17, -84), Vector3(9, 13, -58),
-			Vector3(-2, 14, -36), Vector3(15, 19, 0), Vector3(9, 13, 40), Vector3(8, 14, 76), Vector3(10, 10, 108)],
-		# one look-at point per camera point; the last two circle the rebel camp and end behind the hero
+			Vector3(60, 34, -70), Vector3(118, 30, -40), Vector3(110, 26, 30), Vector3(40, 18, 70),
+			Vector3(-30, 16, 104), Vector3(-14, 12, 132), Vector3(8, 10, 152), Vector3(10, 9, 176)],
+		# one look-at point per camera point; the last ones circle the rebel camp and end behind the hero
 		"looks": [Vector3(0, 6, -72), Vector3(0, 8, -76), Vector3(0, 7, -72), Vector3(0, 6, -44),
-			Vector3(0, 3, -12), Vector3(0, 1, 22), Vector3(0, 2, 64), Vector3(0, 1, 94), Vector3(0, 1.5, 95)],
+			Vector3(138, 4, -90), Vector3(138, 2, -74), Vector3(144, 1, 10), Vector3(0, 2, 60),
+			Vector3(0, 1, 124), Vector3(0, 1, 140), Vector3(0, 1, 160), Vector3(0, 1.5, 159)],
 		"title": "KALDOR", "subtitle": "The 14th year of the Directorate", "broadcast": true,
-		"lines": Cinematics.INTRO_LINES.map(func(l): return ["vorn", l, "broadcast"]), "duration": 26.0}
+		"lines": Cinematics.INTRO_LINES.map(func(l): return ["vorn", l, "broadcast"]), "duration": 30.0}
 
 
 func _stage_tick(delta: float) -> void:
@@ -140,6 +198,7 @@ func _stage_tick(delta: float) -> void:
 		_boss_intro = true
 		_engage_boss()
 	_events(delta)
+	_river_tick(delta)
 	_update_bonus()
 
 
@@ -148,7 +207,8 @@ func _stage_tick(delta: float) -> void:
 func _set_objective() -> void:
 	match phase:
 		Phase.OUTPOSTS:
-			Game.objective_changed.emit("Liberate the Directorate outposts  (%d/4)" % captured)
+			Game.objective_changed.emit("Liberate the Directorate outposts  (%d/%d  -  %d in the city)" % [
+					mini(captured, OUTPOSTS_NEEDED), OUTPOSTS_NEEDED, outposts.size()])
 		Phase.MINISTRY:
 			Game.objective_changed.emit("Storm the Ministry of Order through the open gate")
 		Phase.BOSS:
@@ -171,13 +231,17 @@ func _on_outpost_captured(o: Outpost) -> void:
 		_counter = {}
 	if o.id == "camp" and _convoy_state == 0:
 		_convoy_state = 4  # the camp is free before the convoy could leave
-	_spawn_allies(level.player_start, 3)
+	if o.id == "depot" and level.train and not level.train.stopped:
+		level.train.stop()
+		_radio("Our railwaymen have thrown the points - that armoured train isn't going anywhere now.")
+	_spawn_allies(o.global_position + Vector3(0, 0, 6), 3)
 	civilians.liberate(o.global_position, 46.0)
-	if captured >= 4:
+	if captured >= OUTPOSTS_NEEDED and phase == Phase.OUTPOSTS:
 		_open_ministry()
 	else:
-		Game.say("%d outpost%s left. The people are joining the uprising!" % [4 - captured,
-				"" if 4 - captured == 1 else "s"], Game.COL_INFO)
+		var left := OUTPOSTS_NEEDED - captured
+		Game.say("%d outpost%s to go. The people are joining the uprising!" % [left, "" if left == 1 else "s"],
+				Game.COL_INFO)
 		var lines := ["%s is ours! Look - the lights are coming on in the windows." % o.title,
 			"%s has fallen! People are tearing down the posters out there." % o.title,
 			"One more district free. Keep going, %s!" % Game.player_short_name()]
@@ -191,7 +255,7 @@ func _open_ministry() -> void:
 	if ended:
 		return
 	Sfx.play("alarm", null, -4.0, 0.9, 0.0)
-	Game.say("All outposts have fallen! The workers have seized the gate machinery!", Game.COL_GOLD)
+	Game.say("The outposts have fallen! The workers have seized the gate machinery!", Game.COL_GOLD)
 	level.open_gate()
 	level.silence_speakers(Vector3.ZERO, 999.0)
 	Game.shake(0.5)
@@ -327,6 +391,7 @@ func _events(delta: float) -> void:
 			_start_duel()
 	_check_ilya()
 	_check_convoy()
+	_parade_tick()
 
 
 ## Lines for the HUD's event panel.
@@ -366,20 +431,19 @@ func map_markers() -> Array:
 # Ilya Sorn: the uprising's organiser is ambushed in the streets -------------------
 
 func _start_ilya() -> void:
-	var spots := [Vector3(-36, 0, 40), Vector3(36, 0, 40), Vector3(-28, 0, -25), Vector3(28, 0, -25),
-		Vector3(-18, 0, 40), Vector3(18, 0, 40)]
-	var best: Vector3 = spots[0]
+	var best: Vector3 = ILYA_SPOTS[0][0]
 	var best_score := INF
-	for sp in spots:
+	for spot in ILYA_SPOTS:
+		var sp: Vector3 = spot[0]
 		var d: float = sp.distance_to(player.global_position)
-		var score := absf(d - 48.0)
+		var score := absf(d - 55.0)
 		if d < 30.0:
 			score += 100.0
 		if score < best_score:
 			best_score = score
 			best = sp
+			_ilya_street = spot[1]
 	_ilya_state = 1
-	_ilya_street = "Market Street" if best.z > 0.0 else "Foundry Street"
 	ilya = Ally.new()
 	ilya.model_name = "rebel_a"
 	ilya.display_name = "Ilya Sorn"
@@ -390,7 +454,7 @@ func _start_ilya() -> void:
 	ilya.position = best
 	units_root.add_child(ilya)
 	ilya.died.connect(_on_ilya_died)
-	_ilya_ambush = _spawn_squad(best + Vector3(0, 0, 5), 9, [1.0, 0.3, 0.3], false)
+	_ilya_ambush = _spawn_squad(best + Vector3(0, 0, 5), 12, [1.0, 0.3, 0.3], false)
 	_ilya_ambush.append(_spawn_named(Enemy.Kind.OFFICER, best + Vector3(4, 0, -4), "Lieutenant Graf"))
 	for e in _ilya_ambush:
 		e.aggro = true
@@ -452,7 +516,7 @@ func _start_convoy() -> void:
 		pr.position = _path_point(_convoy_d - 1.8 * i) + Vector3(0.7 if i % 2 == 0 else -0.7, 0, 0)
 		units_root.add_child(pr)
 		prisoners.append(pr)
-	_escort = _spawn_squad(_convoy_pos + Vector3(0, 0, 3), 8, [1.0, 0.5, 0.5], false)
+	_escort = _spawn_squad(_convoy_pos + Vector3(0, 0, 3), 10, [1.0, 0.5, 0.5], false)
 	_escort.append(_spawn_named(Enemy.Kind.OFFICER, _convoy_pos + Vector3(2, 0, 0), "Warden Kroll"))
 	Sfx.play("alarm", null, -10.0, 0.9, 0.0)
 	Game.say("A prisoner convoy is leaving Labor Camp 7 for the Ministry's cells! Stop it!", Game.COL_GOLD)
@@ -552,15 +616,15 @@ func _spawn_apc() -> void:
 	var options: Array = []
 	for sp in level.spawns:
 		var d: float = sp.distance_to(player.global_position)
-		if d > 35.0 and d < 90.0 and sp.z > Level.GATE_POS.z + 2.0:
+		if d > 60.0 and d < 140.0 and sp.z > Level.GATE_POS.z + 2.0:
 			options.append(sp)
-	var sp: Vector3 = options.pick_random() if not options.is_empty() else level.spawns[6]
+	var sp: Vector3 = options.pick_random() if not options.is_empty() else level.spawns[level.spawns.size() - 1]
 	apc = ArmoredCar.new()
 	apc.position = sp
 	apc.rotation.y = atan2(player.global_position.x - sp.x, player.global_position.z - sp.z)
 	units_root.add_child(apc)
 	apc.died.connect(_on_apc_died)
-	_spawn_squad(sp + Vector3(0, 0, 6), 6, [1.0, 0.5, 0.5], true)
+	_spawn_squad(sp + Vector3(0, 0, 6), 10, [1.0, 0.5, 0.5], true)
 	Sfx.play("alarm", null, -6.0, 0.8, 0.0)
 	Game.say("An armored car of the Iron Guard is rolling into the city!", Game.COL_BAD)
 	if not Game.skip_cutscenes:
@@ -622,3 +686,79 @@ func _start_duel() -> void:
 	d.aggro = true
 	_duel = Duel.challenge(self, units_root, d, c)
 	_duel.finished.connect(func(w: bool): _duel_state = 2 if w else 3)
+
+
+# The parade on the parade ground ------------------------------------------------------------------------------
+
+## A whole company drawn up in ranks before the reviewing stand: they stand to attention until the hero
+## comes close, then the major sends them all at once.
+func _parade_tick() -> void:
+	if not is_instance_valid(player) or ended:
+		return
+	var d := player.global_position.distance_to(PARADE_AT)
+	if _parade_state == 0:
+		if phase != Phase.OUTPOSTS or d > LAZY_SQUAD_DIST or enemy_room() < 30:
+			return
+		_parade_state = 1
+		var rows := 5
+		var cols := 6
+		for r in rows:
+			for c in cols:
+				var e := Enemy.new().configure(Enemy.Kind.GRUNT if r > 0 else Enemy.Kind.SHIELD)
+				e.position = PARADE_AT + Vector3((c - (cols - 1) * 0.5) * 2.2, 0, r * 2.4)
+				e.rotation.y = PI   # facing the reviewing stand (north)
+				units_root.add_child(e)
+				_parade.append(e)
+		var major := _spawn_named(Enemy.Kind.OFFICER, PARADE_AT + Vector3(0, 0, -6), "Major Lenk")
+		major.rotation.y = 0.0
+		_parade.append(major)
+		return
+	if _parade_state == 1:
+		var roused := d < 42.0
+		for e in _parade:
+			if is_instance_valid(e) and not e.dead and e.aggro:
+				roused = true
+				break
+		if not roused:
+			return
+		_parade_state = 2
+		for e in _parade:
+			if is_instance_valid(e) and not e.dead:
+				e.aggro = true
+				e.leash = 120.0
+		Sfx.play("whistle", PARADE_AT, 0.0, 1.0, 0.0)
+		Game.talk("officer:Major Lenk", "Company - fix bayonets! For the Directorate - CHARGE!")
+		Game.say("The parade breaks ranks and charges!", Game.COL_BAD)
+
+
+# The river ----------------------------------------------------------------------------------------------------
+
+## Soldiers knocked over the railings into the Kalda are gone; a rebel (or the hero) climbs out again.
+func _river_tick(delta: float) -> void:
+	_river_t -= delta
+	if _river_t > 0.0:
+		return
+	_river_t = 0.3
+	var r := Level.RIVER
+	for u in Game.units_near(Vector3(0, 0, r.get_center().y), r.size.x * 0.5 + 4.0):
+		if not is_instance_valid(u) or u.dead:
+			continue
+		var p: Vector3 = u.global_position
+		if p.z < r.position.y + 0.6 or p.z > r.end.y - 0.6 or p.y > 2.0:
+			continue
+		if Level.BRIDGES.any(func(b): return (b as Rect2).grow(-0.4).has_point(Vector2(p.x, p.z))):
+			continue
+		Fx.dust(Vector3(p.x, -0.9, p.z), 1.4)
+		Sfx.play("hit_heavy", p, -2.0, 0.5)
+		if u is Enemy and u.kind != Enemy.Kind.BOSS:
+			drowned += 1
+			u.take_hit({"damage": u.hp + u.max_hp, "kind": "knockdown", "dir": Vector3.DOWN, "source": player})
+			u.sinking = true   # goes under
+			u.create_tween().tween_property(u, "position:y", -2.6, 1.4).set_ease(Tween.EASE_IN)
+		else:
+			# back up the nearest quay steps
+			var bank := r.position.y - 1.5 if p.z < r.get_center().y else r.end.y + 1.5
+			u.global_position = Vector3(p.x, 0, bank)
+			if u == player:
+				player.take_hit({"damage": 40.0, "kind": "knockdown", "dir": Vector3(0, 0, signf(bank - p.z)),
+					"source": null})
