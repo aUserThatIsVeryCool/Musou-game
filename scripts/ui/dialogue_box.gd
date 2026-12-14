@@ -7,6 +7,11 @@ extends PanelContainer
 const SPEAKERS := {
 	"mara": {"name": "Mara Kade", "portrait": "mara", "color": Color(0.55, 0.85, 1.0)},
 	"tomas": {"name": "Tomas Varga", "portrait": "tomas", "color": Color(0.55, 0.85, 1.0)},
+	"vesna": {"name": "Vesna Dray", "portrait": "vesna", "color": Color(0.55, 0.85, 1.0)},
+	"brask": {"name": "Overseer Brask", "portrait": "brask", "color": Color(1.0, 0.35, 0.3)},
+	"marr": {"name": "Warden Ilse Marr", "portrait": "marr", "color": Color(1.0, 0.35, 0.3)},
+	"kreutz": {"name": "Colonel Anton Kreutz", "portrait": "kreutz", "color": Color(1.0, 0.35, 0.3)},
+	"worker": {"name": "Foundry worker", "portrait": "worker", "color": Color(0.85, 0.9, 0.8)},
 	"ilya": {"name": "Ilya Sorn", "portrait": "ilya", "color": Color(1.0, 0.8, 0.4)},
 	"dana": {"name": "Dana, rebel radio", "portrait": "dana", "color": Color(1.0, 0.8, 0.4)},
 	"vorn": {"name": "Grand Marshal Vorn", "portrait": "vorn", "color": Color(1.0, 0.35, 0.3)},

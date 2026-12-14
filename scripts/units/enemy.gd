@@ -6,11 +6,12 @@ extends Unit
 ## Grand Marshal Vorn has super armor, a poise meter and phase changes.
 ## Flamethrower troopers spray burning cones (their fuel tanks explode when
 ## they fall) and snipers on the watchtowers aim with a visible laser before
-## they fire - strike the tower to bring them down.
+## they fire - strike the tower to bring them down. Attack dogs run in packs and
+## lunge, riot police lob tear gas, and duelists challenge the hero (see Duel).
 
 signal phase_changed(enemy: Enemy, phase: int)
 
-enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS, FLAMER, SNIPER }
+enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS, FLAMER, SNIPER, DOG, RIOT, DUELIST }
 
 var kind := Kind.GRUNT
 var target: Unit
@@ -36,7 +37,8 @@ const GUARD_MAX := 70.0
 var guard_hp := GUARD_MAX         # shield troopers: every blocked blow wears the guard down
 var _guard_rest := 0.0            # seconds until a worn guard starts to recover
 var _charge_t := 0.0
-var passive := 0   # battle over: 1 = flee in panic, 2 = cheer (the hero has fallen)
+var passive := 0   # 1 = flee in panic, 2 = cheer (the hero has fallen), 3 = watch a duel
+var watch_at := Vector3.ZERO
 var _flee_dir := Vector3.ZERO
 var _jet: CPUParticles3D       # flamethrower
 var _jet_light: OmniLight3D
@@ -46,6 +48,10 @@ var _laser: MeshInstance3D     # sniper
 var _laser_mat: StandardMaterial3D
 var _glint: MeshInstance3D
 var _aim_point := Vector3.ZERO
+var _gas_cd := 0.0             # riot police: tear gas
+var _barked := false           # dogs
+var duel: Node                 # duelists: the Duel they started
+var _blind_t := 0.0            # caught in a smoke screen
 
 
 func configure(k: int) -> Enemy:
@@ -115,8 +121,41 @@ func configure(k: int) -> Enemy:
 			leash = 100.0
 			attack_set = ["shoot"]
 			drop_chance = 0.2
+		Kind.DOG:
+			model_name = _model_or("dog", "soldier")
+			max_hp = 42.0
+			move_speed = randf_range(8.0, 9.0)
+			damage = 12.0
+			weight = 0.8
+			radius = 0.4
+			aggro_range = 24.0
+			drop_chance = 0.02
+		Kind.RIOT:
+			model_name = _model_or("riot_police", "shield_trooper")
+			max_hp = 110.0
+			move_speed = 4.0
+			damage = 18.0
+			weight = 1.6
+			aggro_range = 22.0
+			attack_set = ["attack", "attack2"]
+			drop_chance = 0.12
+			_gas_cd = randf_range(3.0, 8.0)
+		Kind.DUELIST:
+			model_name = _model_or("duelist", "officer")
+			max_hp = 1500.0 * Game.difficulty
+			move_speed = 5.6
+			damage = 46.0
+			weight = 2.5
+			named = true
+			aggro_range = 24.0
+			attack_set = ["attack", "attack2"]
+			drop_chance = 1.0
 	damage *= Game.difficulty
 	return self
+
+
+static func _model_or(want: String, fallback: String) -> String:
+	return want if ResourceLoader.exists("res://assets/models/%s.glb" % want) else fallback
 
 
 func _ready() -> void:
@@ -200,7 +239,13 @@ func _tick(delta: float) -> void:
 	if passive > 0:
 		_passive(delta)
 		return
+	if _blind_t > 0.0:
+		_blind_t -= delta
+		if state in [State.IDLE, State.MOVE]:
+			_stumble(delta)
+			return
 	cooldown -= delta
+	_gas_cd -= delta
 	_think -= delta
 	if _think <= 0.0:
 		_think = randf_range(0.25, 0.5)
@@ -226,6 +271,11 @@ func _passive(delta: float) -> void:
 		return
 	if ground_y > 0.0:
 		ground_y = 0.0  # snipers climb down
+	if passive == 3:
+		state = State.GUARD
+		face(flat_to(watch_at), 6.0, delta)
+		play("cheer" if has_anim("cheer") else "idle", 0.3)
+		return
 	if passive == 2 or Game.player == null:
 		state = State.GUARD
 		play("cheer" if has_anim("cheer") else "idle", 0.3)
@@ -236,6 +286,25 @@ func _passive(delta: float) -> void:
 	nav_move(global_position + _flee_dir * 25.0, 1.15, delta)
 	face(move_dir, 8.0, delta)
 	play("run", 0.15, 1.2)
+
+
+## Caught in smoke: can't see, can't aim, stumbles about coughing.
+func blind(t: float) -> void:
+	if kind == Kind.BOSS or kind == Kind.DUELIST:
+		return
+	_blind_t = maxf(_blind_t, t)
+	_release()
+
+
+func _stumble(delta: float) -> void:
+	if _flee_dir == Vector3.ZERO or randf() < 0.02:
+		_flee_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+	move_dir = _flee_dir * 0.35
+	face(move_dir, 3.0, delta)
+	state = State.MOVE
+	play("run", 0.2, 0.5)
+	if randf() < 0.004:
+		Sfx.play("cough", global_position + Vector3(0, 1.5, 0), -10.0, 1.0, 0.1, 1.0)
 
 
 ## Leaves the battlefield (used when the Directorate's soldiers flee).
@@ -253,6 +322,10 @@ func vanish() -> void:
 
 func _choose_target() -> void:
 	var p := Game.player as Unit
+	if duel != null and p and not p.dead:
+		target = p   # a duelist has eyes only for the hero
+		aggro = true
+		return
 	var best: Unit = null
 	var bd := INF
 	if p and not p.dead:
@@ -286,6 +359,9 @@ func alert() -> void:
 	if aggro:
 		return
 	aggro = true
+	if kind == Kind.DOG and not _barked:
+		_barked = true
+		Sfx.play("dog_bark", global_position + Vector3(0, 0.8, 0), -2.0, randf_range(0.9, 1.1), 0.1, 0.4)
 	for u in Game.units_near(global_position, 12.0, Game.TEAM_REGIME):
 		if u is Enemy and not u.aggro:
 			u.aggro = true
@@ -330,14 +406,21 @@ func _decide(delta: float) -> void:
 
 
 func _melee(d: float, to: Vector3, delta: float) -> void:
-	var reach := 2.3 if kind == Kind.GRUNT or kind == Kind.SHIELD else 2.7
+	var reach := 2.3 if kind in [Kind.GRUNT, Kind.SHIELD, Kind.RIOT] else 2.7
+	if kind == Kind.DOG:
+		reach = 3.6   # dogs leap at their prey
+	if kind == Kind.RIOT and _gas_cd <= 0.0 and d > 6.0 and d < 15.0 and has_anim("throw"):
+		_gas_cd = randf_range(9.0, 14.0)
+		face_now(to)
+		start_attack("throw")
+		return
 	if d > 9.0:
 		_release()
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 10.0, delta)
 		return
 	if not has_token and cooldown <= 0.0:
-		if kind == Kind.OFFICER:
+		if kind == Kind.OFFICER or kind == Kind.DUELIST:
 			has_token = true
 		else:
 			has_token = Game.take_token(target, self, max_attackers())
@@ -363,10 +446,13 @@ func _surround(to: Vector3, delta: float) -> void:
 func _start_melee(to: Vector3) -> void:
 	face_now(to)
 	var a: String = attack_set.pick_random()
-	start_attack(a, 1.0 if kind != Kind.OFFICER else 1.15)
+	start_attack(a, 1.15 if kind == Kind.OFFICER or kind == Kind.DUELIST else 1.0)
 	match kind:
-		Kind.OFFICER:
+		Kind.OFFICER, Kind.DUELIST:
 			cooldown = randf_range(0.6, 1.5)
+		Kind.DOG:
+			cooldown = randf_range(1.2, 2.4)
+			Sfx.play("dog_growl", global_position + Vector3(0, 0.7, 0), -6.0, randf_range(0.9, 1.1), 0.1, 0.8)
 		_:
 			cooldown = randf_range(2.2, 4.2)
 
@@ -378,7 +464,7 @@ func _rifle(d: float, to: Vector3, delta: float) -> void:
 	elif d > 24.0 or (Game.level and not Game.level.line_clear(global_position, target.global_position)):
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 8.0, delta)
-	elif cooldown <= 0.0:
+	elif cooldown <= 0.0 and not Effects.in_smoke(target.global_position):
 		start_attack("shoot")
 		cooldown = randf_range(3.5, 6.5)
 	else:
@@ -416,6 +502,8 @@ func _sniper(d: float, to: Vector3, delta: float) -> void:
 
 
 func _line_of_sight(u: Unit) -> bool:
+	if Effects.in_smoke(u.global_position) or Effects.in_smoke(global_position):
+		return false
 	var from := global_position + Vector3(0, 1.6, 0)
 	var to := u.global_position + Vector3(0, 1.2, 0)
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
@@ -453,6 +541,13 @@ func _attack_control(delta: float) -> void:
 		return
 	if kind == Kind.SNIPER and attack_name == "shoot":
 		_aim_control(t, first_hit, delta)
+		return
+	if kind == Kind.DOG and attack_name == "attack":
+		# the leap: closes the gap fast just before the bite
+		if t > first_hit - 0.25 and t < first_hit + 0.05:
+			extra_vel = forward() * 9.0
+		elif target and is_instance_valid(target) and t < first_hit - 0.25:
+			face(flat_to(target.global_position), 8.0, delta)
 		return
 	if target and is_instance_valid(target) and t < first_hit - 0.15:
 		face(flat_to(target.global_position), 4.0 if kind != Kind.BOSS else 3.0, delta)
@@ -553,10 +648,31 @@ func _on_attack_hit(n: String, _i: int) -> void:
 		else:
 			_fire()
 		return
+	if n == "throw" and kind == Kind.RIOT:
+		if target and is_instance_valid(target):
+			Thrown.launch(self, "gas", global_position + Vector3(0, 1.9, 0) + forward() * 0.5,
+					target.global_position + target.velocity * 0.5)
+		return
 	var p := {"radius": 2.4, "arc": 90, "offset": 0.8, "damage": damage, "kind": "light", "force": 3.0}
 	match kind:
 		Kind.SHIELD:
 			p = {"radius": 2.3, "arc": 110, "offset": 0.8, "damage": damage, "kind": "heavy", "force": 5.0}
+		Kind.DOG:
+			# a bite: knocks rebels flat, only staggers the hero
+			p = {"radius": 1.9, "arc": 80, "offset": 0.9, "damage": damage, "kind": "light", "force": 3.0}
+			for u in Game.units_near(global_position + forward() * 0.9, 1.9, Game.TEAM_REBEL):
+				if u != Game.player and u is Unit and forward().dot(flat_to(u.global_position).normalized()) > 0.3:
+					p["kind"] = "knockdown"
+					break
+			Sfx.play("dog_bark", global_position + Vector3(0, 0.7, 0), -8.0, 1.2, 0.1, 0.3)
+		Kind.RIOT:
+			p = {"radius": 2.5, "arc": 110, "offset": 0.8, "damage": damage, "kind": "heavy" if n == "attack2" else "light",
+				"force": 4.0}
+		Kind.DUELIST:
+			if n == "attack":
+				p = {"radius": 3.0, "arc": 120, "offset": 0.8, "damage": damage, "kind": "heavy", "force": 5.0}
+			else:
+				p = {"radius": 2.6, "arc": 60, "offset": 1.4, "damage": damage * 1.1, "kind": "knockdown", "force": 6.0}
 		Kind.OFFICER:
 			if n == "attack":
 				p = {"radius": 2.9, "arc": 130, "offset": 0.7, "damage": damage, "kind": "heavy", "force": 5.0}
@@ -643,7 +759,7 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 		state = State.GUARD
 		_guard_t = 0.5
 		return true
-	if kind == Kind.OFFICER and state == State.GUARD:
+	if (kind == Kind.OFFICER or kind == Kind.DUELIST) and state == State.GUARD:
 		return true
 	return false
 
@@ -671,16 +787,17 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 			else:
 				_stagger(dir, 2.0, 0.9)
 			super_armor = true
-			Game.say("The Marshal staggers!", Game.COL_GOLD)
+			Game.say("%s staggers!" % display_name, Game.COL_GOLD)
 		else:
 			knock += dir * 0.3
 		return
-	if kind == Kind.OFFICER and k == "light" and state in [State.IDLE, State.MOVE] and randf() < 0.3:
+	var parry := 0.45 if kind == Kind.DUELIST else (0.3 if kind == Kind.OFFICER else (0.2 if kind == Kind.RIOT else 0.0))
+	if parry > 0.0 and k == "light" and state in [State.IDLE, State.MOVE] and randf() < parry:
 		state = State.GUARD
-		_guard_t = randf_range(0.8, 1.4)
+		_guard_t = randf_range(0.8, 1.4) if kind != Kind.RIOT else 0.6
 		play("guard", 0.05, 1.0, true)
 		return
-	if kind == Kind.OFFICER and state == State.ATTACK and k in ["light", "bullet"]:
+	if (kind == Kind.OFFICER or kind == Kind.DUELIST) and state == State.ATTACK and k in ["light", "bullet"]:
 		return  # officers power through light hits mid-swing
 	super._react(k, dir, h)
 	if state != State.ATTACK:
@@ -749,20 +866,26 @@ func _roar() -> void:
 func _on_death(h: Dictionary) -> void:
 	_release()
 	var src = h.get("source")
-	if src == Game.player or kind == Kind.OFFICER or kind == Kind.BOSS:
+	if src == Game.player or kind in [Kind.OFFICER, Kind.BOSS, Kind.DUELIST]:
 		Game.add_ko()
 	elif src is Unit and src.team == Game.TEAM_REBEL:
 		Game.add_ko()
-	Sfx.play("death", global_position + Vector3(0, 1.4, 0), -5.0 if kind != Kind.BOSS else 2.0,
-			1.0 if kind != Kind.BOSS else 0.75, 0.1, 0.12)
+	if kind == Kind.DOG:
+		Sfx.play("dog_yelp", global_position + Vector3(0, 0.7, 0), -4.0, randf_range(0.9, 1.1), 0.1, 0.1)
+	else:
+		Sfx.play("death", global_position + Vector3(0, 1.4, 0), -5.0 if kind != Kind.BOSS else 2.0,
+				1.0 if kind != Kind.BOSS else 0.75, 0.1, 0.12)
 	if kind == Kind.FLAMER:
 		_tank_explodes()
 	if randf() < drop_chance:
 		var pk := Pickup.new()
-		pk.kind = "ration" if kind == Kind.OFFICER or randf() < 0.6 else "banner"
+		var r := randf()
+		pk.kind = "ration" if kind == Kind.OFFICER or r < 0.45 else ("supply" if r < 0.75 else "banner")
+		if kind == Kind.DUELIST:
+			pk.kind = "supply"
 		get_parent().add_child(pk)
 		pk.global_position = Vector3(global_position.x, 0.0, global_position.z)
-	if kind == Kind.OFFICER and src == Game.player and src.has_method("officer_finisher"):
+	if (kind == Kind.OFFICER or kind == Kind.DUELIST) and src == Game.player and src.has_method("officer_finisher"):
 		src.officer_finisher(self)
 	if named and kind == Kind.OFFICER:
 		Game.say("%s has been defeated!" % display_name, Game.COL_GOOD)

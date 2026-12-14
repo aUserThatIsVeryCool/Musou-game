@@ -66,25 +66,26 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		elif res < 0:
 			Fx.hit_spark(at, Color(0.8, 0.9, 1.0), false)
 			Sfx.play("clang", at, -3.0)
-	# the hero can hack at the legs of a watchtower
+	# the hero can hack at the legs of a watchtower, smash loudspeakers, billboards, doors ...
 	if is_player and Game.level != null:
 		var dmg: float = float(p.get("damage", 20.0))
 		var heavy: bool = p.get("kind", "light") != "light"
-		for w in Game.level.towers:
+		for w in Game.level.breakables():
 			if not w.standing():
 				continue
 			var to: Vector3 = w.global_position - origin
 			to.y = 0.0
 			var dc: Vector3 = w.global_position - center
 			dc.y = 0.0
-			if dc.length() > r + Watchtower.REACH:
+			if dc.length() > r + float(w.reach):
 				continue
 			if half_arc < PI - 0.01 and to.length() > 0.6 and fwd.angle_to(to.normalized()) > half_arc + 0.3:
 				continue
 			var dir := (to.normalized() + fwd).normalized() if to.length() > 0.2 else fwd
 			if w.damage(dmg, dir, heavy):
 				landed += 1
-				Fx.damage_number(w.global_position + Vector3(0, 2.2, 0) - dir * 1.3, dmg * (1.35 if heavy else 1.0))
+				Fx.damage_number(w.global_position + Vector3(0, w.number_height(), 0) - dir * 1.3,
+						dmg * (1.35 if heavy else 1.0))
 	return landed
 
 
@@ -107,11 +108,11 @@ static func blast(source: Unit, pos: Vector3, radius: float, damage: float, kind
 			if source == Game.player and u.team != Game.TEAM_NEUTRAL:
 				Fx.damage_number(u.global_position + Vector3(0, 1.1, 0), h.damage)
 	if source == Game.player and source != null and Game.level != null and team_filter in [-1, Game.TEAM_REGIME]:
-		for w in Game.level.towers:
+		for w in Game.level.breakables():
 			var to: Vector3 = w.global_position - pos
 			to.y = 0.0
-			if w.standing() and to.length() < radius + Watchtower.REACH:
-				var falloff := clampf(1.0 - to.length() / (radius + Watchtower.REACH) * 0.5, 0.5, 1.0)
+			if w.standing() and to.length() < radius + float(w.reach):
+				var falloff := clampf(1.0 - to.length() / (radius + float(w.reach)) * 0.5, 0.5, 1.0)
 				if w.damage(damage * falloff, to.normalized() if to.length() > 0.1 else Vector3.FORWARD, true):
 					landed += 1
 	return landed

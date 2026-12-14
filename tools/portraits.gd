@@ -19,6 +19,7 @@ const LIST := [
 	["brask", "brask", 20.0, 0.9],
 	["marr", "warden", 22.0, 0.84],
 	["kreutz", "kreutz", 20.0, 0.84],
+	["worker", "worker_a", 24.0, 1.0],
 ]
 
 

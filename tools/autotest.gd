@@ -2,7 +2,8 @@ extends Node
 ## Automated smoke test: plays through the whole battle with scripted input
 ## and cheats, saving screenshots. Covers lock-on, the new enemy types and
 ## every mission event. Run with:
-##   godot --path . res://tools/autotest.tscn -- <out_dir> [mara|tomas] [cine] [rain|clear]
+##   godot --path . res://tools/autotest.tscn -- <out_dir> [mara|tomas|vesna] [cine] [rain|clear] [stage=<id>]
+## stage=foundry / prison / radio plays that campaign stage instead of the Battle of Kaldor.
 ## "cine" plays the cut-scenes (intro, entrances, ending) instead of skipping them;
 ## "cineonly" shows only the cut-scenes and a liberated district, "introonly" only the intro.
 
@@ -19,6 +20,7 @@ var intro_only := false
 var ally_test := false
 var tower_test := false
 var touch_test := false
+var stage := "kaldor"
 
 
 func _ready() -> void:
@@ -40,8 +42,12 @@ func _ready() -> void:
 		Settings.weather = 1
 	elif "clear" in args:
 		Settings.weather = 0
+	for a in args:
+		if String(a).begins_with("stage="):
+			stage = String(a).substr(6)
 	DirAccess.make_dir_recursive_absolute(out)
-	battle = load("res://scenes/battle.tscn").instantiate()
+	Campaign.current = maxi(0, Campaign.index_of(stage))
+	battle = load(String(Campaign.stage().scene)).instantiate()
 	get_tree().root.add_child.call_deferred(battle)
 	_run.call_deferred()
 
@@ -181,6 +187,9 @@ func _run() -> void:
 		return
 	if touch_test:
 		await _run_touch_test()
+		return
+	if stage != "kaldor":
+		await _run_stage()
 		return
 	var pl: Player = Game.player
 	log_line("start: character=%s units=%d nav=%d snipers=%d" % [pl.char_id, Game.units.size(),
@@ -713,4 +722,215 @@ func _run_touch_test() -> void:
 	await wait(0.5)
 	log_line("touch: resumed paused=%s" % [get_tree().paused])
 	log_line("touch done")
+	get_tree().quit()
+
+
+# --- campaign stages ---------------------------------------------------------------------------------------------
+
+func _run_stage() -> void:
+	var pl: Player = Game.player
+	log_line("stage %s start: character=%s model=%s units=%d buildings=%d breakables=%d civilians=%d nav=%d" % [
+		stage, pl.char_id, pl.model_name, Game.units.size(), Game.level.buildings.size(),
+		Game.level.breakables().size(), battle.civilians.people.size(), Game.level.nav_size])
+	await wait(2.0)
+	await shot("start")
+	# the four sub-weapons
+	var sq := Game.nearest_unit(pl.global_position, 200.0, Game.TEAM_REGIME) as Unit
+	if sq:
+		teleport(sq.global_position + Vector3(0, 0, 11), 0.0)
+		await wait(0.5)
+	for i in 4:
+		pl.select_sub(i)
+		face_nearest_enemy()
+		await wait(0.2)
+		await press("subweapon")
+		await wait(1.4 if i != 2 else 2.2)
+		await shot("sub_%s" % Player.SUBS[i])
+	log_line("subs left: %s  smoke=%d gas=%d" % [pl.subs, Effects.smokes.size(), Effects.gases.size()])
+	await combo(6, true)
+	await combo(3, true)
+	await shot("fight")
+	match stage:
+		"foundry":
+			await _foundry()
+		"prison":
+			await _prison()
+		"radio":
+			await _radio()
+	await _boss_steps()
+
+
+func _capture_all() -> void:
+	for o in battle.outposts:
+		if o.team == Game.TEAM_REGIME:
+			teleport(o.global_position + Vector3(0, 0, 14), 0.0)
+			await wait(1.0)
+			await force_capture(o)
+			log_line("outpost %s team=%d captured=%d allies=%d" % [o.title, o.team, battle.captured,
+				Game.count_team(Game.TEAM_REBEL)])
+			await _stage_hook_after_capture()
+
+
+func _stage_hook_after_capture() -> void:
+	if stage == "foundry" and battle._duel_state == 0:
+		teleport(battle.CROSSING + Vector3(0, 0, 6), 0.0)
+		await wait(1.5)
+		log_line("duel: state=%d" % battle._duel_state)
+		if battle._duel_state == 1:
+			await shot("duel")
+			kill(battle._duel.duelist)
+			await wait(1.5)
+			log_line("duel over: state=%d morale=%.0f" % [battle._duel_state, Game.morale])
+
+
+func _foundry() -> void:
+	var pl: Player = Game.player
+	var b: SpotterBalloon = battle.balloon
+	# stand in the searchlight's pool: the mortars should come
+	teleport(b.beam.aim + Vector3(0.5, 0, 0.5), 0.0)
+	for i in 12:
+		pl.global_position = b.beam.aim
+		await wait(0.25)
+	await wait(1.2)
+	await shot("balloon_spotted")
+	await wait(1.5)
+	await shot("mortars")
+	log_line("balloon: lock=%.1f hp=%d" % [b.beam._lock, int(pl.hp)])
+	teleport(FoundryLevel.WINCH + Vector3(0, 0, 6), 0.0)
+	await wait(0.5)
+	face_nearest_enemy()
+	b.winch.damage(9999.0, Vector3.FORWARD, true)
+	await wait(2.0)
+	await shot("balloon_free")
+	log_line("balloon down: %s" % battle._balloon_down)
+	await _capture_all()
+	await wait(4.0)
+	log_line("sappers: phase=%d charges=%d timer=%.0f" % [battle.phase, battle.charges.size(), battle._sapper_t])
+	for c in battle.charges:
+		teleport(c.global_position + Vector3(0, 0, 1.0), 0.0)
+		for i in 16:
+			pl.global_position = c.global_position + Vector3(0, 0, 1.0)
+			await wait(0.25)
+		if c == battle.charges[0]:
+			await shot("defuse")
+	log_line("defused=%d furnace_lost=%s phase=%d" % [battle._defused, battle._furnace_lost, battle.phase])
+
+
+func _prison() -> void:
+	var pl: Player = Game.player
+	var b: SearchBeam = battle.beams[0]
+	teleport(Vector3(-24, 0, 62), PI * 0.8)
+	await wait(1.0)
+	await shot("searchlight")
+	for i in 10:
+		pl.global_position = b.aim
+		await wait(0.25)
+	await wait(1.5)
+	await shot("alarm")
+	log_line("alarm: alarms=%d dogs=%d" % [battle.alarms,
+		Game.units.filter(func(u): return u is Enemy and u.kind == Enemy.Kind.DOG).size()])
+	var lvl: PrisonLevel = Game.level
+	for sl in lvl.searchlights:
+		teleport(sl.tower.global_position + Vector3(0, 0, 5), 0.0)
+		await wait(0.6)
+		sl.tower.damage(9999.0, Vector3(0, 0, -1), true)
+		await wait(1.0)
+	await wait(5.0)
+	log_line("lights out=%d phase=%d gate_open=%s" % [battle._lights_out, battle.phase, lvl.gate_open])
+	teleport(PrisonLevel.GATE + Vector3(0, 0, 8), 0.0)
+	await wait(1.0)
+	await shot("gate_open")
+	for i in battle.doors.size():
+		var d: Destructible = battle.doors[i]
+		teleport(d.global_position + Vector3(0, 0, 4), 0.0)
+		await wait(1.0)
+		face_nearest_enemy()
+		await combo(4, true)
+		d.damage(9999.0, Vector3(0, 0, -1), true)
+		await wait(2.0)
+		if i == 0 or i == 2:
+			await shot("cell_block_%d" % i)
+	log_line("blocks=%d ilya=%d phase=%d civilians=%d" % [battle._blocks_open, battle._ilya_state, battle.phase,
+		battle.civilians.people.size()])
+
+
+func _radio() -> void:
+	var pl: Player = Game.player
+	var bbs: Array = Game.level.destructibles.filter(func(d): return d.kind == "billboard")
+	log_line("radio: billboards=%d speakers=%d" % [bbs.size(), Game.level.speakers.size()])
+	teleport(Vector3(-4, 0, 32), -PI * 0.5)
+	await wait(1.0)
+	await shot("billboard")
+	for d in bbs:
+		d.damage(9999.0, Vector3(-1, 0, 0), true)
+	await wait(2.0)
+	await shot("billboard_down")
+	await _capture_all()
+	await wait(4.0)
+	log_line("hold: phase=%d dana=%d" % [battle.phase, battle._dana_state])
+	teleport(RadioLevel.TRANSMIT + Vector3(0, 0, 6), 0.0)
+	for i in 30:
+		for u in Game.units_near(RadioLevel.TRANSMIT, 14.0, Game.TEAM_REGIME):
+			kill(u)
+		pl.hp = pl.max_hp
+		await wait(0.5)
+		if i == 12:
+			await shot("broadcast")
+	log_line("broadcast=%.1f blocked=%s wave=%d" % [battle.broadcast, battle._blocked, battle._wave])
+	battle.broadcast = battle.HOLD_TIME - 2.0
+	for i in 12:
+		if battle.phase == 1:
+			for u in Game.units_near(RadioLevel.TRANSMIT, 14.0, Game.TEAM_REGIME):
+				kill(u)
+		await wait(0.5)
+	log_line("broadcast done: phase=%d dana=%d" % [battle.phase, battle._dana_state])
+
+
+func _boss_steps() -> void:
+	var pl: Player = Game.player
+	var t0 := 0.0
+	while (not is_instance_valid(battle.boss) or Game.cinematic) and t0 < 40.0:
+		await wait(0.5)
+		t0 += 0.5
+	if not is_instance_valid(battle.boss):
+		log_line("NO BOSS after %.0f s (phase=%d)" % [t0, battle.phase])
+		get_tree().quit()
+		return
+	var b: Unit = battle.boss
+	log_line("boss %s: model=%s hp=%d" % [b.display_name, b.model_name, int(b.hp)])
+	teleport(b.global_position + Vector3(0, 0, 7), 0.0)
+	await wait(2.5)
+	await shot("boss")
+	face_nearest_enemy()
+	await combo(4, true)
+	if not is_instance_valid(b) or b.dead:
+		log_line("boss already down")
+		get_tree().quit()
+		return
+	b.take_hit({"damage": b.hp - b.max_hp * 0.6, "kind": "heavy", "source": pl, "dir": Vector3.FORWARD})
+	await wait(4.0)
+	await shot("boss_phase2")
+	log_line("boss phase=%d hp=%d state=%d attack=%s" % [b.boss_phase, int(b.hp), b.state, b.attack_name])
+	await wait(4.0)
+	b.take_hit({"damage": b.hp - b.max_hp * 0.3, "kind": "heavy", "source": pl, "dir": Vector3.FORWARD})
+	await wait(5.0)
+	await shot("boss_phase3")
+	log_line("boss phase=%d hp=%d state=%d attack=%s" % [b.boss_phase, int(b.hp), b.state, b.attack_name])
+	await wait(3.0)
+	if stage == "radio":
+		log_line("duel: state=%d" % battle._duel_state)
+		await shot("duel_ring")
+	kill(b)
+	await wait(2.5)
+	await shot("victory")
+	var t1 := 0.0
+	while battle.hud.end_layer == null and t1 < 30.0:
+		await wait(0.5)
+		t1 += 0.5
+	await wait(4.5)
+	await shot("results")
+	var r: Dictionary = battle.results(true)
+	log_line("results: rank=%s score=%d grades=%s bonus=%s" % [r.rank, r.score,
+		r.grades.map(func(g): return "%s:%s" % [g[0], g[2]]), r.bonus])
+	log_line("campaign: unlocked=%d record=%s" % [Campaign.unlocked, Campaign.record(stage, Game.character)])
 	get_tree().quit()

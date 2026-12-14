@@ -15,6 +15,7 @@ Game="*res://scripts/autoload/game.gd"
 Settings="*res://scripts/autoload/settings.gd"
 Sfx="*res://scripts/autoload/sfx.gd"
 Fx="*res://scripts/autoload/fx.gd"
+Campaign="*res://scripts/autoload/campaign.gd"
 
 [display]
 

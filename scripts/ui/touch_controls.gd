@@ -39,6 +39,8 @@ func _ready() -> void:
 		{"id": "dodge", "action": "dodge", "label": "DODGE", "off": Vector2(-150, -400), "r": 62.0},
 		{"id": "musou", "action": "musou", "label": "FURY", "off": Vector2(-350, -330), "r": 62.0},
 		{"id": "lock", "action": "lock_on", "label": "LOCK", "off": Vector2(-530, -66), "r": 48.0},
+		{"id": "sub", "action": "subweapon", "label": "ITEM", "off": Vector2(-545, -235), "r": 52.0},
+		{"id": "subnext", "action": "sub_next", "label": ">", "off": Vector2(-520, -365), "r": 36.0},
 		{"id": "pause", "action": "", "label": "II", "off": Vector2(-330, 70), "r": 40.0, "top": true},
 	]
 	for b in buttons:
@@ -218,6 +220,10 @@ func _draw() -> void:
 					draw_arc(p, r - 5.0, -PI * 0.5, -PI * 0.5 + TAU * f, 40, Color(C_FURY, 0.8), 6.0, true)
 		if b.id == "lock" and is_instance_valid(pl) and pl.get("lock_target") != null:
 			edge = Color(1.0, 0.85, 0.3, 0.9)
+		if b.id == "sub" and is_instance_valid(pl) and pl.get("subs") != null:
+			var k: String = Player.SUBS[pl.sub_sel]
+			_text(p + Vector2(0, r + 18), "%s x%d" % [String(Player.SUB_NAMES[k]).to_upper(), int(pl.subs[k])], 16,
+					Color(1, 0.85, 0.6, 0.85))
 		draw_circle(p, r, fill)
 		draw_arc(p, r, 0.0, TAU, 48, edge, 3.0 if b.id != "attack" else 4.0, true)
 		_text(p, b.label, 30 if b.id == "attack" else (26 if b.id == "pause" else 21),

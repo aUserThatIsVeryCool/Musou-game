@@ -57,6 +57,7 @@ var _hint: Label
 var _root: Control
 var touch: TouchControls          # on-screen controls (phones / tablets)
 var _ko_shift := 0.0
+var sub_bar: SubBar
 
 
 static func label_settings(size: int, color := Color.WHITE, outline := 6) -> LabelSettings:
@@ -199,6 +200,11 @@ func _ready() -> void:
 	v.add_child(fury_bar)
 	fury_label = make_label("FURY", 15, Color(1, 0.7, 0.5), 4)
 	v.add_child(fury_label)
+	# sub-weapon pouch under the status panel
+	sub_bar = SubBar.new()
+	sub_bar.position = Vector2(28, 150)
+	root.add_child(sub_bar)
+	_elems["subs"] = sub_bar
 
 	# --- objective (top center)
 	var top := VBoxContainer.new()
@@ -311,11 +317,11 @@ func _ready() -> void:
 	_elems["reticle"] = reticle
 
 	# --- controls hint (bottom right)
-	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [Tab/F] Lock-on   [H] HUD   [Esc] Pause",
+	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [E] Item  [1-4/Wheel] Pick   [Tab/F] Lock-on   [H] HUD   [Esc] Pause",
 			14, Color(0.85, 0.8, 0.75, 0.8), 4)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hint.position = Vector2(-820, -34)
-	hint.custom_minimum_size = Vector2(800, 0)
+	hint.position = Vector2(-1020, -34)
+	hint.custom_minimum_size = Vector2(1000, 0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(hint)
 	_elems["hint"] = hint
@@ -382,6 +388,7 @@ func bind(b: Node) -> void:
 	p.hp_changed.connect(_on_hp)
 	p.fury_changed.connect(_on_fury)
 	p.lock_changed.connect(func(u: Unit): _lock = u)
+	sub_bar.bind(p)
 	name_label.text = p.display_name.to_upper()
 	sub_label.text = "  " + p.title
 	_on_hp(p.hp, p.max_hp)
@@ -435,7 +442,7 @@ func apply_hud_mode() -> void:
 	for k in ["minimap", "outposts", "ko", "hint", "log"]:
 		_elems[k].visible = full
 	_elems["hint"].visible = full and touch == null
-	for k in ["status", "reticle"]:
+	for k in ["status", "reticle", "subs"]:
 		_elems[k].visible = minimal
 	if not minimal:
 		combo_box.visible = false
@@ -708,7 +715,7 @@ func _build_pause(root: Control) -> void:
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(c)
 	for b in [make_button("Resume", _resume), make_button("Settings", _open_settings),
-			make_button("Restart Battle", _restart), make_button("Quit to Main Menu", _to_menu)]:
+			make_button("Restart Stage", _restart), make_button("Quit to Main Menu", _to_menu)]:
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(b)
 
@@ -720,6 +727,7 @@ static func controls_text() -> String:
 		"Charge after N attacks = a different finisher (C1 - C6)",
 		"Fury (Musou) attack when the orange bar is full: Q / Middle Mouse / (B)",
 		"Dodge: Space / Shift / (A)      Lock-on (officers first): Tab / F / (LB)      Pause: Esc / P / Start",
+		"Throw item: E / (RB)      Pick item: 1-4 / Mouse wheel / X, C / (D-pad left, right)",
 		"Hide / show HUD: H / (Back)      Skip cut-scene: Enter / Space / Esc / Click / (A) / (Start)",
 		"Touch: drag on the left to move, on the right to turn the camera; tap to skip a cut-scene",
 	])
@@ -782,59 +790,150 @@ func _to_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
+const RANK_COLORS := {"S": Color(1.0, 0.82, 0.3), "A": Color(1.0, 0.45, 0.3), "B": Color(0.55, 0.8, 1.0),
+	"C": Color(0.75, 0.72, 0.7)}
+const RANK_TITLES := {"S": "Legend of the Revolution", "A": "Hero of the Uprising", "B": "Banner Bearer",
+	"C": "Freedom Fighter"}
+
+
+## The results screen: per-category grades, bonus objectives, the overall rank (S / A / B / C), the
+## best record, and what to do next.
 func show_end(victory: bool) -> void:
+	if end_layer != null:
+		return
 	pause_layer.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var res: Dictionary = battle.results(victory) if battle and battle.has_method("results") else {}
+	var info := {"new_best": false, "unlocked": ""}
+	if victory and not res.is_empty():
+		info = Campaign.complete(res)
 	end_layer = ColorRect.new()
 	(end_layer as ColorRect).color = Color(0.02, 0.02, 0.03, 0.0)
 	end_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pause_layer.get_parent().add_child(end_layer)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-330, -280)
-	box.custom_minimum_size = Vector2(660, 0)
-	box.add_theme_constant_override("separation", 14)
+	box.position = Vector2(-470, -410)
+	box.custom_minimum_size = Vector2(940, 0)
+	box.add_theme_constant_override("separation", 10)
 	end_layer.add_child(box)
-	var title := make_label("VICTORY" if victory else "DEFEAT", 96,
+	var st: Dictionary = Campaign.stage()
+	var head := make_label("%s  -  %s" % [st.chapter, st.title], 22, Color(0.95, 0.6, 0.5), 5)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var last := Campaign.current == Campaign.STAGES.size() - 1
+	var title := make_label(("VICTORY" if last else "STAGE CLEAR") if victory else "DEFEAT", 84,
 			Color(1.0, 0.82, 0.35) if victory else Color(0.9, 0.2, 0.15), 14)
 	title.label_settings.font = heading_font()
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	var sub := make_label("Kaldor is free. The Directorate has fallen." if victory
-			else "The uprising was crushed... but the red banner will rise again.", 22, Color(0.95, 0.9, 0.85))
+	var sub := make_label(battle.end_text(victory) if battle and battle.has_method("end_text") else "", 21,
+			Color(0.95, 0.9, 0.85))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
-	var t := int(Game.battle_time)
-	var captured: int = battle.captured if battle else 0
-	var stats := make_label("Time  %02d:%02d\nKOs  %d\nMax Combo  %d\nOutposts liberated  %d / 4" % [
-			t / 60, t % 60, Game.ko_count, Game.max_combo, captured], 26, Color.WHITE, 6)
-	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(stats)
-	var rank := _rank(victory)
-	var rl := make_label("Rank: %s" % rank, 34, C_GOLD, 8)
-	rl.label_settings.font = heading_font()
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 34)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	# left: the graded categories, bonus objectives and extra lines
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 22)
+	grid.add_theme_constant_override("v_separation", 4)
+	row.add_child(grid)
+	var delay := 0.6
+	var reveal: Array = []
+	for g in res.get("grades", []):
+		grid.add_child(make_label(g[0], 22, Color(0.9, 0.85, 0.8), 5))
+		grid.add_child(make_label(g[1], 22, Color.WHITE, 5))
+		var gl := make_label(g[2] if victory else "-", 30, RANK_COLORS.get(g[2], Color.WHITE), 7)
+		gl.label_settings.font = heading_font()
+		grid.add_child(gl)
+		reveal.append(gl)
+	var mc := make_label("Max combo", 22, Color(0.9, 0.85, 0.8), 5)
+	grid.add_child(mc)
+	grid.add_child(make_label("%d" % Game.max_combo, 22, Color.WHITE, 5))
+	grid.add_child(Control.new())
+	for e in res.get("extra", []):
+		grid.add_child(make_label(e[0], 20, Color(0.9, 0.85, 0.8), 5))
+		grid.add_child(make_label(e[1], 20, Color.WHITE, 5))
+		grid.add_child(Control.new())
+	for b in res.get("bonus", []):
+		grid.add_child(make_label("Bonus", 20, C_GOLD, 5))
+		grid.add_child(make_label(b[0], 20, Color.WHITE if b[1] else Color(0.7, 0.66, 0.62), 5))
+		var bl := make_label("DONE" if b[1] else "-", 20, Color(0.5, 1.0, 0.55) if b[1] else Color(0.6, 0.55, 0.5), 5)
+		grid.add_child(bl)
+	# right: the big rank letter
+	var rbox := VBoxContainer.new()
+	rbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	rbox.custom_minimum_size = Vector2(220, 0)
+	row.add_child(rbox)
+	var rank: String = res.get("rank", "")
+	var rl := make_label("RANK", 24, Color(0.9, 0.85, 0.8), 5)
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(rl)
-	var b1 := make_button("Fight Again", _restart)
-	var b2 := make_button("Main Menu", _to_menu)
-	for b in [b1, b2]:
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		box.add_child(b)
-	b1.grab_focus()
+	rbox.add_child(rl)
+	var big := make_label(rank if rank != "" else "-", 150, RANK_COLORS.get(rank, Color(0.6, 0.55, 0.5)), 16)
+	big.label_settings.font = heading_font()
+	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	big.pivot_offset = Vector2(110, 90)
+	rbox.add_child(big)
+	var rt := make_label(RANK_TITLES.get(rank, "Recruit" if Game.ko_count < 300 else "Martyr of the Uprising"), 20,
+			RANK_COLORS.get(rank, Color(0.8, 0.75, 0.7)), 5)
+	rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rbox.add_child(rt)
+	if victory:
+		var sc := make_label("Score  %d" % int(res.get("score", 0)), 20, Color(0.95, 0.9, 0.85), 5)
+		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rbox.add_child(sc)
+		var rec := Campaign.record(Campaign.stage_id(), Game.character)
+		var best := make_label("NEW BEST!" if info.new_best else ("Best: %s  (%d)" % [rec.get("rank", "-"),
+				int(rec.get("score", 0))] if not rec.is_empty() else ""), 18,
+				C_GOLD if info.new_best else Color(0.8, 0.75, 0.7), 4)
+		best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rbox.add_child(best)
+	if String(info.unlocked) != "":
+		var ul := make_label("Unlocked:  %s" % info.unlocked, 22, Color(0.55, 1.0, 0.6), 5)
+		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(ul)
+
+	var brow := HBoxContainer.new()
+	brow.alignment = BoxContainer.ALIGNMENT_CENTER
+	brow.add_theme_constant_override("separation", 14)
+	box.add_child(brow)
+	var first: Button
+	if victory and Campaign.has_next():
+		first = make_button("Next Stage", func(): Campaign.start_stage(Campaign.current + 1))
+		brow.add_child(first)
+	var retry := make_button("Retry Stage", _restart)
+	brow.add_child(retry)
+	brow.add_child(make_button("Stage Select", _to_stage_select))
+	brow.add_child(make_button("Main Menu", _to_menu))
+	for b in brow.get_children():
+		(b as Button).custom_minimum_size = Vector2(210, 52)
+	(first if first else retry).grab_focus()
 	end_layer.modulate.a = 0.0
 	var tw := end_layer.create_tween().set_parallel(true)
 	tw.tween_property(end_layer, "modulate:a", 1.0, 1.0)
-	tw.tween_property(end_layer, "color:a", 0.75, 1.0)
+	tw.tween_property(end_layer, "color:a", 0.78, 1.0)
+	# the grades drop in one after another, then the rank stamps down
+	for gl in reveal:
+		gl.modulate.a = 0.0
+		var t2: Tween = gl.create_tween()
+		t2.tween_interval(delay)
+		t2.tween_property(gl, "modulate:a", 1.0, 0.15)
+		t2.tween_callback(func(): Sfx.play("hit", null, -10.0, 1.3, 0.05))
+		delay += 0.3
+	big.modulate.a = 0.0
+	big.scale = Vector2(2.2, 2.2)
+	var t3 := big.create_tween()
+	t3.tween_interval(delay + 0.3)
+	t3.tween_callback(func(): Sfx.play("hit_heavy", null, -2.0, 0.8, 0.0))
+	t3.tween_property(big, "modulate:a", 1.0, 0.08)
+	t3.parallel().tween_property(big, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _rank(victory: bool) -> String:
-	if not victory:
-		return "Martyr" if Game.ko_count >= 500 else "Recruit"
-	var score := Game.ko_count * 2 + Game.max_combo * 3 - int(Game.battle_time / 6.0)
-	if score >= 1400:
-		return "S - Legend of the Revolution"
-	if score >= 1000:
-		return "A - Hero of Kaldor"
-	if score >= 600:
-		return "B - Banner Bearer"
-	return "C - Freedom Fighter"
+func _to_stage_select() -> void:
+	Campaign.open_select = true
+	_to_menu()

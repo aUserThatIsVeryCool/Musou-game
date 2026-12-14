@@ -1,0 +1,593 @@
+class_name BattleBase
+extends Node3D
+## The shell every stage shares: world, hero, camera, HUD, atmosphere (time of day, weather,
+## fires, music), allies, reinforcements, spawning helpers, victory and defeat. A stage script
+## (battle.gd = the Battle of Kaldor, stages/*.gd = the other stages) builds its map and runs
+## its mission through the hooks below.
+
+## Stage results shown on the results screen: [title, done] for every bonus objective.
+var bonus: Array = []
+var level: Level
+var player: Player
+var cam: CameraRig
+var hud: Hud
+var units_root: Node3D
+var outposts: Array[Outpost] = []
+var boss: Enemy
+var captured := 0
+var ended := false
+var won := false
+var phase := 0
+var day: DayCycle
+var weather: Weather
+var fires: Fires
+var audio: BattleAudio
+var cine: Cinematics
+var civilians: Civilians
+var _env: Environment
+var _embers: CPUParticles3D
+var _sun: DirectionalLight3D
+var _reinforce_t := 40.0
+
+
+func _ready() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	Game.reset()
+	Game.battle = self
+	Game.in_battle = true
+	var si := Campaign.index_of(stage_key())
+	if si >= 0:
+		Campaign.current = si
+	Fx.clear()
+	_environment()
+	level = _make_level()
+	level.name = "Level"
+	add_child(level)
+	Game.level = level
+	level.build()
+	day = DayCycle.new()
+	day.name = "DayCycle"
+	add_child(day)
+	day.setup(_env, _sun, level.lamp_lights)
+	day.set_now(_start_time())
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(level, day)
+	fires = Fires.new()
+	fires.name = "Fires"
+	add_child(fires)
+	fires.setup(level, _fire_spots())
+	audio = BattleAudio.new()
+	audio.battle = self
+	add_child(audio)
+	cine = Cinematics.new()
+	cine.battle = self
+	add_child(cine)
+	units_root = Node3D.new()
+	units_root.name = "Units"
+	add_child(units_root)
+
+	player = Player.new()
+	player.position = level.player_start
+	player.rotation.y = _start_yaw()
+	units_root.add_child(player)
+	cam = CameraRig.new()
+	cam.target = player
+	add_child(cam)
+	player.cam = cam
+	player.died.connect(_on_player_died)
+	for i in _start_allies():
+		var a := Ally.new()
+		a.position = level.player_start + Vector3(randf_range(-6, 6), 0, randf_range(2, 7)).rotated(Vector3.UP,
+				_start_yaw() - PI)
+		a.rotation.y = _start_yaw()
+		units_root.add_child(a)
+	civilians = Civilians.new()
+	civilians.name = "Civilians"
+	add_child(civilians)
+	civilians.setup(self)
+	_setup_stage()
+	for p in level.barrel_spots:
+		var br := Barrel.new()
+		br.position = p
+		units_root.add_child(br)
+	for p in _burning_spots():
+		_burning(p)
+	_setup_embers()
+
+	hud = Hud.new()
+	add_child(hud)
+	hud.bind(self)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_ambience()
+	_set_objective()
+	if Game.skip_cutscenes:
+		intro_done()
+	else:
+		cine.intro()
+
+
+# --- hooks for the stages --------------------------------------------------------------------
+
+## Campaign id of this stage (Campaign.STAGES).
+func stage_key() -> String:
+	return "kaldor"
+
+
+## Text under VICTORY / DEFEAT on the results screen.
+func end_text(victory: bool) -> String:
+	return "The stage is won." if victory else "The uprising was crushed... but the red banner will rise again."
+
+func _make_level() -> Level:
+	return Level.new()
+
+
+## Time of day at the start (see DayCycle: 0 dusk, 0.4 night, 1 sunrise).
+func _start_time() -> float:
+	return 0.0
+
+
+func _start_yaw() -> float:
+	return PI   # facing north (-Z)
+
+
+func _start_allies() -> int:
+	return 6
+
+
+func _fire_spots() -> Array:
+	return []
+
+
+func _burning_spots() -> Array:
+	return []
+
+
+func _setup_stage() -> void:
+	pass
+
+
+func _ambience() -> void:
+	Sfx.play_ambience("ambience_battle", -14.0)
+	Sfx.set_loop("city_night_loop", -22.0, 3.0)
+
+
+## Called when the intro cut-scene is over (or skipped).
+func intro_done() -> void:
+	audio.set_mode("auto")
+
+
+## Camera path, title and spoken lines of the intro flight (see Cinematics.intro).
+func intro_data() -> Dictionary:
+	var s := level.player_start
+	return {"pts": [s + Vector3(30, 30, -60), s + Vector3(14, 16, -20), s + Vector3(6, 8, 8)],
+		"looks": [s + Vector3(0, 2, -60), s + Vector3(0, 2, -30), s + Vector3(0, 1.5, -2)],
+		"title": Campaign.stage().title, "subtitle": Campaign.stage().place, "lines": [], "duration": 12.0}
+
+
+func _stage_tick(_delta: float) -> void:
+	pass
+
+
+func _update_day() -> void:
+	pass
+
+
+func reinforce_active() -> bool:
+	return not ended and boss == null
+
+
+## Mix of a reinforcement squad: weights for grunt, rifle, shield, flamer, riot, dog.
+func reinforce_mix() -> Array:
+	return [1.0, 0.35, 0.35, 0.15]
+
+
+func _set_objective() -> void:
+	pass
+
+
+func radio_speaker() -> String:
+	return "ilya"
+
+
+## Lines for the HUD's event panel.
+func event_lines() -> PackedStringArray:
+	return PackedStringArray()
+
+
+## [position, color] markers for the minimap.
+func map_markers() -> Array:
+	return []
+
+
+## Extra lines for the results screen: [[label, value text], ...]
+func result_lines() -> Array:
+	return []
+
+
+## Grades the run for the results screen:
+## {rank, score, time, ko, combo, grades: [[label, value text, grade]], bonus: [[title, done]]}
+func results(victory: bool) -> Dictionary:
+	var st: Dictionary = Campaign.stage()
+	var par := float(st.get("par_time", 900.0))
+	var t := Game.battle_time
+	var g_time := _grade(-t, [-par * 0.75, -par, -par * 1.35])
+	var kr := float(Game.ko_count) / maxf(1.0, float(st.get("ko_target", 400)))
+	var g_ko := _grade(kr, [1.0, 0.75, 0.5])
+	var dr := Game.damage_taken / maxf(1.0, player.max_hp if is_instance_valid(player) else 1400.0)
+	var g_dmg := _grade(-dr, [-0.5, -1.5, -3.0])
+	var saved := 1.0 - float(Game.allies_lost) / maxf(1.0, float(Game.allies_total))
+	var g_ally := _grade(saved, [0.85, 0.65, 0.4])
+	var grades := [
+		["Clear time", "%02d:%02d  (par %02d:%02d)" % [int(t) / 60, int(t) % 60, int(par) / 60, int(par) % 60], g_time],
+		["KOs", "%d  /  %d" % [Game.ko_count, int(st.get("ko_target", 400))], g_ko],
+		["Damage taken", "%d" % int(Game.damage_taken), g_dmg],
+		["Comrades saved", "%d%%  (%d of %d)" % [int(round(saved * 100.0)), Game.allies_total - Game.allies_lost,
+				Game.allies_total], g_ally],
+	]
+	var pts := 0.0
+	for g in grades:
+		pts += float(Campaign.RANK_POINTS[g[2]])
+	pts /= grades.size()
+	var done := 0
+	for b in bonus:
+		if b[1]:
+			done += 1
+	if not bonus.is_empty():
+		pts += 0.6 * float(done) / bonus.size() - 0.15
+	if Game.max_combo >= 150:
+		pts += 0.15
+	var rank := "S" if pts >= 3.5 else ("A" if pts >= 2.75 else ("B" if pts >= 2.0 else "C"))
+	var score := Game.ko_count * 10 + Game.max_combo * 20 + done * 500 + int(maxf(0.0, par * 1.5 - t) * 5.0) \
+			- int(Game.damage_taken * 0.5) + Game.allies_total * 20 - Game.allies_lost * 30
+	if not victory:
+		rank = ""
+	return {"rank": rank, "score": maxi(0, score), "time": t, "ko": Game.ko_count, "combo": Game.max_combo,
+		"grades": grades, "bonus": bonus, "extra": result_lines()}
+
+
+## S / A / B / C from a value and three thresholds (higher is better).
+static func _grade(v: float, th: Array) -> String:
+	if v >= th[0]:
+		return "S"
+	if v >= th[1]:
+		return "A"
+	if v >= th[2]:
+		return "B"
+	return "C"
+
+
+# --- shared helpers ------------------------------------------------------------------------------
+
+func _radio(text: String) -> void:
+	Game.talk(radio_speaker(), text, "radio")
+
+
+func _environment() -> void:
+	var env := Environment.new()
+	_env = env
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.11, 0.12, 0.22)
+	sm.sky_horizon_color = Color(0.72, 0.4, 0.3)
+	sm.sky_curve = 0.12
+	sm.ground_bottom_color = Color(0.08, 0.06, 0.06)
+	sm.ground_horizon_color = Color(0.42, 0.3, 0.28)
+	sm.sun_angle_max = 18.0
+	sm.sun_curve = 0.08
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.6
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 0.9
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.42, 0.34, 0.36)
+	env.fog_density = 0.0045
+	env.fog_sky_affect = 0.25
+	env.ssao_enabled = true
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.95
+	env.adjustment_contrast = 1.05
+	var we := WorldEnvironment.new()
+	we.environment = env
+	we.add_to_group("world_env")
+	add_child(we)
+	_sun = DirectionalLight3D.new()
+	_sun.add_to_group("sun")
+	_sun.light_color = Color(1.0, 0.78, 0.62)
+	_sun.light_energy = 1.15
+	_sun.rotation_degrees = Vector3(-24, -35, 0)
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_max_distance = 90.0
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	add_child(_sun)
+	Settings.apply_graphics.call_deferred()
+
+
+func _burning(p: Vector3) -> void:
+	var f := CPUParticles3D.new()
+	f.amount = 24
+	f.lifetime = 1.1
+	var q := QuadMesh.new()
+	q.size = Vector2(1.1, 1.1)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = Fx.SOFT
+	q.material = m
+	f.mesh = q
+	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	f.emission_box_extents = Vector3(0.7, 0.2, 1.2)
+	f.direction = Vector3.UP
+	f.spread = 12.0
+	f.initial_velocity_min = 1.2
+	f.initial_velocity_max = 2.6
+	f.gravity = Vector3(0, 1.2, 0)
+	f.scale_amount_min = 0.6
+	f.scale_amount_max = 1.5
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	g.colors = PackedColorArray([Color(1.0, 0.8, 0.35, 1.0), Color(1.0, 0.3, 0.06, 0.8), Color(0.1, 0.08, 0.08, 0.0)])
+	f.color_ramp = g
+	f.position = p + Vector3(0, 1.4, 0)
+	f.visibility_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 8, 6))
+	add_child(f)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.5, 0.2)
+	l.light_energy = 2.0
+	l.omni_range = 9.0
+	l.position = p + Vector3(0, 2.2, 0)
+	add_child(l)
+	Sfx.loop3d(l, "fire_loop", -9.0, 24.0, 5.0)
+	var t := l.create_tween().set_loops()
+	t.tween_property(l, "light_energy", 1.4, randf_range(0.12, 0.2))
+	t.tween_property(l, "light_energy", 2.3, randf_range(0.15, 0.25))
+
+
+func _setup_embers() -> void:
+	_embers = CPUParticles3D.new()
+	_embers.amount = 70
+	_embers.lifetime = 5.0
+	_embers.preprocess = 5.0
+	var q := QuadMesh.new()
+	q.size = Vector2(0.07, 0.07)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = Fx.SOFT
+	q.material = m
+	_embers.mesh = q
+	_embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_embers.emission_box_extents = Vector3(22, 1, 22)
+	_embers.direction = Vector3(0.3, 1, 0.1)
+	_embers.spread = 40.0
+	_embers.initial_velocity_min = 0.4
+	_embers.initial_velocity_max = 1.2
+	_embers.gravity = Vector3(0.25, 0.35, 0)
+	_embers.color = Color(1.0, 0.45, 0.15)
+	_embers.local_coords = false
+	_embers.visibility_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 30, 60))
+	_embers.set_meta("base_amount", _embers.amount)
+	_embers.add_to_group("quality_particles")
+	add_child(_embers)
+
+
+# --- spawning ---------------------------------------------------------------------------------------
+
+## mix: weights for grunt, rifle, shield[, flamer[, riot[, dog]]].
+func _mix_kind(mix: Array) -> int:
+	var kinds := [Enemy.Kind.GRUNT, Enemy.Kind.RIFLE, Enemy.Kind.SHIELD, Enemy.Kind.FLAMER, Enemy.Kind.RIOT,
+		Enemy.Kind.DOG]
+	var total := 0.0
+	for i in mini(mix.size(), kinds.size()):
+		total += float(mix[i])
+	var r := randf() * total
+	for i in mini(mix.size(), kinds.size()):
+		r -= float(mix[i])
+		if r < 0.0:
+			return kinds[i]
+	return Enemy.Kind.GRUNT
+
+
+func _spawn_squad(center: Vector3, n: int, mix: Array, hunting: bool) -> Array:
+	var out: Array = []
+	n = int(round(n * clampf(Game.difficulty, 0.7, 1.4)))
+	for i in n:
+		var p := center + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+		if not level.is_open(p):
+			p = center
+		var e := Enemy.new().configure(_mix_kind(mix))
+		e.position = p
+		e.rotation.y = randf() * TAU
+		units_root.add_child(e)
+		if hunting:
+			e.aggro = true
+			e.leash = 160.0
+		out.append(e)
+	return out
+
+
+func _spawn_named(k: int, pos: Vector3, title: String) -> Enemy:
+	var e := Enemy.new().configure(k)
+	e.display_name = title
+	e.position = pos
+	e.rotation.y = 0.0
+	units_root.add_child(e)
+	return e
+
+
+func _spawn_boss(id: String, pos: Vector3) -> Boss:
+	var b := Boss.new().setup_boss(id)
+	b.position = pos
+	b.rotation.y = 0.0
+	units_root.add_child(b)
+	boss = b
+	b.phase_changed.connect(_on_boss_phase)
+	b.died.connect(_on_boss_died)
+	return b
+
+
+## The hero fired a signal flare: a few comrades from the side streets come running.
+func flare_called(pos: Vector3) -> void:
+	if ended:
+		return
+	var from := pos
+	for i in 10:
+		var a := randf() * TAU
+		var p := pos + Vector3(cos(a), 0, sin(a)) * randf_range(13.0, 18.0)
+		if level.is_open(p):
+			from = p
+			break
+	var n := _spawn_allies(from, 4).size()
+	Game.add_morale(5.0, "Comrades answer the flare!" if n > 0 else "The flare lights up the night")
+	if n > 0:
+		Sfx.play("battle_cry", from, -2.0, 1.1, 0.05)
+
+
+func _spawn_sniper(tower: Vector3) -> Enemy:
+	var e := Enemy.new().configure(Enemy.Kind.SNIPER)
+	e.position = tower
+	e.rotation.y = randf() * TAU
+	units_root.add_child(e)
+	e.perch(7.23)
+	return e
+
+
+func _spawn_allies(at: Vector3, n: int, models: Array = []) -> Array:
+	var out: Array = []
+	for i in n:
+		if Game.count_team(Game.TEAM_REBEL) >= 34:
+			break
+		var a := Ally.new()
+		if not models.is_empty():
+			a.model_name = models[i % models.size()]
+		a.position = at + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+		units_root.add_child(a)
+		out.append(a)
+	return out
+
+
+# --- frame update -----------------------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if ended:
+		return
+	if is_instance_valid(player) and _embers:
+		_embers.global_position = player.global_position + Vector3(0, 2, 0)
+	if Game.cinematic:
+		return   # the mission clock stops during cut-scenes
+	_update_day()
+	if reinforce_active():
+		_reinforce_t -= delta
+		if _reinforce_t <= 0.0:
+			_reinforce_t = randf_range(28.0, 40.0) / Game.difficulty
+			_reinforce()
+	_stage_tick(delta)
+
+
+func _reinforce() -> void:
+	if Game.count_team(Game.TEAM_REGIME) > 130 or not is_instance_valid(player):
+		return
+	var options: Array = []
+	for s in level.spawns:
+		var d: float = s.distance_to(player.global_position)
+		if d > 35.0 and d < 95.0:
+			options.append(s)
+	if options.is_empty():
+		return
+	var sp: Vector3 = options.pick_random()
+	_spawn_squad(sp, randi_range(7, 10), reinforce_mix(), true)
+	Game.add_morale(-3.0)
+	var dir := "north" if sp.z < player.global_position.z - 20 else ("south" if sp.z > player.global_position.z + 20 else
+			("west" if sp.x < player.global_position.x else "east"))
+	Game.say("Directorate reinforcements approaching from the %s!" % dir, Game.COL_BAD)
+
+
+# --- bosses, victory, defeat -----------------------------------------------------------------------------
+
+## A boss reached a new phase (Boss handles its own tactics; the stage adds lines and troops).
+func _on_boss_phase(_e: Enemy, _p: int) -> void:
+	pass
+
+
+func _on_boss_died(_u: Unit) -> void:
+	stage_won("%s has fallen!" % boss.display_name if is_instance_valid(boss) else "Victory!")
+
+
+## The stage is won: a moment of slow motion, the regime's soldiers flee, the rebels cheer, then the
+## results screen.
+func stage_won(headline: String, radio_line: String = "") -> void:
+	if ended:
+		return
+	ended = true
+	won = true
+	_set_objective()
+	Engine.time_scale = 0.3
+	Game.say(headline, Game.COL_GOLD)
+	Sfx.stop_music(2.0)
+	hud.letterbox(true, 0.4)
+	if is_instance_valid(cam):
+		cam.punch(18.0, 2.5, 1.4)
+	Game.rumble(0.8, 1.0, 0.8)
+	await get_tree().create_timer(1.6, true, false, true).timeout
+	Engine.time_scale = 1.0
+	for u in Game.units.duplicate():
+		if u is Enemy or u is ArmoredCar:
+			u.passive = 1
+	Game.say("The Directorate's soldiers throw down their weapons and flee!", Game.COL_GOOD)
+	if is_instance_valid(player) and not player.dead:
+		player.celebrate()
+	for u in Game.units:
+		if u is Ally:
+			u.cheer()
+	civilians.celebrate()
+	Sfx.play("victory", null, -2.0, 1.0, 0.0)
+	Sfx.play("crowd_cheer", null, -6.0, 1.0, 0.0)
+	if radio_line != "":
+		_radio(radio_line)
+	await get_tree().create_timer(3.0, false).timeout
+	for u in Game.units.duplicate():
+		if u is Enemy or u is ArmoredCar:
+			u.vanish()
+	await get_tree().create_timer(2.5, false).timeout
+	hud.letterbox(false, 0.3)
+	hud.show_end(true)
+
+
+func _on_player_died(_u: Unit) -> void:
+	if ended:
+		return
+	ended = true
+	_set_objective()
+	Engine.time_scale = 0.35
+	Game.say("%s has fallen..." % player.display_name, Game.COL_BAD)
+	Sfx.stop_music(1.5)
+	await get_tree().create_timer(1.2, true, false, true).timeout
+	Engine.time_scale = 1.0
+	for u in Game.units:
+		if u is Enemy:
+			u.passive = 2
+	Sfx.play("defeat", null, -2.0, 1.0, 0.0)
+	await get_tree().create_timer(3.0, false).timeout
+	hud.show_end(false)
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	Game.in_battle = false
+	Sfx.stop_ambience()
+	Sfx.stop_loops(1.0)

@@ -30,6 +30,7 @@ func _init() -> void:
 func _ready() -> void:
 	super._ready()
 	home = global_position
+	Game.allies_total += 1
 
 
 func _tick(delta: float) -> void:
@@ -167,6 +168,7 @@ func _on_attack_hit(_n: String, _i: int) -> void:
 
 
 func _on_death(_h: Dictionary) -> void:
+	Game.allies_lost += 1
 	Sfx.play("pain", global_position + Vector3(0, 1.4, 0), -6.0, 1.1)
 	Game.add_morale(-0.5)
 

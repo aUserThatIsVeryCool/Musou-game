@@ -3,14 +3,15 @@
 A Musou-style ("one against a thousand") action game for **Godot 4.8**.
 
 The city of Kaldor has lived for fourteen years under **the Directorate**, a fictional fascist regime with
-curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising as one of two
-fighters, cut through hundreds of soldiers, liberate the city's outposts, storm the Ministry of Order and
-bring down Grand Marshal Vorn.
+curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising as one of three
+fighters through a four-stage campaign: free the ironworks, break open Blackwater Prison, seize Radio Kaldor
+and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 
 | Fighter | Weapon | Style |
 |---|---|---|
 | **Mara Kade, "the Red Banner"** | Glaive | Fast and far-reaching: 6-hit combo, whirling spins, dashing charge attacks |
 | **Tomas Varga, "the Anvil"** | Sledgehammer | Slow but crushing: 5-hit combo, ground pounds, an earthquake leap and the *Forge Breaker*; more health |
+| **Vesna Dray, "the Wildcat"** | Twin machetes | Fastest and most critical: 7-hit combo, an untouchable dash slash, a satchel of dynamite and the *Wildcat Frenzy*; least health |
 
 All characters, places and organizations are fictional.
 
@@ -33,7 +34,43 @@ uses the Forward+ renderer with shadows, glow and ambient occlusion.*
 2. Open Godot, choose **Import**, pick this folder's `project.godot` and press **Run** (F5).
    The first start imports the assets, which takes a moment.
 
-### Mission
+### The campaign
+
+Four stages, played in order; each cleared stage unlocks the next. Progress and the best result of every
+stage and fighter are saved to `user://progress.cfg`. **Campaign** in the main menu opens the stage select
+with each stage's briefing, boss and best ranks.
+
+| Stage | Where and when | Goal | Boss |
+|---|---|---|---|
+| **1. The Foundry** | Ironworks, sunrise | Free three workshops (the workers rise with you), deal with the spotter balloon and its mortars, then defuse three charges on the blast furnace within 2:00 | **Overseer Brask**: shield wall, then bull rushes, then molten slag |
+| **2. Blackwater Prison** | Prison, deep night | Knock out three searchlight towers without being seen (a beam that finds you raises the alarm and the dogs come), get through the gate, smash open three cell blocks and free Ilya | **Warden Ilse Marr**: baton and pistol, then dogs and tear gas, then ambushes from the smoke |
+| **3. Radio Kaldor** | Boulevard of Unity, dusk | Take two relay stations, then hold the plaza for 90 seconds while Dana broadcasts Ilya's call to rise (the broadcast stops while soldiers reach the transmitter) | **Colonel Anton Kreutz**, in a duel ring: parries, then riot police and side-steps, then lightning lunges |
+| **4. The Battle of Kaldor** | The whole city, dusk to dawn | Liberate four outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
+
+Every boss changes tactics at 66 % and 33 % health, announced with a roar and a banner.
+
+**Duels:** an officer may challenge you. His soldiers form a ring and watch; beat him inside the ring
+(within 60 seconds for officers) for a big boost of morale and Fury. Leave the ring and the people lose heart,
+and the ring attacks.
+
+### Results and ranks
+
+After each stage a results screen grades four things from S to C: clear time (against the stage's par
+time), KOs, damage taken and comrades saved. Each stage also has **three bonus objectives** (for example
+"Bring down the spotter balloon" or "Raise no more than one alarm"); together with a big combo they raise
+the overall rank **S, A, B or C** and the score. The screen shows your best result and what you unlocked, with
+buttons for the next stage, a retry, the stage select and the main menu.
+
+### Sub-weapons
+
+A pouch of four throwables, refilled by green supply crates that fallen officers sometimes drop:
+
+- **Molotov** (3): a pool of fire that burns for several seconds.
+- **Smoke** (2): a smoke screen; snipers, searchlights and the balloon cannot see you inside it, and soldiers in it fight blind.
+- **Dynamite** (2): a short fuse, then a big blast that also brings down watchtowers.
+- **Signal flare** (1): a red flare goes up and four comrades come running from the side streets.
+
+### The Battle of Kaldor (stage 4)
 
 1. **Liberate the four outposts**: West Checkpoint, East Checkpoint, Labor Camp 7 and the Iron Guard
    Barracks. Each outpost keeps sending soldiers while you are near. Once you have beaten enough of them, its
@@ -66,6 +103,10 @@ free afterwards, and no sniper is posted there again.
 
 ### A living city
 
+- **Townsfolk:** people fill the streets of every stage. Under the regime they cower and run from the
+  soldiers; once a district is free they wave at you, cheer, throw stones at the Directorate's soldiers, and
+  the bravest pick up a weapon and join you. Freed prisoners and workers pour out after you.
+- **Propaganda you can smash:** loudspeakers and billboards can be knocked down; each one raises morale.
 - **The night passes while you fight:** the battle starts at dusk, deep night falls while the outposts fall,
   the first light appears during the fight with Vorn and the sun rises over the free city.
 - **Liberated districts change:** the windows light up, the regime's banners drop and red banners unroll,
@@ -96,7 +137,10 @@ soldiers hit up to 25 % harder).
 
 ### Enemies
 
-Riflemen, riot-shield troopers (block frontal blows; every blocked blow wears their guard down until the
+**Attack dogs** (fast, they lunge and pull you down; Marr whistles for them), **riot police** (shields
+and tear gas, which hurts and slows you), **duelists** (tough sabre officers who guard against your blows and
+challenge you to a duel), the **spotter balloon** (its searchlight calls in mortar barrages; break its winch to set it adrift),
+**searchlight towers**, riflemen, riot-shield troopers (block frontal blows; every blocked blow wears their guard down until the
 shield is knocked aside, and charge attacks break through at once), officers (block and combo),
 **flamethrower troopers** (burning cone; their fuel tanks explode when they fall, hurting their comrades),
 **snipers on the watchtowers** (a red laser tracks you, dodge when it starts to blink; strike the tower
@@ -116,6 +160,8 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 | Fury attack (Musou), when the orange bar is full | Q / middle mouse / L | B |
 | Dodge | Space / Shift | A / RT |
 | Lock-on (officers first; press again to release) | Tab / F | LB |
+| Throw the sub-weapon | E | RB |
+| Choose the sub-weapon | 1-4, mouse wheel, C / X | D-pad left / right |
 | Re-center camera | R | R3 |
 | Pause | Esc / P | Start |
 | Hide / show the HUD (Full, Minimal, Hidden) | H | Back |
@@ -129,6 +175,7 @@ on or off in the settings.
 | Move | Put a finger down anywhere on the left side and drag (a floating stick) |
 | Camera | Drag anywhere on the right side |
 | Attack, Charge, Dodge, Fury, Lock-on | Buttons on the right; the Fury button fills up with the gauge and glows when it is ready |
+| Sub-weapon | The ITEM button throws it (it shows the chosen item and how many are left); ">" picks the next |
 | Pause | The "II" button at the top |
 | Skip a cut-scene | Tap the screen |
 
@@ -137,7 +184,7 @@ For a phone or tablet build, install Godot's export templates and add an Android
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
 Attack, Attack, Charge is a launcher; four attacks then Charge is a spinning whirlwind; and so on (Mara C1 to
-C6, Tomas C1 to C5). You fill the Fury bar by landing hits and taking damage. The Fury attack makes you
+C6, Tomas C1 to C5, Vesna C1 to C6). You fill the Fury bar by landing hits and taking damage. The Fury attack makes you
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
 
@@ -158,18 +205,23 @@ saved to `user://settings.cfg`.
 
 ```
 project.godot
-scenes/           main_menu.tscn, battle.tscn (both are built in code)
+scenes/           main_menu.tscn, battle.tscn (stage 4), stage_foundry/prison/radio.tscn (all built in code)
 scripts/
-  autoload/       game.gd (units, spatial queries, morale, input map), settings.gd (saved options,
+  autoload/       game.gd (units, spatial queries, morale, input map), campaign.gd (stages, unlocks,
+                  records), settings.gd (saved options,
                   audio buses, graphics presets), sfx.gd (audio), fx.gd (particles, damage numbers)
-  units/          unit.gd (base), player.gd (both fighters, lock-on), enemy.gd (grunt / rifle / shield /
-                  officer / flamethrower / sniper / boss), armored_car.gd, ally.gd, prisoner.gd
-  world/          level.gd (city builder, A* grid, liberated districts), outpost.gd, battle.gd (mission +
-                  events), cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
+  units/          unit.gd (base), player.gd (the three fighters, lock-on, sub-weapons), enemy.gd (grunt /
+                  rifle / shield / officer / flamethrower / sniper / dog / riot police / duelist),
+                  boss.gd (the four bosses and their phases), armored_car.gd, ally.gd, prisoner.gd
+  world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 4),
+                  stages/ (foundry, prison, radio: mission + map per stage), level.gd (city builder,
+                  A* grid, liberated districts), outpost.gd, civilians.gd, destructible.gd, duel.gd,
+                  search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
                   battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd
-  ui/             hud.gd, dialogue_box.gd, minimap.gd, main_menu.gd (with fighter select),
+  ui/             hud.gd (with the results screen), sub_bar.gd, dialogue_box.gd, minimap.gd,
+                  touch_controls.gd, main_menu.gd (with stage and fighter select),
                   settings_panel.gd
-  fx/             weapon_trail.gd, projectile.gd
+  fx/             weapon_trail.gd, projectile.gd, thrown.gd (sub-weapons), effects.gd (fire, smoke, gas)
   data/           asset_meta.gd (generated: animation timings, collision boxes)
   combat.gd, camera_rig.gd
 assets/
@@ -186,6 +238,8 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
 
 - `tools/glb.py`: a small glTF 2.0 (GLB) writer with skinned meshes, a skeleton, baked animations
   (including a two-handed IK for the glaive grip) and emissive materials.
+- `tools/gen_roster.py`: Vesna and the bosses Brask, Marr and Kreutz. `tools/gen_characters_extra.py`: attack
+  dogs, riot police, the duelist and the foundry workers.
 - `tools/gen_characters.py`: Mara, Tomas, the Directorate soldier, the riot-shield trooper, the
   flamethrower trooper, the sniper, the officer, Grand Marshal Vorn, two rebel fighters, prisoners, three
   citizens of Kaldor and the waving flags, plus all their animations (combos, charge attacks, Fury attacks, dodge, hit reactions,
@@ -193,7 +247,9 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
   faces with eyes, brows, noses and ears; the clothes have collars, pockets, belts, straps and buttons;
   the weapons include a forged glaive, a lathe-turned sledgehammer, bolt-action rifles with bayonets, a
   scoped sniper rifle and a flame projector.
-- `tools/gen_props.py`: buildings with plinths, cornices, framed windows with sashes and shutters,
+- `tools/gen_props.py`: the stage buildings (factory halls, blast furnace, smokestacks, rail wagons, prison
+  walls and gate, cell blocks, kennels, the broadcasting house and its mast, relay stations, trams, kiosks,
+  billboards, the observation balloon and its winch), buildings with plinths, cornices, framed windows with sashes and shutters,
   balconies, shopfronts, drainpipes and tiled roofs; the Ministry of Order with its portico; the gate towers
   and walls with razor wire; the bronze statue; the fountain; watchtowers (built in two parts, so they can
   break apart); barricades, sandbags, loudspeaker poles, the armored car (with a separate turret), car
@@ -224,14 +280,15 @@ godot --path . res://tools/portraits.tscn
 
 ## Automated test
 
-`tools/autotest.tscn` plays through the whole battle with scripted input and some shortcuts (it captures
-every outpost and defeats the boss) and saves screenshots:
+`tools/autotest.tscn` plays through a stage with scripted input and some shortcuts (it captures every
+outpost and defeats the boss) and saves screenshots:
 
 ```bash
 godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots tomas
 ```
 
-The arguments pick the fighter (`mara` or `tomas`), and optionally `cine` (play the cut-scenes instead of
+The arguments pick the fighter (`mara`, `tomas` or `vesna`), the stage (`stage=foundry`, `stage=prison` or
+`stage=radio`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes instead of
 skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
 `rain` or `clear`. Three short modes test single features: `allytest` (the camp's rebels against waves of
 shield troopers), `towertest` (the hero brings down a watchtower) and `touch` (simulated fingers on the touch
@@ -254,10 +311,13 @@ screenshots and logs the CPU time per frame instead.
 - "Ashbringer (Epic Main Menu Theme)" by William Hector, CC-BY 4.0, https://opengameart.org/content/ashbringer-epic-main-menu-theme
 - "Victory Fanfare Short" by cynicmusic, CC0
 - "Lose Game Short Music Clip" by Robin Lamb, CC0
+- "Determined Pursuit (epic orchestra loop)" by Emma_MA, CC0 (Foundry and Radio Kaldor)
+- "Midnight Creeping" (RPG Orchestral Essentials), composed by Jonathan Shaw (www.jshaw.co.uk), CC-BY 3.0, https://opengameart.org/content/midnight-creeping-rpg-orchestral-essentials-stealth-music (Blackwater Prison)
 
 **Sound effects that need attribution (CC-BY 3.0 / 4.0)**
 
 - "Battlecry" by spookymodem, https://opengameart.org/content/battlecry
+- "Breaking Bottle" by spookymodem, https://opengameart.org/content/breaking-bottle
 - "11 male human pain/death sounds" by Michel Baradari, https://opengameart.org/content/11-male-human-paindeath-sounds
 - "Gunshot Sounds" by Tabasco / Vincent Sevedge, https://opengameart.org/content/gunshot-sounds
 - "Big Explosion" (Yo Frankie!) by the Blender Foundation, https://opengameart.org/content/big-explosion
@@ -271,7 +331,9 @@ screenshots and logs the CPU time per frame instead.
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
 Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, the Free Firearm Sound Library team (Ben
 Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney), Kresiek The Furry (XeonFolf), WuxiaScrub and Tsorthan
-Grove, all from https://opengameart.org.
+Grove, all from https://opengameart.org, and by Sheyvan, unfa, Seidolon, Iamgiorgio, strongbot, magnuswaker,
+CleytonKauffman, BMacZero, kyles, SamsterBirdies, OwlishMedia, frosty ham, decadylan, TheLittleCrow, xkeril,
+dersinnsspace, PKCubed, v23 and FillMat from https://freesound.org and https://opengameart.org.
 
 **Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by
 Malone, https://archive.org/details/aeneidis_libri_xii_dm_librivox, played through a loudspeaker filter.

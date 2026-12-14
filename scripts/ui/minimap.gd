@@ -1,6 +1,6 @@
 class_name Minimap
 extends Control
-## Top-down map of Kaldor: streets, buildings, outposts and every unit.
+## Top-down map of the stage: streets, buildings, outposts and every unit.
 
 const BG := Color(0.07, 0.06, 0.06, 0.82)
 const STREET := Color(0.3, 0.28, 0.27, 0.9)
@@ -21,14 +21,20 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _half() -> float:
+	return battle.level.half if battle and battle.level else Level.HALF
+
+
 func _to_map(p: Vector3) -> Vector2:
-	var s := size.x / (Level.HALF * 2.0)
-	return Vector2((p.x + Level.HALF) * s, (p.z + Level.HALF) * s)
+	var h := _half()
+	var s := size.x / (h * 2.0)
+	return Vector2((p.x + h) * s, (p.z + h) * s)
 
 
 func _rect(r: Rect2) -> Rect2:
-	var s := size.x / (Level.HALF * 2.0)
-	return Rect2((r.position + Vector2(Level.HALF, Level.HALF)) * s, r.size * s)
+	var h := _half()
+	var s := size.x / (h * 2.0)
+	return Rect2((r.position + Vector2(h, h)) * s, r.size * s)
 
 
 func _draw() -> void:
@@ -36,16 +42,15 @@ func _draw() -> void:
 	if battle == null or battle.level == null:
 		return
 	var lvl: Level = battle.level
-	draw_rect(_rect(Rect2(-66, -114, 132, 60)), DISTRICT)
-	for r in Level.STREETS:
+	for a in lvl.map_areas:
+		draw_rect(_rect(a[0]), a[1])
+	for r in lvl.streets:
 		draw_rect(_rect(r), STREET)
-	draw_rect(_rect(Rect2(-28, -6, 56, 34)), STREET)
 	for f in lvl._footprints:
 		draw_rect(_rect(f), BLOCK)
-	# ministry & gate
-	draw_rect(_rect(Rect2(-20, -108, 40, 21)), Color(0.45, 0.12, 0.1))
-	var gate_col := Color(0.4, 0.7, 1.0) if lvl.gate_body == null else Color(0.9, 0.2, 0.15)
-	draw_rect(_rect(Rect2(-5, -56, 10, 2)), gate_col)
+	var gate := lvl.map_gate()
+	if not gate.is_empty():
+		draw_rect(_rect(gate[0]), Color(0.4, 0.7, 1.0) if gate[1] else Color(0.9, 0.2, 0.15))
 	# outposts
 	for o in battle.outposts:
 		var c := _to_map(o.global_position)

@@ -1,13 +1,16 @@
 class_name Player
 extends Unit
 ## The playable fighters: Mara Kade "the Red Banner" (fast glaive, six-hit
-## combo) or Tomas Varga "the Anvil" (heavy sledgehammer, five-hit combo).
+## combo), Tomas Varga "the Anvil" (heavy sledgehammer, five-hit combo) or
+## Vesna Dray "the Wildcat" (twin machetes, seven-hit combo, fragile but quick).
 ## Light combo, charge attacks that branch off any point of the combo, the
-## Fury (musou) super attack, dodge and a lock-on for officers.
+## Fury (musou) super attack, dodge, a lock-on for officers and thrown
+## sub-weapons (Molotov, smoke grenade, dynamite, signal flare).
 
 signal fury_changed(value: float, max_value: float)
 signal hp_changed(value: float, max_value: float)
 signal lock_changed(target: Unit)
+signal sub_changed(selected: String, counts: Dictionary)
 
 const FURY_MAX := 100.0
 const LOCK_RANGE := 32.0
@@ -24,7 +27,19 @@ const CHARS := {
 		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5"], "power_from": 99,
 		"steer": ["musou", "charge4", "charge2", "atk5"], "trail": [1.1, 1.6],
 		"musou_name": "FORGE BREAKER!", "musou_final": {"radius": 10.5, "damage": 300.0}},
+	"vesna": {"model": "vesna", "name": "Vesna Dray", "title": "the Wildcat", "hp": 1150.0, "speed": 8.3,
+		"weight": 2.0, "crit": 0.22, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6", "atk7"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge5"], "power_from": 5,
+		"steer": ["musou", "charge2", "charge4", "charge5", "atk7"], "trail": [0.1, 0.56], "trail_l": true,
+		"musou_name": "WILDCAT FRENZY!", "musou_final": {"radius": 9.0, "damage": 240.0}},
 }
+
+## Sub-weapons: thrown with E / RB, chosen with 1-4, the mouse wheel or the D-pad.
+const SUBS := ["molotov", "smoke", "dynamite", "flare"]
+const SUB_NAMES := {"molotov": "Molotov", "smoke": "Smoke grenade", "dynamite": "Dynamite", "flare": "Signal flare"}
+const SUB_START := {"molotov": 3, "smoke": 2, "dynamite": 2, "flare": 1}
+const SUB_MAX := {"molotov": 5, "smoke": 3, "dynamite": 3, "flare": 2}
+const THROW_DATA := {"cancel": 0.42, "hits": []}
 
 ## Per-attack data. hits[i] applies to the i-th hit frame of the animation
 ## (the last entry repeats). lunge = forward speed during the first lunge_t s.
@@ -73,6 +88,65 @@ const ATK_MARA := {
 			"guard_break": true, "fx": "fury"},
 		{"radius": 5.2, "arc": 360, "damage": 48, "kind": "light", "lift": 5.0, "force": 2.0, "radial": true,
 			"guard_break": true, "fx": "fury"}]},
+}
+
+## Vesna Dray's twin machetes: a long, fast combo of small hits that crit often.
+const ATK_VESNA := {
+	"atk1": {"cancel": 0.2, "lunge": 4.0, "lunge_t": 0.14, "hits": [
+		{"radius": 3.1, "arc": 200, "offset": 0.3, "damage": 22, "kind": "light", "force": 2.5}]},
+	"atk2": {"cancel": 0.2, "lunge": 4.0, "lunge_t": 0.14, "hits": [
+		{"radius": 3.1, "arc": 200, "offset": 0.3, "damage": 22, "kind": "light", "force": 2.5}]},
+	"atk3": {"cancel": 0.3, "lunge": 5.0, "lunge_t": 0.2, "hits": [
+		{"radius": 3.3, "arc": 160, "offset": 0.5, "damage": 17, "kind": "light", "force": 2.0},
+		{"radius": 3.3, "arc": 160, "offset": 0.5, "damage": 21, "kind": "light", "force": 3.0}]},
+	"atk4": {"cancel": 0.3, "lunge": 3.0, "lunge_t": 0.22, "hits": [
+		{"radius": 3.4, "arc": 360, "damage": 24, "kind": "light", "force": 3.5, "radial": true}]},
+	"atk5": {"cancel": 0.42, "lunge": 6.0, "lunge_t": 0.3, "hits": [
+		{"radius": 3.6, "arc": 60, "offset": 1.0, "damage": 15, "kind": "light", "force": 1.5},
+		{"radius": 3.6, "arc": 60, "offset": 1.0, "damage": 15, "kind": "light", "force": 1.5},
+		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 22, "kind": "heavy", "force": 4.5}]},
+	"atk6": {"cancel": 0.46, "lunge": 7.0, "lunge_t": 0.26, "hits": [
+		{"radius": 3.5, "arc": 120, "offset": 1.2, "damage": 20, "kind": "light", "force": 2.0},
+		{"radius": 3.8, "arc": 140, "offset": 1.4, "damage": 30, "kind": "heavy", "force": 5.0, "fx": "small_wave"}]},
+	"atk7": {"cancel": 0.75, "lunge": 2.5, "lunge_t": 0.5, "hits": [
+		{"radius": 3.6, "arc": 360, "damage": 18, "kind": "light", "force": 2.0, "radial": true},
+		{"radius": 3.6, "arc": 360, "damage": 18, "kind": "light", "force": 2.0, "radial": true},
+		{"radius": 3.6, "arc": 360, "damage": 18, "kind": "light", "force": 2.0, "radial": true},
+		{"radius": 4.2, "arc": 360, "damage": 52, "kind": "knockdown", "force": 9.0, "radial": true,
+			"fx": "wave", "stop": true}]},
+	"charge1": {"cancel": 0.55, "lunge": 4.5, "lunge_t": 0.28, "armor": true, "hits": [
+		{"radius": 3.3, "arc": 140, "offset": 0.8, "damage": 36, "kind": "launch", "lift": 11.0, "force": 2.0,
+			"guard_break": true, "fx": "small_wave"}]},
+	"charge2": {"cancel": 0.9, "lunge": 3.5, "lunge_t": 0.8, "armor": true, "hits": [
+		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 16, "kind": "light", "force": 1.5, "guard_break": true},
+		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 16, "kind": "light", "force": 1.5, "guard_break": true},
+		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 16, "kind": "light", "force": 1.5, "guard_break": true},
+		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 16, "kind": "light", "force": 1.5, "guard_break": true},
+		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 16, "kind": "light", "force": 1.5, "guard_break": true},
+		{"radius": 4.1, "arc": 80, "offset": 1.0, "damage": 40, "kind": "heavy", "force": 7.0, "guard_break": true,
+			"stop": true}]},
+	"charge3": {"cancel": 0.8, "lunge": 7.0, "lunge_t": 0.45, "armor": true, "hits": [
+		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 64, "kind": "launch", "lift": 8.5, "force": 6.0,
+			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
+	"charge4": {"cancel": 0.7, "lunge": 22.0, "lunge_t": 0.26, "armor": true, "dash": true, "hits": [
+		{"radius": 4.6, "arc": 360, "offset": -2.0, "damage": 70, "kind": "heavy", "force": 7.0, "radial": true,
+			"guard_break": true, "fx": "slash"}]},
+	"charge5": {"cancel": 1.0, "lunge": 3.0, "lunge_t": 0.9, "armor": true, "hits": [
+		{"radius": 4.0, "arc": 360, "damage": 21, "kind": "launch", "lift": 6.0, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 4.0, "arc": 360, "damage": 21, "kind": "light", "lift": 4.0, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 4.0, "arc": 360, "damage": 21, "kind": "light", "lift": 4.0, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 4.0, "arc": 360, "damage": 21, "kind": "light", "lift": 4.0, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 4.6, "arc": 360, "damage": 48, "kind": "blast", "lift": 7.0, "force": 10.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
+	"charge6": {"cancel": 0.6, "lunge": -3.0, "lunge_t": 0.5, "armor": true, "hits": [
+		{"special": "satchel"}]},
+	"musou": {"cancel": 9.0, "lunge": 6.0, "lunge_t": 2.2, "armor": true, "hits": [
+		{"radius": 4.6, "arc": 360, "damage": 40, "kind": "launch", "lift": 5.0, "force": 2.0, "radial": true,
+			"guard_break": true, "fx": "fury_dash"}]},
 }
 
 ## Tomas Varga's sledgehammer: slower, wider, harder.
@@ -138,6 +212,11 @@ var combo_step := 0
 var queued := ""
 var fury := 0.0
 var trail: WeaponTrail
+var trail_l: WeaponTrail
+var subs: Dictionary = {}
+var sub_sel := 0
+var _sub_kind := ""
+var _musou_dir := Vector3.ZERO
 var aura: CPUParticles3D
 var _dodge_dir := Vector3.ZERO
 var _step_t := 0.0
@@ -159,9 +238,12 @@ func _init() -> void:
 	crit_chance = _sheet.crit
 	combo_list = _sheet.combo
 	charge_for = _sheet.charge_for
-	atk = ATK_TOMAS if char_id == "tomas" else ATK_MARA
-	radius = 0.45 if char_id == "mara" else 0.5
+	atk = {"mara": ATK_MARA, "tomas": ATK_TOMAS, "vesna": ATK_VESNA}[char_id]
+	radius = 0.5 if char_id == "tomas" else 0.45
 	getup_invuln = true
+	subs = SUB_START.duplicate()
+	if not ResourceLoader.exists("res://assets/models/%s.glb" % model_name):
+		model_name = "hero"   # model not built yet: borrow Mara's
 
 
 func _ready() -> void:
@@ -172,13 +254,25 @@ func _ready() -> void:
 	_setup_marker()
 	hp_changed.emit(hp, max_hp)
 	fury_changed.emit(fury, FURY_MAX)
+	sub_changed.emit(SUBS[sub_sel], subs)
+
+
+## "him" / "her" for radio lines about the hero.
+func pronoun() -> String:
+	return "him" if char_id == "tomas" else "her"
 
 
 func _setup_trail() -> void:
 	if skeleton == null:
 		return
+	trail = _make_trail("weapon")
+	if _sheet.get("trail_l", false) and skeleton.find_bone("weapon_L") >= 0:
+		trail_l = _make_trail("weapon_L")
+
+
+func _make_trail(bone: String) -> WeaponTrail:
 	var ba := BoneAttachment3D.new()
-	ba.bone_name = "weapon"
+	ba.bone_name = bone
 	skeleton.add_child(ba)
 	var base := Node3D.new()
 	base.position = Vector3(0, 0, _sheet.trail[0])
@@ -186,10 +280,19 @@ func _setup_trail() -> void:
 	var tip := Node3D.new()
 	tip.position = Vector3(0, 0, _sheet.trail[1])
 	ba.add_child(tip)
-	trail = WeaponTrail.new()
-	trail.base_node = base
-	trail.tip_node = tip
-	add_child(trail)
+	var t := WeaponTrail.new()
+	t.base_node = base
+	t.tip_node = tip
+	add_child(t)
+	return t
+
+
+func _set_trail(on: bool, col := Color.WHITE) -> void:
+	for t in [trail, trail_l]:
+		if t:
+			t.emitting = on
+			if on:
+				t.color = col
 
 
 ## Faint red ring on the ground so the hero is easy to find in a crowd.
@@ -252,10 +355,17 @@ func _tick(delta: float) -> void:
 		_wish = cam.flat_right() * iv.x + cam.flat_forward() * (-iv.y)
 	if _wish.length() > 1.0:
 		_wish = _wish.normalized()
+	if Effects.in_gas(global_position):
+		_wish *= 0.65   # tear gas: coughing, half blind
 	aura.emitting = fury >= FURY_MAX or attack_name == "musou" and state == State.ATTACK
 	_update_lock()
 
 	var can_act := state in [State.IDLE, State.MOVE]
+	_sub_select()
+	if Input.is_action_just_pressed("subweapon") and (can_act or state == State.ATTACK and
+			attack_name != "musou" and attack_name != "throw" and attack_t() >= float(atk.get(attack_name, {}).get("cancel", 9.0))):
+		if _use_sub():
+			return
 	if Input.is_action_just_pressed("musou"):
 		if fury >= FURY_MAX and state in [State.IDLE, State.MOVE, State.ATTACK, State.HIT] \
 				and attack_name != "musou":
@@ -297,7 +407,7 @@ func _locomotion(delta: float) -> void:
 
 func _attack_control(_delta: float) -> void:
 	move_dir = Vector3.ZERO
-	var data: Dictionary = atk.get(attack_name, {})
+	var data: Dictionary = atk.get(attack_name, THROW_DATA if attack_name == "throw" else {})
 	var t := attack_t()
 	if attack_name == "dodge":
 		var k := clampf(1.0 - t / 0.36, 0.0, 1.0)
@@ -305,8 +415,12 @@ func _attack_control(_delta: float) -> void:
 		invuln = t > 0.02 and t < 0.34
 		return
 	# lunge forward during the first part of the swing
-	if t < float(data.get("lunge_t", 0.0)):
+	if attack_name == "musou" and char_id == "vesna":
+		_vesna_musou_move(t)
+	elif t < float(data.get("lunge_t", 0.0)):
 		var lunge: float = data.get("lunge", 0.0)
+		if data.get("dash", false):
+			invuln = t > 0.04 and t < float(data.lunge_t)   # dash-through: untouchable for a moment
 		if _wish.length() > 0.1 and attack_name in _sheet.steer:
 			extra_vel = _wish * lunge * 1.6
 		else:
@@ -373,9 +487,8 @@ func _begin(n: String, power: float) -> void:
 	queued = ""
 	super_armor = bool(atk.get(n, {}).get("armor", false))
 	start_attack(n, 1.0, 0.06)
-	if trail:
-		trail.emitting = n != "dodge"
-		trail.color = Color(1.0, 0.25, 0.12) if n == "musou" or n.begins_with("charge") else Color(1.0, 0.62, 0.3)
+	_set_trail(n != "dodge" and n != "throw" and n != "charge6",
+			Color(1.0, 0.25, 0.12) if n == "musou" or n.begins_with("charge") else Color(1.0, 0.62, 0.3))
 
 
 func _dodge() -> void:
@@ -384,8 +497,7 @@ func _dodge() -> void:
 	combo_step = 0
 	super_armor = false
 	start_attack("dodge", 1.0, 0.05)
-	if trail:
-		trail.emitting = false
+	_set_trail(false)
 	Sfx.play("swing", global_position, -6.0, 0.7)
 
 
@@ -397,6 +509,7 @@ func _start_musou() -> void:
 	vy = 0.0
 	position.y = 0.0
 	knock = Vector3.ZERO
+	_musou_dir = forward() + Vector3(0, -1, 0)   # y: index of the current dash
 	_begin("musou", 1.0)
 	invuln = true
 	Sfx.play("battle_cry", null, 2.0, 1.0, 0.02)
@@ -410,11 +523,20 @@ func _start_musou() -> void:
 
 
 func _on_attack_hit(n: String, i: int) -> void:
+	if n == "throw":
+		_release_sub()
+		return
 	var data: Dictionary = atk.get(n, {})
 	var list: Array = data.get("hits", [])
 	if list.is_empty():
 		return
 	var p: Dictionary = list[mini(i, list.size() - 1)].duplicate()
+	if p.get("special", "") == "satchel":
+		# Vesna lobs a satchel charge (free: it isn't taken from the sub-weapon pouch)
+		Thrown.launch(self, "dynamite", global_position + Vector3(0, 1.5, 0) + forward() * 0.4,
+				_throw_target(9.0, 13.0))
+		Sfx.play("swing", global_position, -4.0, 0.8)
+		return
 	var is_final_musou := n == "musou" and i == attack_hits.size() - 1
 	if is_final_musou:
 		p = {"radius": _sheet.musou_final.radius, "arc": 360, "damage": _sheet.musou_final.damage, "kind": "blast",
@@ -462,6 +584,14 @@ func _on_attack_hit(n: String, i: int) -> void:
 		Fx.shockwave(front, float(p.get("radius", 5.0)), Color(1.0, 0.25, 0.1), 0.35)
 		Sfx.play("hit_heavy", front, 0.0, 0.7)
 		Game.shake(0.4)
+	elif fx == "slash":
+		Fx.afterimage(self)
+		Fx.shockwave(global_position, 3.0, Color(1.0, 0.7, 0.4), 0.25)
+		if landed > 0:
+			Game.hitstop(0.05, 0.1)
+	elif fx == "fury_dash":
+		Fx.afterimage(self)
+		Fx.fury_burst(global_position)
 	elif fx == "quake":
 		Fx.explosion(front, 0.9)
 		Fx.shockwave(front, float(p.get("radius", 8.0)), Color(1.0, 0.5, 0.15), 0.6)
@@ -479,8 +609,9 @@ func _on_attack_end(n: String) -> void:
 	if n == "dodge":
 		invuln = false
 	super_armor = false
-	if trail:
-		trail.emitting = false
+	_set_trail(false)
+	if data_dash(n):
+		invuln = false
 	if not n in combo_list or combo_step >= combo_list.size():
 		combo_step = 0
 	extra_vel = Vector3.ZERO
@@ -496,14 +627,17 @@ func _on_attack_end(n: String) -> void:
 	_to_idle()
 
 
+func data_dash(n: String) -> bool:
+	return bool(atk.get(n, {}).get("dash", false))
+
+
 func _interrupt() -> void:
 	super._interrupt()
-	if trail:
-		trail.emitting = false
+	_set_trail(false)
 	combo_step = 0
 	queued = ""
 	super_armor = false
-	if attack_name == "musou" or attack_name == "dodge":
+	if attack_name == "musou" or attack_name == "dodge" or data_dash(attack_name):
 		invuln = false
 
 
@@ -587,6 +721,7 @@ func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 
 func _on_damaged(h: Dictionary) -> void:
 	var dmg: float = h.get("damage", 0.0)
+	Game.damage_taken += dmg
 	add_fury(dmg * 0.06)
 	hp_changed.emit(hp, max_hp)
 	Sfx.play("player_hurt", null, -4.0, 1.0, 0.05, 0.4)
@@ -602,8 +737,7 @@ func heal(amount: float) -> void:
 
 func _on_death(_h: Dictionary) -> void:
 	hp_changed.emit(0.0, max_hp)
-	if trail:
-		trail.emitting = false
+	_set_trail(false)
 	aura.emitting = false
 
 
@@ -632,6 +766,133 @@ func celebrate() -> void:
 	state = State.GUARD
 	invuln = true
 	move_dir = Vector3.ZERO
-	if trail:
-		trail.emitting = false
+	_set_trail(false)
 	play("victory", 0.3)
+
+
+# --- sub-weapons ------------------------------------------------------------------------------
+
+func _sub_select() -> void:
+	var old := sub_sel
+	if Input.is_action_just_pressed("sub_next"):
+		sub_sel = (sub_sel + 1) % SUBS.size()
+	elif Input.is_action_just_pressed("sub_prev"):
+		sub_sel = (sub_sel + SUBS.size() - 1) % SUBS.size()
+	for i in SUBS.size():
+		if Input.is_action_just_pressed("sub_%d" % (i + 1)):
+			sub_sel = i
+	if sub_sel != old:
+		Sfx.play("ui_move", null, -8.0, 1.2, 0.0)
+		sub_changed.emit(SUBS[sub_sel], subs)
+
+
+func select_sub(i: int) -> void:
+	sub_sel = clampi(i, 0, SUBS.size() - 1)
+	sub_changed.emit(SUBS[sub_sel], subs)
+
+
+## Throws the selected sub-weapon. Returns false if the pouch is empty.
+func _use_sub() -> bool:
+	var k: String = SUBS[sub_sel]
+	if int(subs.get(k, 0)) <= 0:
+		Game.say("No %s left - find supplies" % SUB_NAMES[k].to_lower(), Game.COL_BAD)
+		Sfx.play("ui_move", null, -8.0, 0.6, 0.0)
+		return false
+	subs[k] = int(subs[k]) - 1
+	sub_changed.emit(k, subs)
+	_sub_kind = k
+	combo_step = 0
+	queued = ""
+	if k != "flare" and k != "smoke":
+		_auto_face()
+	elif _wish.length() > 0.2:
+		face_now(_wish)
+	super_armor = false
+	_set_trail(false)
+	if has_anim("throw"):
+		start_attack("throw", 1.15, 0.05)
+	else:
+		_release_sub()
+	return true
+
+
+func _release_sub() -> void:
+	var k := _sub_kind
+	if k == "":
+		return
+	_sub_kind = ""
+	var from := global_position + Vector3(0, 1.7, 0) + forward() * 0.4
+	var at: Vector3
+	match k:
+		"smoke":
+			at = global_position + forward() * 5.0
+		"flare":
+			at = global_position
+			Sfx.play("flare_launch", global_position + Vector3(0, 1.5, 0), -2.0)
+		_:
+			at = _throw_target(10.0, 16.0)
+	Thrown.launch(self, k, from, at)
+	Sfx.play("swing", global_position + Vector3(0, 1.4, 0), -5.0, 0.75)
+
+
+## Where to throw: the locked-on officer, else the thickest group of soldiers ahead, else `dist` ahead.
+func _throw_target(dist: float, max_range: float) -> Vector3:
+	if lock_target and is_instance_valid(lock_target) and not lock_target.dead and \
+			global_position.distance_to(lock_target.global_position) < max_range:
+		return lock_target.global_position
+	var best := Vector3.INF
+	var best_n := 0
+	for u in Game.units_near(global_position + forward() * dist * 0.6, max_range * 0.7, Game.TEAM_REGIME):
+		var to := flat_to(u.global_position)
+		if to.length() < 3.0 or to.length() > max_range or forward().angle_to(to.normalized()) > deg_to_rad(50):
+			continue
+		var n: int = Game.units_near(u.global_position, 4.0, Game.TEAM_REGIME).size()
+		if n > best_n:
+			best_n = n
+			best = u.global_position
+	if best != Vector3.INF:
+		return best
+	return global_position + forward() * dist
+
+
+## Adds sub-weapons from a supply crate. Returns what was found (empty if the pouch was full).
+func resupply() -> String:
+	var got: PackedStringArray = []
+	for k in SUBS:
+		var add := 2 if k == "molotov" else 1
+		var n := mini(int(SUB_MAX[k]), int(subs[k]) + add)
+		if n > int(subs[k]):
+			got.append("%s +%d" % [SUB_NAMES[k], n - int(subs[k])])
+			subs[k] = n
+	sub_changed.emit(SUBS[sub_sel], subs)
+	return ", ".join(got)
+
+
+# --- Vesna's Fury: a chain of blurred dash-slashes through the crowd -----------------------------
+
+func _vesna_musou_move(t: float) -> void:
+	invuln = true
+	if t < 0.4 or t > 2.25:
+		return
+	# every ~0.17 s she darts towards the next soldier (or keeps her line)
+	var seg := int((t - 0.4) / 0.17)
+	if seg != int(_musou_dir.y):
+		_musou_dir.y = seg
+		var flat := Vector3(_musou_dir.x, 0, _musou_dir.z)
+		var e: Node = null
+		var best := INF
+		for u in Game.units_near(global_position, 9.0, Game.TEAM_REGIME):
+			var to := flat_to(u.global_position)
+			var sc := to.length() + (0.0 if flat.length() < 0.1 else flat.angle_to(to) * 1.5)
+			if sc < best and to.length() > 1.2:
+				best = sc
+				e = u
+		var nd := flat_to(e.global_position).normalized() if e else -flat.rotated(Vector3.UP, randf_range(-1.0, 1.0))
+		if nd.length() < 0.1:
+			nd = forward()
+		_musou_dir = Vector3(nd.x, seg, nd.z)
+		face_now(nd)
+		Fx.afterimage(self)
+	var d := Vector3(_musou_dir.x, 0, _musou_dir.z)
+	var k := fmod(t - 0.4, 0.17) / 0.17
+	extra_vel = d * 24.0 * (1.0 - k)

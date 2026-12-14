@@ -373,3 +373,30 @@ func muzzle_flash(pos: Vector3) -> void:
 func fury_burst(pos: Vector3) -> void:
 	hit_spark(pos + Vector3(0, 1, 0), Color(1.0, 0.2, 0.1), true)
 	shockwave(pos, 5.5, Color(1.0, 0.15, 0.1), 0.35)
+
+
+## A fading red ghost of a unit in its current pose (dashes, blitz lunges).
+func afterimage(u: Node3D) -> void:
+	if u == null or not is_instance_valid(u) or u.get("model_name") == null or String(u.model_name) == "":
+		return
+	var ghost: Node3D = Game.model(String(u.model_name)).instantiate()
+	ghost.set_meta("fx_temp", true)
+	add_child(ghost)
+	ghost.global_transform = (u.model as Node3D).global_transform if u.get("model") else u.global_transform
+	var src_ap: AnimationPlayer = u.get("anim")
+	var ap := ghost.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and src_ap and src_ap.current_animation != "":
+		ap.play(src_ap.current_animation)
+		ap.seek(src_ap.current_animation_position, true)
+		ap.pause()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(1.0, 0.25, 0.15, 0.45)
+	for mi in ghost.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = mat
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var t := ghost.create_tween()
+	t.tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	t.tween_callback(ghost.queue_free)

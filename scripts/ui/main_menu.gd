@@ -5,9 +5,9 @@ const STORY := """Kaldor, the fourteenth year of the Directorate.
 
 The Supreme Director's statue watches over a city of curfews, informants and labor camps. Grand Marshal Vorn's Iron Guard rules the streets; dissent ends in the camps or on the gallows.
 
-Tonight the workers of Kaldor rise. At their head march Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7, and Tomas Varga - the Anvil - the blacksmith who forged the uprising's weapons in secret.
+The uprising begins with three fighters: Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7; Tomas Varga - the Anvil - the blacksmith who forged the uprising's weapons in secret; and Vesna Dray - the Wildcat - a railway saboteur the Iron Guard has hunted for years.
 
-Break the four Directorate outposts, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
+Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call the city to rise. Then bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
 
 const CREDITS := """RED BANNER: UPRISING  -  a Musou-style action game made with Godot 4.8.
 All 3D models, animations, textures and portraits were made procedurally for this game (tools/ folder).
@@ -17,9 +17,10 @@ MUSIC
 "Ashbringer (Epic Main Menu Theme)" by William Hector (CC-BY 4.0)  -  "The Enemy Marches" by peastman (CC-BY 3.0)
 "Colossal Boss Battle Theme" by Matthew Pablo (CC-BY 3.0)  -  "Fantasy Orchestral Theme" by Joth (CC0)
 "Victory Fanfare Short" by cynicmusic (CC0)  -  "Lose Game Short Music Clip" by Robin Lamb (CC0)
+"Determined Pursuit" by Emma_MA (CC0)  -  "Midnight Creeping" composed by Jonathan Shaw, www.jshaw.co.uk (CC-BY 3.0)
 
 SOUND (real recordings from opengameart.org, Wikimedia Commons and LibriVox)
-"Battlecry" by spookymodem  -  "11 male human pain/death sounds" by Michel Baradari  (CC-BY 3.0)
+"Battlecry" and "Breaking Bottle" by spookymodem  -  "11 male human pain/death sounds" by Michel Baradari  (CC-BY 3.0)
 "Gunshot Sounds" by Tabasco / Vincent Sevedge  -  "Big Explosion" (Yo Frankie!) by the Blender Foundation  (CC-BY 3.0)
 "Fire Loop" and "3 Background Crash Explosion Bang Sounds" by qubodup (CC-BY 3.0)
 "Free Crowd Cheering Sounds" by Gregor Quendel (CC-BY 4.0)
@@ -27,7 +28,9 @@ SOUND (real recordings from opengameart.org, Wikimedia Commons and LibriVox)
 Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
 CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team,
 Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
-Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub and Tsorthan Grove.
+Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove,
+Sheyvan, unfa, Seidolon, Iamgiorgio, strongbot, magnuswaker, CleytonKauffman, BMacZero, kyles, SamsterBirdies,
+OwlishMedia, frosty ham, decadylan, TheLittleCrow, xkeril, dersinnsspace, PKCubed, v23 and FillMat (Freesound / OGA).
 Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 
@@ -41,6 +44,9 @@ const FIGHTERS := {
 	"tomas": {"name": "TOMAS VARGA", "title": "the Anvil",
 		"text": "The blacksmith who forged the uprising's weapons in secret. His sledgehammer is slow but crushing: a five-hit combo, ground pounds, an earthquake leap and the Forge Breaker. Tougher than anyone, but slower.",
 		"stats": [3, 5, 4, 5]},
+	"vesna": {"name": "VESNA DRAY", "title": "the Wildcat",
+		"text": "A railway saboteur the Iron Guard has hunted for years. Her twin machetes strike fast and often: a seven-hit combo, an untouchable dash slash, a satchel of dynamite and the Wildcat Frenzy. Hits often critically, but can take the least.",
+		"stats": [5, 3, 3, 2]},
 }
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
 
@@ -60,6 +66,11 @@ var _sel_stats: Array = []
 var _heroes: Dictionary = {}
 var _spot: SpotLight3D
 var _settings_button: Button
+var _stages: Control
+var _stage_buttons: Array = []
+var _stage_info: Label
+var _stage_head: Label
+var _stage_i := 0
 
 
 func _ready() -> void:
@@ -74,6 +85,10 @@ func _ready() -> void:
 	_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Sfx.play_music("music_menu", -8.0, 2.0)
+	_stage_i = clampi(Campaign.current, 0, Campaign.unlocked - 1)
+	if Campaign.open_select:
+		Campaign.open_select = false
+		_show_stages()
 
 
 func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0) -> Node3D:
@@ -135,6 +150,8 @@ func _scene() -> void:
 	# Mara, Tomas and their comrades around the fire, the regime's city behind them
 	_heroes["mara"] = _model("hero", Vector3(3.0, 0, 0), 20.0, "idle")
 	_heroes["tomas"] = _model("tomas", Vector3(4.9, 0, -1.3), -12.0, "idle")
+	_heroes["vesna"] = _model("vesna" if ResourceLoader.exists("res://assets/models/vesna.glb") else "hero",
+			Vector3(1.2, 0, 0.3), 32.0, "idle")
 	_model("flag_rebel", Vector3(6.4, 0, -3.4), 0.0, "wave")
 	_model("rebel_a", Vector3(0.6, 0, -2.0), 15.0, "idle", 0.9)
 	_model("rebel_b", Vector3(7.8, 0, -3.2), -25.0, "cheer")
@@ -270,8 +287,9 @@ func _ui() -> void:
 	_menu = VBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 10)
 	col.add_child(_menu)
-	var start := Hud.make_button("Start the Uprising", _show_story)
+	var start := Hud.make_button("Campaign", _show_stages)
 	_menu.add_child(start)
+	_menu.add_child(Hud.make_button("The Story", _show_story))
 	_diff_button = Hud.make_button("", _cycle_difficulty)
 	_menu.add_child(_diff_button)
 	_update_diff()
@@ -315,6 +333,7 @@ func _ui() -> void:
 	_panel_buttons.add_theme_constant_override("separation", 20)
 	pv.add_child(_panel_buttons)
 	_build_select(root)
+	_build_stages(root)
 
 
 # --- fighter select ------------------------------------------------------------------------------------
@@ -336,7 +355,7 @@ func _build_select(root: Control) -> void:
 	for id in FIGHTERS:
 		var f: Dictionary = FIGHTERS[id]
 		var b := Hud.make_button("%s  -  %s" % [f.name, f.title], _start)
-		b.custom_minimum_size = Vector2(560, 58)
+		b.custom_minimum_size = Vector2(560, 52)
 		b.focus_entered.connect(_pick.bind(id))
 		b.mouse_entered.connect(_pick.bind(id))
 		v.add_child(b)
@@ -361,20 +380,27 @@ func _build_select(root: Control) -> void:
 		_sel_stats.append(bar)
 	var hint := Hud.make_label("Select a fighter to raise the banner.", 16, Color(0.8, 0.75, 0.7, 0.8), 3)
 	v.add_child(hint)
-	v.add_child(Hud.make_button("Back", _hide_select))
+	v.add_child(Hud.make_button("Back", _back_to_stages))
 
 
 func _show_select() -> void:
 	_panel.visible = false
 	_col.visible = false
+	_stages.visible = false
 	_select.visible = true
 	var id := Game.character if FIGHTERS.has(Game.character) else "mara"
 	(_sel_buttons[id] as Button).grab_focus()
 	_pick(id)
 
 
+func _back_to_stages() -> void:
+	_hide_select()
+	_show_stages()
+
+
 func _hide_select() -> void:
 	_select.visible = false
+	_stages.visible = false
 	_col.visible = true
 	_spot.light_energy = 0.0
 	for id in _heroes:
@@ -397,6 +423,90 @@ func _pick(id: String) -> void:
 	_spot.look_at(hero.position + Vector3(0, 1.0, 0), Vector3.UP)
 	for other in _heroes:
 		_hero_anim(other, "victory" if other == id else "idle")
+
+
+# --- stage select -------------------------------------------------------------------------------------
+
+func _build_stages(root: Control) -> void:
+	_stages = Control.new()
+	_stages.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stages.visible = false
+	root.add_child(_stages)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	v.position = Vector2(90, -350)
+	v.custom_minimum_size = Vector2(640, 700)
+	v.add_theme_constant_override("separation", 12)
+	_stages.add_child(v)
+	var h := Hud.make_label("THE CAMPAIGN", 52, Color(0.95, 0.25, 0.15), 10)
+	h.label_settings.font = Hud.heading_font()
+	v.add_child(h)
+	for i in Campaign.STAGES.size():
+		var b := Hud.make_button("", _stage_chosen.bind(i))
+		b.custom_minimum_size = Vector2(620, 54)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var dis := StyleBoxFlat.new()
+		dis.bg_color = Color(0.06, 0.05, 0.05, 0.7)
+		dis.border_color = Color(0.25, 0.1, 0.09)
+		dis.set_border_width_all(2)
+		dis.set_corner_radius_all(3)
+		b.add_theme_stylebox_override("disabled", dis)
+		b.add_theme_color_override("font_disabled_color", Color(0.55, 0.5, 0.48))
+		b.focus_entered.connect(_stage_pick.bind(i))
+		b.mouse_entered.connect(_stage_pick.bind(i))
+		v.add_child(b)
+		_stage_buttons.append(b)
+	_stage_head = Hud.make_label("", 22, Color(1.0, 0.82, 0.45), 5)
+	_stage_head.custom_minimum_size = Vector2(620, 0)
+	v.add_child(_stage_head)
+	_stage_info = Hud.make_label("", 17, Color(0.95, 0.9, 0.85), 4)
+	_stage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stage_info.custom_minimum_size = Vector2(620, 190)
+	v.add_child(_stage_info)
+	v.add_child(Hud.make_button("Back", _hide_select))
+
+
+func _show_stages() -> void:
+	_panel.visible = false
+	_col.visible = false
+	_select.visible = false
+	_stages.visible = true
+	_spot.light_energy = 0.0
+	for i in _stage_buttons.size():
+		var st: Dictionary = Campaign.STAGES[i]
+		var b: Button = _stage_buttons[i]
+		var open := Campaign.is_unlocked(i)
+		var best := Campaign.best_rank(st.id)
+		b.text = "%s   %s%s" % [st.chapter, st.title if open else "- locked -", ("     [ %s ]" % best) if best != "" else ""]
+		b.disabled = not open
+	_stage_i = clampi(_stage_i, 0, Campaign.unlocked - 1)
+	(_stage_buttons[_stage_i] as Button).grab_focus()
+	_stage_pick(_stage_i)
+
+
+func _stage_pick(i: int) -> void:
+	if not Campaign.is_unlocked(i):
+		return
+	_stage_i = i
+	var st: Dictionary = Campaign.STAGES[i]
+	_stage_head.text = "%s  -  %s\nBoss: %s" % [st.title, st.place, st.boss]
+	var lines := PackedStringArray()
+	for id in FIGHTERS:
+		var r := Campaign.record(st.id, id)
+		if not r.is_empty():
+			var t := float(r.get("time", 0.0))
+			lines.append("%s:  rank %s,  %d points,  %02d:%02d" % [String(FIGHTERS[id].name).capitalize(),
+					r.get("rank", "-"), int(r.get("score", 0)), int(t) / 60, int(t) % 60])
+	var best := "\n\nBest results\n" + "\n".join(lines) if not lines.is_empty() else ""
+	_stage_info.text = String(st.briefing) + best
+
+
+func _stage_chosen(i: int) -> void:
+	if not Campaign.is_unlocked(i):
+		return
+	_stage_i = i
+	Sfx.play("ui_confirm", null, -6.0, 1.0, 0.0)
+	_show_select()
 
 
 func _hero_anim(id: String, an: String) -> void:
@@ -424,7 +534,7 @@ func _show_panel(heading: String, text: String, story: bool) -> void:
 		c.queue_free()
 	var back := Hud.make_button("Back", _hide_panel)
 	if story:
-		var go := Hud.make_button("Continue", _show_select)
+		var go := Hud.make_button("Campaign", _show_stages)
 		_panel_buttons.add_child(go)
 		_panel_buttons.add_child(back)
 		go.grab_focus()
@@ -458,6 +568,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _panel.visible:
 		_hide_panel()
 	elif _select.visible:
+		_back_to_stages()
+	elif _stages.visible:
 		_hide_select()
 
 
@@ -470,4 +582,4 @@ func _start() -> void:
 	_panel.get_parent().add_child(fade)
 	var t := fade.create_tween()
 	t.tween_property(fade, "color:a", 1.0, 0.8)
-	t.tween_callback(func(): get_tree().change_scene_to_file("res://scenes/battle.tscn"))
+	t.tween_callback(func(): Campaign.start_stage(_stage_i))

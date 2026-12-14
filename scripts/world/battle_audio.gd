@@ -27,26 +27,36 @@ var _scan := 0.0
 var _bc_t := 18.0
 var _line := 0
 var _has_explore := false
+var explore_track := "music_explore"   # stages may swap these (e.g. the prison's stealth theme)
+var combat_track := "music_battle"
 
 
 func _ready() -> void:
-	_has_explore = Sfx.stream("music_explore") != null
 	_line = randi() % PROPAGANDA.size()
+
+
+## Use other music for this stage; tracks that are missing fall back to the defaults.
+func use_tracks(explore: String, combat: String) -> void:
+	if explore != "" and Sfx.stream(explore) != null:
+		explore_track = explore
+	if combat != "" and Sfx.stream(combat) != null:
+		combat_track = combat
 
 
 func set_mode(m: String) -> void:
 	mode = m
+	_has_explore = Sfx.stream(explore_track) != null
 	match m:
 		"intro":
 			if Sfx.stream("music_intro") != null:
 				Sfx.play_music("music_intro", -8.0, 1.0)
 			else:
-				Sfx.play_music("music_explore" if _has_explore else "music_battle", -12.0, 1.0)
+				Sfx.play_music(explore_track if _has_explore else combat_track, -12.0, 1.0)
 		"boss":
 			if Sfx.stream("music_boss") != null:
 				Sfx.play_music("music_boss", -6.0, 1.2)
 			else:
-				Sfx.play_music("music_battle", -7.0, 1.2)
+				Sfx.play_music(combat_track, -7.0, 1.2)
 		"dawn":
 			if Sfx.stream("music_dawn") != null:
 				Sfx.play_music("music_dawn", -6.0, 2.5)
@@ -60,10 +70,10 @@ func set_mode(m: String) -> void:
 
 func _apply_auto(force := false) -> void:
 	if not _has_explore:
-		if force or Sfx.current_music() != "music_battle":
-			Sfx.play_music("music_battle", -9.0, 2.0)
+		if force or Sfx.current_music() != combat_track:
+			Sfx.play_music(combat_track, -9.0, 2.0)
 		return
-	var want := "music_battle" if _combat else "music_explore"
+	var want := combat_track if _combat else explore_track
 	if force or Sfx.current_music() != want:
 		Sfx.play_music(want, -9.0 if _combat else -11.0, 2.5 if _combat else 4.0)
 

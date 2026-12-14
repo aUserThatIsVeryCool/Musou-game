@@ -3,6 +3,8 @@ extends Node3D
 ## Builds the city of Kaldor from the generated props: streets, plazas, the
 ## four outposts, the walled Ministry district, collision and the A* grid
 ## used by the AI. The layout is deterministic (fixed random seed).
+## The other stages (stages/*_level.gd) extend this class and build their own maps with the same
+## helpers; they set the instance values below (half size, streets, spawn points, start).
 
 const HALF := 112.0
 const NAV_CELL := 2.0
@@ -49,6 +51,32 @@ const GATE_POS := Vector3(0, 0, -55)
 const FILL_BUILDINGS := ["bld_block_a", "bld_block_b", "bld_block_c", "bld_house_a", "bld_house_b",
 	"bld_house_c", "bld_shop"]
 
+## Rough sizes of the newer props, used as grey stand-in boxes if a model file is missing.
+const PLACEHOLDER := {
+	"factory_hall": Vector3(30, 12, 18), "smokestack": Vector3(3.2, 28, 3.2), "blast_furnace": Vector3(10, 24, 10),
+	"pipe_rack": Vector3(12, 5.5, 2), "rail_track": Vector3(12, 0.2, 2.8), "rail_wagon": Vector3(10, 3.8, 3),
+	"coal_pile": Vector3(7, 2.6, 6), "steel_beams": Vector3(6, 1.2, 2), "prison_wall": Vector3(10, 7, 0.8),
+	"prison_gate": Vector3(16, 9, 6), "cell_block": Vector3(24, 11, 10), "searchlight": Vector3(1, 1.4, 1),
+	"barbed_fence": Vector3(6, 2.6, 0.3), "guard_house": Vector3(5, 3.6, 4), "kennel": Vector3(6, 2, 4),
+	"radio_house": Vector3(36, 16, 20), "radio_mast": Vector3(3, 40, 3), "relay_station": Vector3(6, 4, 5),
+	"billboard": Vector3(6.4, 6, 0.5), "tram": Vector3(12, 3.4, 2.6), "kiosk": Vector3(2.6, 3, 2.6),
+	"balloon": Vector3(5, 8, 14), "winch": Vector3(2.6, 3.2, 7),
+}
+const NO_COLLISION := ["rail_track", "searchlight", "balloon"]
+
+## Ministry steps (Kaldor only): units climb them in Unit._physics_process.
+static var steps := true
+
+var half := HALF
+var streets: Array = STREETS
+var spawns: Array = SPAWNS
+var player_start := PLAYER_START
+## Areas drawn on the minimap under the buildings: [Rect2, Color]
+var map_areas: Array = []
+## City fill: buildings never overlap these rects and turn their fronts towards the facing rects.
+var open_rects: Array = OPEN
+var facing_rects: Array = STREETS + [OPEN[3], OPEN[4]]
+var fill_names: Array = FILL_BUILDINGS
 var astar := AStarGrid2D.new()
 var nav_size := 0
 var rng := RandomNumberGenerator.new()
@@ -68,7 +96,9 @@ var _lit_mats: Array[StandardMaterial3D] = []
 var barrel_spots: Array[Vector3] = []
 var tower_spots: Array[Vector3] = []   # standing watchtowers (snipers stand on their platforms)
 var towers: Array[Watchtower] = []
+var destructibles: Array = []   # Destructible: loudspeakers, billboards, doors, winches ...
 var gate_open := false
+var gate_pos := GATE_POS         # the stage's gate (Kaldor: the Ministry gate)
 var _scenes: Dictionary = {}
 var _footprints: Array = []   # [Rect2] of placed buildings
 var _gate_cells: Array[Vector2i] = []
@@ -76,21 +106,10 @@ var _tex: Dictionary = {}
 
 
 func build() -> void:
-	rng.seed = 1917
-	props_root = Node3D.new()
-	props_root.name = "Props"
-	add_child(props_root)
-	body = StaticBody3D.new()
-	body.name = "Collision"
-	body.collision_layer = 1
-	add_child(body)
-	nav_size = int(HALF * 2.0 / NAV_CELL)
-	astar.region = Rect2i(0, 0, nav_size, nav_size)
-	astar.cell_size = Vector2(NAV_CELL, NAV_CELL)
-	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	astar.update()
+	_init_world(HALF, 1917)
+	steps = true
+	map_areas = [[Rect2(-66, -114, 132, 60), Color(0.32, 0.1, 0.09, 0.55)],
+		[Rect2(-28, -6, 56, 34), Color(0.3, 0.28, 0.27, 0.9)], [Rect2(-20, -108, 40, 21), Color(0.45, 0.12, 0.1)]]
 	_ground()
 	_ministry_district()
 	_camp()
@@ -103,17 +122,70 @@ func build() -> void:
 	_bounds()
 
 
+## Empty map of the given half size: props root, collision body, navigation grid.
+func _init_world(h: float, seed_: int) -> void:
+	half = h
+	rng.seed = seed_
+	props_root = Node3D.new()
+	props_root.name = "Props"
+	add_child(props_root)
+	body = StaticBody3D.new()
+	body.name = "Collision"
+	body.collision_layer = 1
+	add_child(body)
+	nav_size = int(half * 2.0 / NAV_CELL)
+	astar.region = Rect2i(0, 0, nav_size, nav_size)
+	astar.cell_size = Vector2(NAV_CELL, NAV_CELL)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.update()
+
+
+## Gate state for the minimap: [Rect2, open] or [] if the map has no gate.
+func map_gate() -> Array:
+	if gate_doors.is_empty() and gate_body == null:
+		return []
+	return [Rect2(gate_pos.x - 5, gate_pos.z - 1, 10, 2), gate_body == null]
+
+
 # --- helpers ----------------------------------------------------------------------------------------
 
 func scene(n: String) -> PackedScene:
 	if not _scenes.has(n):
-		_scenes[n] = load("res://assets/models/%s.glb" % n)
+		var path := "res://assets/models/%s.glb" % n
+		_scenes[n] = load(path) if ResourceLoader.exists(path) else _placeholder(n)
 	return _scenes[n]
+
+
+## A grey box of the prop's size, for a model that has not been generated yet.
+func _placeholder(n: String) -> PackedScene:
+	var size: Vector3 = PLACEHOLDER.get(n, Vector3(2, 2, 2))
+	var root := Node3D.new()
+	root.name = n
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position.y = size.y * 0.5
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.45, 0.43, 0.42)
+	mi.material_override = m
+	root.add_child(mi)
+	mi.owner = root
+	var ps := PackedScene.new()
+	ps.pack(root)
+	root.free()
+	return ps
 
 
 func tex(n: String) -> Texture2D:
 	if not _tex.has(n):
-		_tex[n] = load("res://assets/textures/%s.png" % n)
+		var path := "res://assets/textures/%s.png" % n
+		var fallback := {"concrete": "asphalt", "gravel": "dirt", "billboard_0": "poster_0", "billboard_1": "poster_1"}
+		if not ResourceLoader.exists(path):
+			path = "res://assets/textures/%s.png" % fallback.get(n, "asphalt")
+		_tex[n] = load(path)
 	return _tex[n]
 
 
@@ -185,6 +257,9 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 	if collide and AssetMeta.PROPS.has(n):
 		for bx in AssetMeta.PROPS[n]["boxes"]:
 			add_box(pos, rot_deg, Vector3(bx.c[0], bx.c[1], bx.c[2]), Vector3(bx.s[0], bx.s[1], bx.s[2]))
+	elif collide and PLACEHOLDER.has(n) and not n in NO_COLLISION:
+		var sz: Vector3 = PLACEHOLDER[n]
+		add_box(pos, rot_deg, Vector3(0, sz.y * 0.5, 0), sz)
 	return inst
 
 
@@ -198,6 +273,66 @@ func add_tower(pos: Vector3) -> Watchtower:
 	tower_spots.append(pos)
 	towers.append(w)
 	return w
+
+
+# --- helpers for the stage maps (stages/*_level.gd) -----------------------------------------------------------
+
+## Footprint (x, z extent) of a prop at a rotation, from its collision boxes or placeholder size.
+func prop_size(n: String) -> Vector3:
+	if AssetMeta.PROPS.has(n):
+		var lo := Vector3(INF, INF, INF)
+		var hi := -lo
+		for bx in AssetMeta.PROPS[n]["boxes"]:
+			var c := Vector3(bx.c[0], bx.c[1], bx.c[2])
+			var sz := Vector3(bx.s[0], bx.s[1], bx.s[2]) * 0.5
+			lo = Vector3(minf(lo.x, c.x - sz.x), minf(lo.y, c.y - sz.y), minf(lo.z, c.z - sz.z))
+			hi = Vector3(maxf(hi.x, c.x + sz.x), maxf(hi.y, c.y + sz.y), maxf(hi.z, c.z + sz.z))
+		return hi - lo
+	return PLACEHOLDER.get(n, Vector3(4, 4, 4))
+
+
+## A big building placed by hand: the city filler keeps clear of it, liberation lights its windows.
+func add_building(n: String, pos: Vector3, rot: float) -> Node3D:
+	var sz := prop_size(n)
+	var w := sz.x
+	var d := sz.z
+	if absf(fmod(rot, 180.0)) == 90.0:
+		w = sz.z
+		d = sz.x
+	_footprints.append(Rect2(pos.x - w / 2, pos.z - d / 2, w, d))
+	var node := place(n, pos, rot)
+	buildings.append({"node": node, "pos": pos, "rot": rot, "size": Vector2(w, d), "h": sz.y, "name": n})
+	return node
+
+
+## A propaganda loudspeaker the hero can knock down.
+func add_speaker(pos: Vector3, rot: float) -> Node3D:
+	var d := Destructible.create(self, "speaker", "loudspeaker", pos, rot, 150.0)
+	speakers.append({"node": d, "pos": pos, "active": true, "ministry": false})
+	return d
+
+
+## A street lamp; every other one casts real light (the day cycle dims them in daylight).
+func add_lamp(pos: Vector3, rot: float, lit: bool) -> void:
+	place("lamp", pos, rot)
+	if lit:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.75, 0.45)
+		l.light_energy = 1.6
+		l.omni_range = 10.0
+		l.position = pos + Basis(Vector3.UP, deg_to_rad(rot)) * Vector3(0, 4.9, 0.9)
+		add_child(l)
+		lamp_lights.append(l)
+
+
+## Ground plane helper for the stages (public wrapper).
+func ground(rect: Rect2, y: float, texture: String, tile: float, tint := Color.WHITE) -> void:
+	_ground_plane(rect, y, texture, tile, tint)
+
+
+## Everything the hero can strike that is not a unit.
+func breakables() -> Array:
+	return towers + destructibles
 
 
 func add_box(pos: Vector3, rot_deg: float, center: Vector3, size: Vector3, target: StaticBody3D = null,
@@ -234,11 +369,11 @@ func _mark_rect(center: Vector3, size: Vector3, rot_deg: float, solid: bool) -> 
 
 
 func world_to_cell(p: Vector3) -> Vector2i:
-	return Vector2i(floori((p.x + HALF) / NAV_CELL), floori((p.z + HALF) / NAV_CELL))
+	return Vector2i(floori((p.x + half) / NAV_CELL), floori((p.z + half) / NAV_CELL))
 
 
 func cell_to_world(c: Vector2i) -> Vector3:
-	return Vector3(c.x * NAV_CELL - HALF + NAV_CELL * 0.5, 0.0, c.y * NAV_CELL - HALF + NAV_CELL * 0.5)
+	return Vector3(c.x * NAV_CELL - half + NAV_CELL * 0.5, 0.0, c.y * NAV_CELL - half + NAV_CELL * 0.5)
 
 
 func _solid(c: Vector2i) -> bool:
@@ -301,6 +436,8 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 ## Height of the Ministry's front steps at p (0 elsewhere): four 0.4 m steps, each 1.6 m shallower
 ## than the one below, in front of the portico (see ministry() in tools/gen_props.py).
 static func step_lift(p: Vector3) -> float:
+	if not steps:
+		return 0.0
 	var z := p.z - MINISTRY_POS.z
 	if absf(p.x - MINISTRY_POS.x) > 16.5 or z < 11.3 or z > 17.7:
 		return 0.0
@@ -346,9 +483,9 @@ func _ground() -> void:
 
 
 func _bounds() -> void:
-	var e := HALF + 1.0
-	for spec in [[Vector3(0, 5, -e), Vector3(HALF * 2 + 4, 10, 2)], [Vector3(0, 5, e), Vector3(HALF * 2 + 4, 10, 2)],
-			[Vector3(-e, 5, 0), Vector3(2, 10, HALF * 2 + 4)], [Vector3(e, 5, 0), Vector3(2, 10, HALF * 2 + 4)]]:
+	var e := half + 1.0
+	for spec in [[Vector3(0, 5, -e), Vector3(half * 2 + 4, 10, 2)], [Vector3(0, 5, e), Vector3(half * 2 + 4, 10, 2)],
+			[Vector3(-e, 5, 0), Vector3(2, 10, half * 2 + 4)], [Vector3(e, 5, 0), Vector3(2, 10, half * 2 + 4)]]:
 		add_box(Vector3.ZERO, 0.0, spec[0], spec[1], null, false)
 
 
@@ -465,7 +602,7 @@ func _base_decor(b: Dictionary) -> void:
 # --- city fill ------------------------------------------------------------------------------------------------
 
 func _overlaps_open(r: Rect2) -> bool:
-	for o in OPEN:
+	for o in open_rects:
 		if (o as Rect2).intersects(r):
 			return true
 	for f in _footprints:
@@ -477,7 +614,7 @@ func _overlaps_open(r: Rect2) -> bool:
 func _facing(center: Vector3) -> float:
 	var best := INF
 	var dir := Vector2(0, 1)
-	for o in STREETS + [OPEN[3], OPEN[4]]:
+	for o in facing_rects:
 		var r := o as Rect2
 		var q := Vector2(clampf(center.x, r.position.x, r.end.x), clampf(center.z, r.position.y, r.end.y))
 		var d := q.distance_to(Vector2(center.x, center.z))
@@ -495,18 +632,18 @@ func _fill_city() -> void:
 		Vector2(0, 6), Vector2(0, -6)]
 	for pass_i in 2:
 		var step := 16.0 if pass_i == 0 else 11.0
-		var start := -HALF + 8.0 + (0.0 if pass_i == 0 else 5.0)
+		var start := -half + 8.0 + (0.0 if pass_i == 0 else 5.0)
 		var z := start
-		while z < HALF:
+		while z < half:
 			var x := start
-			while x < HALF:
+			while x < half:
 				_try_building(Vector3(x, 0, z), offsets, pass_i == 1)
 				x += step
 			z += step
 
 
 func _try_building(c: Vector3, offsets: Array, small_only: bool) -> void:
-	var names := FILL_BUILDINGS.duplicate()
+	var names := fill_names.duplicate()
 	if small_only:
 		names = ["bld_house_a", "bld_house_b", "bld_house_c", "bld_shop"]
 	names.shuffle()
@@ -522,8 +659,8 @@ func _try_building(c: Vector3, offsets: Array, small_only: bool) -> void:
 				w = d
 				d = tmp
 			var r := Rect2(pos.x - w / 2 - 1.2, pos.z - d / 2 - 1.2, w + 2.4, d + 2.4)
-			if pos.x - w / 2 < -HALF - 6 or pos.x + w / 2 > HALF + 6 or pos.z - d / 2 < -HALF - 6 \
-					or pos.z + d / 2 > HALF + 6:
+			if pos.x - w / 2 < -half - 6 or pos.x + w / 2 > half + 6 or pos.z - d / 2 < -half - 6 \
+					or pos.z + d / 2 > half + 6:
 				continue
 			if _overlaps_open(r):
 				continue
@@ -624,13 +761,16 @@ func open_gate() -> void:
 	gate_open = true
 	for d in gate_doors:
 		var t := d.create_tween()
-		t.tween_property(d, "position:y", -8.3, 3.0).set_trans(Tween.TRANS_SINE)
+		if d.has_meta("swing"):   # hinged doors swing open
+			t.tween_property(d, "rotation:y", float(d.get_meta("swing")), 2.5).set_trans(Tween.TRANS_SINE)
+		else:
+			t.tween_property(d, "position:y", -8.3, 3.0).set_trans(Tween.TRANS_SINE)
 	if gate_body:
 		gate_body.queue_free()
 		gate_body = null
 	for c in _gate_cells:
 		astar.set_point_solid(c, false)
-	Fx.dust(GATE_POS + Vector3(0, 0, 2), 3.0)
+	Fx.dust(gate_pos + Vector3(0, 0, 2), 3.0)
 
 
 ## The Directorate retakes the gate machinery: the doors slam shut again.
@@ -638,20 +778,23 @@ func close_gate() -> void:
 	gate_open = false
 	for d in gate_doors:
 		var t := d.create_tween()
-		t.tween_property(d, "position:y", float(d.get_meta("y0", 0.0)), 2.0).set_trans(Tween.TRANS_QUAD) \
-				.set_ease(Tween.EASE_IN)
+		if d.has_meta("swing"):
+			t.tween_property(d, "rotation:y", float(d.get_meta("rot0", 0.0)), 1.6).set_trans(Tween.TRANS_QUAD)
+		else:
+			t.tween_property(d, "position:y", float(d.get_meta("y0", 0.0)), 2.0).set_trans(Tween.TRANS_QUAD) \
+					.set_ease(Tween.EASE_IN)
 	# anything standing in the gateway is pushed out to the south
 	for u in Game.units:
-		if is_instance_valid(u) and absf(u.global_position.x - GATE_POS.x) < 6.0 \
-				and absf(u.global_position.z - GATE_POS.z) < 2.0:
-			u.global_position.z = GATE_POS.z + 2.5
+		if is_instance_valid(u) and absf(u.global_position.x - gate_pos.x) < 6.0 \
+				and absf(u.global_position.z - gate_pos.z) < 2.0:
+			u.global_position.z = gate_pos.z + 2.5
 	if gate_body == null:
 		gate_body = StaticBody3D.new()
 		gate_body.collision_layer = 1
 		add_child(gate_body)
-		_gate_cells = add_box(GATE_POS, 0.0, Vector3(0, 4, 0), Vector3(10.4, 8, 1.2), gate_body)
-	Fx.dust(GATE_POS + Vector3(0, 0, 2), 3.0)
-	Sfx.play("clang", GATE_POS, 4.0, 0.5, 0.0)
+		_gate_cells = add_box(gate_pos, 0.0, Vector3(0, 4, 0), Vector3(10.4, 8, 1.2), gate_body)
+	Fx.dust(gate_pos + Vector3(0, 0, 2), 3.0)
+	Sfx.play("clang", gate_pos, 4.0, 0.5, 0.0)
 	Game.shake(0.4)
 
 

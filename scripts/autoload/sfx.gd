@@ -5,7 +5,7 @@ extends Node
 const DIR := "res://assets/sfx/"
 const VARIANTS := {
 	"swing": 3, "hit": 4, "pain": 4, "death": 3, "player_hurt": 2, "gunshot": 2,
-	"explosion": 2, "footstep": 2, "bullet_whiz": 2, "thunder": 1, "broadcast": 4,
+	"explosion": 2, "footstep": 2, "bullet_whiz": 2, "thunder": 1, "broadcast": 4, "dog_bark": 2, "cough": 2,
 }
 const POOL_3D := 32
 const POOL_2D := 10
@@ -161,6 +161,13 @@ func stop_music(fade: float = 1.0) -> void:
 
 func current_music() -> String:
 	return _music_name
+
+
+## Fades out every looping ambience layer (not the music).
+func stop_loops(fade: float = 1.0) -> void:
+	for k in _layers:
+		if not _layers[k].music:
+			_fade_layer(_layers[k], -60.0, fade)
 
 
 ## A looping non-positional ambience layer (rain, crowd, radio static ...). volume_db <= -60 fades it out.

@@ -13,6 +13,7 @@ const WOOD := Color(0.36, 0.25, 0.15)
 
 enum Phase { STANDING, GIVING, FALLING, DOWN }
 
+var reach := REACH
 var hp := MAX_HP
 var phase := Phase.STANDING
 var model: Node3D
@@ -280,3 +281,7 @@ func _update_debris(delta: float) -> void:
 				continue
 		d.v = v
 		d.s = s
+
+
+func number_height() -> float:
+	return 2.2

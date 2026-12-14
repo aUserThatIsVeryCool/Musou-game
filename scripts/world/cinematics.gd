@@ -229,23 +229,25 @@ func intro() -> void:
 	hud.fade_to(1.0, 0.0)
 	hud.fade_to(0.0, 1.6)
 	battle.audio.set_mode("intro")
-	var pts := [Vector3(-36, 58, -152), Vector3(-22, 36, -114), Vector3(12, 17, -84), Vector3(9, 13, -58),
-		Vector3(-2, 14, -36), Vector3(15, 19, 0), Vector3(9, 13, 40), Vector3(8, 14, 76), Vector3(10, 10, 108)]
-	# one look-at point per camera point; the last two circle the rebel camp and end behind the hero
-	var looks := [Vector3(0, 6, -72), Vector3(0, 8, -76), Vector3(0, 7, -72), Vector3(0, 6, -44),
-		Vector3(0, 3, -12), Vector3(0, 1, 22), Vector3(0, 2, 64), Vector3(0, 1, 94), Vector3(0, 1.5, 95)]
+	# the stage's camera path: one look-at point per camera point, ending behind the hero
+	var data: Dictionary = battle.intro_data()
+	var pts: Array = data.pts.duplicate()
+	var looks: Array = data.looks.duplicate()
 	var rv := _rig_view()
 	pts.append(rv[0])
 	looks.append(rv[1])
 	var lp := _lengths(pts)
-	_broadcast_voice()
-	for l in INTRO_LINES:
-		Game.talk("vorn", l, "broadcast")
-	var dur := 26.0
+	if data.get("broadcast", false):
+		_broadcast_voice()
+	for l in data.get("lines", []):
+		Game.talk(l[0], l[1], l[2] if l.size() > 2 else "")
+	var dur: float = data.get("duration", 14.0)
+	var title: String = data.get("title", "")
+	var subtitle: String = data.get("subtitle", "")
 	var skipped := await _shot(dur, func(t: float):
 		var s := _smooth(t) * 0.25 + t * 0.75
 		return [_spline(pts, lp, s), _spline(looks, lp, s)], {2.2: func():
-			hud.title_card("KALDOR", "The 14th year of the Directorate", 3.2)
+			hud.title_card(title, subtitle, 3.2)
 			Sfx.play("cinematic_boom", null, -3.0, 1.0, 0.0)})
 	_voice.stop()
 	if skipped:
@@ -326,7 +328,9 @@ func boss_entrance(boss: Enemy) -> void:
 	var r := f.cross(Vector3.UP)
 	var bp: Vector3 = boss.global_position
 	battle.hud.dialogue.clear()
-	Game.talk("vorn", "So the rats crawl to my door. Come, then - I will end this myself.")
+	var info: Dictionary = boss.entrance_info() if boss.has_method("entrance_info") else {}
+	if info.has("line"):
+		Game.talk(info.get("speaker", "vorn"), info.line)
 	_frame_subject(boss, 2.2)
 	var lift := Level.step_lift(bp)   # he may stand on the Ministry steps
 	await _shot(4.4, func(t: float):
@@ -338,7 +342,8 @@ func boss_entrance(boss: Enemy) -> void:
 					boss.cinematic_roar()
 					Sfx.play("battle_cry", boss.global_position, 4.0, 0.62, 0.0)
 					Game.rumble(0.6, 1.0, 0.6)
-					battle.hud.title_card("GRAND MARSHAL VORN", "Supreme Commander of the Iron Guard", 2.6)})
+					battle.hud.title_card(String(info.get("title", boss.display_name.to_upper())),
+							String(info.get("subtitle", "")), 2.6)})
 	_end()
 
 

@@ -35,10 +35,14 @@ var in_battle := false
 var difficulty := 1.0
 var mouse_sensitivity := 1.0
 var invert_y := false
-var character := "mara"     # playable fighter: "mara" or "tomas"
+var character := "mara"     # playable fighter: "mara", "tomas" or "vesna"
 ## Battle morale, -100 (the Directorate dominates) .. +100 (the uprising is winning).
 ## Rebels hit harder and the regime's soldiers weaker the higher it is.
 var morale := 0.0
+# results screen counters
+var damage_taken := 0.0
+var allies_total := 0
+var allies_lost := 0
 ## True while a cut-scene runs: the player has no control, the AI and the mission clock pause.
 var cinematic := false
 var skip_cutscenes := false   # automated tests
@@ -69,6 +73,9 @@ func reset() -> void:
 	battle = null
 	in_battle = false
 	morale = 0.0
+	damage_taken = 0.0
+	allies_total = 0
+	allies_lost = 0
 	cinematic = false
 	Engine.time_scale = 1.0
 
@@ -92,7 +99,7 @@ func _physics_process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_rebuild_grid()
-	if in_battle and not cinematic:
+	if in_battle and not cinematic and not (battle and battle.ended):
 		battle_time += delta
 	if combo > 0:
 		_combo_timer -= delta
@@ -264,7 +271,7 @@ func morale_mult(team: int) -> float:
 func player_short_name() -> String:
 	if player != null and is_instance_valid(player):
 		return String(player.display_name).get_slice(" ", 0)
-	return "Mara" if character == "mara" else "Tomas"
+	return String(Player.CHARS.get(character, Player.CHARS["mara"]).name).get_slice(" ", 0)
 
 
 func shake(amount: float) -> void:
@@ -315,6 +322,13 @@ func _setup_input() -> void:
 	_action("cam_reset", [KEY_R], [], [JOY_BUTTON_RIGHT_STICK], [])
 	_action("lock_on", [KEY_TAB, KEY_F], [], [JOY_BUTTON_LEFT_SHOULDER], [])
 	_action("toggle_hud", [KEY_H], [], [JOY_BUTTON_BACK], [])
+	_action("subweapon", [KEY_E], [], [JOY_BUTTON_RIGHT_SHOULDER], [])
+	_action("sub_next", [KEY_C], [MOUSE_BUTTON_WHEEL_DOWN], [JOY_BUTTON_DPAD_RIGHT], [])
+	_action("sub_prev", [KEY_X], [MOUSE_BUTTON_WHEEL_UP], [JOY_BUTTON_DPAD_LEFT], [])
+	_action("sub_1", [KEY_1], [], [], [])
+	_action("sub_2", [KEY_2], [], [], [])
+	_action("sub_3", [KEY_3], [], [], [])
+	_action("sub_4", [KEY_4], [], [], [])
 	_action("skip", [KEY_ENTER, KEY_SPACE, KEY_ESCAPE], [MOUSE_BUTTON_LEFT], [JOY_BUTTON_A, JOY_BUTTON_START], [])
 
 
