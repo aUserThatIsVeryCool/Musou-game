@@ -156,7 +156,7 @@ func _run() -> void:
 	_keep_alive()
 	await wait(0.5)
 	if cine:
-		await wait_cine("intro", 240.0, [2.0, 9.0, 16.0, 21.0, 23.5, 25.0])
+		await wait_cine("intro", 900.0, [2.0, 9.0, 16.0, 21.0, 23.5, 25.0])
 	if intro_only:
 		await wait(1.0)
 		await shot("after_intro")
@@ -259,7 +259,7 @@ func _run() -> void:
 	teleport(Vector3(0, 0, -64), 0.0)
 	await wait(1.0)
 	if cine:
-		await wait_cine("vorn", 20.0, [1.0, 2.5])
+		await wait_cine("vorn", 300.0, [1.0, 2.5])
 	await wait(2.0)
 	face_nearest_enemy()
 	await combo(3, true)
@@ -278,7 +278,7 @@ func _run() -> void:
 		b.take_hit({"damage": b.max_hp, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
 	if cine:
 		await wait(6.0)
-		await wait_cine("ending", 60.0, [2.5, 5.0, 8.0, 10.5, 13.0, 17.0])
+		await wait_cine("ending", 900.0, [2.5, 5.0, 8.0, 10.5, 13.0, 17.0])
 		await wait(3.0)
 		await shot("end_screen")
 		log_line("done (cine): phase=%d day=%.2f statue=%.0f deg flags_left=%d" % [battle.phase, battle.day.t,
@@ -407,7 +407,7 @@ func _test_apc() -> void:
 		log_line("apc: not spawned")
 		return
 	if cine:
-		await wait_cine("apc", 15.0, [1.0, 2.5])
+		await wait_cine("apc", 300.0, [1.0, 2.5])
 	var pl: Player = Game.player
 	teleport(car.global_position + car.forward() * 14.0, 0.0)
 	var d := pl.flat_to(car.global_position)
@@ -444,7 +444,7 @@ func _run_cine_only() -> void:
 	battle._apc_state = 1
 	battle._spawn_apc()
 	await wait(6.5)
-	await wait_cine("apc", 120.0, [0.5, 2.0])
+	await wait_cine("apc", 300.0, [0.5, 2.0])
 	if is_instance_valid(battle.apc):
 		kill(battle.apc)
 	await wait(1.0)
@@ -455,7 +455,7 @@ func _run_cine_only() -> void:
 	await wait(8.0)
 	teleport(Vector3(0, 0, -64), 0.0)
 	await wait(0.5)
-	await wait_cine("vorn", 120.0, [0.5, 1.5, 3.0])
+	await wait_cine("vorn", 300.0, [0.5, 1.5, 3.0])
 	await wait(1.0)
 	await shot("boss_fight")
 	# the ending
@@ -466,7 +466,7 @@ func _run_cine_only() -> void:
 	var t0 := Time.get_ticks_msec()
 	while battle.cine.playing != "ending" and Time.get_ticks_msec() - t0 < 60000:
 		await get_tree().process_frame
-	await wait_cine("ending", 400.0, [1.5, 4.0, 6.5, 9.0, 11.0, 13.0, 16.0, 19.0])
+	await wait_cine("ending", 900.0, [1.5, 4.0, 6.5, 9.0, 11.0, 13.0, 16.0, 19.0])
 	await wait(3.0)
 	await shot("end_screen")
 	log_line("done (cineonly): phase=%d day=%.2f statue=%.0f deg" % [battle.phase, battle.day.t,

@@ -16,10 +16,12 @@ All characters, places and organizations are fictional.
 
 | | |
 |---|---|
-| ![Main menu](docs/screenshots/main_menu.jpg) | ![Fighting in Unity Plaza](docs/screenshots/plaza_fight.jpg) |
-| ![Fury attack](docs/screenshots/fury_attack.jpg) | ![The Ministry gate](docs/screenshots/ministry_gate.jpg) |
-| ![Choose your fighter](docs/screenshots/fighter_select.jpg) | ![The armored car "Iron Fist"](docs/screenshots/armored_car.jpg) |
-| ![Freeing the prisoner convoy](docs/screenshots/prisoner_convoy.jpg) | ![The gate closes when time runs out](docs/screenshots/gate_closed.jpg) |
+| ![Main menu](docs/screenshots/main_menu.jpg) | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) |
+| ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) | ![Fury attack](docs/screenshots/fury_attack.jpg) |
+| ![A liberated district in the rain](docs/screenshots/liberated_district.jpg) | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) |
+| ![Freeing the prisoner convoy](docs/screenshots/prisoner_convoy.jpg) | ![Night at the Ministry gate](docs/screenshots/ministry_gate.jpg) |
+| ![Grand Marshal Vorn](docs/screenshots/vorn_entrance.jpg) | ![The crowd pulls down Vorn's statue](docs/screenshots/statue_pull.jpg) |
+| ![Kaldor is free](docs/screenshots/kaldor_free.jpg) | ![Choose your fighter](docs/screenshots/fighter_select.jpg) |
 
 *Screenshots from the automated test, rendered in software (compatibility renderer). On a real GPU the game
 uses the Forward+ renderer with shadows, glow and ambient occlusion.*
@@ -198,9 +200,10 @@ godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots tomas
 ```
 
 The arguments pick the fighter (`mara` or `tomas`), and optionally `cine` (play the cut-scenes instead of
-skipping them) and `rain` or `clear`. The test also exercises lock-on, a flamethrower trooper, a tower
-sniper, every mission event and the liberated districts. `tools/menu_shot.tscn` does the same for the main menu,
-the fighter select and the settings. With `--headless` the play-through runs without
+skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
+`rain` or `clear`. The test also exercises lock-on, a flamethrower trooper, a tower sniper, every mission
+event and the liberated districts. `tools/menu_shot.tscn` does the same for the main menu, the fighter select
+and the settings. With `--headless` the play-through runs without
 screenshots and logs the CPU time per frame instead.
 
 ## Credits
