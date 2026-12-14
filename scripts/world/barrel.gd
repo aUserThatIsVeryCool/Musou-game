@@ -41,7 +41,7 @@ func explode() -> void:
 	_exploded = true
 	var p := global_position
 	Fx.explosion(p + Vector3(0, 0.6, 0), 1.3)
-	Combat.blast(Game.player as Unit, p, 6.0, 180.0, "blast", 11.0, 10.0, Game.TEAM_REGIME)  # KOs count for Mara
+	Combat.blast(Game.player as Unit, p, 6.0, 180.0, "blast", 11.0, 10.0, Game.TEAM_REGIME)  # KOs count for the hero
 	Combat.blast(null, p, 4.0, 45.0, "knockdown", 6.0, 8.0, Game.TEAM_REBEL)
 	Combat.blast(null, p, 6.5, 10.0, "blast", 4.0, 4.0, Game.TEAM_NEUTRAL)
 	queue_free()

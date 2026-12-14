@@ -1,6 +1,6 @@
 class_name Ally
 extends Unit
-## Rebel fighters. They follow Mara and attack nearby Directorate soldiers.
+## Rebel fighters. They follow the hero and attack nearby Directorate soldiers.
 
 var target: Unit
 var damage := 16.0
@@ -74,7 +74,7 @@ func _choose_target() -> void:
 	var center := global_position
 	var p := Game.player as Unit
 	if not guard_home and p and not p.dead and global_position.distance_to(p.global_position) > 20.0:
-		target = null  # catch up with Mara first
+		target = null  # catch up with the hero first
 		return
 	target = Game.nearest_unit(center, 16.0, Game.TEAM_REGIME) as Unit
 
@@ -89,6 +89,7 @@ func _on_attack_hit(_n: String, _i: int) -> void:
 
 func _on_death(_h: Dictionary) -> void:
 	Sfx.play("pain", global_position + Vector3(0, 1.4, 0), -6.0, 1.1)
+	Game.add_morale(-0.5)
 
 
 func cheer() -> void:

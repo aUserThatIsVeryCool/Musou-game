@@ -38,6 +38,11 @@ def characters():
         "general": (C.build_general, C.boss_anims),
         "rebel_a": (lambda: C.build_rebel(0), lambda: C.soldier_anims("rifle")),
         "rebel_b": (lambda: C.build_rebel(1), lambda: C.soldier_anims("rifle")),
+        "tomas": (C.build_tomas, C.tomas_anims),
+        "flamer": (C.build_flamer, C.flamer_anims),
+        "sniper": (C.build_sniper, lambda: C.soldier_anims("rifle")),
+        "prisoner_a": (lambda: C.build_prisoner(0), C.prisoner_anims),
+        "prisoner_b": (lambda: C.build_prisoner(1), C.prisoner_anims),
     }
 
 

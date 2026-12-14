@@ -7,6 +7,7 @@ func _ready() -> void:
 	var out: String = args[0]
 	var models: PackedStringArray = args[1].split(",")
 	var spacing: float = float(args[2]) if args.size() > 2 else 12.0
+	var yaw: float = float(args[3]) if args.size() > 3 else 0.0
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
@@ -28,6 +29,7 @@ func _ready() -> void:
 		var inst: Node3D = load("res://assets/models/%s.glb" % m).instantiate()
 		add_child(inst)
 		inst.position = Vector3(x, 0, 0)
+		inst.rotation_degrees.y = yaw
 		var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
 		if ap and ap.get_animation_list().size() > 0:
 			ap.play(ap.get_animation_list()[0])

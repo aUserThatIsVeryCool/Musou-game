@@ -43,6 +43,9 @@ PALETTE = {
     "marble": (200, 196, 188), "bronze": (96, 82, 60), "bronze_dark": (66, 58, 44),
     "dark_green": (40, 56, 44), "army": (70, 78, 62), "tire": (26, 26, 26),
     "yellow": (220, 180, 40),
+    "iron": (64, 66, 72), "asbestos": (128, 118, 98), "asbestos_dark": (92, 84, 70),
+    "camo": (74, 80, 62), "camo_dark": (52, 58, 44), "stripe_grey": (104, 108, 112),
+    "stripe_white": (196, 194, 184), "rope": (170, 146, 100),
     # emissive (used with the glow material)
     "glow_red": (255, 46, 30), "glow_window": (255, 196, 110), "glow_white": (255, 244, 220),
     "glow_orange": (255, 140, 40),

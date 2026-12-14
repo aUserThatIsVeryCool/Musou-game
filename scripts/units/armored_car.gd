@@ -1,0 +1,229 @@
+class_name ArmoredCar
+extends Unit
+## Mid-boss: an armoured car of the Directorate. Drives like a vehicle (turns
+## slowly, only moves forward), sprays machine-gun bursts from its turret and
+## rams anything in front of it. Immune to knockback and launches.
+
+var target: Unit
+var turret: Node3D
+var damage := 12.0
+var passive := 0
+var _turret_yaw := 0.0
+var _burst := 0
+var _burst_t := 0.0
+var _fire_cd := 2.5
+var _ram_cd := 6.0
+var _ram_t := 0.0
+var _rammed: Dictionary = {}
+var _think := 0.0
+var _smoke: CPUParticles3D
+var _smoke2: CPUParticles3D
+
+
+func _init() -> void:
+	team = Game.TEAM_REGIME
+	model_name = "apc"
+	display_name = "Armored Car \"Iron Fist\""
+	max_hp = 4200.0 * Game.difficulty
+	move_speed = 4.4
+	radius = 2.0
+	weight = 60.0
+	named = true
+	super_armor = true
+	damage = 12.0 * Game.difficulty
+
+
+func _make_shape() -> CollisionShape3D:
+	var s := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(2.8, 2.4, 5.8)
+	s.shape = b
+	s.position.y = 1.3
+	return s
+
+
+func _ready() -> void:
+	super._ready()
+	collision_layer = 3  # soldiers and the camera collide with the hull
+	turret = model.find_child("turret", true, false) as Node3D
+	for m in meshes:
+		m.visibility_range_end = 220.0
+	_smoke = Fx.make_smoke()
+	_smoke.emitting = false
+	_smoke.position = Vector3(0.6, 2.3, -2.0)
+	add_child(_smoke)
+	_smoke2 = Fx.make_smoke()
+	_smoke2.emitting = false
+	_smoke2.position = Vector3(-0.7, 2.1, 1.6)
+	add_child(_smoke2)
+
+
+func _tick(delta: float) -> void:
+	move_dir = Vector3.ZERO
+	if passive > 0:
+		_burst = 0
+		extra_vel = Vector3.ZERO
+		return
+	_think -= delta
+	if _think <= 0.0:
+		_think = 0.5
+		_choose_target()
+	if target == null:
+		extra_vel = Vector3.ZERO
+		return
+	var to := flat_to(target.global_position)
+	var d := to.length()
+	_aim_turret(to, d, delta)
+	if _ram_t > 0.0:
+		_ramming(delta)
+		return
+	extra_vel = Vector3.ZERO
+	_ram_cd -= delta
+	var facing := forward().angle_to(to.normalized()) if d > 0.1 else 0.0
+	if d > 4.0 and d < 16.0 and _ram_cd <= 0.0 and facing < 0.3:
+		_ram_t = 1.2
+		_ram_cd = randf_range(6.0, 9.0)
+		_rammed.clear()
+		Sfx.play("swing_heavy", global_position, 4.0, 0.45, 0.0)
+		Game.say("The armored car is ramming!", Game.COL_BAD)
+		return
+	if d > 8.0:
+		nav_move(target.global_position, 1.0, delta)
+		_drive(move_dir, delta)
+	else:
+		face(to, 0.9, delta)
+		move_dir = -forward() * 0.35 if d < 4.5 else Vector3.ZERO
+
+
+## Vehicle steering: turn towards the wanted direction, roll forwards only
+## when roughly facing it.
+func _drive(wish: Vector3, delta: float) -> void:
+	if wish.length() < 0.05:
+		move_dir = Vector3.ZERO
+		return
+	face(wish, 1.3, delta)
+	var along := forward().dot(wish.normalized())
+	move_dir = forward() * clampf(along, 0.15, 1.0)
+
+
+func _ramming(delta: float) -> void:
+	_ram_t -= delta
+	extra_vel = forward() * 11.0 * clampf(_ram_t / 0.3, 0.3, 1.0)
+	for u in Game.units_near(global_position + forward() * 2.6, 2.6, -1, team):
+		var id: int = u.get_instance_id()
+		if _rammed.has(id):
+			continue
+		_rammed[id] = true
+		u.take_hit({"damage": damage * 6.0 * Game.morale_mult(team), "kind": "knockdown",
+			"dir": (flat_to(u.global_position).normalized() + forward()).normalized(), "force": 12.0,
+			"source": self, "guard_break": true})
+		Fx.hit_spark(u.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.8, 0.5), true)
+		Sfx.play("hit_heavy", u.global_position, -2.0, 0.8)
+		Game.shake(0.3)
+	if _ram_t <= 0.0:
+		extra_vel = Vector3.ZERO
+
+
+func _choose_target() -> void:
+	var p := Game.player as Unit
+	target = null
+	if p and not p.dead and global_position.distance_to(p.global_position) < 70.0:
+		target = p
+	else:
+		target = Game.nearest_unit(global_position, 30.0, Game.TEAM_REBEL) as Unit
+
+
+func _aim_turret(to: Vector3, d: float, delta: float) -> void:
+	if turret == null:
+		return
+	var local := to.rotated(Vector3.UP, -rotation.y)
+	var want := atan2(local.x, local.z)
+	_turret_yaw = rotate_toward(_turret_yaw, want, 1.8 * delta)
+	turret.rotation.y = _turret_yaw
+	_fire_cd -= delta
+	if _burst > 0:
+		_burst_t -= delta
+		if _burst_t <= 0.0:
+			_burst_t = 0.09
+			_burst -= 1
+			_shoot()
+	elif _fire_cd <= 0.0 and d < 38.0 and absf(angle_difference(_turret_yaw, want)) < 0.2 \
+			and Game.level and Game.level.line_clear(global_position, target.global_position):
+		_burst = 8
+		_fire_cd = randf_range(2.6, 3.8)
+
+
+func _shoot() -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var yaw := rotation.y + _turret_yaw
+	var dir := Vector3(sin(yaw), 0.0, cos(yaw))
+	var muzzle := global_position + Vector3(0, 2.95, 0) + dir * 2.45
+	var aim := target.global_position + Vector3(0, 1.1, 0)
+	aim += Vector3(randf_range(-0.9, 0.9), randf_range(-0.2, 0.4), randf_range(-0.9, 0.9))
+	var b := Projectile.new()
+	b.team = team
+	b.damage = damage * Game.morale_mult(team)
+	b.source = self
+	get_parent().add_child(b)
+	b.launch(muzzle, (aim - muzzle).normalized() * 55.0)
+	Fx.muzzle_flash(muzzle)
+	Sfx.play("gunshot", muzzle, -2.0, 1.35, 0.1, 0.05)
+
+
+func _react(_kind: String, _dir: Vector3, _h: Dictionary) -> void:
+	pass  # tons of steel: no flinching, no knockback
+
+
+func _on_damaged(_h: Dictionary) -> void:
+	Sfx.play("clang", global_position + Vector3(0, 1.5, 0), -10.0, randf_range(0.8, 1.1), 0.1, 0.12)
+	var f := hp / max_hp
+	_smoke.emitting = f < 0.6
+	_smoke2.emitting = f < 0.3
+
+
+func _on_death(_h: Dictionary) -> void:
+	_burst = 0
+	extra_vel = Vector3.ZERO
+	knock = Vector3.ZERO
+	vy = minf(vy, 3.0)
+	Game.add_ko()
+	Fx.explosion(global_position, 1.8)
+	Fx.explosion(global_position + forward() * 2.0, 1.0)
+	var src: Unit = Game.player if is_instance_valid(Game.player) else null
+	Combat.blast(src, global_position, 8.0, 160.0, "blast", 10.0, 10.0)
+	Game.hitstop(0.12, 0.05)
+	_smoke.emitting = true
+	_smoke2.emitting = true
+	var burn := Fx.make_flame_jet(1.2)
+	burn.rotation_degrees.x = -90.0
+	burn.position = Vector3(0, 2.6, 0)
+	add_child(burn)
+	burn.emitting = true
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.05, 0.04, 0.04, 0.75)
+	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_flash = 0.0
+	_set_overlay(dark)
+	if turret:
+		var t := turret.create_tween()
+		t.tween_property(turret, "position:y", 2.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.parallel().tween_property(turret, "rotation:z", 0.6, 0.5)
+		t.tween_property(turret, "position:y", 0.3, 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+func _fade_out() -> void:
+	await get_tree().create_timer(12.0, false).timeout
+	if not is_instance_valid(self):
+		return
+	sinking = true
+	var t := create_tween()
+	t.tween_property(self, "position:y", -3.0, 3.0)
+	t.tween_callback(queue_free)
+
+
+## The crew bails out when the Directorate falls.
+func vanish() -> void:
+	if dead:
+		return
+	passive = 1

@@ -5,7 +5,7 @@ const STORY := """Kaldor, the fourteenth year of the Directorate.
 
 The Supreme Director's statue watches over a city of curfews, informants and labor camps. Grand Marshal Vorn's Iron Guard rules the streets; dissent ends in the camps or on the gallows.
 
-Tonight the workers of Kaldor rise. At their head marches Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7.
+Tonight the workers of Kaldor rise. At their head march Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7, and Tomas Varga - the Anvil - the blacksmith who forged the uprising's weapons in secret.
 
 Break the four Directorate outposts, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
 
@@ -32,6 +32,15 @@ CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 All characters, places and organizations are fictional."""
 
 const DIFFS := [["Easy", 0.7], ["Normal", 1.0], ["Hard", 1.4]]
+const FIGHTERS := {
+	"mara": {"name": "MARA KADE", "title": "the Red Banner",
+		"text": "A foundry worker whose brother vanished into Labor Camp 7. Her glaive is fast and far-reaching: a six-hit combo, whirling spins and dashing charge attacks that clear whole streets.",
+		"stats": [5, 3, 4, 3]},
+	"tomas": {"name": "TOMAS VARGA", "title": "the Anvil",
+		"text": "The blacksmith who forged the uprising's weapons in secret. His sledgehammer is slow but crushing: a five-hit combo, ground pounds, an earthquake leap and the Forge Breaker. Tougher than anyone, but slower.",
+		"stats": [3, 5, 4, 5]},
+}
+const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
 
 var cam: Camera3D
 var _t := 0.0
@@ -41,6 +50,14 @@ var _panel_text: Label
 var _panel_buttons: HBoxContainer
 var _diff_button: Button
 var _diff_i := 1
+var _col: VBoxContainer
+var _select: Control
+var _sel_buttons: Dictionary = {}
+var _sel_desc: Label
+var _sel_stats: Array = []
+var _heroes: Dictionary = {}
+var _spot: SpotLight3D
+var _settings_button: Button
 
 
 func _ready() -> void:
@@ -92,8 +109,10 @@ func _scene() -> void:
 	env.fog_density = 0.02
 	var we := WorldEnvironment.new()
 	we.environment = env
+	we.add_to_group("world_env")
 	add_child(we)
 	var sun := DirectionalLight3D.new()
+	sun.add_to_group("sun")
 	sun.light_color = Color(1.0, 0.55, 0.35)
 	sun.light_energy = 0.9
 	sun.rotation_degrees = Vector3(-15, 150, 0)
@@ -111,11 +130,12 @@ func _scene() -> void:
 	ground.material_override = gm
 	add_child(ground)
 
-	# Mara and her comrades around the fire, the regime's city behind them
-	_model("hero", Vector3(3.0, 0, 0), 20.0, "idle")
-	_model("flag_rebel", Vector3(4.9, 0, -1.8), 0.0, "wave")
+	# Mara, Tomas and their comrades around the fire, the regime's city behind them
+	_heroes["mara"] = _model("hero", Vector3(3.0, 0, 0), 20.0, "idle")
+	_heroes["tomas"] = _model("tomas", Vector3(4.9, 0, -1.3), -12.0, "idle")
+	_model("flag_rebel", Vector3(6.4, 0, -3.4), 0.0, "wave")
 	_model("rebel_a", Vector3(0.6, 0, -2.0), 15.0, "idle", 0.9)
-	_model("rebel_b", Vector3(6.4, 0, -2.6), -25.0, "cheer")
+	_model("rebel_b", Vector3(7.8, 0, -3.2), -25.0, "cheer")
 	_model("rebel_a", Vector3(-0.6, 0, -4.6), 20.0, "cheer", 0.85)
 	_model("rebel_b", Vector3(7.6, 0, -0.2), -40.0, "idle", 1.1)
 	_model("barricade", Vector3(-3.2, 0, 1.0), 55.0, "")
@@ -144,6 +164,14 @@ func _scene() -> void:
 	rim.omni_range = 8.0
 	rim.position = Vector3(5, 3, 3)
 	add_child(rim)
+	_spot = SpotLight3D.new()
+	_spot.light_color = Color(1.0, 0.85, 0.6)
+	_spot.light_energy = 0.0
+	_spot.spot_range = 9.0
+	_spot.spot_angle = 18.0
+	add_child(_spot)
+	_spot.position = Vector3(3.0, 6.5, 2.5)
+	_spot.look_at(Vector3(3.0, 1.0, 0.0), Vector3.UP)
 
 	var embers := CPUParticles3D.new()
 	embers.amount = 60
@@ -213,6 +241,7 @@ func _ui() -> void:
 	root.add_child(shade)
 
 	var col := VBoxContainer.new()
+	_col = col
 	col.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	col.position = Vector2(90, -300)
 	col.custom_minimum_size = Vector2(560, 600)
@@ -244,6 +273,8 @@ func _ui() -> void:
 	_diff_button = Hud.make_button("", _cycle_difficulty)
 	_menu.add_child(_diff_button)
 	_update_diff()
+	_settings_button = Hud.make_button("Settings", _open_settings)
+	_menu.add_child(_settings_button)
 	_menu.add_child(Hud.make_button("Controls", func(): _show_panel("CONTROLS", Hud.controls_text(), false)))
 	_menu.add_child(Hud.make_button("Credits", func(): _show_panel("CREDITS", CREDITS, false)))
 	_menu.add_child(Hud.make_button("Quit", func(): get_tree().quit()))
@@ -281,6 +312,102 @@ func _ui() -> void:
 	_panel_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel_buttons.add_theme_constant_override("separation", 20)
 	pv.add_child(_panel_buttons)
+	_build_select(root)
+
+
+# --- fighter select ------------------------------------------------------------------------------------
+
+func _build_select(root: Control) -> void:
+	_select = Control.new()
+	_select.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_select.visible = false
+	root.add_child(_select)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	v.position = Vector2(90, -330)
+	v.custom_minimum_size = Vector2(600, 660)
+	v.add_theme_constant_override("separation", 14)
+	_select.add_child(v)
+	var h := Hud.make_label("CHOOSE YOUR FIGHTER", 52, Color(0.95, 0.25, 0.15), 10)
+	h.label_settings.font = Hud.heading_font()
+	v.add_child(h)
+	for id in FIGHTERS:
+		var f: Dictionary = FIGHTERS[id]
+		var b := Hud.make_button("%s  -  %s" % [f.name, f.title], _start)
+		b.custom_minimum_size = Vector2(560, 58)
+		b.focus_entered.connect(_pick.bind(id))
+		b.mouse_entered.connect(_pick.bind(id))
+		v.add_child(b)
+		_sel_buttons[id] = b
+	_sel_desc = Hud.make_label("", 19, Color(0.95, 0.9, 0.85), 4)
+	_sel_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sel_desc.custom_minimum_size = Vector2(560, 110)
+	v.add_child(_sel_desc)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 8)
+	v.add_child(grid)
+	for n in STAT_NAMES:
+		var l := Hud.make_label(n, 18, Color(0.9, 0.85, 0.8), 4)
+		l.custom_minimum_size = Vector2(130, 0)
+		grid.add_child(l)
+		var bar := Hud.make_bar(Color(0.85, 0.2, 0.12), Color(0.05, 0.04, 0.04, 0.85), 14)
+		bar.custom_minimum_size = Vector2(300, 14)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		grid.add_child(bar)
+		_sel_stats.append(bar)
+	var hint := Hud.make_label("Select a fighter to raise the banner.", 16, Color(0.8, 0.75, 0.7, 0.8), 3)
+	v.add_child(hint)
+	v.add_child(Hud.make_button("Back", _hide_select))
+
+
+func _show_select() -> void:
+	_panel.visible = false
+	_col.visible = false
+	_select.visible = true
+	var id := Game.character if FIGHTERS.has(Game.character) else "mara"
+	(_sel_buttons[id] as Button).grab_focus()
+	_pick(id)
+
+
+func _hide_select() -> void:
+	_select.visible = false
+	_col.visible = true
+	_spot.light_energy = 0.0
+	for id in _heroes:
+		_hero_anim(id, "idle")
+	_menu.get_child(0).grab_focus()
+
+
+func _pick(id: String) -> void:
+	if Game.character == id and _spot.light_energy > 0.0:
+		return
+	Game.character = id
+	var f: Dictionary = FIGHTERS[id]
+	_sel_desc.text = f.text
+	for i in _sel_stats.size():
+		var bar: ProgressBar = _sel_stats[i]
+		bar.create_tween().tween_property(bar, "value", f.stats[i] / 5.0, 0.25)
+	var hero: Node3D = _heroes[id]
+	_spot.light_energy = 4.0
+	_spot.position = hero.position + Vector3(0, 6.5, 2.5)
+	_spot.look_at(hero.position + Vector3(0, 1.0, 0), Vector3.UP)
+	for other in _heroes:
+		_hero_anim(other, "victory" if other == id else "idle")
+
+
+func _hero_anim(id: String, an: String) -> void:
+	var ap := (_heroes[id] as Node3D).find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.has_animation(an):
+		ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+		ap.play(an, 0.3)
+
+
+func _open_settings() -> void:
+	var sp := SettingsPanel.new()
+	_panel.get_parent().add_child(sp)
+	sp.closed.connect(func(): _settings_button.grab_focus())
 
 
 func _show_panel(heading: String, text: String, story: bool) -> void:
@@ -291,7 +418,7 @@ func _show_panel(heading: String, text: String, story: bool) -> void:
 		c.queue_free()
 	var back := Hud.make_button("Back", _hide_panel)
 	if story:
-		var go := Hud.make_button("Raise the Banner!", _start)
+		var go := Hud.make_button("Continue", _show_select)
 		_panel_buttons.add_child(go)
 		_panel_buttons.add_child(back)
 		go.grab_focus()
@@ -320,11 +447,16 @@ func _update_diff() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _panel.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+	if not (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+		return
+	if _panel.visible:
 		_hide_panel()
+	elif _select.visible:
+		_hide_select()
 
 
 func _start() -> void:
+	Settings.save_settings()
 	Sfx.stop_music(0.8)
 	var fade := ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)

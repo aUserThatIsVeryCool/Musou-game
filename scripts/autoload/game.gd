@@ -8,6 +8,7 @@ signal combo_changed(hits: int)
 signal objective_changed(text: String)
 signal focus_changed(unit: Node)
 signal shake_requested(amount: float)
+signal morale_changed(value: float)
 
 const TEAM_REBEL := 0
 const TEAM_REGIME := 1
@@ -31,6 +32,10 @@ var in_battle := false
 var difficulty := 1.0
 var mouse_sensitivity := 1.0
 var invert_y := false
+var character := "mara"     # playable fighter: "mara" or "tomas"
+## Battle morale, -100 (the Directorate dominates) .. +100 (the uprising is winning).
+## Rebels hit harder and the regime's soldiers weaker the higher it is.
+var morale := 0.0
 
 var _grid: Dictionary = {}
 var _combo_timer := 0.0
@@ -56,6 +61,7 @@ func reset() -> void:
 	level = null
 	battle = null
 	in_battle = false
+	morale = 0.0
 	Engine.time_scale = 1.0
 
 
@@ -170,10 +176,11 @@ func take_token(target: Node, holder: Node, max_n: int) -> bool:
 	return true
 
 
-func release_token(target: Node, holder: Node) -> void:
+## target is untyped on purpose: it may already have been freed (e.g. a wreck that faded out).
+func release_token(target, holder: Node) -> void:
 	if target == null or not is_instance_valid(target):
 		return
-	var id := target.get_instance_id()
+	var id: int = target.get_instance_id()
 	if _tokens.has(id):
 		_tokens[id].erase(holder)
 
@@ -201,6 +208,35 @@ func add_ko() -> void:
 	ko_changed.emit(ko_count)
 	if ko_count % 100 == 0:
 		say("%d KO!" % ko_count, COL_GOLD)
+		add_morale(3.0)
+
+
+func add_morale(amount: float, reason: String = "") -> void:
+	if battle != null and battle.ended:
+		return
+	var before := morale
+	morale = clampf(morale + amount, -100.0, 100.0)
+	if is_equal_approx(before, morale):
+		return
+	morale_changed.emit(morale)
+	if reason != "":
+		say("%s  (Morale %s%d)" % [reason, "+" if amount > 0 else "", int(round(amount))],
+				COL_GOOD if amount > 0 else COL_BAD)
+
+
+## Damage multiplier from morale for a team (the player's own blows are unaffected).
+func morale_mult(team: int) -> float:
+	if team == TEAM_REBEL:
+		return 1.0 + morale / 100.0 * 0.35
+	if team == TEAM_REGIME:
+		return 1.0 - morale / 100.0 * 0.25
+	return 1.0
+
+
+func player_short_name() -> String:
+	if player != null and is_instance_valid(player):
+		return String(player.display_name).get_slice(" ", 0)
+	return "Mara" if character == "mara" else "Tomas"
 
 
 func shake(amount: float) -> void:
@@ -230,6 +266,7 @@ func _setup_input() -> void:
 	_action("dodge", [KEY_SPACE, KEY_SHIFT], [], [JOY_BUTTON_A], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("pause", [KEY_ESCAPE, KEY_P], [], [JOY_BUTTON_START], [])
 	_action("cam_reset", [KEY_R], [], [JOY_BUTTON_RIGHT_STICK], [])
+	_action("lock_on", [KEY_TAB, KEY_F], [], [JOY_BUTTON_LEFT_SHOULDER], [])
 
 
 func _action(action: String, keys: Array, mouse: Array, joy_buttons: Array, joy_axes: Array) -> void:

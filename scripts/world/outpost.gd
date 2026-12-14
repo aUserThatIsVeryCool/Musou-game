@@ -1,6 +1,6 @@
 class_name Outpost
 extends Node3D
-## A Directorate outpost. Its garrison keeps sending soldiers while Mara is
+## A Directorate outpost. Its garrison keeps sending soldiers while the hero is
 ## near. When enough of them have fallen the commander steps out; defeating
 ## the commander liberates the outpost.
 
@@ -46,6 +46,11 @@ func _ready() -> void:
 	add_child(_beacon)
 	for i in 9:
 		_spawn_one(_pick_kind(), global_position + _ring(4.0, 11.0), false)
+	# snipers on the outpost's watchtowers
+	for t in Game.level.tower_spots:
+		if t.distance_to(global_position) < 20.0:
+			var e := _spawn_one(Enemy.Kind.SNIPER, t, false)
+			e.perch(7.23)
 
 
 func _ring(r0: float, r1: float) -> Vector3:
@@ -63,9 +68,13 @@ func _pick_kind() -> int:
 	var r := randf()
 	match kind:
 		"camp":
-			return Enemy.Kind.SHIELD if r < 0.3 else (Enemy.Kind.RIFLE if r < 0.4 else Enemy.Kind.GRUNT)
+			if r < 0.07:
+				return Enemy.Kind.FLAMER
+			return Enemy.Kind.SHIELD if r < 0.35 else (Enemy.Kind.RIFLE if r < 0.45 else Enemy.Kind.GRUNT)
 		"barracks":
-			return Enemy.Kind.SHIELD if r < 0.3 else (Enemy.Kind.RIFLE if r < 0.55 else Enemy.Kind.GRUNT)
+			if r < 0.12:
+				return Enemy.Kind.FLAMER
+			return Enemy.Kind.SHIELD if r < 0.35 else (Enemy.Kind.RIFLE if r < 0.58 else Enemy.Kind.GRUNT)
 		_:
 			return Enemy.Kind.RIFLE if r < 0.3 else (Enemy.Kind.SHIELD if r < 0.4 else Enemy.Kind.GRUNT)
 
@@ -167,3 +176,26 @@ func _liberate() -> void:
 		pl.add_fury(35.0)
 	status_changed.emit(self)
 	captured.emit(self)
+
+
+## A Directorate counterattack has retaken the outpost: the regime's flag goes
+## back up and the attackers become its new garrison.
+func recapture(squad: Array) -> void:
+	team = Game.TEAM_REGIME
+	strength = maxi(8, strength_max / 2)
+	commander_spawned = false
+	commander = null
+	if _flag:
+		_flag.queue_free()
+	_flag = Game.level.place("flag_regime", global_position, 0.0, false)
+	_beacon.light_color = Color(1.0, 0.15, 0.1)
+	Fx.shockwave(global_position, 10.0, Color(1.0, 0.2, 0.1), 0.8)
+	Sfx.play("alarm", null, -6.0, 0.8, 0.0)
+	for e in squad:
+		if is_instance_valid(e) and not e.dead and not e in garrison:
+			e.outpost = self
+			e.home = global_position + _ring(4.0, 11.0)
+			garrison.append(e)
+			if not e.died.is_connected(_on_unit_died):
+				e.died.connect(_on_unit_died)
+	status_changed.emit(self)

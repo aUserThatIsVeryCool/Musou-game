@@ -7,6 +7,7 @@ static var _mesh: Mesh
 
 var team := 1
 var damage := 25.0
+var kind := "bullet"
 var source: Node
 var vel := Vector3.ZERO
 var life := 1.4
@@ -59,8 +60,8 @@ func _physics_process(delta: float) -> void:
 		var tt := clampf((chest - from).dot(seg) / maxf(seg.length_squared(), 1e-6), 0.0, 1.0)
 		var closest := from + seg * tt
 		if closest.distance_to(chest) < 0.75:
-			var res: int = u.take_hit({"damage": damage, "kind": "bullet", "dir": vel.normalized(), "force": 2.0,
-				"source": source})
+			var res: int = u.take_hit({"damage": damage, "kind": kind, "dir": vel.normalized(),
+				"force": 2.0 if kind == "bullet" else 5.0, "source": source})
 			if res != 0:
 				Fx.hit_spark(closest, Color(1.0, 0.6, 0.3))
 				Sfx.play("hit", closest, -8.0)

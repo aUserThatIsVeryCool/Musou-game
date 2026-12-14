@@ -106,6 +106,14 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2):
     # door on +z face
     g.box((0, 1.3, d / 2 + 0.06), (1.4, 2.6, 0.14), "wood_dark", 0, "cloth")
     g.box((0, 2.75, d / 2 + 0.15), (2.0, 0.2, 0.4), "plaster_dark", 0, "stone")
+    # back door, drain pipe and a balcony on the back
+    g.box((w * 0.2, 1.2, -d / 2 - 0.06), (1.2, 2.4, 0.14), "wood_dark", 0, "cloth")
+    g.tube((-w / 2 + 0.25, 0.1, -d / 2 - 0.12), (-w / 2 + 0.25, h + 0.3, -d / 2 - 0.12), 0.07, 0.07, "steel_dark", 0,
+           "metal", sides=6)
+    if floors >= 3:
+        y = h / floors * 2 + 0.1
+        g.box((-w * 0.15, y, -d / 2 - 0.55), (2.6, 0.15, 1.0), "concrete_dark", 0, "stone")
+        g.box((-w * 0.15, y + 0.5, -d / 2 - 1.02), (2.6, 0.9, 0.06), "steel_dark", 0, "metal")
     write_static(os.path.join(OUT, f"{name}.glb"), g)
     collide(name, ((0, h / 2, 0), (w + 0.3, h, d + 0.3)))
 
@@ -122,6 +130,20 @@ def shop(name, w, d, h, wall, awning, seed):
         g.box((x, 3.4, d / 2 + 0.9), (1.5, 0.08, 1.8), awning if i % 2 == 0 else "cream", 0, "cloth",
               rot=euler_deg(-18, 0, 0))
     g.box((0, h - 0.8, d / 2 + 0.1), (w * 0.7, 0.7, 0.12), "black", 0, "cloth")  # sign board
+    # back and sides: small windows, service door, pipes and clutter so no side reads as a blank wall
+    for o, r, n, width in faces(w, d)[1:]:
+        windows_on_face(g, o, r, (0, 1, 0), n, width, h, 1, max(1, int(width / 3.2)), rng, lit_chance=0.3,
+                        frame="plaster_dark", win_w=0.9, win_h=1.0, sill=2.3)
+    g.box((w * 0.22, 1.15, -d / 2 - 0.06), (1.2, 2.3, 0.12), "steel_dark", 0, "metal")  # service door
+    g.box((w * 0.22, 2.55, -d / 2 - 0.25), (1.6, 0.12, 0.6), "concrete_dark", 0, "stone")  # door canopy
+    g.box((w * 0.22, 2.42, -d / 2 - 0.12), (0.18, 0.12, 0.12), "glow_window", 0, "glow")  # door lamp
+    for sx in (-1, 1):  # drain pipes on the back corners
+        g.tube((sx * (w / 2 - 0.3), 0.1, -d / 2 - 0.12), (sx * (w / 2 - 0.3), h + 0.2, -d / 2 - 0.12), 0.07, 0.07,
+               "steel_dark", 0, "metal", sides=6)
+    g.box((-w * 0.2, 0.55, -d / 2 - 0.5), (1.6, 1.1, 0.8), "army", 0, "metal")  # dumpster
+    g.box((-w * 0.2, 1.12, -d / 2 - 0.5), (1.7, 0.06, 0.85), "steel_dark", 0, "metal")
+    g.box((w / 2 + 0.3, 3.3, d * 0.15), (0.5, 0.6, 0.9), "grey", 0, "metal")  # wall vent unit
+    g.box((0, h + 0.75, -d * 0.2), (1.6, 0.7, 1.2), "concrete_dark", 0, "stone")  # roof vent
     write_static(os.path.join(OUT, f"{name}.glb"), g)
     collide(name, ((0, h / 2, 0), (w + 0.3, h, d + 0.3)))
 
@@ -313,15 +335,16 @@ def watchtower():
             r = euler_deg(0, a * 90, 0)
             g.box(r @ v3(0, y, 1.45 - (y - 2.5) * 0.08), (3.0, 0.12, 0.12), "wood", 0, "cloth", rot=r)
     g.box((0, 7.1, 0), (3.6, 0.25, 3.6), "wood", 0, "cloth")
+    # a low parapet and a high roof, so the sniper on the platform stays visible from the street
     for a in range(4):
         r = euler_deg(0, a * 90, 0)
-        g.box(r @ v3(0, 7.7, 1.75), (3.6, 1.0, 0.1), "wood_dark", 0, "cloth", rot=r)
+        g.box(r @ v3(0, 7.55, 1.75), (3.6, 0.65, 0.1), "wood_dark", 0, "cloth", rot=r)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            g.tube((sx * 1.7, 7.2, sz * 1.7), (sx * 1.7, 9.0, sz * 1.7), 0.06, 0.06, "wood_dark", 0, "cloth")
-    g.box((0, 9.1, 0), (4.2, 0.2, 4.2), "roof_dark", 0, "stone", taper=(0.5, 0.5))
-    g.tube((0.8, 7.9, 0.8), (1.2, 8.2, 1.5), 0.25, 0.3, "gunmetal", 0, "metal", sides=8)  # searchlight
-    g.tube((1.2, 8.2, 1.5), (1.25, 8.23, 1.6), 0.28, 0.28, "glow_white", 0, "glow", sides=8)
+            g.tube((sx * 1.7, 7.2, sz * 1.7), (sx * 1.7, 9.8, sz * 1.7), 0.06, 0.06, "wood_dark", 0, "cloth")
+    g.box((0, 9.9, 0), (4.2, 0.2, 4.2), "roof_dark", 0, "stone", taper=(0.5, 0.5))
+    g.tube((1.2, 9.75, 1.2), (1.3, 9.45, 1.45), 0.22, 0.26, "gunmetal", 0, "metal", sides=8)  # searchlight
+    g.tube((1.3, 9.45, 1.45), (1.32, 9.41, 1.5), 0.24, 0.24, "glow_white", 0, "glow", sides=8)
     write_static(os.path.join(OUT, "watchtower.glb"), g)
     collide("watchtower", ((0, 3.5, 0), (3.0, 7, 3.0)))
 
@@ -355,12 +378,22 @@ def apc():
             z = -2.2 + i * 1.45
             g.tube((sx * 1.15, 0.55, z), (sx * 1.55, 0.55, z), 0.55, 0.55, "tire", 0, "cloth", sides=10)
             g.tube((sx * 1.5, 0.55, z), (sx * 1.58, 0.55, z), 0.25, 0.25, "gunmetal", 0, "metal", sides=8)
-    g.tube((0, 2.8, 0.0), (0, 3.2, 0.0), 0.6, 0.55, "army", 0, "metal", sides=8)  # turret
-    g.tube((0, 3.0, 0.3), (0, 3.0, 2.2), 0.08, 0.07, "gunmetal", 0, "metal", sides=6)
     g.box((1.42, 1.6, 0), (0.03, 0.8, 0.8), "white", 0, "cloth")
     g.tube((-1.43, 1.6, 0), (-1.45, 1.6, 0), 0.25, 0.25, "black", 0, "cloth", sides=10)
     g.box((0, 1.9, 2.75), (1.6, 0.25, 0.05), "glow_red", 0, "glow")
-    write_static(os.path.join(OUT, "apc.glb"), g)
+    for sx in (-1, 1):  # headlights
+        g.tube((sx * 0.9, 1.45, 3.0), (sx * 0.9, 1.45, 3.12), 0.14, 0.14, "glow_white", 0, "glow", sides=8)
+    # turret: separate node centred on x = z = 0 so the game can rotate it
+    t = Geo()
+    t.tube((0, 2.55, 0.0), (0, 3.15, 0.0), 0.75, 0.62, "army", 0, "metal", sides=8)
+    t.tube((0, 3.15, -0.2), (0, 3.3, -0.2), 0.32, 0.3, "steel_dark", 0, "metal", sides=8)  # hatch
+    t.box((0, 2.95, 0.75), (1.1, 0.6, 0.12), "army", 0, "metal", rot=euler_deg(-12, 0, 0))  # gun shield
+    for sx in (-0.12, 0.12):
+        t.tube((sx, 2.95, 0.4), (sx, 2.95, 2.3), 0.07, 0.06, "gunmetal", 0, "metal", sides=6)
+        t.tube((sx, 2.95, 2.2), (sx, 2.95, 2.4), 0.09, 0.09, "black", 0, "metal", sides=6)
+    t.box((0, 3.05, -0.6), (0.06, 0.5, 0.06), "steel_dark", 0, "metal")  # antenna base
+    t.tube((0.3, 3.1, -0.5), (0.3, 4.6, -0.6), 0.015, 0.01, "steel_dark", 0, "metal", sides=4)
+    write_static(os.path.join(OUT, "apc.glb"), [("body", g), ("turret", t)])
     collide("apc", ((0, 1.4, 0), (3.2, 2.8, 6.2)))
 
 
@@ -437,10 +470,16 @@ def tree_dead():
 
 def fountain():
     g = Geo()
-    g.tube((0, 0, 0), (0, 0.7, 0), 5.0, 5.0, "marble", 0, "stone", sides=16)
-    g.tube((0, 0.55, 0), (0, 0.62, 0), 4.6, 4.6, "dark_green", 0, "metal", sides=16)  # stagnant water
-    g.tube((0, 0.6, 0), (0, 2.2, 0), 0.6, 0.5, "marble", 0, "stone", sides=10)
-    g.tube((0, 2.2, 0), (0, 2.5, 0), 1.8, 1.6, "marble", 0, "stone", sides=12)
+    g.tube((0, 0, 0), (0, 0.7, 0), 5.0, 5.0, "concrete_dark", 0, "stone", sides=16)
+    for i in range(16):  # rim stones (a ring, so the water stays visible)
+        a = (i + 0.5) / 16 * math.tau
+        g.box((math.sin(a) * 4.78, 0.78, math.cos(a) * 4.78), (2.0, 0.18, 0.55), "concrete", 0, "stone",
+              rot=euler_deg(0, math.degrees(a), 0))
+    g.tube((0, 0.55, 0), (0, 0.74, 0), 4.55, 4.55, "dark_green", 0, "metal", sides=16)  # stagnant water
+    g.tube((0, 0.6, 0), (0, 2.2, 0), 0.6, 0.5, "concrete", 0, "stone", sides=10)
+    g.tube((0, 2.2, 0), (0, 2.5, 0), 1.8, 1.6, "concrete_dark", 0, "stone", sides=12)
+    g.tube((0, 2.45, 0), (0, 2.52, 0), 1.5, 1.5, "dark_green", 0, "metal", sides=12)
+    g.tube((0, 2.5, 0), (0, 3.1, 0), 0.25, 0.18, "bronze_dark", 0, "metal", sides=8)  # spout
     write_static(os.path.join(OUT, "fountain.glb"), g)
     collide("fountain", ((0, 0.7, 0), (9.0, 1.4, 9.0)))
 

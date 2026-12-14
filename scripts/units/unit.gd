@@ -50,6 +50,7 @@ var _hit_alt := false
 var _lod_t := 0.0
 var dormant := false
 var sinking := false   # corpse sinking into the ground: physics off
+var ground_y := 0.0     # floor height (snipers stand on watchtower platforms)
 var last_attacker: Node
 var _path: PackedVector3Array = PackedVector3Array()
 var _path_i := 0
@@ -62,18 +63,23 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	add_child(_make_shape())
+	hp = max_hp
+	if model_name != "":
+		setup_model(model_name)
+	Game.register(self)
+	_lod_t = randf() * 0.5
+
+
+## Collision shape of the unit. Override for non-human units (vehicles).
+func _make_shape() -> CollisionShape3D:
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = radius
 	cap.height = 1.8
 	shape.shape = cap
 	shape.position.y = 0.95
-	add_child(shape)
-	hp = max_hp
-	if model_name != "":
-		setup_model(model_name)
-	Game.register(self)
-	_lod_t = randf() * 0.5
+	return shape
 
 
 func setup_model(mname: String) -> void:
@@ -212,7 +218,7 @@ func _move(delta: float) -> void:
 	if not dead and (state == State.IDLE or state == State.MOVE):
 		hv = move_dir * move_speed
 	hv += extra_vel + knock
-	var grounded := position.y <= 0.001 and vy <= 0.0
+	var grounded := position.y <= ground_y + 0.001 and vy <= 0.0
 	knock = knock.move_toward(Vector3.ZERO, (16.0 if grounded else 3.0) * delta)
 	if not dead and not dormant:
 		hv += _separation()
@@ -221,8 +227,8 @@ func _move(delta: float) -> void:
 	velocity = Vector3(hv.x, vy, hv.z)
 	if velocity.length_squared() > 1e-6:
 		move_and_slide()
-	if position.y <= 0.0:
-		position.y = 0.0
+	if position.y <= ground_y:
+		position.y = ground_y
 		if vy < 0.0:
 			var impact := vy
 			vy = 0.0
@@ -327,7 +333,10 @@ func _on_damaged(_h: Dictionary) -> void:
 func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 	var force: float = float(h.get("force", 3.0)) / weight
 	var lift: float = float(h.get("lift", 7.0))
-	if state == State.AIR or position.y > 0.05:  # juggle
+	if kind == "burn":  # flames: damage without flinching
+		knock += dir * 0.6
+		return
+	if state == State.AIR or position.y > ground_y + 0.05:  # juggle
 		vy = maxf(vy, lift * 0.55 if kind != "blast" else lift)
 		knock = dir * force * 0.6
 		return
@@ -368,7 +377,7 @@ func _launch(dir: Vector3, lift: float, force: float) -> void:
 	state = State.AIR
 	state_time = 0.0
 	vy = lift
-	position.y = maxf(position.y, 0.02)
+	position.y = maxf(position.y, ground_y + 0.02)
 	knock = dir * force * 0.5
 	play("air" if has_anim("air") else "knockdown", 0.08, 1.0, true)
 
@@ -402,9 +411,9 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	var kind := String(h.get("kind", "light"))
 	var force: float = float(h.get("force", 3.0)) / weight
 	knock = dir * maxf(force, 2.5) * 1.2
-	if state == State.AIR or position.y > 0.05 or kind in ["launch", "blast"]:
+	if state == State.AIR or position.y > ground_y + 0.05 or kind in ["launch", "blast"]:
 		vy = maxf(vy, float(h.get("lift", 7.0)) * (1.0 if kind == "blast" else 0.6))
-		position.y = maxf(position.y, 0.02)
+		position.y = maxf(position.y, ground_y + 0.02)
 		play("air" if has_anim("air") else "death", 0.08, 1.0, true)
 	elif state == State.DOWN:
 		pass
@@ -425,7 +434,7 @@ func _fade_out() -> void:
 	await get_tree().create_timer(3.0, false).timeout
 	if not is_instance_valid(self):
 		return
-	if position.y > 0.01:
+	if position.y > ground_y + 0.01:
 		await get_tree().create_timer(1.0, false).timeout
 	if has_anim("down") and cur_anim == "air":
 		play("down", 0.2)

@@ -59,6 +59,8 @@ var gate_body: StaticBody3D
 var statue_pivot: Node3D
 var regime_banners: Array[Sprite3D] = []
 var barrel_spots: Array[Vector3] = []
+var tower_spots: Array[Vector3] = []   # watchtowers (snipers stand on their platforms)
+var gate_open := false
 var _scenes: Dictionary = {}
 var _footprints: Array = []   # [Rect2] of placed buildings
 var _gate_cells: Array[Vector2i] = []
@@ -274,6 +276,7 @@ func _ministry_district() -> void:
 	for n in ["door_L", "door_R"]:
 		var d := g.find_child(n, true, false) as Node3D
 		if d:
+			d.set_meta("y0", d.position.y)
 			gate_doors.append(d)
 	gate_body = StaticBody3D.new()
 	gate_body.collision_layer = 1
@@ -290,6 +293,7 @@ func _ministry_district() -> void:
 		fig.position = Vector3(0, -3.25, 0)
 	for x in [-30.0, 30.0]:
 		place("watchtower", Vector3(x * 1.7, 0, -105), 0.0)
+		tower_spots.append(Vector3(x * 1.7, 0, -105))
 		place("apc", Vector3(x, 0, -80), 90.0 if x < 0 else -90.0)
 	for i in 6:
 		var x := -20.0 + i * 8.0
@@ -348,6 +352,8 @@ func _base_decor(b: Dictionary) -> void:
 	var kind: String = b.kind
 	place("watchtower", p + Vector3(sx * 12, 0, -12), 0.0)
 	place("watchtower", p + Vector3(sx * 12, 0, 12), 0.0)
+	tower_spots.append(p + Vector3(sx * 12, 0, -12))
+	tower_spots.append(p + Vector3(sx * 12, 0, 12))
 	place("sandbags", p + Vector3(-sx * 12, 0, 6), 90.0 * sx)
 	place("sandbags", p + Vector3(-sx * 12, 0, -6), 90.0 * sx)
 	place("sandbags", p + Vector3(0, 0, 13), 0.0)
@@ -523,6 +529,7 @@ func _street_props() -> void:
 # --- events ------------------------------------------------------------------------------------------------------
 
 func open_gate() -> void:
+	gate_open = true
 	for d in gate_doors:
 		var t := d.create_tween()
 		t.tween_property(d, "position:y", -8.3, 3.0).set_trans(Tween.TRANS_SINE)
@@ -532,6 +539,28 @@ func open_gate() -> void:
 	for c in _gate_cells:
 		astar.set_point_solid(c, false)
 	Fx.dust(GATE_POS + Vector3(0, 0, 2), 3.0)
+
+
+## The Directorate retakes the gate machinery: the doors slam shut again.
+func close_gate() -> void:
+	gate_open = false
+	for d in gate_doors:
+		var t := d.create_tween()
+		t.tween_property(d, "position:y", float(d.get_meta("y0", 0.0)), 2.0).set_trans(Tween.TRANS_QUAD) \
+				.set_ease(Tween.EASE_IN)
+	# anything standing in the gateway is pushed out to the south
+	for u in Game.units:
+		if is_instance_valid(u) and absf(u.global_position.x - GATE_POS.x) < 6.0 \
+				and absf(u.global_position.z - GATE_POS.z) < 2.0:
+			u.global_position.z = GATE_POS.z + 2.5
+	if gate_body == null:
+		gate_body = StaticBody3D.new()
+		gate_body.collision_layer = 1
+		add_child(gate_body)
+		_gate_cells = add_box(GATE_POS, 0.0, Vector3(0, 4, 0), Vector3(10.4, 8, 1.2), gate_body)
+	Fx.dust(GATE_POS + Vector3(0, 0, 2), 3.0)
+	Sfx.play("clang", GATE_POS, 4.0, 0.5, 0.0)
+	Game.shake(0.4)
 
 
 func topple_statue() -> void:

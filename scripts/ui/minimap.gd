@@ -44,7 +44,7 @@ func _draw() -> void:
 		draw_rect(_rect(f), BLOCK)
 	# ministry & gate
 	draw_rect(_rect(Rect2(-20, -108, 40, 21)), Color(0.45, 0.12, 0.1))
-	var gate_col := Color(0.4, 0.7, 1.0) if battle.phase >= 1 else Color(0.9, 0.2, 0.15)
+	var gate_col := Color(0.4, 0.7, 1.0) if lvl.gate_body == null else Color(0.9, 0.2, 0.15)
 	draw_rect(_rect(Rect2(-5, -56, 10, 2)), gate_col)
 	# outposts
 	for o in battle.outposts:
@@ -52,6 +52,15 @@ func _draw() -> void:
 		var col := Color(0.35, 0.65, 1.0) if o.team == Game.TEAM_REBEL else Color(0.95, 0.2, 0.15)
 		draw_circle(c, 9.0, Color(col, 0.35))
 		draw_arc(c, 9.0, 0, TAU, 20, col, 2.0)
+	# mission events
+	for m in battle.map_markers():
+		var mc := _to_map(m[0])
+		var col: Color = m[1]
+		var pr := 7.0 + sin(_t * 6.0) * 2.5
+		draw_circle(mc, pr, Color(col, 0.28))
+		draw_arc(mc, pr, 0, TAU, 16, col, 2.0)
+		draw_colored_polygon(PackedVector2Array([mc + Vector2(0, -4), mc + Vector2(4, 0), mc + Vector2(0, 4),
+				mc + Vector2(-4, 0)]), col)
 	# units
 	var boss_u: Unit = null
 	for u in Game.units:

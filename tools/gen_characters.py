@@ -1039,3 +1039,412 @@ def build_flag(tex_name):
         return None
     a.overlay(wave)
     return sk, g, [a]
+
+
+# ---------------------------------------------------------------------------
+# Tomas Varga "the Anvil": second playable character (sledgehammer)
+# ---------------------------------------------------------------------------
+
+def sledgehammer(b: Body):
+    o = weapon_origin(b)
+    W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
+    b.tube(W(-0.45), W(1.16), 0.03, 0.027, "wood_dark", "weapon", sides=6)  # long handle
+    for z in (-0.3, 0.3):  # grip wraps
+        b.tube(W(z - 0.09), W(z + 0.09), 0.035, 0.035, "leather", "weapon", sides=6)
+    b.tube(W(-0.52), W(-0.43), 0.04, 0.032, "iron", "weapon", mat="metal", sides=6)
+    # forged head: striking faces point along +-Y of the weapon (the swing direction)
+    b.box(W(1.24), (0.22, 0.5, 0.26), "iron", "weapon", mat="metal")
+    for sy in (1, -1):
+        b.box(W(1.24, 0, sy * 0.265), (0.25, 0.05, 0.29), "steel", "weapon", mat="metal")
+    b.box(W(1.24), (0.235, 0.12, 0.275), "red", "weapon")  # painted band
+    b.box(W(1.24, 0.12, 0), (0.01, 0.07, 0.07), "glow_orange", "weapon", mat="glow")  # rebel mark (hot rivet)
+    b.tube(W(1.08), W(1.4), 0.045, 0.045, "steel_dark", "weapon", mat="metal", sides=6)
+
+
+def build_tomas():
+    S = 1.1
+    sk = make_skeleton(scale=S)
+    b = Body(sk, scale=S)
+    b.limbs("cream", "skin", "leather", "brown_dark", "brown_dark", "black", arm_r=1.4, leg_r=1.25,
+            boot_top=0.38)
+    b.torso("cream", "cream", "brown_dark", width=1.3, depth=1.25)
+    b.box((0, 1.14, 0.03), (0.37, 0.24, 0.2), "cream", "spine")  # broad belly
+    # blacksmith's leather apron
+    b.box((0, 1.17, 0.13), (0.34, 0.42, 0.03), "leather", "spine", taper=(1.0, 1.1))
+    b.box((0, 0.8, 0.145), (0.36, 0.42, 0.03), "leather", "hips", taper=(1.1, 1.0))
+    for sx in (1, -1):
+        b.box((0.1 * sx, 1.42, 0.13), (0.045, 0.2, 0.02), "leather", "chest")  # apron straps
+        b.box((0.1 * sx, 1.32, -0.13), (0.045, 0.36, 0.02), "leather", "chest")  # braces
+    b.box((0, 1.03, 0), (0.39, 0.06, 0.27), "black", "spine")  # belt
+    b.box((0.15, 0.98, 0.12), (0.05, 0.16, 0.04), "steel_dark", "hips", mat="metal")  # tongs
+    b.box((-0.16, 1.0, 0.1), (0.09, 0.09, 0.06), "leather", "hips")  # pouch
+    b.tube((0.215, 1.33, 0), (0.22, 1.25, 0), 0.095, 0.09, "red", "upperarm_L", sides=7)  # armband
+    # head: bald, heavy beard, goggles on the brow, red neckerchief
+    b.tube((0, 1.44, 0), (0, 1.53, 0.0), 0.105, 0.09, "red", "neck", sides=8)
+    b.neck_head("skin", jaw=1.25)
+    b.box((0, 1.6, 0.07), (0.17, 0.15, 0.09), "hair", "head", taper=(0.75, 1.0))  # beard
+    b.box((0, 1.645, 0.112), (0.11, 0.025, 0.03), "hair", "head")  # moustache
+    b.sphere((0, 1.67, -0.03), (0.1, 0.09, 0.1), "hair", "head", rings=3, segs=8)  # fringe at the back
+    b.box((0, 1.755, 0.07), (0.2, 0.035, 0.07), "leather", "head")  # goggle strap
+    for sx in (1, -1):
+        b.tube((0.045 * sx, 1.765, 0.09), (0.045 * sx, 1.765, 0.125), 0.032, 0.032, "steel_dark", "head",
+               mat="metal", sides=8)
+        b.tube((0.045 * sx, 1.765, 0.124), (0.045 * sx, 1.765, 0.13), 0.024, 0.024, "glow_orange", "head",
+               mat="glow", sides=8)
+    sledgehammer(b)
+    return sk, b.g
+
+
+SHOULDER = {  # hammer resting on the right shoulder
+    "upperarm_R": (-30, 0, -16), "forearm_R": (-105, 0, 0), "hand_R": (0, 0, 0),
+    "weapon@aim": (-12, -150, 90), "ikL": (0, 0.5, 0),
+    "upperarm_L": (6, 0, 16), "forearm_L": (-22, 0, 0),
+}
+TOMAS_STANCE = merge(LEGS_STANCE, SHOULDER, {
+    "root": (0, -0.05, 0), "hips": (0, -12, 0), "spine": (8, -4, 0), "chest": (0, -6, 0), "neck": (0, 8, 0),
+    "head": (-2, 10, 0),
+})
+GUARD = {  # two-handed guard, head of the hammer low in front
+    "upperarm_R": (-20, 0, -14), "forearm_R": (-60, 0, 0), "weapon@aim": (25, 18, 90), "ikL": (1, 0.55, 0),
+}
+RAISED = {  # hammer held high overhead, both hands
+    "upperarm_R": (-168, 0, -14), "forearm_R": (-25, 0, 0), "weapon@aim": (0, -118, 0), "ikL": (1, 0.55, 0),
+    "spine": (-12, 0, 0), "chest": (-6, 0, 0), "root": (0, 0.0, -0.04),
+}
+SLAMMED = {  # hammer driven into the ground in front
+    "root": (0, -0.26, 0.16), "spine": (30, 0, 0), "chest": (12, 0, 0), "upperarm_R": (-58, 0, -10),
+    "forearm_R": (-8, 0, 0), "weapon@aim": (0, 52, 0), "ikL": (1, 0.55, 0), **LEGS_SQUAT,
+}
+
+
+def tomas_anims():
+    A = []
+    S = TOMAS_STANCE
+
+    a = Anim("idle", 2.4, S, loop=True)
+    a.overlay(breathe_overlay(2.4, amt=3.0, bob=0.012))
+    A.append(a)
+
+    a = Anim("run", 0.72, merge(S, LEGS_NEUTRAL, {"root": (0, -0.04, 0), "hips": (0, 0, 0), "spine": (14, 0, 0),
+                                                  "chest": (2, 0, 0), "neck": (0, 0, 0), "head": (-10, 0, 0)}),
+             loop=True)
+    a.overlay(run_overlay(0.72, amp=40, knee=80, bob=0.07, arm=38, twist=7))
+    A.append(a)
+
+    # --- light combo (5 heavy blows) -------------------------------------------------
+    a = Anim("atk1", 0.62, S)  # diagonal forehand from the shoulder
+    a.key(0.12, merge(LEGS_WIDE, {"hips": (0, -38, 0), "chest": (0, -25, 0), "ikL": (1, 0.55, 0),
+                                  "upperarm_R": (-130, -20, -40), "forearm_R": (-45, 0, 0),
+                                  "weapon@aim": (-70, -95, 90), "root": (0, -0.08, 0)}), "out")
+    a.key(0.26, {"hips": (0, 28, 0), "chest": (0, 30, 0), "spine": (16, 12, 0), **sweep_arm(120, lift=-55),
+                 "weapon@aim": (105, 28, 90), "root": (0, -0.14, 0.12)}, "snap")
+    a.key(0.38, {**sweep_arm(135, lift=-50), "weapon@aim": (125, 32, 90)}, "out")
+    a.key(0.62, S)
+    a.hit(0.22)
+    A.append(a)
+
+    a = Anim("atk2", 0.6, S)  # backhand sweep
+    a.key(0.1, merge(LEGS_WIDE, {"hips": (0, 32, 0), "chest": (0, 32, 0), "ikL": (1, 0.55, 0),
+                                 **sweep_arm(145, bend=-50), "weapon@aim": (120, -5, -90)}), "out")
+    a.key(0.26, {"hips": (0, -42, 0), "chest": (0, -35, 0), **sweep_arm(-30, bend=-5),
+                 "weapon@aim": (-112, 2, -90), "root": (0, -0.1, 0.1)}, "snap")
+    a.key(0.36, {**sweep_arm(-45, bend=-5), "weapon@aim": (-135, 6, -90)}, "out")
+    a.key(0.6, S)
+    a.hit(0.22)
+    A.append(a)
+
+    a = Anim("atk3", 0.75, S)  # overhead slam (small quake)
+    a.key(0.22, merge(RAISED, {"thigh_L": (-20, 0, 6), "shin_L": (20, 0, 0)}), "out")
+    a.key(0.38, SLAMMED, "snap")
+    a.key(0.55, {}, "smooth")
+    a.key(0.75, S)
+    a.hit(0.36)
+    A.append(a)
+
+    a = Anim("atk4", 0.72, S)  # rising uppercut (launcher)
+    a.key(0.16, merge(SLAMMED, {"weapon@aim": (-10, 60, 0), "hips": (0, -20, 0)}), "out")
+    a.key(0.32, {"root": (0, 0.1, 0.1), "spine": (-16, 0, 0), "chest": (-8, 0, 0), "hips": (0, 10, 0),
+                 "upperarm_R": (-172, 0, -10), "forearm_R": (-12, 0, 0), "weapon@aim": (0, -122, 0),
+                 "ikL": (1, 0.5, 0), "thigh_L": (-40, 0, 5), "shin_L": (40, 0, 0), "thigh_R": (10, 0, -5),
+                 "shin_R": (20, 0, 0), "foot_L": (0, 0, 0), "foot_R": (-10, 0, 0)}, "snap")
+    a.key(0.5, {}, "smooth")
+    a.key(0.72, S)
+    a.hit(0.3)
+    A.append(a)
+
+    a = Anim("atk5", 0.95, S)  # 1.5 heavy spins, ends with the hammer back on the shoulder
+    a.key(0.1, merge(LEGS_WIDE, {"hips": (0, -45, 0), "chest": (0, -20, 0), "ikL": (1, 0.45, 0),
+                                 **sweep_arm(20, lift=-72), "weapon@aim": (-60, 8, 90), "root": (0, -0.14, 0)}),
+          "out")
+    a.key(0.66, {"hips": (0, 500, 0), "chest": (0, 10, 0), **sweep_arm(110, lift=-72), "weapon@aim": (100, 8, 90),
+                 "root": (0, -0.14, 0)}, "lin")
+    a.key(0.95, merge(S, {"hips": (0, 528, 0)}))
+    a.hit(0.32, 0.58)
+    A.append(a)
+
+    # --- charge attacks ------------------------------------------------------------------
+    a = Anim("charge1", 0.9, S)  # anvil launcher
+    a.key(0.2, merge(SLAMMED, {"weapon@aim": (0, 62, 0), "root": (0, -0.3, 0)}), "out")
+    a.key(0.38, {"root": (0, 0.18, 0.12), "spine": (-20, 0, 0), "chest": (-10, 0, 0),
+                 "upperarm_R": (-176, 0, -10), "forearm_R": (-8, 0, 0), "weapon@aim": (0, -126, 0),
+                 "ikL": (1, 0.5, 0), "thigh_L": (-40, 0, 5), "shin_L": (40, 0, 0), "thigh_R": (10, 0, -5),
+                 "shin_R": (20, 0, 0), "foot_L": (0, 0, 0), "foot_R": (-10, 0, 0)}, "snap")
+    a.key(0.6, {}, "smooth")
+    a.key(0.9, S)
+    a.hit(0.36)
+    A.append(a)
+
+    a = Anim("charge2", 1.25, S)  # hammer storm: three advancing pounds
+    a.key(0.12, merge(RAISED, LEGS_WIDE), "out")
+    hits = []
+    t = 0.12
+    for i in range(3):
+        a.key(t + 0.14, merge(SLAMMED, {"hips": (0, (-1) ** i * 18, 0)}), "snap")
+        hits.append(t + 0.13)
+        a.key(t + 0.32, merge(RAISED, LEGS_WIDE, {"hips": (0, 0, 0)}), "out")
+        t += 0.32
+    a.key(1.25, S)
+    a.hit(*hits)
+    A.append(a)
+
+    a = Anim("charge3", 1.15, S)  # earthquake: leap and slam
+    a.key(0.18, merge(GUARD, LEGS_SQUAT, {"root": (0, -0.3, 0), "spine": (24, 0, 0)}), "out")
+    a.key(0.42, merge(RAISED, {"root": (0, 0.75, 0.25), "thigh_L": (-70, 0, 10), "shin_L": (100, 0, 0),
+                               "thigh_R": (-30, 0, -10), "shin_R": (90, 0, 0)}), "out")
+    a.key(0.6, merge(SLAMMED, {"root": (0, -0.32, 0.45), "spine": (38, 0, 0)}), "in")
+    a.key(0.85, {}, "smooth")
+    a.key(1.15, S)
+    a.hit(0.6)
+    A.append(a)
+
+    a = Anim("charge4", 1.4, S)  # cyclone: hammer at arm's length, 3 spins
+    a.key(0.12, merge(LEGS_WIDE, {"root": (0, -0.16, 0), "hips": (0, -40, 0), **sweep_arm(30, lift=-74),
+                                  "weapon@aim": (-50, 4, 90), "ikL": (1, 0.4, 0)}), "out")
+    a.key(1.15, {"hips": (0, 1040, 0), **sweep_arm(100, lift=-74), "weapon@aim": (95, 4, 90)}, "lin")
+    a.key(1.4, merge(S, {"hips": (0, 1062, 0)}))
+    a.hit(*[0.22 + 0.15 * i for i in range(6)])
+    A.append(a)
+
+    a = Anim("charge5", 1.35, S)  # forge breaker: long wind-up, huge eruption
+    a.key(0.3, merge(RAISED, LEGS_WIDE, {"spine": (-20, 0, 0), "chest": (-10, 0, 0), "head": (-20, 0, 0),
+                                         "root": (0, -0.05, -0.08)}), "out")
+    a.key(0.66, merge(RAISED, LEGS_WIDE, {"spine": (-24, 0, 0), "chest": (-12, 0, 0), "head": (-24, 0, 0),
+                                          "upperarm_R": (-176, 0, -12), "weapon@aim": (0, -135, 0)}), "smooth")
+    a.key(0.8, merge(SLAMMED, {"root": (0, -0.34, 0.3), "spine": (40, 0, 0)}), "snap")
+    a.key(1.05, {}, "smooth")
+    a.key(1.35, S)
+    a.hit(0.8)
+    A.append(a)
+
+    # --- musou: "Iron Tempest" ------------------------------------------------------------------
+    a = Anim("musou", 2.9, S)
+    a.key(0.15, merge(RAISED, LEGS_WIDE, {"head": (-25, 0, 0), "upperarm_L": (-140, 0, 40), "ikL": (0, 0.5, 0)}),
+          "out")
+    a.key(0.5, {}, "smooth")
+    t = 0.5
+    for i, yaw in enumerate((-40, 40, 0)):  # three slams: right, left, centre
+        a.key(t + 0.08, merge(RAISED, LEGS_WIDE, {"hips": (0, yaw, 0), "ikL": (1, 0.55, 0)}), "out")
+        a.key(t + 0.2, merge(SLAMMED, {"hips": (0, yaw, 0)}), "snap")
+        t += 0.34
+    a.key(1.6, merge(LEGS_WIDE, {"root": (0, -0.16, 0), "hips": (0, -40, 0), **sweep_arm(30, lift=-74),
+                                 "weapon@aim": (-50, 4, 90), "ikL": (1, 0.4, 0)}), "out")
+    a.key(2.1, {"hips": (0, 680, 0), **sweep_arm(100, lift=-74), "weapon@aim": (95, 4, 90)}, "lin")
+    a.key(2.3, merge(RAISED, {"hips": (0, 720, 0), "root": (0, 0.9, 0.2), "thigh_L": (-70, 0, 10),
+                              "shin_L": (100, 0, 0), "thigh_R": (-30, 0, -10), "shin_R": (90, 0, 0)}), "out")
+    a.key(2.45, merge(SLAMMED, {"hips": (0, 720, 0), "root": (0, -0.35, 0.4), "spine": (40, 0, 0)}), "in")
+    a.key(2.65, {}, "smooth")
+    a.key(2.9, merge(S, {"hips": (0, 708, 0)}))
+    a.hit(0.69, 1.03, 1.37, 1.72, 1.86, 2.0, 2.45)
+    A.append(a)
+
+    # --- movement & reactions --------------------------------------------------------------------
+    a = Anim("dodge", 0.5, S)  # shoulder dive
+    a.key(0.1, merge(GUARD, {"root": (0, -0.36, 0), "spine": (48, 0, 0), "chest": (12, 0, 0), "head": (-30, 0, 0),
+                             "thigh_L": (-75, 0, 8), "shin_L": (110, 0, 0), "foot_L": (-30, 0, 0),
+                             "thigh_R": (20, 0, -8), "shin_R": (90, 0, 0), "foot_R": (-20, 0, 0)}), "out")
+    a.key(0.34, {}, "smooth")
+    a.key(0.5, S)
+    A.append(a)
+
+    a = Anim("hit", 0.4, S)
+    a.key(0.07, {"spine": (-14, 6, 0), "chest": (-10, 0, 6), "head": (-22, 0, 0), "root": (0, -0.08, -0.06)}, "snap")
+    a.key(0.4, S)
+    A.append(a)
+
+    a = Anim("knockdown", 0.65, S)
+    a.key(0.15, {"root": (0, -0.2, -0.2), "hips": (-30, 0, 0), "spine": (-10, 0, 0), "upperarm_L": (-60, 0, 60),
+                 "upperarm_R": (-60, 0, -40), "thigh_L": (-40, 0, 10), "thigh_R": (-20, 0, -10),
+                 "head": (20, 0, 0)}, "out")
+    a.key(0.48, {"root": (0, -0.8, -0.55), "hips": (-88, 0, 0), "spine": (-5, 0, 0), "chest": (0, 0, 0),
+                 "head": (15, 0, 0), "upperarm_L": (-20, 0, 70), "forearm_L": (-30, 0, 0),
+                 "upperarm_R": (-20, 0, -40), "forearm_R": (-20, 0, 0), "weapon@aim": (-30, 70, 0),
+                 "thigh_L": (-10, 0, 15), "shin_L": (20, 0, 0), "thigh_R": (-30, 0, -10),
+                 "shin_R": (50, 0, 0), "foot_L": (0, 0, 0), "foot_R": (0, 0, 0)}, "in")
+    a.key(0.65, {}, "smooth")
+    A.append(a)
+
+    a = Anim("getup", 0.75, S)
+    A.append(a)
+
+    a = Anim("death", 1.6, S)
+    a.key(0.2, {"root": (0, -0.1, -0.1), "spine": (-20, 0, 0), "head": (-30, 0, 0), "upperarm_L": (-30, 0, 40),
+                "upperarm_R": (-40, 0, -30)}, "out")
+    a.key(0.6, {"root": (0, -0.5, 0.0), "hips": (10, 0, 0), "spine": (30, 0, 0), "head": (20, 0, 0),
+                "thigh_L": (-80, 0, 10), "shin_L": (110, 0, 0), "thigh_R": (-70, 0, -10), "shin_R": (120, 0, 0),
+                "foot_L": (-30, 0, 0), "foot_R": (-50, 0, 0), "upperarm_R": (10, 0, -20),
+                "weapon@aim": (-30, 50, 0)}, "in")
+    a.key(1.1, {"root": (0, -0.85, 0.45), "hips": (88, 0, 0), "spine": (0, 0, 0), "chest": (0, 0, 0),
+                "head": (-10, 40, 0), "thigh_L": (0, 0, 10), "shin_L": (10, 0, 0), "thigh_R": (0, 0, -5),
+                "shin_R": (30, 0, 0), "upperarm_L": (-150, 0, 20), "upperarm_R": (-160, 0, -20),
+                "forearm_L": (0, 0, 0), "forearm_R": (0, 0, 0), "weapon@aim": (-60, 85, 0),
+                "foot_L": (40, 0, 0), "foot_R": (40, 0, 0)}, "in")
+    a.key(1.6, {}, "smooth")
+    A.append(a)
+
+    a = Anim("victory", 2.0, S, loop=True)
+    pose = merge(RAISED, LEGS_NEUTRAL, {"hips": (0, 0, 0), "head": (-14, 0, 0), "thigh_L": (-6, 0, 10),
+                                        "thigh_R": (4, 0, -10)})
+    a.key(0.0, pose).key(2.0, pose)
+    a.overlay(breathe_overlay(2.0, amt=3))
+    A.append(a)
+    fix_getup(A)
+    return A
+
+
+# ---------------------------------------------------------------------------
+# New Directorate troops: flamethrower and sniper; prisoners for the convoy
+# ---------------------------------------------------------------------------
+
+def flame_wand(b: Body):
+    o = weapon_origin(b)
+    W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
+    b.box(W(0.0, 0, -0.03), (0.06, 0.12, 0.2), "gunmetal", "weapon", mat="metal")  # grip housing
+    b.tube(W(-0.12), W(0.68), 0.032, 0.028, "steel_dark", "weapon", mat="metal", sides=6)
+    b.tube(W(0.14, 0, -0.07), W(0.52, 0, -0.07), 0.048, 0.048, "yellow", "weapon", sides=8)  # igniter fuel
+    b.tube(W(0.66), W(0.8), 0.045, 0.058, "black", "weapon", mat="metal", sides=8)  # nozzle
+    b.tube(W(0.8), W(0.83), 0.032, 0.032, "glow_orange", "weapon", mat="glow", sides=8)  # pilot flame
+    b.box(W(-0.16, 0, -0.04), (0.05, 0.1, 0.1), "black", "weapon")
+
+
+def build_flamer():
+    sk = make_skeleton()
+    b = Body(sk)
+    b.limbs("asbestos", "asbestos", "black", "asbestos_dark", "asbestos_dark", "black", arm_r=1.15, leg_r=1.15,
+            boot_top=0.44)
+    b.torso("asbestos", "asbestos", "asbestos_dark", width=1.12, depth=1.12)
+    for s, sx in (("L", 1), ("R", -1)):
+        b.box((0.1 * sx, 0.8, 0.0), (0.19, 0.26, 0.25), "asbestos", f"thigh_{s}")  # heavy suit skirt
+    b.box((0, 1.03, 0), (0.36, 0.07, 0.24), "black", "spine")
+    b.box((0, 1.36, 0.115), (0.2, 0.16, 0.02), "black", "chest")  # chest plate
+    b.box((0, 1.36, 0.128), (0.08, 0.08, 0.01), "yellow", "chest")  # hazard mark
+    # twin fuel tanks
+    for sx in (1, -1):
+        b.tube((0.09 * sx, 1.0, -0.19), (0.09 * sx, 1.52, -0.19), 0.085, 0.085, "barrel_red", "chest",
+               mat="metal", sides=10)
+        b.tube((0.09 * sx, 1.18, -0.19), (0.09 * sx, 1.23, -0.19), 0.088, 0.088, "yellow", "chest", sides=10)
+        b.sphere((0.09 * sx, 1.53, -0.19), 0.085, "barrel_red", "chest", mat="metal", rings=3, segs=8)
+    b.tube((0, 1.5, -0.19), (0, 1.58, -0.19), 0.02, 0.02, "steel", "chest", mat="metal", sides=5)
+    b.tube((-0.09, 1.02, -0.2), (-0.2, 0.95, -0.05), 0.022, 0.022, "black", "chest", sides=6)  # hose
+    b.tube((0.215, 1.33, 0), (0.22, 1.25, 0), 0.084, 0.08, "red", "upperarm_L", sides=7)
+    # hooded mask with big round goggles
+    b.neck_head("rubber", face=False)
+    b.sphere((0, 1.71, -0.01), (0.13, 0.14, 0.135), "asbestos_dark", "head", rings=4, segs=9)  # hood
+    for sx in (1, -1):
+        b.tube((0.05 * sx, 1.705, 0.09), (0.054 * sx, 1.705, 0.135), 0.042, 0.042, "steel_dark", "head",
+               mat="metal", sides=8)
+        b.tube((0.054 * sx, 1.705, 0.134), (0.054 * sx, 1.705, 0.142), 0.032, 0.032, "glow_orange", "head",
+               mat="glow", sides=8)
+    b.tube((0, 1.61, 0.11), (0, 1.58, 0.19), 0.05, 0.052, "filter", "head", sides=8)
+    flame_wand(b)
+    return sk, b.g
+
+
+def flamer_anims():
+    A = [a for a in soldier_anims("rifle") if a.name != "shoot"]
+    S = soldier_stance("rifle")
+    aim = {"root": (0, -0.06, 0), "hips": (0, -25, 0), "spine": (6, 0, 0), "chest": (0, -10, 0),
+           "neck": (0, 18, 0), "head": (0, 18, 0), "upperarm_R": (-20, 0, -45), "forearm_R": (-95, 0, 0),
+           "weapon@aim": (25, 4, 0), "ikL": (1, 0.38, 0), **LEGS_WIDE}
+    a = Anim("flame", 2.4, S)  # wind-up, then a sweeping 1.6 s spray
+    a.key(0.45, aim, "smooth")
+    a.key(1.25, merge(aim, {"hips": (0, -45, 0), "weapon@aim": (40, 6, 0)}), "smooth")
+    a.key(2.05, merge(aim, {"hips": (0, -5, 0), "weapon@aim": (10, 6, 0)}), "smooth")
+    a.key(2.4, S)
+    A.append(a)
+    return A
+
+
+def sniper_rifle(b: Body):
+    o = weapon_origin(b)
+    W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
+    b.box(W(-0.3, 0, -0.03), (0.045, 0.12, 0.34), "wood_dark", "weapon")  # stock
+    b.box(W(0.08, 0, 0.0), (0.05, 0.07, 0.5), "wood_dark", "weapon")
+    b.box(W(0.08, 0, 0.035), (0.03, 0.04, 0.22), "gunmetal", "weapon", mat="metal")
+    b.tube(W(0.0, 0, 0.035), W(1.05, 0, 0.035), 0.012, 0.012, "gunmetal", "weapon", mat="metal", sides=5)
+    b.tube(W(1.0, 0, 0.035), W(1.1, 0, 0.035), 0.02, 0.02, "black", "weapon", mat="metal", sides=6)  # muzzle brake
+    b.tube(W(-0.02, 0, 0.1), W(0.3, 0, 0.1), 0.026, 0.026, "black", "weapon", mat="metal", sides=8)  # scope
+    b.tube(W(0.29, 0, 0.1), W(0.31, 0, 0.1), 0.02, 0.02, "glow_red", "weapon", mat="glow", sides=8)
+    b.box(W(-0.04, 0, -0.06), (0.02, 0.05, 0.04), "gunmetal", "weapon", mat="metal")
+
+
+def build_sniper():
+    sk = make_skeleton()
+    b = Body(sk)
+    b.limbs("camo", "camo", "black", "camo_dark", "camo_dark", "black", boot_top=0.42)
+    b.torso("camo", "camo", "camo_dark")
+    for s, sx in (("L", 1), ("R", -1)):  # long ghillie coat
+        b.box((0.105 * sx, 0.68, 0.0), (0.2, 0.5, 0.26), "camo_dark", f"thigh_{s}", taper=(0.9, 0.95))
+    b.box((0, 1.03, 0), (0.32, 0.06, 0.215), "black", "spine")
+    b.box((0, 1.32, 0.0), (0.05, 0.45, 0.235), "black", "chest", rot=np.array(
+        [[math.cos(0.6), -math.sin(0.6), 0], [math.sin(0.6), math.cos(0.6), 0], [0, 0, 1]]))
+    for i in range(5):  # rag strips on the shoulders
+        b.box((-0.16 + i * 0.08, 1.47, -0.06), (0.05, 0.12, 0.12), "camo_dark" if i % 2 else "olive_dark", "chest")
+    b.tube((0.215, 1.33, 0), (0.22, 1.25, 0), 0.074, 0.07, "red", "upperarm_L", sides=7)
+    b.neck_head("rubber", face=False)
+    b.sphere((0, 1.67, 0.05), (0.09, 0.096, 0.08), "rubber", "head", rings=4, segs=8)
+    b.tube((0.0, 1.70, 0.09), (0.0, 1.70, 0.14), 0.036, 0.036, "steel_dark", "head", mat="metal", sides=8)
+    b.tube((0.0, 1.70, 0.139), (0.0, 1.70, 0.146), 0.028, 0.028, "glow_red", "head", mat="glow", sides=8)
+    b.sphere((0, 1.73, -0.02), (0.13, 0.12, 0.14), "camo_dark", "head", rings=4, segs=9)  # hood
+    b.box((0, 1.79, 0.1), (0.2, 0.02, 0.1), "camo_dark", "head")  # hood brim
+    sniper_rifle(b)
+    return sk, b.g
+
+
+def build_prisoner(variant=0):
+    sk = make_skeleton()
+    b = Body(sk)
+    b.limbs("stripe_grey", "skin" if variant == 0 else "skin_dark", "skin" if variant == 0 else "skin_dark",
+            "stripe_grey", "stripe_grey", "brown_dark", arm_r=0.92, leg_r=0.92, boot_top=0.22)
+    b.torso("stripe_white", "stripe_white", "stripe_grey", width=0.92)
+    for i, y in enumerate((1.05, 1.17, 1.29, 1.41)):  # prison stripes
+        b.box((0, y, 0), (0.34 if y < 1.25 else 0.37, 0.05, 0.23), "stripe_grey", "spine" if y < 1.25 else "chest")
+    b.box((0, 1.36, 0.118), (0.08, 0.05, 0.005), "white", "chest")  # number patch
+    b.box((0, 1.36, 0.12), (0.06, 0.02, 0.005), "black", "chest")
+    b.neck_head("skin" if variant == 0 else "skin_dark")
+    b.sphere((0, 1.72, -0.01), (0.1, 0.1, 0.11), "hair" if variant else "hair_grey", "head", rings=3, segs=8)
+    b.box((0.0, 0.93, 0.07), (0.08, 0.04, 0.05), "rope", "hand_R")  # rope around the wrists
+    return sk, b.g
+
+
+def prisoner_anims():
+    S = merge(LEGS_NEUTRAL, {"root": (0, -0.03, 0), "spine": (12, 0, 0), "chest": (4, 0, 0), "head": (24, 0, 0),
+                             "upperarm_R": (-22, 0, 8), "forearm_R": (-75, 0, 0),
+                             "upperarm_L": (-22, 0, -8), "forearm_L": (-75, 0, 0),
+                             "thigh_L": (-4, 0, 3), "thigh_R": (2, 0, -3)})
+    A = []
+    a = Anim("idle", 2.6, S, loop=True)
+    a.overlay(breathe_overlay(2.6, amt=2))
+    A.append(a)
+    a = Anim("run", 1.1, S, loop=True)  # slow, shuffling march
+    a.overlay(run_overlay(1.1, amp=24, knee=40, bob=0.025, twist=4))
+    A.append(a)
+    a = Anim("cheer", 1.2, S, loop=True)
+    up = {"upperarm_R": (-170, 0, -15), "forearm_R": (-10, 0, 0), "upperarm_L": (-150, 0, 35),
+          "forearm_L": (-20, 0, 0), "spine": (-8, 0, 0), "head": (-20, 0, 0)}
+    a.key(0.0, up).key(0.6, merge(up, {"upperarm_R": (-150, 0, -15), "upperarm_L": (-120, 0, 35)})).key(1.2, up)
+    A.append(a)
+    a = Anim("hit", 0.4, S)
+    a.key(0.07, {"spine": (-10, 10, 0), "head": (-10, 0, 0), "root": (0, -0.05, -0.06)}, "snap")
+    a.key(0.4, S)
+    A.append(a)
+    return A

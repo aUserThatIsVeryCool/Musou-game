@@ -1,0 +1,153 @@
+class_name SettingsPanel
+extends ColorRect
+## Full-screen settings overlay, used by the main menu and the pause menu.
+## Changes apply immediately; "Back" saves them and emits `closed`.
+
+signal closed
+
+var _first: Control
+var _value_labels: Dictionary = {}
+
+
+func _ready() -> void:
+	color = Color(0.02, 0.02, 0.03, 0.9)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.position = Vector2(-380, -330)
+	box.custom_minimum_size = Vector2(760, 660)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 22)
+	add_child(box)
+	var head := Hud.make_label("SETTINGS", 52, Color(0.95, 0.25, 0.15), 10)
+	head.label_settings.font = Hud.heading_font()
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 16)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(grid)
+
+	_first = _slider(grid, "Music volume", Settings.music_volume * 100.0, 0, 100, 5, "%d %%",
+		func(v: float):
+			Settings.music_volume = v / 100.0
+			Settings.apply())
+	_slider(grid, "Effects volume", Settings.sfx_volume * 100.0, 0, 100, 5, "%d %%",
+		func(v: float):
+			Settings.sfx_volume = v / 100.0
+			Settings.apply()
+			Sfx.play("hit", null, -6.0, 1.0, 0.1, 0.12))
+	_slider(grid, "Mouse sensitivity", Settings.mouse_sensitivity * 100.0, 20, 300, 10, "%d %%",
+		func(v: float):
+			Settings.mouse_sensitivity = v / 100.0
+			Settings.apply())
+	_toggle(grid, "Invert mouse Y", Settings.invert_y, func(on: bool):
+		Settings.invert_y = on
+		Settings.apply())
+	_choice(grid, "Graphics quality", Settings.QUALITY_NAMES, Settings.quality, func(i: int):
+		Settings.quality = i
+		Settings.apply())
+	_toggle(grid, "Fullscreen", Settings.fullscreen, func(on: bool):
+		Settings.fullscreen = on
+		Settings.apply())
+	_toggle(grid, "Damage numbers", Settings.damage_numbers, func(on: bool):
+		Settings.damage_numbers = on
+		Settings.apply())
+
+	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO   -   High: full quality", 14,
+			Color(0.8, 0.75, 0.7, 0.8), 3)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(hint)
+	var back := Hud.make_button("Back", close)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(back)
+	_first.grab_focus.call_deferred()
+
+
+func _row_label(grid: GridContainer, text: String) -> void:
+	var l := Hud.make_label(text, 22, Color(0.95, 0.9, 0.85), 4)
+	l.custom_minimum_size = Vector2(250, 0)
+	grid.add_child(l)
+
+
+func _slider(grid: GridContainer, text: String, value: float, lo: float, hi: float, step: float, fmt: String,
+		cb: Callable) -> HSlider:
+	_row_label(grid, text)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.value = value
+	s.custom_minimum_size = Vector2(320, 32)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.12, 0.1, 0.1, 0.9)
+	track.border_color = Color(0.55, 0.12, 0.1)
+	track.set_border_width_all(1)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.75, 0.18, 0.12)
+	fill.content_margin_top = 4
+	fill.content_margin_bottom = 4
+	s.add_theme_stylebox_override("slider", track)
+	s.add_theme_stylebox_override("grabber_area", fill)
+	s.add_theme_stylebox_override("grabber_area_highlight", fill)
+	grid.add_child(s)
+	var vl := Hud.make_label(fmt % value, 20, Hud.C_GOLD, 4)
+	vl.custom_minimum_size = Vector2(80, 0)
+	grid.add_child(vl)
+	s.value_changed.connect(func(v: float):
+		vl.text = fmt % v
+		cb.call(v))
+	s.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	return s
+
+
+func _toggle(grid: GridContainer, text: String, on: bool, cb: Callable) -> CheckButton:
+	_row_label(grid, text)
+	var c := CheckButton.new()
+	c.button_pressed = on
+	c.text = "On" if on else "Off"
+	c.add_theme_font_size_override("font_size", 20)
+	c.toggled.connect(func(v: bool):
+		c.text = "On" if v else "Off"
+		Sfx.play("ui_confirm", null, -8.0, 1.0, 0.0)
+		cb.call(v))
+	c.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	grid.add_child(c)
+	grid.add_child(Control.new())
+	return c
+
+
+func _choice(grid: GridContainer, text: String, names: Array, idx: int, cb: Callable) -> OptionButton:
+	_row_label(grid, text)
+	var o := OptionButton.new()
+	for n in names:
+		o.add_item(n)
+	o.selected = idx
+	o.custom_minimum_size = Vector2(200, 40)
+	o.add_theme_font_size_override("font_size", 20)
+	o.item_selected.connect(func(i: int):
+		Sfx.play("ui_confirm", null, -8.0, 1.0, 0.0)
+		cb.call(i))
+	o.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	grid.add_child(o)
+	grid.add_child(Control.new())
+	return o
+
+
+func close() -> void:
+	Settings.save_settings()
+	closed.emit()
+	queue_free()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		close()

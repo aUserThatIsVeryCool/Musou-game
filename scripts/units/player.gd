@@ -1,18 +1,34 @@
 class_name Player
 extends Unit
-## Mara Kade, "the Red Banner". Six-hit light combo, charge attacks that
-## branch off any point of the combo, the Fury (musou) super attack, dodge.
+## The playable fighters: Mara Kade "the Red Banner" (fast glaive, six-hit
+## combo) or Tomas Varga "the Anvil" (heavy sledgehammer, five-hit combo).
+## Light combo, charge attacks that branch off any point of the combo, the
+## Fury (musou) super attack, dodge and a lock-on for officers.
 
 signal fury_changed(value: float, max_value: float)
 signal hp_changed(value: float, max_value: float)
+signal lock_changed(target: Unit)
 
-const COMBO := ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6"]
-const CHARGE_FOR := ["charge1", "charge2", "charge3", "charge4", "charge3", "charge4"]
 const FURY_MAX := 100.0
+const LOCK_RANGE := 32.0
+
+## Character sheets (see Game.character).
+const CHARS := {
+	"mara": {"model": "hero", "name": "Mara Kade", "title": "the Red Banner", "hp": 1400.0, "speed": 7.6,
+		"weight": 2.5, "crit": 0.12, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge3", "charge4"], "power_from": 4,
+		"steer": ["musou", "charge4", "atk6", "charge2"], "trail": [1.15, 1.95],
+		"musou_name": "REVOLUTIONARY FURY!", "musou_final": {"radius": 9.5, "damage": 260.0}},
+	"tomas": {"model": "tomas", "name": "Tomas Varga", "title": "the Anvil", "hp": 1750.0, "speed": 6.9,
+		"weight": 3.5, "crit": 0.16, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5"], "power_from": 99,
+		"steer": ["musou", "charge4", "charge2", "atk5"], "trail": [1.1, 1.6],
+		"musou_name": "FORGE BREAKER!", "musou_final": {"radius": 10.5, "damage": 300.0}},
+}
 
 ## Per-attack data. hits[i] applies to the i-th hit frame of the animation
 ## (the last entry repeats). lunge = forward speed during the first lunge_t s.
-const ATK := {
+const ATK_MARA := {
 	"atk1": {"cancel": 0.25, "lunge": 3.5, "lunge_t": 0.16, "hits": [
 		{"radius": 3.4, "arc": 210, "offset": 0.3, "damage": 30, "kind": "light", "force": 3.0}]},
 	"atk2": {"cancel": 0.25, "lunge": 3.5, "lunge_t": 0.16, "hits": [
@@ -59,7 +75,65 @@ const ATK := {
 			"guard_break": true, "fx": "fury"}]},
 }
 
+## Tomas Varga's sledgehammer: slower, wider, harder.
+const ATK_TOMAS := {
+	"atk1": {"cancel": 0.36, "lunge": 3.0, "lunge_t": 0.2, "hits": [
+		{"radius": 3.7, "arc": 200, "offset": 0.4, "damage": 40, "kind": "light", "force": 4.0}]},
+	"atk2": {"cancel": 0.34, "lunge": 3.0, "lunge_t": 0.2, "hits": [
+		{"radius": 3.7, "arc": 200, "offset": 0.4, "damage": 40, "kind": "light", "force": 4.0}]},
+	"atk3": {"cancel": 0.48, "lunge": 4.0, "lunge_t": 0.3, "hits": [
+		{"radius": 3.4, "arc": 360, "offset": 1.5, "damage": 58, "kind": "heavy", "force": 6.0, "radial": true,
+			"fx": "small_wave"}]},
+	"atk4": {"cancel": 0.45, "lunge": 3.0, "lunge_t": 0.25, "hits": [
+		{"radius": 3.5, "arc": 140, "offset": 0.8, "damage": 46, "kind": "launch", "lift": 9.0, "force": 2.5}]},
+	"atk5": {"cancel": 0.75, "lunge": 2.5, "lunge_t": 0.6, "hits": [
+		{"radius": 4.0, "arc": 360, "damage": 40, "kind": "heavy", "force": 5.0, "radial": true},
+		{"radius": 4.4, "arc": 360, "damage": 62, "kind": "knockdown", "force": 9.0, "radial": true, "fx": "wave",
+			"stop": true}]},
+	"charge1": {"cancel": 0.62, "lunge": 3.5, "lunge_t": 0.35, "armor": true, "hits": [
+		{"radius": 3.8, "arc": 150, "offset": 0.8, "damage": 58, "kind": "launch", "lift": 11.5, "force": 2.0,
+			"guard_break": true, "fx": "small_wave"}]},
+	"charge2": {"cancel": 1.0, "lunge": 3.0, "lunge_t": 1.0, "armor": true, "hits": [
+		{"radius": 3.6, "arc": 360, "offset": 1.6, "damage": 42, "kind": "heavy", "force": 5.0, "radial": true,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 3.6, "arc": 360, "offset": 1.6, "damage": 42, "kind": "heavy", "force": 5.0, "radial": true,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 4.4, "arc": 360, "offset": 1.6, "damage": 60, "kind": "knockdown", "force": 9.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
+	"charge3": {"cancel": 0.9, "lunge": 6.0, "lunge_t": 0.55, "armor": true, "hits": [
+		{"radius": 7.0, "arc": 360, "offset": 0.6, "damage": 85, "kind": "launch", "lift": 9.0, "force": 6.0,
+			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
+	"charge4": {"cancel": 1.2, "lunge": 1.8, "lunge_t": 1.1, "armor": true, "hits": [
+		{"radius": 4.3, "arc": 360, "damage": 26, "kind": "light", "force": 2.5, "radial": true, "guard_break": true},
+		{"radius": 4.3, "arc": 360, "damage": 26, "kind": "light", "force": 2.5, "radial": true, "guard_break": true},
+		{"radius": 4.3, "arc": 360, "damage": 26, "kind": "light", "force": 2.5, "radial": true, "guard_break": true},
+		{"radius": 4.3, "arc": 360, "damage": 26, "kind": "light", "force": 2.5, "radial": true, "guard_break": true},
+		{"radius": 4.3, "arc": 360, "damage": 26, "kind": "light", "force": 2.5, "radial": true, "guard_break": true},
+		{"radius": 4.8, "arc": 360, "damage": 55, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
+	"charge5": {"cancel": 1.1, "lunge": 2.0, "lunge_t": 0.3, "armor": true, "hits": [
+		{"radius": 8.5, "arc": 360, "offset": 1.2, "damage": 150, "kind": "blast", "lift": 10.0, "force": 12.0,
+			"radial": true, "guard_break": true, "fx": "quake", "stop": true}]},
+	"musou": {"cancel": 9.0, "lunge": 2.0, "lunge_t": 2.4, "armor": true, "hits": [
+		{"radius": 5.8, "arc": 360, "offset": 1.2, "damage": 62, "kind": "launch", "lift": 6.0, "force": 3.0,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"radius": 5.8, "arc": 360, "offset": 1.2, "damage": 62, "kind": "launch", "lift": 6.0, "force": 3.0,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"radius": 5.8, "arc": 360, "offset": 1.2, "damage": 62, "kind": "launch", "lift": 6.0, "force": 3.0,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"radius": 5.0, "arc": 360, "damage": 45, "kind": "light", "lift": 5.0, "force": 2.0, "radial": true,
+			"guard_break": true, "fx": "fury"}]},
+}
+
 var cam: CameraRig
+var char_id := "mara"
+var title := ""
+var combo_list: Array = []
+var charge_for: Array = []
+var atk: Dictionary = {}
+var crit_chance := 0.12
+var lock_target: Unit
+var _sheet: Dictionary = {}
 var combo_step := 0
 var queued := ""
 var fury := 0.0
@@ -74,12 +148,19 @@ var _last_hp_emit := -1.0
 
 func _init() -> void:
 	team = Game.TEAM_REBEL
-	model_name = "hero"
-	display_name = "Mara Kade"
-	max_hp = 1400.0
-	move_speed = 7.6
-	weight = 2.5
-	radius = 0.45
+	char_id = Game.character if CHARS.has(Game.character) else "mara"
+	_sheet = CHARS[char_id]
+	model_name = _sheet.model
+	display_name = _sheet.name
+	title = _sheet.title
+	max_hp = _sheet.hp
+	move_speed = _sheet.speed
+	weight = _sheet.weight
+	crit_chance = _sheet.crit
+	combo_list = _sheet.combo
+	charge_for = _sheet.charge_for
+	atk = ATK_TOMAS if char_id == "tomas" else ATK_MARA
+	radius = 0.45 if char_id == "mara" else 0.5
 	getup_invuln = true
 
 
@@ -100,10 +181,10 @@ func _setup_trail() -> void:
 	ba.bone_name = "weapon"
 	skeleton.add_child(ba)
 	var base := Node3D.new()
-	base.position = Vector3(0, 0, 1.15)
+	base.position = Vector3(0, 0, _sheet.trail[0])
 	ba.add_child(base)
 	var tip := Node3D.new()
-	tip.position = Vector3(0, 0, 1.95)
+	tip.position = Vector3(0, 0, _sheet.trail[1])
 	ba.add_child(tip)
 	trail = WeaponTrail.new()
 	trail.base_node = base
@@ -111,7 +192,7 @@ func _setup_trail() -> void:
 	add_child(trail)
 
 
-## Faint red ring on the ground so Mara is easy to find in a crowd.
+## Faint red ring on the ground so the hero is easy to find in a crowd.
 func _setup_marker() -> void:
 	var ring := MeshInstance3D.new()
 	var t := TorusMesh.new()
@@ -172,6 +253,7 @@ func _tick(delta: float) -> void:
 	if _wish.length() > 1.0:
 		_wish = _wish.normalized()
 	aura.emitting = fury >= FURY_MAX or attack_name == "musou" and state == State.ATTACK
+	_update_lock()
 
 	var can_act := state in [State.IDLE, State.MOVE]
 	if Input.is_action_just_pressed("musou"):
@@ -215,7 +297,7 @@ func _locomotion(delta: float) -> void:
 
 func _attack_control(_delta: float) -> void:
 	move_dir = Vector3.ZERO
-	var data: Dictionary = ATK.get(attack_name, {})
+	var data: Dictionary = atk.get(attack_name, {})
 	var t := attack_t()
 	if attack_name == "dodge":
 		var k := clampf(1.0 - t / 0.36, 0.0, 1.0)
@@ -225,7 +307,7 @@ func _attack_control(_delta: float) -> void:
 	# lunge forward during the first part of the swing
 	if t < float(data.get("lunge_t", 0.0)):
 		var lunge: float = data.get("lunge", 0.0)
-		if _wish.length() > 0.1 and attack_name in ["musou", "charge4", "atk6", "charge2"]:
+		if _wish.length() > 0.1 and attack_name in _sheet.steer:
 			extra_vel = _wish * lunge * 1.6
 		else:
 			extra_vel = forward() * lunge
@@ -240,9 +322,9 @@ func _attack_control(_delta: float) -> void:
 	if t >= cancel and queued != "":
 		var q := queued
 		queued = ""
-		if q == "light" and attack_name in COMBO and combo_step < COMBO.size():
+		if q == "light" and attack_name in combo_list and combo_step < combo_list.size():
 			_light()
-		elif q == "charge" and attack_name in COMBO:
+		elif q == "charge" and attack_name in combo_list:
 			_charge()
 		elif q == "dodge":
 			_dodge()
@@ -250,6 +332,12 @@ func _attack_control(_delta: float) -> void:
 
 func _auto_face() -> void:
 	var dir := _wish if _wish.length() > 0.2 else forward()
+	# a locked-on officer is preferred unless the stick points well away from it
+	if lock_target and is_instance_valid(lock_target) and not lock_target.dead:
+		var lt := flat_to(lock_target.global_position)
+		if lt.length() < 9.0 + lock_target.radius and (_wish.length() < 0.2 or dir.angle_to(lt) < deg_to_rad(100)):
+			face_now(lt)
+			return
 	var best: Node = null
 	var best_score := INF
 	for u in Game.units_near(global_position, 6.5, Game.TEAM_REGIME):
@@ -268,22 +356,22 @@ func _auto_face() -> void:
 
 
 func _light() -> void:
-	var n: String = COMBO[combo_step]
+	var n: String = combo_list[combo_step]
 	combo_step += 1
 	_begin(n, 1.0)
 
 
 func _charge() -> void:
-	var idx := clampi(combo_step, 0, CHARGE_FOR.size() - 1)
+	var idx := clampi(combo_step, 0, charge_for.size() - 1)
 	combo_step = 0
-	_begin(CHARGE_FOR[idx], 1.35 if idx >= 4 else 1.0)
+	_begin(charge_for[idx], 1.35 if idx >= int(_sheet.power_from) else 1.0)
 
 
 func _begin(n: String, power: float) -> void:
 	_auto_face()
 	_power = power
 	queued = ""
-	super_armor = bool(ATK.get(n, {}).get("armor", false))
+	super_armor = bool(atk.get(n, {}).get("armor", false))
 	start_attack(n, 1.0, 0.06)
 	if trail:
 		trail.emitting = n != "dodge"
@@ -317,19 +405,19 @@ func _start_musou() -> void:
 	Fx.flash_light(global_position + Vector3(0, 2, 0), Color(1.0, 0.2, 0.1), 6.0, 12.0, 0.8)
 	if cam:
 		cam.set_zoom(9.5, 70.0)
-	Game.say("REVOLUTIONARY FURY!", Color(1.0, 0.3, 0.2))
+	Game.say(String(_sheet.musou_name), Color(1.0, 0.3, 0.2))
 
 
 func _on_attack_hit(n: String, i: int) -> void:
-	var data: Dictionary = ATK.get(n, {})
+	var data: Dictionary = atk.get(n, {})
 	var list: Array = data.get("hits", [])
 	if list.is_empty():
 		return
 	var p: Dictionary = list[mini(i, list.size() - 1)].duplicate()
 	var is_final_musou := n == "musou" and i == attack_hits.size() - 1
 	if is_final_musou:
-		p = {"radius": 9.5, "arc": 360, "damage": 260, "kind": "blast", "lift": 12.0, "force": 15.0,
-			"radial": true, "guard_break": true}
+		p = {"radius": _sheet.musou_final.radius, "arc": 360, "damage": _sheet.musou_final.damage, "kind": "blast",
+			"lift": 12.0, "force": 15.0, "radial": true, "guard_break": true}
 	p["damage"] = float(p.get("damage", 20)) * _power
 	if _power > 1.0:
 		p["radius"] = float(p.get("radius", 3.0)) * 1.15
@@ -346,6 +434,8 @@ func _on_attack_hit(n: String, i: int) -> void:
 		if n != "musou":
 			add_fury(landed * (0.5 if n.begins_with("charge") else 0.85))
 		Game.shake(0.25 if heavy else 0.12)
+		if Combat.last_crits > 0:
+			_crit_feedback()
 	var fx := String(p.get("fx", ""))
 	var front := global_position + forward() * float(p.get("offset", 0.0))
 	if is_final_musou:
@@ -361,8 +451,20 @@ func _on_attack_hit(n: String, i: int) -> void:
 			Game.hitstop(0.06, 0.08)
 	elif fx == "small_wave":
 		Fx.dust(front, 1.0)
+		if char_id == "tomas":
+			Fx.shockwave(front, 2.6, Color(1.0, 0.6, 0.3), 0.3)
 	elif fx == "fury":
 		Fx.fury_burst(global_position)
+	elif fx == "fury_wave":
+		Fx.fury_burst(front)
+		Fx.shockwave(front, float(p.get("radius", 5.0)), Color(1.0, 0.25, 0.1), 0.35)
+		Sfx.play("hit_heavy", front, 0.0, 0.7)
+		Game.shake(0.4)
+	elif fx == "quake":
+		Fx.explosion(front, 0.9)
+		Fx.shockwave(front, float(p.get("radius", 8.0)), Color(1.0, 0.5, 0.15), 0.6)
+		if landed > 0:
+			Game.hitstop(0.09, 0.06)
 	if p.get("stop", false) and landed > 0 and fx != "wave":
 		Game.hitstop(0.05, 0.1)
 
@@ -377,15 +479,15 @@ func _on_attack_end(n: String) -> void:
 	super_armor = false
 	if trail:
 		trail.emitting = false
-	if not n in COMBO or combo_step >= COMBO.size():
+	if not n in combo_list or combo_step >= combo_list.size():
 		combo_step = 0
 	extra_vel = Vector3.ZERO
 	var q := queued
 	queued = ""
-	if q == "light" and n in COMBO and combo_step < COMBO.size():
+	if q == "light" and n in combo_list and combo_step < combo_list.size():
 		_light()
 		return
-	if q == "charge" and n in COMBO:
+	if q == "charge" and n in combo_list:
 		_charge()
 		return
 	combo_step = 0
@@ -412,8 +514,69 @@ func add_fury(v: float) -> void:
 		Game.say("Fury ready! Press Q / B", Color(1.0, 0.4, 0.25))
 
 
+var _crit_t := 0.0
+
+
+## Critical hit: a flash of slow motion (once per swing), a sharp ring and shake.
+func _crit_feedback() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	Sfx.play("clang", global_position + forward() * 1.5 + Vector3(0, 1.2, 0), -2.0, 1.5, 0.05, 0.1)
+	Sfx.play("hit_heavy", global_position + forward() * 1.5 + Vector3(0, 1.0, 0), 0.0, 1.25, 0.05, 0.1)
+	Game.shake(0.35)
+	if now - _crit_t > 0.35 and attack_name != "musou":
+		_crit_t = now
+		Game.hitstop(0.05, 0.08)
+
+
+# --- lock-on ------------------------------------------------------------------------------
+
+func _update_lock() -> void:
+	if Input.is_action_just_pressed("lock_on"):
+		if lock_target:
+			set_lock(null)
+		else:
+			set_lock(find_lock_target(null, false))
+			if lock_target == null:
+				Sfx.play("ui_move", null, -10.0, 0.7, 0.0)
+	if lock_target == null:
+		return
+	if not is_instance_valid(lock_target) or lock_target.dead:
+		var old := lock_target
+		set_lock(find_lock_target(old if is_instance_valid(old) else null, true))
+	elif global_position.distance_to(lock_target.global_position) > LOCK_RANGE + 12.0:
+		set_lock(null)
+
+
+## Best enemy to lock on to: officers / named enemies first, then whatever is
+## closest to the centre of the camera view.
+func find_lock_target(exclude: Unit, named_only: bool) -> Unit:
+	var best: Unit = null
+	var best_score := INF
+	var view := cam.flat_forward() if cam else forward()
+	for u in Game.units_near(global_position, LOCK_RANGE, Game.TEAM_REGIME):
+		if u == exclude or u.dead or (named_only and not u.named):
+			continue
+		var to := flat_to(u.global_position)
+		var ang := view.angle_to(to.normalized()) if to.length() > 0.1 else 0.0
+		var score := to.length() * (0.35 if u.named else 1.0) + ang * 9.0
+		if score < best_score:
+			best_score = score
+			best = u
+	return best
+
+
+func set_lock(u: Unit) -> void:
+	if u == lock_target:
+		return
+	lock_target = u
+	lock_changed.emit(u)
+	if u:
+		Game.focus_changed.emit(u)
+		Sfx.play("ui_confirm", null, -10.0, 1.3, 0.0)
+
+
 func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
-	# stray bullets don't interrupt Mara's swings
+	# stray bullets don't interrupt the hero's swings
 	if kind == "bullet" and state == State.ATTACK:
 		return
 	super._react(kind, dir, h)

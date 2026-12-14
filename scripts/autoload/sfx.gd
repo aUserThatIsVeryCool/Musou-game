@@ -10,8 +10,8 @@ const VARIANTS := {
 const POOL_3D := 32
 const POOL_2D := 10
 
-var master_volume := 1.0
-var music_volume := 0.7
+var master_volume := 1.0   # internal mix levels; the player's volumes are the
+var music_volume := 0.7    # "Music" / "SFX" buses (see Settings)
 
 var _cache: Dictionary = {}
 var _p3d: Array[AudioStreamPlayer3D] = []
@@ -31,15 +31,19 @@ func _ready() -> void:
 		p.unit_size = 8.0
 		p.max_distance = 70.0
 		p.attenuation_filter_cutoff_hz = 12000.0
+		p.bus = &"SFX"
 		add_child(p)
 		_p3d.append(p)
 	for i in POOL_2D:
 		var p := AudioStreamPlayer.new()
+		p.bus = &"SFX"
 		add_child(p)
 		_p2d.append(p)
 	music = AudioStreamPlayer.new()
+	music.bus = &"Music"
 	add_child(music)
 	ambience = AudioStreamPlayer.new()
+	ambience.bus = &"SFX"
 	add_child(ambience)
 
 

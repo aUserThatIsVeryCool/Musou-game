@@ -53,6 +53,15 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("cam_reset") and target is Unit:
 		var f: Vector3 = (target as Unit).forward()
 		yaw = atan2(-f.x, -f.z)
+	# lock-on: swing the camera round so the locked enemy stays in view
+	var lt = target.get("lock_target")
+	if lt != null and is_instance_valid(lt) and not lt.dead:
+		var d: Vector3 = lt.global_position - target.global_position
+		d.y = 0.0
+		if d.length() > 1.5:
+			yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-4.5 * delta))
+			pitch = lerpf(pitch, clampf(-0.3 + 0.04 * (lt.global_position.y - target.global_position.y), -0.9, 0.2),
+					1.0 - exp(-2.0 * delta))
 	var goal := target.global_position + Vector3(0, height, 0)
 	global_position = global_position.lerp(goal, 1.0 - exp(-14.0 * delta))
 	rotation = Vector3(pitch, yaw, 0.0)

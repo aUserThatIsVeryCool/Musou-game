@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
 ## In-battle interface: health / fury, KO and combo counters, objective,
-## message log, minimap, officer health bar, pause menu and end screen.
+## morale tug-of-war, mission events, message log, minimap, officer health
+## bar, lock-on reticle, pause menu (with settings) and end screen.
 
 const C_PANEL := Color(0.06, 0.05, 0.06, 0.72)
 const C_HP := Color(0.32, 0.78, 0.42)
@@ -30,6 +31,15 @@ var minimap: Minimap
 var outpost_box: VBoxContainer
 var pause_layer: Control
 var end_layer: Control
+var name_label: Label
+var sub_label: Label
+var morale_bar: ProgressBar
+var morale_label: Label
+var event_label: Label
+var reticle: Control
+var _lock: Unit
+var _morale_shown := 0.0
+var _event_scan := 0.0
 var _focus_scan := 0.0
 var _combo_t := 0.0
 var _fury_full := false
@@ -149,12 +159,12 @@ func _ready() -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	name_row.add_child(icon)
-	var nm := make_label("MARA KADE", 24, Color(1, 0.95, 0.9))
-	nm.label_settings.font = heading_font()
-	name_row.add_child(nm)
-	var sub := make_label("  the Red Banner", 16, Color(0.95, 0.5, 0.4), 4)
-	sub.size_flags_vertical = Control.SIZE_SHRINK_END
-	name_row.add_child(sub)
+	name_label = make_label("", 24, Color(1, 0.95, 0.9))
+	name_label.label_settings.font = heading_font()
+	name_row.add_child(name_label)
+	sub_label = make_label("", 16, Color(0.95, 0.5, 0.4), 4)
+	sub_label.size_flags_vertical = Control.SIZE_SHRINK_END
+	name_row.add_child(sub_label)
 	v.add_child(name_row)
 	var hp_stack := Control.new()
 	hp_stack.custom_minimum_size = Vector2(390, 20)
@@ -190,6 +200,27 @@ func _ready() -> void:
 	timer_label = make_label("00:00", 16, Color(0.85, 0.8, 0.75), 4)
 	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(timer_label)
+	# morale: blue (uprising) pushes against red (Directorate)
+	var mrow := HBoxContainer.new()
+	mrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	mrow.add_theme_constant_override("separation", 10)
+	top.add_child(mrow)
+	var ml := make_label("UPRISING", 14, Color(0.55, 0.8, 1.0), 4)
+	mrow.add_child(ml)
+	morale_bar = make_bar(Color(0.3, 0.6, 1.0), Color(0.75, 0.12, 0.1, 0.95), 12)
+	morale_bar.custom_minimum_size = Vector2(340, 12)
+	morale_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	morale_bar.value = 0.5
+	mrow.add_child(morale_bar)
+	var mr := make_label("DIRECTORATE", 14, Color(1.0, 0.45, 0.4), 4)
+	mrow.add_child(mr)
+	morale_label = make_label("", 14, Color(0.9, 0.85, 0.8, 0.9), 4)
+	morale_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top.add_child(morale_label)
+	event_label = make_label("", 18, C_GOLD, 5)
+	event_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	event_label.visible = false
+	top.add_child(event_label)
 	focus_box = VBoxContainer.new()
 	focus_box.visible = false
 	top.add_child(focus_box)
@@ -251,12 +282,19 @@ func _ready() -> void:
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_box)
 
+	# --- lock-on reticle (drawn over the locked enemy)
+	reticle = Control.new()
+	reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	reticle.draw.connect(_draw_reticle)
+	root.add_child(reticle)
+
 	# --- controls hint (bottom right)
-	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [Esc] Pause", 14,
-			Color(0.85, 0.8, 0.75, 0.8), 4)
+	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [Tab/F] Lock-on   [Esc] Pause",
+			14, Color(0.85, 0.8, 0.75, 0.8), 4)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hint.position = Vector2(-640, -34)
-	hint.custom_minimum_size = Vector2(620, 0)
+	hint.position = Vector2(-760, -34)
+	hint.custom_minimum_size = Vector2(740, 0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(hint)
 
@@ -266,6 +304,8 @@ func _ready() -> void:
 	Game.combo_changed.connect(_on_combo)
 	Game.objective_changed.connect(func(t: String): objective_label.text = t)
 	Game.focus_changed.connect(_on_focus)
+	Game.morale_changed.connect(_on_morale)
+	_on_morale(Game.morale)
 
 
 func bind(b: Node) -> void:
@@ -273,6 +313,9 @@ func bind(b: Node) -> void:
 	var p: Player = b.player
 	p.hp_changed.connect(_on_hp)
 	p.fury_changed.connect(_on_fury)
+	p.lock_changed.connect(func(u: Unit): _lock = u)
+	name_label.text = p.display_name.to_upper()
+	sub_label.text = "  " + p.title
 	_on_hp(p.hp, p.max_hp)
 	hp_lag.value = 1.0
 	minimap.battle = b
@@ -311,6 +354,25 @@ func _on_fury(v: float, m: float) -> void:
 	else:
 		fury_label.text = "FURY"
 		fury_label.modulate = Color.WHITE
+
+
+func _on_morale(v: float) -> void:
+	var t := morale_bar.create_tween()
+	t.tween_property(morale_bar, "value", (v + 100.0) / 200.0, 0.6).set_trans(Tween.TRANS_CUBIC)
+	var flash_col := Color(0.6, 0.85, 1.0) if v > _morale_shown else Color(1.0, 0.5, 0.4)
+	_morale_shown = v
+	morale_bar.modulate = flash_col * 1.6
+	t.parallel().tween_property(morale_bar, "modulate", Color.WHITE, 0.6)
+	if v >= 60.0:
+		morale_label.text = "The uprising is unstoppable!  Rebels +%d %% damage" % int(v * 0.35)
+	elif v >= 20.0:
+		morale_label.text = "The uprising is gaining ground"
+	elif v > -20.0:
+		morale_label.text = "The battle hangs in the balance"
+	elif v > -60.0:
+		morale_label.text = "The Directorate is pushing back"
+	else:
+		morale_label.text = "The Directorate dominates!  Enemies +%d %% damage" % int(-v * 0.25)
 
 
 func _on_ko(n: int) -> void:
@@ -403,6 +465,41 @@ func _process(delta: float) -> void:
 			if _combo_t <= 0.0:
 				combo_box.visible = false
 	_update_focus(delta)
+	reticle.queue_redraw()
+	_event_scan -= delta
+	if _event_scan <= 0.0 and battle and battle.has_method("event_lines"):
+		_event_scan = 0.2
+		var lines: PackedStringArray = battle.event_lines()
+		event_label.visible = lines.size() > 0
+		event_label.text = "\n".join(lines)
+		if lines.size() > 0:
+			event_label.modulate.a = 0.75 + 0.25 * sin(_pulse * 5.0)
+
+
+func _draw_reticle() -> void:
+	if _lock == null or not is_instance_valid(_lock) or _lock.dead or battle == null or battle.cam == null:
+		return
+	var cam: Camera3D = battle.cam.cam
+	var wp := _lock.global_position + Vector3(0, 1.1 if _lock.radius < 1.0 else 1.6, 0)
+	if cam.is_position_behind(wp):
+		return
+	var c := cam.unproject_position(wp)
+	var sc := reticle.get_global_transform_with_canvas().affine_inverse()
+	c = sc * c
+	var r := 34.0 + sin(_pulse * 6.0) * 3.0
+	if _lock.radius > 1.0:
+		r *= 2.2
+	var col := Color(1.0, 0.82, 0.3, 0.95)
+	var rot := _pulse * 1.2
+	for i in 4:
+		var a := rot + i * PI * 0.5
+		var d := Vector2(cos(a), sin(a))
+		var n := Vector2(-d.y, d.x)
+		var corner := c + (d + n).normalized() * r
+		reticle.draw_line(corner, corner - d * 12.0, col, 3.0)
+		reticle.draw_line(corner, corner - n * 12.0, col, 3.0)
+	var dm := PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 0), c + Vector2(0, 6), c + Vector2(-6, 0)])
+	reticle.draw_colored_polygon(dm, Color(1.0, 0.3, 0.15, 0.9))
 
 
 func _update_focus(delta: float) -> void:
@@ -413,6 +510,8 @@ func _update_focus(delta: float) -> void:
 		focus_unit = null
 		focus_box.visible = false
 		return
+	if _lock and is_instance_valid(_lock) and not _lock.dead:
+		focus_unit = _lock
 	if focus_unit == null and _focus_scan <= 0.0:
 		_focus_scan = 0.3
 		var p := Game.player as Unit
@@ -454,8 +553,8 @@ func _build_pause(root: Control) -> void:
 	var c := make_label(controls_text(), 16, Color(0.9, 0.85, 0.8), 4)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(c)
-	for b in [make_button("Resume", _resume), make_button("Restart Battle", _restart),
-			make_button("Quit to Main Menu", _to_menu)]:
+	for b in [make_button("Resume", _resume), make_button("Settings", _open_settings),
+			make_button("Restart Battle", _restart), make_button("Quit to Main Menu", _to_menu)]:
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(b)
 
@@ -466,13 +565,22 @@ static func controls_text() -> String:
 		"Attack: Left Mouse / J / (X)      Charge Attack: Right Mouse / K / (Y)",
 		"Charge after N attacks = a different finisher (C1 - C6)",
 		"Fury (Musou) attack when the orange bar is full: Q / Middle Mouse / (B)",
-		"Dodge: Space / Shift / (A)      Pause: Esc / P / Start",
+		"Dodge: Space / Shift / (A)      Lock-on (officers first): Tab / F / (LB)      Pause: Esc / P / Start",
 	])
+
+
+func _open_settings() -> void:
+	var sp := SettingsPanel.new()
+	pause_layer.get_parent().add_child(sp)
+	sp.closed.connect(func(): (pause_layer.get_child(0).get_child(3) as Button).grab_focus())
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if end_layer != null:
 		return
+	for c in pause_layer.get_parent().get_children():
+		if c is SettingsPanel:
+			return
 	if event.is_action_pressed("pause"):
 		if pause_layer.visible:
 			_resume()

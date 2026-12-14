@@ -4,10 +4,13 @@ extends Unit
 ## attack at once (melee tokens), riflemen keep their distance and shoot,
 ## shield troopers block frontal blows, officers guard and combo, and
 ## Grand Marshal Vorn has super armor, a poise meter and phase changes.
+## Flamethrower troopers spray burning cones (their fuel tanks explode when
+## they fall) and snipers on the watchtowers aim with a visible laser before
+## they fire - strike the tower to bring them down.
 
 signal phase_changed(enemy: Enemy, phase: int)
 
-enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS }
+enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS, FLAMER, SNIPER }
 
 var kind := Kind.GRUNT
 var target: Unit
@@ -30,8 +33,15 @@ var _ring_r := 4.0
 var _strafe := 1.0
 var _guard_t := 0.0
 var _charge_t := 0.0
-var passive := 0   # battle over: 1 = flee in panic, 2 = cheer (Mara has fallen)
+var passive := 0   # battle over: 1 = flee in panic, 2 = cheer (the hero has fallen)
 var _flee_dir := Vector3.ZERO
+var _jet: CPUParticles3D       # flamethrower
+var _jet_light: OmniLight3D
+var _flame_tick := 0.0
+var _laser: MeshInstance3D     # sniper
+var _laser_mat: StandardMaterial3D
+var _glint: MeshInstance3D
+var _aim_point := Vector3.ZERO
 
 
 func configure(k: int) -> Enemy:
@@ -83,6 +93,24 @@ func configure(k: int) -> Enemy:
 			leash = 200.0
 			attack_set = ["attack", "attack2", "attack3"]
 			drop_chance = 0.0
+		Kind.FLAMER:
+			model_name = "flamer"
+			max_hp = 130.0
+			move_speed = 3.9
+			damage = 6.0  # per flame tick (every 0.15 s)
+			weight = 1.7
+			aggro_range = 20.0
+			attack_set = ["flame"]
+			drop_chance = 0.15
+		Kind.SNIPER:
+			model_name = "sniper"
+			max_hp = 45.0
+			move_speed = 4.0
+			damage = 55.0
+			aggro_range = 52.0
+			leash = 100.0
+			attack_set = ["shoot"]
+			drop_chance = 0.2
 	damage *= Game.difficulty
 	return self
 
@@ -92,6 +120,64 @@ func _ready() -> void:
 	home = global_position
 	if kind == Kind.BOSS:
 		model.scale = Vector3.ONE  # model is already built at 1.32x
+	elif kind == Kind.FLAMER:
+		_jet = Fx.make_flame_jet(5.5)
+		_jet.position = Vector3(-0.15, 1.2, 1.0)
+		add_child(_jet)
+		_jet_light = OmniLight3D.new()
+		_jet_light.light_color = Color(1.0, 0.5, 0.15)
+		_jet_light.light_energy = 0.0
+		_jet_light.omni_range = 7.0
+		_jet_light.position = Vector3(0, 1.4, 2.5)
+		add_child(_jet_light)
+	elif kind == Kind.SNIPER:
+		_laser = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.035, 0.035, 1.0)
+		_laser.mesh = bm
+		_laser_mat = StandardMaterial3D.new()
+		_laser_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_laser_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_laser_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_laser_mat.albedo_color = Color(1.0, 0.1, 0.05, 0.5)
+		_laser.material_override = _laser_mat
+		_laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_laser.top_level = true
+		_laser.visible = false
+		if _glint:
+			_glint.visible = false
+		add_child(_laser)
+		# the scope glints while the sniper aims, so the shooter can be spotted from afar
+		_glint = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.9, 0.9)
+		_glint.mesh = q
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		gm.no_depth_test = true
+		var tex := GradientTexture2D.new()
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1.0, 0.95, 0.85, 1.0))
+		gr.set_color(1, Color(1.0, 0.2, 0.1, 0.0))
+		tex.gradient = gr
+		gm.albedo_texture = tex
+		_glint.material_override = gm
+		_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_glint.position = Vector3(0, 1.62, 0.5)
+		_glint.visible = false
+		add_child(_glint)
+
+
+## Puts a sniper on a watchtower platform.
+func perch(height: float) -> void:
+	ground_y = height
+	position.y = height
 
 
 func max_attackers() -> int:
@@ -129,6 +215,8 @@ func _passive(delta: float) -> void:
 	_release()
 	if not state in [State.IDLE, State.MOVE, State.GUARD]:
 		return
+	if ground_y > 0.0:
+		ground_y = 0.0  # snipers climb down
 	if passive == 2 or Game.player == null:
 		state = State.GUARD
 		play("cheer" if has_anim("cheer") else "idle", 0.3)
@@ -224,6 +312,10 @@ func _decide(delta: float) -> void:
 			_rifle(d, to, delta)
 		Kind.BOSS:
 			_boss(d, to, delta)
+		Kind.FLAMER:
+			_flamer(d, to, delta)
+		Kind.SNIPER:
+			_sniper(d, to, delta)
 		_:
 			_melee(d, to, delta)
 
@@ -284,6 +376,43 @@ func _rifle(d: float, to: Vector3, delta: float) -> void:
 		move_dir = to.normalized().cross(Vector3.UP) * 0.3 * _strafe
 
 
+func _flamer(d: float, to: Vector3, delta: float) -> void:
+	if d > 4.8:
+		nav_move(target.global_position, 1.0, delta)
+		face(move_dir, 8.0, delta)
+	elif cooldown <= 0.0:
+		face_now(to)
+		start_attack("flame")
+		cooldown = randf_range(2.2, 3.6)
+	else:
+		face(to, 6.0, delta)
+		move_dir = to.normalized().cross(Vector3.UP) * 0.35 * _strafe
+
+
+func _sniper(d: float, to: Vector3, delta: float) -> void:
+	face(to, 5.0, delta)
+	if ground_y > 1.0:  # on a watchtower: never moves, only aims and fires
+		if cooldown <= 0.0 and d < 55.0 and _line_of_sight(target):
+			start_attack("shoot", 0.45)
+			cooldown = randf_range(3.5, 5.5)
+		return
+	if d < 9.0:
+		move_dir = -to.normalized() * 0.8
+	elif d > 32.0 or not _line_of_sight(target):
+		nav_move(target.global_position, 1.0, delta)
+		face(move_dir, 8.0, delta)
+	elif cooldown <= 0.0:
+		start_attack("shoot", 0.55)
+		cooldown = randf_range(4.0, 6.0)
+
+
+func _line_of_sight(u: Unit) -> bool:
+	var from := global_position + Vector3(0, 1.6, 0)
+	var to := u.global_position + Vector3(0, 1.2, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
 func _boss(d: float, to: Vector3, delta: float) -> void:
 	face(to, 5.0, delta)
 	if cooldown > 0.0:
@@ -310,6 +439,12 @@ func _attack_control(delta: float) -> void:
 	extra_vel = Vector3.ZERO
 	var t := attack_t()
 	var first_hit := float(attack_hits[0]) if attack_hits.size() > 0 else attack_len
+	if kind == Kind.FLAMER and attack_name == "flame":
+		_flame_control(t, delta)
+		return
+	if kind == Kind.SNIPER and attack_name == "shoot":
+		_aim_control(t, first_hit, delta)
+		return
 	if target and is_instance_valid(target) and t < first_hit - 0.15:
 		face(flat_to(target.global_position), 4.0 if kind != Kind.BOSS else 3.0, delta)
 	if kind == Kind.BOSS and attack_name == "attack2" and _charge_t > 0.0 and target:
@@ -322,9 +457,81 @@ func _attack_control(delta: float) -> void:
 		extra_vel = forward() * 3.0
 
 
+func _flame_control(t: float, delta: float) -> void:
+	var spraying := t > 0.45 and t < 2.05
+	if target and is_instance_valid(target):
+		face(flat_to(target.global_position), 1.5, delta)  # slow sweep after the target
+	if spraying and not _jet.emitting:
+		Sfx.play("whoosh_super", global_position + Vector3(0, 1.2, 0), -6.0, 0.55, 0.1, 0.2)
+	_jet.emitting = spraying
+	_jet_light.light_energy = randf_range(2.0, 3.2) if spraying else 0.0
+	if not spraying:
+		return
+	_flame_tick -= delta
+	if _flame_tick <= 0.0:
+		_flame_tick = 0.15
+		Combat.melee(self, {"radius": 5.6, "arc": 46, "offset": 0.0, "damage": damage, "kind": "burn",
+			"force": 1.0, "spark": Color(1.0, 0.45, 0.1)})
+
+
+func _aim_control(t: float, hit_t: float, delta: float) -> void:
+	# the laser tracks the target until shortly before the shot - dodge then!
+	if target and is_instance_valid(target) and not target.dead and t < hit_t - 0.12:
+		_aim_point = target.global_position + Vector3(0, 1.1, 0)
+		face(flat_to(target.global_position), 6.0, delta)
+	if _laser == null or t >= hit_t or _aim_point == Vector3.ZERO:
+		if _laser:
+			_laser.visible = false
+			if _glint:
+				_glint.visible = false
+		return
+	var muzzle := _muzzle()
+	var dist := muzzle.distance_to(_aim_point)
+	if dist < 0.5:
+		return
+	_laser.visible = true
+	if _glint:
+		_glint.visible = true
+	_laser.global_transform = Transform3D(Basis.IDENTITY, (muzzle + _aim_point) * 0.5)
+	_laser.look_at((muzzle + _aim_point) * 0.5 + (_aim_point - muzzle), Vector3.UP)
+	_laser.scale = Vector3(1, 1, dist)
+	var k := clampf(t / hit_t, 0.0, 1.0)
+	var blink := 1.0 if k < 0.8 else (0.4 + 0.6 * float(int(t * 30.0) % 2))
+	_laser_mat.albedo_color = Color(1.0, 0.12, 0.05, (0.15 + 0.7 * k) * blink)
+	if _glint:
+		_glint.scale = Vector3.ONE * (0.5 + 0.7 * k) * (0.6 + 0.4 * blink)
+
+
+func _muzzle() -> Vector3:
+	return global_position + Vector3(0, 1.52, 0) + forward() * 1.15
+
+
+func _snipe() -> void:
+	if _laser:
+		_laser.visible = false
+		if _glint:
+			_glint.visible = false
+	if _aim_point == Vector3.ZERO:
+		return
+	var muzzle := _muzzle()
+	var b := Projectile.new()
+	b.team = team
+	b.damage = damage * Game.morale_mult(team)
+	b.kind = "heavy"
+	b.source = self
+	get_parent().add_child(b)
+	b.launch(muzzle, (_aim_point - muzzle).normalized() * 95.0)
+	Fx.muzzle_flash(muzzle)
+	Sfx.play("gunshot", muzzle, 2.0, 0.7, 0.05, 0.05)
+	_aim_point = Vector3.ZERO
+
+
 func _on_attack_hit(n: String, _i: int) -> void:
 	if n == "shoot":
-		_fire()
+		if kind == Kind.SNIPER:
+			_snipe()
+		else:
+			_fire()
 		return
 	var p := {"radius": 2.4, "arc": 90, "offset": 0.8, "damage": damage, "kind": "light", "force": 3.0}
 	match kind:
@@ -366,7 +573,7 @@ func _fire() -> void:
 	aim += Vector3(randf_range(-0.6, 0.6), randf_range(-0.2, 0.3), randf_range(-0.6, 0.6))
 	var b := Projectile.new()
 	b.team = team
-	b.damage = damage
+	b.damage = damage * Game.morale_mult(team)
 	b.source = self
 	get_parent().add_child(b)
 	b.launch(muzzle, (aim - muzzle).normalized() * 42.0)
@@ -376,8 +583,24 @@ func _fire() -> void:
 
 func _on_attack_end(_n: String) -> void:
 	extra_vel = Vector3.ZERO
+	_stop_weapons()
 	_release()
 	_to_idle()
+
+
+func _interrupt() -> void:
+	super._interrupt()
+	_stop_weapons()
+
+
+func _stop_weapons() -> void:
+	if _jet:
+		_jet.emitting = false
+		_jet_light.light_energy = 0.0
+	if _laser:
+		_laser.visible = false
+		if _glint:
+			_glint.visible = false
 
 
 # --- reactions ------------------------------------------------------------------------------------
@@ -429,6 +652,11 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 func _on_damaged(h: Dictionary) -> void:
 	if not aggro:
 		alert()
+	if ground_y > 1.0:  # struck off the watchtower
+		ground_y = 0.0
+		var d: Vector3 = h.get("dir", -forward())
+		_launch(d, 4.0, 5.0)
+		Game.say("A sniper tumbles from the watchtower!", Game.COL_INFO)
 	if h.get("source") is Unit and h.get("source") != target and kind != Kind.BOSS and randf() < 0.5:
 		_release()
 		target = h.get("source")
@@ -474,6 +702,8 @@ func _on_death(h: Dictionary) -> void:
 		Game.add_ko()
 	Sfx.play("death", global_position + Vector3(0, 1.4, 0), -5.0 if kind != Kind.BOSS else 2.0,
 			1.0 if kind != Kind.BOSS else 0.75, 0.1, 0.12)
+	if kind == Kind.FLAMER:
+		_tank_explodes()
 	if randf() < drop_chance:
 		var pk := Pickup.new()
 		pk.kind = "ration" if kind == Kind.OFFICER or randf() < 0.6 else "banner"
@@ -481,3 +711,15 @@ func _on_death(h: Dictionary) -> void:
 		pk.global_position = Vector3(global_position.x, 0.0, global_position.z)
 	if named and kind == Kind.OFFICER:
 		Game.say("%s has been defeated!" % display_name, Game.COL_GOOD)
+		Game.add_morale(8.0)
+
+
+## A fallen flamethrower trooper's fuel tanks go up and take his comrades with them.
+func _tank_explodes() -> void:
+	await get_tree().create_timer(0.35, false).timeout
+	if not is_instance_valid(self):
+		return
+	var p := global_position
+	Fx.explosion(p, 0.7)
+	var src: Unit = Game.player if is_instance_valid(Game.player) else null
+	Combat.blast(src, p, 4.5, 80.0, "blast", 7.0, 7.0)

@@ -1,0 +1,134 @@
+extends Node
+## Player settings: audio volumes, mouse, graphics quality, window mode and
+## gameplay options. Saved to user://settings.cfg and applied on start.
+
+signal changed
+
+const PATH := "user://settings.cfg"
+const QUALITY_NAMES := ["Low", "Medium", "High"]
+
+var music_volume := 0.8      # 0..1
+var sfx_volume := 0.9        # 0..1
+var mouse_sensitivity := 1.0 # multiplier, 0.2..3.0
+var invert_y := false
+var quality := 2             # 0 low, 1 medium, 2 high
+var fullscreen := false
+var damage_numbers := true
+
+var _bus_music := -1
+var _bus_sfx := -1
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_buses()
+	load_settings()
+	apply()
+
+
+func _setup_buses() -> void:
+	for n in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(n) == -1:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, n)
+			AudioServer.set_bus_send(i, "Master")
+	_bus_music = AudioServer.get_bus_index("Music")
+	_bus_sfx = AudioServer.get_bus_index("SFX")
+
+
+func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(PATH) != OK:
+		return
+	music_volume = clampf(float(cf.get_value("audio", "music", music_volume)), 0.0, 1.0)
+	sfx_volume = clampf(float(cf.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
+	mouse_sensitivity = clampf(float(cf.get_value("input", "mouse_sensitivity", mouse_sensitivity)), 0.2, 3.0)
+	invert_y = bool(cf.get_value("input", "invert_y", invert_y))
+	quality = clampi(int(cf.get_value("video", "quality", quality)), 0, 2)
+	fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
+	damage_numbers = bool(cf.get_value("gameplay", "damage_numbers", damage_numbers))
+	Game.character = String(cf.get_value("gameplay", "character", Game.character))
+	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
+
+
+func save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("audio", "music", music_volume)
+	cf.set_value("audio", "sfx", sfx_volume)
+	cf.set_value("input", "mouse_sensitivity", mouse_sensitivity)
+	cf.set_value("input", "invert_y", invert_y)
+	cf.set_value("video", "quality", quality)
+	cf.set_value("video", "fullscreen", fullscreen)
+	cf.set_value("gameplay", "damage_numbers", damage_numbers)
+	cf.set_value("gameplay", "character", Game.character)
+	cf.set_value("gameplay", "difficulty", Game.difficulty)
+	cf.save(PATH)
+
+
+func apply() -> void:
+	_apply_audio()
+	Game.mouse_sensitivity = mouse_sensitivity
+	Game.invert_y = invert_y
+	_apply_window()
+	apply_graphics()
+	changed.emit()
+
+
+func _apply_audio() -> void:
+	for pair in [[_bus_music, music_volume], [_bus_sfx, sfx_volume]]:
+		var bus: int = pair[0]
+		var v: float = pair[1]
+		if bus < 0:
+			continue
+		AudioServer.set_bus_mute(bus, v <= 0.001)
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(v, 0.001)))
+
+
+func _apply_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != want:
+		DisplayServer.window_set_mode(want)
+
+
+## Applies the quality preset to the viewport and to every node in the
+## "world_env" (WorldEnvironment) and "sun" (DirectionalLight3D) groups.
+func apply_graphics() -> void:
+	var vp := get_tree().root
+	# FXAA exists only in the Forward+ and Mobile renderers
+	var fxaa := Viewport.SCREEN_SPACE_AA_DISABLED
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		fxaa = Viewport.SCREEN_SPACE_AA_FXAA
+	match quality:
+		0:
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.screen_space_aa = fxaa
+			vp.scaling_3d_scale = 0.75
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+		1:
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.screen_space_aa = fxaa
+			vp.scaling_3d_scale = 1.0
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+		_:
+			vp.msaa_3d = Viewport.MSAA_2X
+			vp.screen_space_aa = fxaa
+			vp.scaling_3d_scale = 1.0
+			RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	for we in get_tree().get_nodes_in_group("world_env"):
+		var env: Environment = (we as WorldEnvironment).environment
+		if env == null:
+			continue
+		env.ssao_enabled = quality >= 2
+		env.glow_enabled = quality >= 1
+		env.ssil_enabled = false
+	for s in get_tree().get_nodes_in_group("sun"):
+		var sun := s as DirectionalLight3D
+		sun.shadow_enabled = true
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality == 0 \
+				else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = [45.0, 70.0, 90.0][quality]
+	for p in get_tree().get_nodes_in_group("quality_particles"):
+		(p as CPUParticles3D).amount = maxi(8, int(p.get_meta("base_amount", p.amount) * [0.4, 0.7, 1.0][quality]))

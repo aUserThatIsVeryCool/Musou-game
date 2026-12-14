@@ -1,11 +1,16 @@
 class_name Combat
 ## Hit queries shared by the player, enemies and allies.
 
+## Number of critical hits the last melee() call landed (player only).
+static var last_crits := 0
+
 
 ## Melee strike in an arc in front of `attacker` (or a full circle).
 ## p: radius, arc (degrees), offset (center pushed forward), damage, kind,
 ##    force, lift, height, guard_break, radial (knock away from the attacker
 ##    instead of along its facing), spark (Color)
+## The player's blows can be critical hits (Player.crit_chance) and show damage
+## numbers; everybody else's damage is scaled by battle morale.
 ## Returns the number of targets that took damage.
 static func melee(attacker: Unit, p: Dictionary) -> int:
 	var fwd := attacker.forward()
@@ -17,6 +22,10 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 	var radial: bool = p.get("radial", false)
 	var spark: Color = p.get("spark", Color(1.0, 0.65, 0.3))
 	var landed := 0
+	last_crits = 0
+	var is_player := attacker == Game.player
+	var crit_chance: float = float(attacker.get("crit_chance")) if is_player else 0.0
+	var mult := 1.0 if is_player else Game.morale_mult(attacker.team)
 	var targets := Game.units_near(center, r + 1.0, -1, attacker.team)
 	for u in targets:
 		var to: Vector3 = u.global_position - origin
@@ -28,12 +37,16 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		if half_arc < PI - 0.01 and to.length() > 0.6:
 			if fwd.angle_to(to.normalized()) > half_arc:
 				continue
-		if absf(u.global_position.y - origin.y) > height:
+		# soldiers perched on watchtowers can be knocked down by striking the tower
+		if absf(u.global_position.y - origin.y) > height and not u.ground_y > 1.0:
 			continue
 		var dir := to.normalized() if to.length() > 0.2 else fwd
 		if not radial:
 			dir = (dir + fwd * 1.5).normalized()
-		var dmg: float = float(p.get("damage", 20.0)) * randf_range(0.9, 1.1)
+		var dmg: float = float(p.get("damage", 20.0)) * randf_range(0.9, 1.1) * mult
+		var crit: bool = is_player and u.team != Game.TEAM_NEUTRAL and randf() < crit_chance
+		if crit:
+			dmg *= 1.8
 		var h := {
 			"damage": dmg, "kind": p.get("kind", "light"), "dir": dir,
 			"force": p.get("force", 3.0), "lift": p.get("lift", 7.0), "source": attacker,
@@ -43,7 +56,13 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		var at: Vector3 = u.global_position + Vector3(0, 1.1, 0)
 		if res > 0:
 			landed += 1
-			Fx.hit_spark(at, spark, h.kind != "light")
+			if crit:
+				last_crits += 1
+				Fx.crit_burst(at)
+			else:
+				Fx.hit_spark(at, spark, h.kind != "light")
+			if is_player:
+				Fx.damage_number(at, dmg, crit)
 		elif res < 0:
 			Fx.hit_spark(at, Color(0.8, 0.9, 1.0), false)
 			Sfx.play("clang", at, -3.0)
@@ -66,4 +85,6 @@ static func blast(source: Unit, pos: Vector3, radius: float, damage: float, kind
 		}
 		if u.take_hit(h) > 0:
 			landed += 1
+			if source == Game.player and u.team != Game.TEAM_NEUTRAL:
+				Fx.damage_number(u.global_position + Vector3(0, 1.1, 0), h.damage)
 	return landed
