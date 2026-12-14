@@ -261,6 +261,7 @@ func _run() -> void:
 		if battle.captured == 2 and not events_tested:
 			events_tested = true
 			await _test_counterattack()
+			await _test_refill_and_regen()
 			await _test_convoy()
 			await _test_apc()
 	for o in battle.outposts:  # anything lost to a counterattack is taken back
@@ -414,6 +415,62 @@ func _test_counterattack() -> void:
 			await shot("outpost_retaken_hud")
 	log_line("counterattack: %d attackers, outpost team=%d after %.1fs (60%% at %.1fs) captured=%d lost=%d morale=%.1f" % [
 		squad.size(), o.team, Game.battle_time - t0, mid, battle.captured, battle.outposts_lost, Game.morale])
+
+
+## Quiet outposts replace their fallen men, and the hero heals out of combat.
+func _test_refill_and_regen() -> void:
+	var pl := Game.player as Player
+	var ours: Outpost = null
+	var theirs: Outpost = null
+	for o in battle.outposts:
+		if o.team == Game.TEAM_REBEL and ours == null:
+			ours = o
+		elif o.team == Game.TEAM_REGIME and o.strength < o.strength_max and theirs == null:
+			theirs = o
+	if ours == null:
+		log_line("refill: no liberated outpost to test")
+		return
+	# the hero rests at the rebels' camp, away from the fighting (soldiers hunt the hero, so resting
+	# next to the outpost would draw them to it)
+	for e in Game.units_near(ours.global_position, 40.0, Game.TEAM_REGIME):
+		kill(e)
+	for e in Game.units_near(Game.level.player_start, 40.0, Game.TEAM_REGIME):
+		kill(e)
+	teleport(Game.level.player_start, 0.0)
+	var dead_guards := 0
+	for g in ours.guards.duplicate():
+		if dead_guards < 2 and is_instance_valid(g) and not g.dead:
+			kill(g)
+			dead_guards += 1
+	pl.hp = pl.max_hp * 0.6
+	pl.hp_changed.emit(pl.hp, pl.max_hp)
+	pl.calm_t = 0.0
+	var hp0 := pl.hp
+	var s0: int = theirs.strength if theirs else 0
+	await wait(2.0)
+	log_line("refill start: %s guards=%d missing=%d | %s strength=%d/%d (hero %.0f m away) | hp=%.0f" % [
+		ours.title, ours._live_guards().size(), ours.missing(), theirs.title if theirs else "-", s0,
+		theirs.strength_max if theirs else 0, pl.global_position.distance_to(theirs.global_position) if theirs else 0.0,
+		pl.hp])
+	await wait(5.0)
+	log_line("regen at 7 s: regenerating=%s hp=%.0f (was %.0f)" % [pl.regenerating, pl.hp, hp0])
+	await wait(8.0)
+	log_line("regen at 15 s: regenerating=%s hp=%.0f (+%.0f)" % [pl.regenerating, pl.hp, pl.hp - hp0])
+	await wait(22.0)
+	log_line("refill after 37 s: %s guards=%d missing=%d refilling=%s | %s strength=%d (+%d) refilling=%s" % [
+		ours.title, ours._live_guards().size(), ours.missing(), ours.refilling, theirs.title if theirs else "-",
+		theirs.strength if theirs else 0, (theirs.strength - s0) if theirs else 0, theirs.refilling if theirs else false])
+	await shot("refill_regen")
+	# a soldier close by keeps the hero in combat
+	var e := Enemy.new().configure(Enemy.Kind.GRUNT)
+	e.position = pl.global_position + Vector3(3, 0, 0)
+	battle.units_root.add_child(e)
+	pl.hp = pl.max_hp * 0.7
+	await wait(1.0)
+	var h1 := pl.hp
+	await wait(2.0)
+	log_line("regen with a foe 3 m away: regenerating=%s hp change=%.0f" % [pl.regenerating, pl.hp - h1])
+	kill(e)
 
 
 func _test_convoy() -> void:

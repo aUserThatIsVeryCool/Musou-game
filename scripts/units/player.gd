@@ -9,10 +9,14 @@ extends Unit
 
 signal fury_changed(value: float, max_value: float)
 signal hp_changed(value: float, max_value: float)
+signal regen_changed(on: bool)
 signal lock_changed(target: Unit)
 signal sub_changed(selected: String, counts: Dictionary)
 
 const FURY_MAX := 100.0
+const CALM_DELAY := 7.0      # seconds out of combat before wounds start to close
+const REGEN_RATE := 0.02     # share of max HP healed per second once fully recovering
+const CALM_RADIUS := 9.0     # a hostile soldier this close keeps you in combat
 const LOCK_RANGE := 32.0
 
 ## Character sheets (see Game.character).
@@ -211,6 +215,9 @@ var _sheet: Dictionary = {}
 var combo_step := 0
 var queued := ""
 var fury := 0.0
+var calm_t := 0.0            # time since the last blow given or taken (or a foe close by)
+var regenerating := false
+var _calm_scan := 0.0
 var trail: WeaponTrail
 var trail_l: WeaponTrail
 var subs: Dictionary = {}
@@ -338,6 +345,7 @@ func _tick(delta: float) -> void:
 		_wish *= 0.65   # tear gas: coughing, half blind
 	aura.emitting = fury >= FURY_MAX or attack_name == "musou" and state == State.ATTACK
 	_aura_sparks.emitting = aura.emitting
+	_recover(delta)
 	_update_lock()
 
 	var can_act := state in [State.IDLE, State.MOVE]
@@ -699,7 +707,30 @@ func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 	super._react(kind, dir, h)
 
 
+## Out of combat for a while (no blow given or taken, no hostile soldier close by), wounds
+## slowly close: healing starts gently after CALM_DELAY and reaches REGEN_RATE within 3 s.
+func _recover(delta: float) -> void:
+	calm_t += delta
+	if state in [State.ATTACK, State.HIT, State.AIR, State.DOWN, State.GUARD]:
+		calm_t = 0.0
+	_calm_scan -= delta
+	if _calm_scan <= 0.0:
+		_calm_scan = 0.4
+		for u in Game.units_near(global_position, CALM_RADIUS, Game.TEAM_REGIME):
+			if is_instance_valid(u) and not u.dead and u is Enemy and (u as Enemy).passive == 0:
+				calm_t = 0.0
+				break
+	var was := regenerating
+	regenerating = not dead and calm_t >= CALM_DELAY and hp < max_hp
+	if regenerating:
+		var ramp := clampf((calm_t - CALM_DELAY) / 3.0, 0.2, 1.0)
+		heal(max_hp * REGEN_RATE * ramp * delta)
+	if was != regenerating:
+		regen_changed.emit(regenerating)
+
+
 func _on_damaged(h: Dictionary) -> void:
+	calm_t = 0.0
 	var dmg: float = h.get("damage", 0.0)
 	Game.damage_taken += dmg
 	add_fury(dmg * 0.06)

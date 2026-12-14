@@ -94,6 +94,10 @@ A pouch of four throwables, refilled by green supply crates that fallen officers
 You lose if your fighter falls. Explosive barrels are scattered around the city; hit one to blow up the
 soldiers around it.
 
+**Catching your breath:** after 7 seconds out of combat (no blow given or taken and no enemy soldier within
+9 m) your fighter starts to heal, slowly at first and then 2 % of their health per second. The health bar
+glows a lighter green with a "+" while this happens.
+
 **Watchtowers can be brought down.** Hack at a tower's legs (or blow up a barrel next to it): it sways, leans
 further with every blow, then creaks and topples like a felled tree. Whoever stands on the platform falls
 with it and doesn't get up again, the rank-and-file soldiers where it lands are crushed (officers and bosses
@@ -116,6 +120,12 @@ and no sniper is posted there again.
   and the minimap blinks it.
 - **Counterattacks:** from time to time an officer leads a squad from the nearest street entrance against
   a liberated outpost far from you. Kill the officer to repel it.
+- **Outposts replace their fallen men** (in every stage with outposts). Once nobody has attacked an outpost
+  for 10 seconds, whoever holds it fills the gaps: the Directorate sends out a soldier every 5 seconds until
+  the outpost is back at full strength, and a volunteer takes over an empty rebel sandbag post every 12
+  seconds. The HUD shows "reinforcing" / "NEW SENTRIES". An outpost you are fighting at (you within 55 m,
+  or soldiers of the other side within 16 m) gets no one back, and neither does one whose commander has
+  already come out. So if you leave an outpost half-beaten, it will be stronger when you return.
 
 ### A living city
 

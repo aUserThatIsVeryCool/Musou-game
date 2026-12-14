@@ -7,6 +7,9 @@ extends Node3D
 ## A liberated outpost can be lost again: while Directorate troops near it outnumber
 ## its defenders, the uprising's hold on it ("control") drains; at zero the regime's
 ## flag goes back up and the attackers become its new garrison.
+##
+## Whoever holds an outpost slowly replaces its fallen men while nobody is attacking it:
+## the regime refills its garrison (and its strength), the uprising its sentries.
 
 signal captured(outpost: Outpost)
 signal status_changed(outpost: Outpost)
@@ -14,6 +17,11 @@ signal lost(outpost: Outpost)
 
 const CONTEST_RADIUS := 13.0
 const CONTEST_STEP := 0.4
+const QUIET_DELAY := 10.0       # seconds without a threat before fallen men are replaced
+const REGIME_REFILL := 5.0      # seconds per Directorate soldier
+const REBEL_REFILL := 12.0      # seconds per rebel sentry
+const GARRISON_IDLE := 9        # soldiers standing about a quiet Directorate outpost
+const THREAT_RADIUS := 16.0     # foes this close count as an attack (just outside the contest ring)
 
 var id := ""
 var title := ""
@@ -37,6 +45,10 @@ var contested := false      # Directorate troops outnumber the defenders right n
 var attackers := 0          # Directorate soldiers inside the contest radius
 var _contest_t := 0.0
 var _warned := 0            # 0 = quiet, 1 = "being retaken" said, 2 = "about to fall" said
+var quiet_t := 0.0          # how long nobody has threatened the outpost
+var refilling := false      # fallen men are being replaced right now
+var _refill_tick := 0.0
+var _refill_t := 0.0
 
 
 func setup(data: Dictionary, root: Node3D) -> Outpost:
@@ -109,6 +121,7 @@ func _spawn_one(k: int, pos: Vector3, aggro: bool) -> Enemy:
 
 
 func _physics_process(delta: float) -> void:
+	_refill(delta)
 	if team == Game.TEAM_REBEL:
 		_hold(delta)
 		return
@@ -131,6 +144,118 @@ func _physics_process(delta: float) -> void:
 	_squad += 1
 	for i in mini(budget, randi_range(3, 5)):
 		_spawn_one(_pick_kind(), door + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), true)
+
+
+# --- replacing fallen men --------------------------------------------------------------------
+
+## Fallen men come back one by one while the outpost is left in peace: for the regime no rebel
+## within THREAT_RADIUS and the hero not close enough to draw out its squads, and the commander
+## not yet called out; for the uprising no Directorate soldier within THREAT_RADIUS.
+func _refill(delta: float) -> void:
+	_refill_tick -= delta
+	if _refill_tick > 0.0:
+		return
+	var step := 0.5
+	_refill_tick = step
+	if Game.cinematic or (Game.battle and Game.battle.ended):
+		return
+	var was := refilling
+	if _threatened():
+		quiet_t = 0.0
+		_refill_t = 0.0
+		refilling = false
+	else:
+		quiet_t += step
+		refilling = quiet_t >= QUIET_DELAY and missing() > 0
+		if refilling:
+			_refill_t -= step
+			if _refill_t <= 0.0:
+				_refill_t = REGIME_REFILL if team == Game.TEAM_REGIME else REBEL_REFILL
+				if team == Game.TEAM_REGIME:
+					_reinforce_regime()
+				elif team == Game.TEAM_REBEL:
+					_reinforce_rebels()
+	if was != refilling:
+		status_changed.emit(self)
+
+
+func _threatened() -> bool:
+	if team == Game.TEAM_REGIME:
+		if commander_spawned:
+			return true
+		var pl := Game.player as Unit
+		if pl and is_instance_valid(pl) and not pl.dead and global_position.distance_to(pl.global_position) < 55.0:
+			return true
+		for u in Game.units_near(global_position, THREAT_RADIUS, Game.TEAM_REBEL):
+			if is_instance_valid(u) and not u.dead:
+				return true
+		return false
+	if contested:
+		return true
+	for u in Game.units_near(global_position, THREAT_RADIUS, Game.TEAM_REGIME):
+		if is_instance_valid(u) and not u.dead and u is Enemy and (u as Enemy).passive == 0:
+			return true
+	return false
+
+
+## Men the holder of the outpost is short of: lost strength for the regime, empty sandbag posts
+## for the uprising.
+func missing() -> int:
+	if team == Game.TEAM_REGIME:
+		return maxi(strength_max - strength, GARRISON_IDLE - garrison.size() if garrison.size() < strength else 0)
+	if team == Game.TEAM_REBEL:
+		return _guard_posts().size() - _live_guards().size()
+	return 0
+
+
+## One soldier marches out of the barracks door to his post; the outpost's strength grows back.
+func _reinforce_regime() -> void:
+	if strength < strength_max:
+		strength += 1
+	if garrison.size() < GARRISON_IDLE and garrison.size() < strength:
+		var e := _spawn_one(_pick_kind(), _door(), false)
+		e.home = global_position + _ring(4.0, 11.0)
+	status_changed.emit(self)
+
+
+## A volunteer from the liberated district takes over an empty sentry post.
+func _reinforce_rebels() -> void:
+	var live := _live_guards()
+	guards = live
+	for post in _guard_posts():
+		var at: Vector3 = global_position + post[0]
+		if live.any(func(g): return g.home.distance_to(at) < 0.5):
+			continue
+		_add_guard(post, global_position + _ring(2.0, 4.0))
+		break
+	status_changed.emit(self)
+
+
+func _door() -> Vector3:
+	var side := -1.0 if global_position.x < 0.0 else 1.0
+	return global_position + Vector3(side * 9.0, 0, randf_range(-6.0, 6.0))
+
+
+## The sandbag posts of a liberated outpost: (offset, direction the sentry looks).
+func _guard_posts() -> Array:
+	var sx := -1.0 if global_position.x < 0.0 else 1.0
+	return [[Vector3(-sx * 10.7, 0, 6), Vector3(-sx, 0, 0)], [Vector3(-sx * 10.7, 0, -6), Vector3(-sx, 0, 0)],
+		[Vector3(1.5, 0, 11.6), Vector3(0, 0, 1)], [Vector3(-2.0, 0, 11.4), Vector3(0, 0, 1)]]
+
+
+func _live_guards() -> Array:
+	return guards.filter(func(g): return is_instance_valid(g) and not g.dead)
+
+
+func _add_guard(post: Array, from: Vector3) -> Ally:
+	var g := Ally.new()
+	g.guard_home = true
+	g.guard_dir = post[1]
+	g.position = from
+	units_root.add_child(g)
+	g.home = global_position + post[0]
+	guards.append(g)
+	return g
 
 
 func _on_unit_died(u: Unit) -> void:
@@ -191,17 +316,11 @@ func _liberate() -> void:
 		a.position = global_position + _ring(3.0, 7.0)
 		units_root.add_child(a)
 	var sx := -1.0 if global_position.x < 0.0 else 1.0
-	var posts := [[Vector3(-sx * 10.7, 0, 6), Vector3(-sx, 0, 0)], [Vector3(-sx * 10.7, 0, -6), Vector3(-sx, 0, 0)],
-		[Vector3(1.5, 0, 11.6), Vector3(0, 0, 1)], [Vector3(-2.0, 0, 11.4), Vector3(0, 0, 1)]]
-	guards = guards.filter(func(g): return is_instance_valid(g) and not g.dead)
+	var posts := _guard_posts()
+	guards = _live_guards()
 	for i in range(guards.size(), posts.size()):
-		var g := Ally.new()
-		g.guard_home = true
-		g.guard_dir = posts[i][1]
-		g.position = global_position + _ring(3.0, 6.0)
-		units_root.add_child(g)
-		g.home = global_position + posts[i][0]
-		guards.append(g)
+		_add_guard(posts[i], global_position + _ring(3.0, 6.0))
+	quiet_t = 0.0
 	if not is_instance_valid(_post_flag):
 		_post_flag = Game.level.place("flag_rebel", global_position + Vector3(-sx * 12.4, 0, 0), 90.0 * sx, false)
 		_post_flag.scale = Vector3(0.7, 0.7, 0.7)
@@ -279,6 +398,7 @@ func recapture(squad: Array) -> void:
 	_warned = 0
 	strength = maxi(8, strength_max / 2)
 	commander_spawned = false
+	quiet_t = 0.0
 	commander = null
 	if _flag:
 		_flag.queue_free()

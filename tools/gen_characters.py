@@ -158,8 +158,10 @@ class Shape:
     (y, rx, rz_front, rz_back, z_centre, n_front, n_back). n=2 is an ellipse, larger is boxier.
     Between rows the values follow a smooth monotone spline, so the surface has no creases."""
 
-    def __init__(self, rows):
+    def __init__(self, rows, bumps=None):
         self.rows = sorted(rows, key=lambda r: r[0])
+        # soft mounds on the front surface: (x, y, width, height above, height below, depth), mirrored in x
+        self.bumps = bumps or []
         self._ys = [r[0] for r in self.rows]
         self._cols = [[r[i] for r in self.rows] for i in range(1, 7)]
         self._m = [pchip_slopes(self._ys, c) for c in self._cols]
@@ -172,12 +174,26 @@ class Shape:
             return R[-1]
         return (y,) + tuple(pchip_at(self._ys, c, m, y) for c, m in zip(self._cols, self._m))
 
+    def front_bump(self, x, y, inflate=0.0):
+        """Extra depth of the front surface at (x, y) from the mounds (a bust). Layers worn over it
+        (inflate > 0) drape a little wider and softer, like cloth stretched over the shape."""
+        d = 0.0
+        g = 1.0 + 3.0 * inflate
+        for bx, by, wx, wu, wd, h in self.bumps:
+            wy = (wu if y > by else wd) * g
+            d += h * math.exp(-((abs(x) - bx) / (wx * g)) ** 2 - ((y - by) / wy) ** 2)
+        return d
+
     def point(self, ang, y, inflate=0.0):
         _, rx, rzf, rzb, zc, nf, nb = self.at(y)
         c, s = math.cos(ang), math.sin(ang)
         e = 2.0 / (nf if s >= 0 else nb)
         rz = rzf if s >= 0 else rzb
-        return v3((rx + inflate) * _spow(c, e), y, zc + (rz + inflate) * _spow(s, e))
+        x = (rx + inflate) * _spow(c, e)
+        z = zc + (rz + inflate) * _spow(s, e)
+        if self.bumps and s > 0:
+            z += self.front_bump(x, y, inflate) * min(1.0, 1.5 * _spow(s, e))
+        return v3(x, y, z)
 
     def ring(self, y, segs=12, inflate=0.0):
         return [self.point(2 * math.pi * j / segs, y, inflate) for j in range(segs)]
@@ -187,7 +203,11 @@ class Shape:
         _, rx, rzf, rzb, zc, nf, nb = self.at(y)
         n = nf if side > 0 else nb
         u = min(1.0, abs(x) / (rx + inflate))
-        return zc + side * ((rzf if side > 0 else rzb) + inflate) * (1 - u ** n) ** (1 / n)
+        base = (1 - u ** n) ** (1 / n)
+        z = zc + side * ((rzf if side > 0 else rzb) + inflate) * base
+        if self.bumps and side > 0:
+            z += self.front_bump(x, y, inflate) * min(1.0, 1.5 * base)
+        return z
 
     def surf(self, x, y, side=1, inflate=0.0):
         """Point on the front/back surface and a rotation whose +Z faces out of it."""
@@ -231,14 +251,17 @@ HEAD = [  # y, rx, rz front, rz back, z centre, n front, n back
 ]
 
 
-def torso_shape(width=1.0, depth=1.0, female=False, belly=0.0):
+def torso_shape(width=1.0, depth=1.0, female=False, belly=0.0, bust=0.0):
     rows = []
     for y, rx, rzf, rzb, zc, nf, nb in TORSO:
         if female:
             rx += 0.012 * _bump(y, 0.93, 0.07) - 0.016 * _bump(y, 1.11, 0.07) - 0.014 * _bump(y, 1.46, 0.04)
         rzf += belly * _bump(y, 1.13, 0.1)
         rows.append((y, rx * width, rzf * depth, rzb * depth, zc * depth, nf, nb))
-    return Shape(rows)
+    # a natural bust: two rounded mounds that rise gently from the upper chest and curve back in
+    # underneath, set slightly apart and a little to the sides
+    bumps = [(0.082 * width, 1.33, 0.052 * width, 0.09, 0.04, bust * depth)] if bust > 0 else None
+    return Shape(rows, bumps)
 
 
 def head_shape(jaw=1.0, female=False):
@@ -1037,9 +1060,10 @@ class Body:
               female=None, belly=0.0, segs=None):
         """One smooth trunk from the crotch to the base of the neck (hips below the waist, the spine
         up to the lower ribs, the chest above), shared between the bones where they meet."""
-        female = bust if female is None else female
+        female = bool(bust) if female is None else female
+        depth_b = (0.04 if bust is True else float(bust)) if bust else 0.0
         segs = self.res("torso")
-        ts = self.ts = torso_shape(width, depth, female, belly)
+        ts = self.ts = torso_shape(width, depth, female, belly, depth_b)
         step = self.res("dy")
         n = int(round((1.518 - 0.835) / step))
         ys = [0.835 + (1.518 - 0.835) * i / n for i in range(n + 1)]
@@ -1050,6 +1074,9 @@ class Body:
             else:
                 ys.append(b)
         ys = sorted(set(ys))
+        if depth_b:  # finer rings and more sides round the bust so it stays round
+            segs = 40 if self.hi else 32
+            ys = sorted(set([y for y in ys if not 1.225 < y < 1.475] + [1.24 + 0.012 * i for i in range(20)]))
         rings = [ts.ring(y, segs) for y in ys]
         c0 = v3(0, 0.835, ts.at(0.835)[4])
         rings = [[v3(0, 0.8, c0[2])] * segs, [c0 + (p - c0) * 0.62 + v3(0, -0.022, 0) for p in rings[0]]] + rings
@@ -1060,10 +1087,6 @@ class Body:
         sc = self.s
         self.loft(rings, chest_col, lambda p: jh if p[1] < 1.0 * sc else js if p[1] < 1.22 * sc else jc,
                   colors=cols[:len(rings) - 1], subdiv=0)
-        if bust:
-            for sx in (1, -1):
-                self.ball((0.06 * sx, 1.352, ts.z(0.06, 1.352) - 0.03), (0.056, 0.052, 0.04), chest_col, "chest",
-                          rings=6, segs=12)
 
     # -- head ------------------------------------------------------------------
     def _face_bumps(self, female, jaw):

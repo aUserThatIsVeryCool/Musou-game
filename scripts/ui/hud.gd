@@ -43,6 +43,7 @@ var _event_scan := 0.0
 var _focus_scan := 0.0
 var _combo_t := 0.0
 var _fury_full := false
+var _regen := false          # the hero is healing out of combat
 var _pulse := 0.0
 var _outpost_labels: Dictionary = {}
 var dialogue: DialogueBox
@@ -386,6 +387,7 @@ func bind(b: Node) -> void:
 	battle = b
 	var p: Player = b.player
 	p.hp_changed.connect(_on_hp)
+	p.regen_changed.connect(_on_regen)
 	p.fury_changed.connect(_on_fury)
 	p.lock_changed.connect(func(u: Unit): _lock = u)
 	sub_bar.bind(p)
@@ -497,9 +499,22 @@ func fade_to(alpha: float, time: float) -> Tween:
 func _on_hp(v: float, m: float) -> void:
 	var f := v / m
 	hp_bar.value = f
-	hp_text.text = "%d / %d" % [ceili(v), int(m)]
+	hp_text.text = ("+ %d / %d" if _regen else "%d / %d") % [ceili(v), int(m)]
+	if not _regen:
+		_hp_fill_color(0.0)
+
+
+func _hp_fill_color(glow: float) -> void:
+	var f := hp_bar.value
 	var sf := hp_bar.get_theme_stylebox("fill") as StyleBoxFlat
-	sf.bg_color = C_HP.lerp(C_HP_LOW, clampf(1.0 - f * 2.5, 0.0, 1.0))
+	sf.bg_color = C_HP.lerp(C_HP_LOW, clampf(1.0 - f * 2.5, 0.0, 1.0)).lerp(Color(0.6, 1.0, 0.7), glow)
+
+
+func _on_regen(on: bool) -> void:
+	_regen = on
+	var p := Game.player as Unit
+	if p:
+		_on_hp(p.hp, p.max_hp)
 
 
 func _on_fury(v: float, m: float) -> void:
@@ -598,7 +613,7 @@ func _on_outpost(o: Outpost) -> void:
 			bar.value = o.control / 100.0
 			bar.modulate = Color(0.45, 0.7, 1.6)   # the uprising's hold, in blue
 		else:
-			l.text = "%s - LIBERATED" % o.title
+			l.text = "%s - %s" % [o.title, "NEW SENTRIES" if o.refilling else "LIBERATED"]
 			l.label_settings.font_color = Color(0.55, 0.8, 1.0)
 			bar.visible = false
 	elif o.commander_spawned:
@@ -608,6 +623,8 @@ func _on_outpost(o: Outpost) -> void:
 		bar.modulate = Color.WHITE
 		bar.value = 0.0
 	else:
+		if o.refilling:
+			l.text = "%s - reinforcing" % o.title
 		l.label_settings.font_color = Color(1.0, 0.6, 0.5)
 		bar.visible = true
 		bar.modulate = Color.WHITE
@@ -624,6 +641,8 @@ func _process(delta: float) -> void:
 		timer_label.text = "%02d:%02d" % [t / 60, t % 60]
 	hp_lag.value = move_toward(hp_lag.value, hp_bar.value, delta * 0.35) if hp_lag.value > hp_bar.value \
 			else hp_bar.value
+	if _regen:   # healing out of combat: the health bar breathes a lighter green
+		_hp_fill_color(0.25 + 0.2 * sin(_pulse * 3.0))
 	if _fury_full:
 		fury_label.modulate = Color(1, 1, 1, 0.6 + 0.4 * sin(_pulse * 8.0))
 		(fury_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = C_FURY.lerp(Color(1, 0.9, 0.4),
