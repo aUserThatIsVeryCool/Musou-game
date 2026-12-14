@@ -32,6 +32,9 @@ var _ring_angle := 0.0
 var _ring_r := 4.0
 var _strafe := 1.0
 var _guard_t := 0.0
+const GUARD_MAX := 70.0
+var guard_hp := GUARD_MAX         # shield troopers: every blocked blow wears the guard down
+var _guard_rest := 0.0            # seconds until a worn guard starts to recover
 var _charge_t := 0.0
 var passive := 0   # battle over: 1 = flee in panic, 2 = cheer (the hero has fallen)
 var _flee_dir := Vector3.ZERO
@@ -190,6 +193,10 @@ func max_attackers() -> int:
 
 func _tick(delta: float) -> void:
 	move_dir = Vector3.ZERO
+	if kind == Kind.SHIELD and guard_hp < GUARD_MAX:
+		_guard_rest -= delta
+		if _guard_rest <= 0.0:
+			guard_hp = minf(GUARD_MAX, guard_hp + 22.0 * delta)
 	if passive > 0:
 		_passive(delta)
 		return
@@ -627,6 +634,11 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 	if not from_front:
 		return false
 	if kind == Kind.SHIELD and state in [State.IDLE, State.MOVE, State.GUARD]:
+		guard_hp -= float(h.get("damage", 10.0)) * (1.6 if h.get("kind") == "heavy" else 1.0)
+		_guard_rest = 2.2
+		if guard_hp <= 0.0:
+			_guard_broken(dir)
+			return true
 		play("guard", 0.05, 1.0, true)
 		state = State.GUARD
 		_guard_t = 0.5
@@ -634,6 +646,17 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 	if kind == Kind.OFFICER and state == State.GUARD:
 		return true
 	return false
+
+
+## Too many blows on the shield: it is knocked aside and the trooper reels, wide open.
+func _guard_broken(dir: Vector3) -> void:
+	guard_hp = GUARD_MAX
+	_guard_rest = 0.0
+	_stagger(dir, 3.0, 1.5)
+	var at := global_position + Vector3(0, 1.2, 0) + forward() * 0.4
+	Fx.hit_spark(at, Color(1.0, 0.85, 0.5), true)
+	Sfx.play("clang", at, 0.0, 0.8)
+	Sfx.play("hit_heavy", at, -6.0)
 
 
 func _react(k: String, dir: Vector3, h: Dictionary) -> void:

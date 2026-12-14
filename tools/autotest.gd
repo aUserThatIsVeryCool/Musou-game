@@ -16,6 +16,7 @@ var events_tested := false
 var cine := false
 var cine_only := false
 var intro_only := false
+var ally_test := false
 
 
 func _ready() -> void:
@@ -26,6 +27,7 @@ func _ready() -> void:
 		Game.character = args[1]
 	cine_only = "cineonly" in args
 	intro_only = "introonly" in args
+	ally_test = "allytest" in args
 	cine = "cine" in args or cine_only or intro_only
 	Game.skip_cutscenes = not cine
 	if "rain" in args:
@@ -164,6 +166,9 @@ func _run() -> void:
 		return
 	if cine_only:
 		await _run_cine_only()
+		return
+	if ally_test:
+		await _run_ally_test()
 		return
 	var pl: Player = Game.player
 	log_line("start: character=%s units=%d nav=%d snipers=%d" % [pl.char_id, Game.units.size(),
@@ -471,4 +476,73 @@ func _run_cine_only() -> void:
 	await shot("end_screen")
 	log_line("done (cineonly): phase=%d day=%.2f statue=%.0f deg" % [battle.phase, battle.day.t,
 		rad_to_deg(Game.level.statue_pivot.rotation.x)])
+	get_tree().quit()
+
+
+## Rebels against shield troopers, without the hero: how long the shields hold, how many rebels fall.
+func _run_ally_test() -> void:
+	var pl: Player = Game.player
+	teleport(Level.PLAYER_START + Vector3(0, 0, 40))
+	pl.invuln = true
+	var allies: Array = Game.units.filter(func(u): return u is Ally)
+	for a in allies:
+		a.guard_home = true
+		a.home = a.global_position
+	for round_i in 3:
+		var foes: Array = []
+		var n_shield := 3 if round_i < 2 else 4
+		for i in n_shield:
+			var e := Enemy.new().configure(Enemy.Kind.SHIELD)
+			e.position = Level.PLAYER_START + Vector3((i - (n_shield - 1) * 0.5) * 2.2, 0, -10)
+			e.rotation.y = 0.0
+			e.aggro = true
+			battle.units_root.add_child(e)
+			foes.append(e)
+		if round_i == 1:
+			for i in 2:
+				var g := Enemy.new().configure(Enemy.Kind.GRUNT)
+				g.position = Level.PLAYER_START + Vector3(-5 + i * 10, 0, -12)
+				g.aggro = true
+				battle.units_root.add_child(g)
+				foes.append(g)
+		var alive0: int = allies.filter(func(a): return is_instance_valid(a) and not a.dead).size()
+		var t0 := Game.battle_time
+		var shoves := 0
+		var breaks := 0
+		var was_shove := {}
+		var guard_prev := {}
+		var next_log := 0.0
+		while Game.battle_time - t0 < 120.0:
+			await get_tree().physics_frame
+			for a in allies:
+				if is_instance_valid(a) and not a.dead:
+					var sv: bool = a.get("_shove") == true
+					if sv and not was_shove.get(a, false) and a.state == Unit.State.ATTACK:
+						shoves += 1
+					was_shove[a] = sv and a.state == Unit.State.ATTACK
+			for e in foes:
+				if is_instance_valid(e) and not e.dead and e.get("guard_hp") != null:
+					var gp: float = e.guard_hp
+					if guard_prev.has(e) and gp > guard_prev[e] + 30.0:
+						breaks += 1
+					guard_prev[e] = gp
+			var left: Array = foes.filter(func(e): return is_instance_valid(e) and not e.dead)
+			if Game.battle_time - t0 >= next_log:
+				next_log += 5.0
+				log_line("allytest r%d t=%.0f foes=%d allies=%d hp=%s" % [round_i, Game.battle_time - t0, left.size(),
+					allies.filter(func(a): return is_instance_valid(a) and not a.dead).size(),
+					str(left.map(func(e): return int(e.hp)))])
+			if left.is_empty():
+				break
+			# fallen rebels get back up between rounds only; keep the arena busy
+		var alive1: int = allies.filter(func(a): return is_instance_valid(a) and not a.dead).size()
+		log_line("allytest round %d: %s in %.1fs, rebels %d -> %d, shoves=%d guard_breaks=%d" % [round_i,
+			"cleared" if foes.all(func(e): return not is_instance_valid(e) or e.dead) else "NOT cleared",
+			Game.battle_time - t0, alive0, alive1, shoves, breaks])
+		# heal the survivors for the next round
+		for a in allies:
+			if is_instance_valid(a) and not a.dead:
+				a.hp = a.max_hp
+		await wait(2.0)
+	log_line("allytest done")
 	get_tree().quit()

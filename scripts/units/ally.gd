@@ -10,6 +10,11 @@ var _follow_offset := Vector3.ZERO
 var home := Vector3.ZERO
 var guard_home := false
 var guard_dir := Vector3.ZERO   # sentries look out over their barricade
+# fighting shield troopers: work round to the open side, or shoulder-charge through the guard
+var _flank := 0.0               # +1 / -1: which side of the shield to go round
+var _flank_t := 0.0             # how long this ally has been stuck in front of the shield
+var _shove_cd := 0.0
+var _shove := false
 
 
 func _init() -> void:
@@ -30,6 +35,7 @@ func _ready() -> void:
 func _tick(delta: float) -> void:
 	move_dir = Vector3.ZERO
 	cooldown -= delta
+	_shove_cd -= delta
 	_think -= delta
 	if _think <= 0.0:
 		_think = randf_range(0.3, 0.6)
@@ -43,12 +49,29 @@ func _tick(delta: float) -> void:
 	if target and is_instance_valid(target) and not target.dead:
 		var to := flat_to(target.global_position)
 		var d := to.length()
-		if d > 2.3:
+		if _shield_facing_me(target):
+			_flank_t += delta
+			if d < 2.6 and _shove_cd <= 0.0 and _flank_t > 1.8:
+				_shoulder_charge(to)
+				return
+			# go round to the open side of the shield
+			var ef := target.forward()
+			var side := ef.cross(Vector3.UP)
+			if _flank == 0.0:
+				var s := side.dot(global_position - target.global_position)
+				_flank = signf(s) if absf(s) > 0.2 else (1.0 if randf() < 0.5 else -1.0)
+			var goal := target.global_position + side * _flank * 2.0 - ef * 0.8
+			nav_move(goal, 1.0, delta)
+			face(move_dir if flat_to(goal).length() > 0.6 else to, 10.0, delta)
+		elif d > 2.3:
+			_flank_t = 0.0
 			nav_move(target.global_position, 1.0, delta)
 			face(move_dir, 10.0, delta)
 		else:
+			_flank_t = 0.0
 			face(to, 10.0, delta)
 			if cooldown <= 0.0:
+				_shove = false
 				start_attack("attack" if randf() < 0.6 else "attack2", 1.1)
 				face_now(to)
 				cooldown = randf_range(1.2, 2.4)
@@ -79,10 +102,63 @@ func _choose_target() -> void:
 	if not guard_home and p and not p.dead and global_position.distance_to(p.global_position) > 20.0:
 		target = null  # catch up with the hero first
 		return
-	target = Game.nearest_unit(center, 16.0, Game.TEAM_REGIME) as Unit
+	# the nearest foe, but rather one without a raised shield (or a tough officer) if there is
+	# one about as close - and don't drop a shield trooper that is busy hitting this ally
+	if target and is_instance_valid(target) and not target.dead and target.get("target") == self \
+			and global_position.distance_to(target.global_position) < 6.0:
+		return
+	var best: Unit = null
+	var best_s := INF
+	for u in Game.units_near(center, 16.0, Game.TEAM_REGIME):
+		var e := u as Unit
+		if e == null or e.dead:
+			continue
+		var sc := global_position.distance_to(e.global_position)
+		if _is_shield(e) and e.state in [State.IDLE, State.MOVE, State.GUARD]:
+			sc += 3.5
+		if e.get("named"):
+			sc += 2.0
+		if sc < best_s:
+			best_s = sc
+			best = e
+	if best != target:
+		_flank = 0.0
+		_flank_t = 0.0
+	target = best
+
+
+static func _is_shield(u: Unit) -> bool:
+	return u is Enemy and (u as Enemy).kind == Enemy.Kind.SHIELD
+
+
+## A shield trooper with its guard up, facing this ally (so its blows would be blocked).
+func _shield_facing_me(u: Unit) -> bool:
+	if not _is_shield(u) or not u.state in [State.IDLE, State.MOVE, State.GUARD]:
+		return false
+	var rel := (global_position - u.global_position) * Vector3(1, 0, 1)
+	return rel.length() > 0.1 and u.forward().dot(rel.normalized()) > 0.1
+
+
+## Lowered shoulder, full run: knocks the shield aside so the others can strike.
+func _shoulder_charge(to: Vector3) -> void:
+	face_now(to)
+	_shove = true
+	_shove_cd = randf_range(5.0, 8.0)
+	_flank_t = 0.0
+	start_attack("attack2", 1.25)
+	extra_vel = forward() * 4.5
+	Sfx.play("swing_heavy", global_position + Vector3(0, 1.2, 0), -12.0, 1.1)
 
 
 func _on_attack_hit(_n: String, _i: int) -> void:
+	if _shove:
+		_shove = false
+		extra_vel = Vector3.ZERO
+		var hit := Combat.melee(self, {"radius": 2.4, "arc": 70, "offset": 0.7, "damage": damage * 0.5,
+			"kind": "heavy", "force": 4.5, "guard_break": true, "spark": Color(1.0, 0.85, 0.5)})
+		if hit > 0:
+			Sfx.play("clang", global_position + forward() + Vector3(0, 1.1, 0), -4.0, 0.85)
+		return
 	var landed := Combat.melee(self, {"radius": 2.5, "arc": 100, "offset": 0.8, "damage": damage,
 		"kind": "light", "force": 2.5, "spark": Color(0.6, 0.8, 1.0)})
 	Sfx.play("swing", global_position + Vector3(0, 1.2, 0), -10.0)
