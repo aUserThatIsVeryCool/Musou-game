@@ -1,0 +1,755 @@
+class_name Crowd
+extends Node3D
+## Level of detail for big crowds: cheap simulation and batched drawing of far-off soldiers.
+##
+## Simulation. A soldier far from the hero and from the camera that is only standing about,
+## marching or cheering leaves the per-frame simulation: no AnimationPlayer, no physics, no script
+## every frame. Crowd updates it a few times a second (Unit.crowd_think: target choice, steering
+## along shared and cached A* paths, a little separation, abstract damage while it trades blows
+## with another crowd unit) and in between it walks on along its facing at a constant speed.
+## Anything that makes it matter hands it straight back to the full simulation (Unit.wake): a blow
+## of any kind (melee, bullet, blast, fire, gas), the hero or the camera coming within radius(), the
+## hero locking on to it, a fully simulated foe at arm's length or targeting it, a cut-scene focus.
+## Commanders, bosses, officers, duelists, snipers on towers, the armored car and anything scripted
+## never leave the full simulation (Unit._crowd_allowed).
+##
+## Drawing. For every soldier model an idle / march / cheer / attack flipbook is baked when the
+## battle loads (MeshInstance3D.bake_mesh_from_current_skeleton_pose) into vertex animation
+## textures. A crowd unit is one instance of the model's MultiMesh: its shader plays the flipbook
+## (blending between frames, each instance at its own phase and tempo) and extrapolates the march,
+## so an instance only changes when its unit is updated. Same palette textures and material values
+## as the full model, a reduced-detail level of its mesh, shadows only within shadow_range().
+
+const THINK := 0.25            # seconds between updates of a crowd unit ...
+const THINK_FAR := 0.5         # ... and beyond FAR from the hero and the camera
+const FAR := 75.0
+const HYSTERESIS := 6.0        # metres beyond radius() before a unit leaves the full simulation
+const RADII := [34.0, 44.0, 58.0]     # full-simulation radius per Settings.crowd_detail
+const SHADOWS := [0.0, 60.0, 90.0]    # crowd units this close to the camera cast shadows
+const DRAW_RANGE := 160.0      # like the full models' visibility range (plus a little)
+const LOD_SHARE := 0.25        # coarsest mesh LOD that keeps at least this share of the triangles
+const BAKE_BUDGET := 2500      # microseconds per frame for baking a model first seen in mid-battle
+## Baked animations (frames per cycle). The march is "run" (paced to the ground like the full model).
+const ANIMS := {"idle": 10, "run": 12, "cheer": 10, "attack": 12}
+
+## Switch for tests and benchmarks: off, everybody stays fully simulated (with the old far-off
+## dormancy of Unit._update_lod).
+static var enabled := true
+## Benchmarks: full-simulation radius instead of the setting's (0 = use the setting).
+static var radius_override := 0.0
+
+const SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+global uniform float crowd_time;
+global uniform vec3 crowd_eye;
+uniform sampler2D vat_pos : filter_nearest;
+uniform sampler2D vat_nrm : filter_nearest;
+uniform int vert_offset = 0;
+uniform float draw_range = 160.0;
+uniform sampler2D albedo_tex : source_color, filter_nearest_mipmap, hint_default_white;
+uniform vec4 albedo_color : source_color = vec4(1.0);
+uniform float roughness = 1.0;
+uniform float metallic = 0.0;
+uniform float specular = 0.5;
+uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float emission_energy = 0.0;
+uniform sampler2D emission_tex : source_color, filter_nearest_mipmap, hint_default_black;
+uniform bool emission_add = true;
+
+void vertex() {
+	// INSTANCE_CUSTOM: x = 64 * first frame row + frame count, plus the phase at the last update
+	// in the fraction; y = cycles per second; z = march speed along +Z; w = crowd_time of the update
+	float code = floor(INSTANCE_CUSTOM.x);
+	float ph0 = (INSTANCE_CUSTOM.x - code) / 0.998;
+	int icode = int(code + 0.5);
+	int row0 = icode / 64;
+	int frames = max(icode - row0 * 64, 1);
+	float dt = clamp(crowd_time - INSTANCE_CUSTOM.w, 0.0, 1.0);
+	float fp = fract(ph0 + dt * INSTANCE_CUSTOM.y) * float(frames);
+	int f0 = min(int(fp), frames - 1);
+	float w = fp - float(f0);
+	int f1 = f0 + 1 >= frames ? 0 : f0 + 1;
+	ivec2 a = ivec2(VERTEX_ID + vert_offset, row0 + f0);
+	ivec2 b = ivec2(a.x, row0 + f1);
+	VERTEX = mix(texelFetch(vat_pos, a, 0).xyz, texelFetch(vat_pos, b, 0).xyz, w);
+	NORMAL = normalize(mix(texelFetch(vat_nrm, a, 0).xyz, texelFetch(vat_nrm, b, 0).xyz, w));
+	VERTEX.z += INSTANCE_CUSTOM.z * dt;
+	vec3 o = MODEL_MATRIX[3].xyz - crowd_eye;
+	if (dot(o.xz, o.xz) > draw_range * draw_range) {
+		VERTEX = vec3(0.0);
+	}
+}
+
+void fragment() {
+	ALBEDO = albedo_color.rgb * texture(albedo_tex, UV).rgb;
+	ROUGHNESS = roughness;
+	METALLIC = metallic;
+	SPECULAR = specular;
+	vec3 e = texture(emission_tex, UV).rgb;
+	EMISSION = (emission_add ? emission_color.rgb + e : emission_color.rgb * e) * emission_energy;
+}
+"""
+
+static var _shader: Shader
+static var _globals := false
+
+
+## One MultiMesh of a model (with or without shadows) and the units drawn by it, by slot.
+class Batch:
+	var mm: MultiMesh
+	var node: MultiMeshInstance3D
+	var units: Array = []
+
+
+## A model ready for batched drawing: baked animations (name -> [first row, frames, length]).
+class Model:
+	var anims := {}
+	var ground_speed := 0.0
+	var mesh: ArrayMesh
+	var shadow: Batch
+	var plain: Batch
+
+
+var time := 0.0                  # crowd clock (game time, stops with the game)
+var members: Array = []          # units in crowd mode
+var promoted := 0                # counters for the stats
+var demoted := 0
+var think_usec := 0              # time spent in the last physics frame
+var _rr := 0
+var _models := {}                # model name -> Model, or null if it can't be batched
+var _jobs := {}                  # model name -> BakeJob under way
+var _paths := {}                 # (from, to) in 8 m cells -> [time, path]
+var _paths_sweep := 0.0
+var _player_pos := Vector3.INF
+var _cam_pos := Vector3.INF
+var _radius := 44.0
+var _shadow_r := 60.0
+
+
+func _ready() -> void:
+	process_physics_priority = 100   # after the units: they hand themselves over in their own frame
+	if not _globals:   # the rendering server keeps them for the whole run
+		_globals = true
+		RenderingServer.global_shader_parameter_add(&"crowd_time", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+		RenderingServer.global_shader_parameter_add(&"crowd_eye", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
+	RenderingServer.global_shader_parameter_set(&"crowd_time", 0.0)
+	_apply_settings()
+	Settings.changed.connect(_apply_settings)
+	Game.focus_changed.connect(_on_focus)
+	# bake the soldiers already on the map now, while the stage loads (others when they first appear)
+	var names := {}
+	for u in Game.units:
+		if is_instance_valid(u) and u is Unit and u.model_name != "" and u._crowd_allowed():
+			names[u.model_name] = true
+	for n in names:
+		_bake_now(n)
+
+
+func _apply_settings() -> void:
+	var q := clampi(Settings.crowd_detail, 0, RADII.size() - 1)
+	_radius = RADII[q] if radius_override <= 0.0 else radius_override
+	_shadow_r = SHADOWS[q]
+
+
+func _on_focus(u: Node) -> void:
+	if u is Unit:
+		(u as Unit).wake()
+
+
+## Full-simulation radius around the hero and the camera.
+func radius() -> float:
+	return _radius
+
+
+func shadow_range() -> float:
+	return _shadow_r
+
+
+## Units in crowd mode right now.
+func count() -> int:
+	return members.size()
+
+
+# --- hand-over ---------------------------------------------------------------------------------------------
+
+## Whether this unit may be drawn and simulated as part of the crowd at all.
+func can_batch(u: Unit) -> bool:
+	return u._crowd_allowed() and _model(u.model_name) != null
+
+
+## Whether the unit is in the crowd or about to join it (far off, nothing keeping it fully simulated).
+func joins_crowd(u: Unit) -> bool:
+	return u.crowd or (can_batch(u) and far(u.global_position))
+
+
+## True if p is far enough from the hero and the camera for a unit there to join the crowd.
+func far(p: Vector3) -> bool:
+	var r := _radius + HYSTERESIS
+	return _flat_d2(p, _player_pos) > r * r and _flat_d2(p, _cam_pos) > r * r
+
+
+func _near(p: Vector3) -> bool:
+	return _flat_d2(p, _player_pos) < _radius * _radius or _flat_d2(p, _cam_pos) < _radius * _radius
+
+
+static func _flat_d2(a: Vector3, b: Vector3) -> float:
+	var dx := a.x - b.x
+	var dz := a.z - b.z
+	return dx * dx + dz * dz
+
+
+## The unit leaves the full simulation: model and its shadow hidden, animation and physics off,
+## an instance of the batched model in its place (same frame, same pose phase, same facing).
+func demote(u: Unit) -> void:
+	if u.crowd or u.dead:
+		return
+	var m: Model = _model(u.model_name)
+	if m == null:
+		return
+	u._crowd_enter()
+	u.crowd = true
+	u.dormant = false
+	demoted += 1
+	u.set_physics_process(false)
+	u.velocity = Vector3.ZERO
+	u.knock = Vector3.ZERO
+	u.move_dir = Vector3.ZERO
+	u._lean = Vector2.ZERO
+	u.model.rotation.x = 0.0
+	u.model.rotation.z = 0.0
+	u.model.visible = false
+	var an := "idle"
+	var ph := randf()
+	if u.anim:
+		if (u.cur_anim == "run" or u.cur_anim == "cheer") and m.anims.has(u.cur_anim):
+			an = u.cur_anim
+		var l := u.anim.current_animation_length
+		if an == u.cur_anim and l > 0.0:
+			ph = fposmod(u.anim.current_animation_position / l, 1.0)
+		u.anim.active = false
+	u.crowd_anim = an
+	u.crowd_ph = ph
+	u.crowd_cps = 0.0
+	u.crowd_speed = 0.0
+	u.crowd_t0 = time
+	members.append(u)
+	_visit(u)
+
+
+## Back to the full simulation, exactly where and how the crowd instance was.
+func promote(u: Unit) -> void:
+	if not u.crowd:
+		return
+	var dt := clampf(time - u.crowd_t0, 0.0, 1.0)
+	if u.crowd_speed > 0.0:
+		u.global_position += u.forward() * (u.crowd_speed * dt)
+	_unplace(u)
+	members.erase(u)
+	u.crowd = false
+	promoted += 1
+	u.move_dir = Vector3.ZERO
+	u._prev_yaw = u.rotation.y
+	u._prev_hv = Vector3.ZERO
+	u._lod_t = randf_range(1.5, 2.5)   # stays a while before it may leave again
+	u.model.visible = true
+	if u.anim:
+		u.anim.active = true
+		var an := u.crowd_anim
+		if not u.has_anim(an) or an == "attack":
+			an = "idle"
+		if an != "run" and u.state == Unit.State.MOVE:
+			u.state = Unit.State.IDLE
+		u.cur_anim = an
+		u.anim.play(an, 0.0)
+		var l := u.anim.current_animation_length
+		u.anim.seek(fposmod(u.crowd_ph + dt * u.crowd_cps, 1.0) * l, true)
+	u.crowd_speed = 0.0
+	u.set_physics_process(true)
+
+
+## Forgets a unit that is leaving the battle (vanishing, freed) without bringing it back.
+func drop(u: Unit) -> void:
+	if not u.crowd:
+		return
+	_unplace(u)
+	members.erase(u)
+	u.crowd = false
+
+
+# --- simulation ----------------------------------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	time += delta
+	RenderingServer.global_shader_parameter_set(&"crowd_time", time)
+	var p := Game.player as Node3D
+	_player_pos = p.global_position if p != null and is_instance_valid(p) else Vector3.INF
+	var cam := get_viewport().get_camera_3d()
+	_cam_pos = cam.global_position if cam != null else _player_pos
+	if cam != null:
+		RenderingServer.global_shader_parameter_set(&"crowd_eye", _cam_pos)
+	if not _jobs.is_empty():
+		_bake_some(BAKE_BUDGET)
+	_paths_sweep -= delta
+	if _paths_sweep <= 0.0:
+		_paths_sweep = 10.0
+		for k in _paths.keys():
+			if time - float(_paths[k][0]) > 6.0:
+				_paths.erase(k)
+	# every member is visited about every THINK seconds, round robin
+	var n := members.size()
+	var budget := mini(n, int(ceil(n * delta / THINK)) + 1)
+	for i in budget:
+		if members.is_empty():
+			break
+		if _rr >= members.size():
+			_rr = 0
+		var u = members[_rr]
+		if not is_instance_valid(u) or u.dead or not u.crowd:
+			members.remove_at(_rr)
+			continue
+		_rr += 1
+		if time >= u.crowd_next:
+			_visit(u)
+	think_usec = Time.get_ticks_usec() - t0
+
+
+## One update of a crowd unit: where it has got to, whether it must be fully simulated again,
+## what it wants to do next (Unit.crowd_think) and its new instance.
+func _visit(u: Unit) -> void:
+	var dt := time - u.crowd_t0
+	var p := u.global_position
+	if u.crowd_speed > 0.0:
+		p += u.forward() * (u.crowd_speed * minf(dt, 1.0))
+		u.global_position = p
+	var pl := Game.player as Unit
+	if _near(p) or not u._crowd_allowed() or (pl != null and is_instance_valid(pl) and pl.get("lock_target") == u):
+		promote(u)
+		return
+	if Game.cinematic and not u.scripted:   # everyone holds still while a cut-scene plays
+		u.move_dir = Vector3.ZERO
+		u.crowd_fight = false
+		u.crowd_face = Vector3.ZERO
+		if u.state == Unit.State.MOVE:
+			u.state = Unit.State.IDLE
+	elif u.crowd_think(dt):
+		promote(u)
+		return
+	if not u.crowd or u.dead:
+		return
+	var m: Model = _models[u.model_name]
+	var far_off := _flat_d2(p, _player_pos) > FAR * FAR and _flat_d2(p, _cam_pos) > FAR * FAR
+	var interval := (THINK_FAR if far_off else THINK) * randf_range(0.9, 1.1)
+	# speed and facing: it walks where its controller wants to go, nudged apart from its neighbours
+	var yaw := u.rotation.y
+	var want := u.move_dir * u.move_speed
+	var speed := want.length()
+	if speed > 0.05:
+		want += _separation(u, p)
+		speed = minf(want.length(), u.move_speed * 1.15)
+		var diff := wrapf(atan2(want.x, want.z) - yaw, -PI, PI)
+		if absf(diff) > 1.2:   # turning about: barely moves on meanwhile
+			yaw += diff * 0.6
+			speed *= 0.35
+		else:
+			yaw += diff * 0.8
+		var lvl = Game.level
+		if lvl != null and lvl.is_open(p):   # never walks into a wall (one already inside may walk out)
+			var reach := speed * interval + 0.5
+			if not lvl.is_open(p + Vector3(sin(yaw), 0.0, cos(yaw)) * reach):
+				yaw = atan2(u.move_dir.x, u.move_dir.z)
+				if not lvl.is_open(p + Vector3(sin(yaw), 0.0, cos(yaw)) * reach):
+					speed = 0.0
+					u._path = PackedVector3Array()   # another way next time
+					u._repath = 0.0
+	else:
+		speed = 0.0
+		var f := u.crowd_face
+		if f.x * f.x + f.z * f.z > 0.01:
+			yaw = lerp_angle(yaw, atan2(f.x, f.z), 0.6)
+	u.rotation.y = yaw
+	# the animation it shows, at the tempo of the full model
+	var an := "idle"
+	if speed > 0.05:
+		an = "run"
+	elif u.state == Unit.State.GUARD:
+		an = "cheer"
+	elif u.crowd_fight:
+		an = "attack"
+	if not m.anims.has(an):
+		an = "idle"
+	var length: float = m.anims[an][2]
+	var cps := 1.0 / length
+	match an:
+		"run":
+			var rate := clampf(speed / 4.6, 0.5, 1.4)
+			if m.ground_speed > 0.0:
+				rate = clampf(speed / (m.ground_speed * u.model.scale.x), 0.45, 1.6)
+			cps = rate / length
+		"idle":
+			cps = u.anim_rate / length
+		"attack":
+			cps = 1.1 / length
+	var ph := randf()
+	if an == u.crowd_anim:
+		ph = fposmod(u.crowd_ph + dt * u.crowd_cps, 1.0)
+	u.crowd_anim = an
+	u.crowd_cps = cps
+	u.crowd_ph = ph
+	u.crowd_speed = speed
+	u.crowd_t0 = time
+	u.crowd_next = time + interval
+	if u.ground_y < 0.5:   # the Ministry steps
+		u.model.position.y = Level.step_lift(p)
+	_place(u, m, p)
+
+
+func _separation(u: Unit, p: Vector3) -> Vector3:
+	var push := Vector3.ZERO
+	for o in Game.units_near(p, u.radius + 1.1):
+		if o == u:
+			continue
+		var d: Vector3 = p - o.global_position
+		d.y = 0.0
+		var dist := d.length()
+		var min_d: float = u.radius + o.radius + 0.3
+		if dist < min_d and dist > 0.01:
+			push += d / dist * (min_d - dist)
+	return push.limit_length(1.0) * 3.0
+
+
+## A path from `from` to `to` over the level's navigation grid, shared by everybody setting out
+## from about the same place to about the same goal for a few seconds (squads march together).
+func path(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var lvl = Game.level
+	if lvl == null:
+		return PackedVector3Array()
+	var a: Vector2i = lvl.world_to_cell(from)
+	var b: Vector2i = lvl.world_to_cell(to)
+	var key := Vector4i(a.x >> 2, a.y >> 2, b.x >> 2, b.y >> 2)
+	var hit = _paths.get(key)
+	if hit != null and time - float(hit[0]) < 5.0:
+		var cp: PackedVector3Array = hit[1]
+		if cp.is_empty() or lvl.line_clear(from, cp[0]):
+			return cp
+	var np: PackedVector3Array = lvl.find_path(from, to)
+	_paths[key] = [time, np]
+	return np
+
+
+# --- drawing ------------------------------------------------------------------------------------------------------
+
+func _place(u: Unit, m: Model, p: Vector3) -> void:
+	if not u.visible:   # hidden by a cut-scene (Cinematics._clear_view)
+		_unplace(u)
+		return
+	var b: Batch = m.shadow if _shadow_r > 0.0 and _flat_d2(p, _cam_pos) < _shadow_r * _shadow_r else m.plain
+	if u.crowd_batch != b:
+		_unplace(u)
+		_add(b, u)
+	var a: Array = m.anims[u.crowd_anim]
+	u.crowd_xf = Transform3D(Basis(Vector3.UP, u.rotation.y), p + Vector3(0.0, u.model.position.y, 0.0))
+	u.crowd_data = Color(float(int(a[0]) * 64 + int(a[1])) + u.crowd_ph * 0.998, u.crowd_cps, u.crowd_speed, time)
+	b.mm.set_instance_transform(u.crowd_slot, u.crowd_xf)
+	b.mm.set_instance_custom_data(u.crowd_slot, u.crowd_data)
+
+
+func _add(b: Batch, u: Unit) -> void:
+	var i := b.units.size()
+	if i >= b.mm.instance_count:
+		_grow(b)
+	b.units.append(u)
+	u.crowd_batch = b
+	u.crowd_slot = i
+	b.mm.visible_instance_count = b.units.size()
+
+
+func _unplace(u: Unit) -> void:
+	var b: Batch = u.crowd_batch
+	if b == null:
+		return
+	var i := u.crowd_slot
+	var last := b.units.size() - 1
+	if i >= 0 and i < last:   # the last instance takes the free slot
+		var o: Unit = b.units[last]
+		b.units[i] = o
+		o.crowd_slot = i
+		b.mm.set_instance_transform(i, o.crowd_xf)
+		b.mm.set_instance_custom_data(i, o.crowd_data)
+	b.units.pop_back()
+	b.mm.visible_instance_count = b.units.size()
+	u.crowd_batch = null
+	u.crowd_slot = -1
+
+
+func _grow(b: Batch) -> void:
+	b.mm.instance_count = maxi(64, b.mm.instance_count * 2)   # clears the buffer: put everybody back
+	b.mm.visible_instance_count = b.units.size()
+	for i in b.units.size():
+		var o: Unit = b.units[i]
+		b.mm.set_instance_transform(i, o.crowd_xf)
+		b.mm.set_instance_custom_data(i, o.crowd_data)
+
+
+## Draw calls of the crowd this frame (non-empty batches x surfaces), for the stats.
+func batches_in_use() -> int:
+	var n := 0
+	for k in _models:
+		var m: Model = _models[k]
+		if m == null:
+			continue
+		for b in [m.shadow, m.plain]:
+			if not b.units.is_empty():
+				n += m.mesh.get_surface_count()
+	return n
+
+
+# --- baking ---------------------------------------------------------------------------------------------------------
+
+func _model(mname: String) -> Model:
+	if mname == "":
+		return null
+	if _models.has(mname):
+		return _models[mname]
+	if not _jobs.has(mname):   # first seen in mid-battle: baked a little each frame, meanwhile null
+		var job := _bake_start(mname)
+		if job == null:
+			_models[mname] = null
+		else:
+			_jobs[mname] = job
+	return null
+
+
+## Bakes a model at once (while the stage loads).
+func _bake_now(mname: String) -> void:
+	if _models.has(mname):
+		return
+	var job: BakeJob = _jobs.get(mname)
+	if job == null:
+		job = _bake_start(mname)
+	if job != null:
+		while not _bake_step(job, 1 << 30):
+			pass
+	_jobs.erase(mname)
+	_models[mname] = _bake_finish(job) if job != null else null
+
+
+## Works on the model bakes under way for about `usec` microseconds (at least one frame).
+func _bake_some(usec: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	for mname in _jobs.keys():
+		var job: BakeJob = _jobs[mname]
+		var done := _bake_step(job, usec - (Time.get_ticks_usec() - t0))
+		if done:
+			_jobs.erase(mname)
+			_models[mname] = _bake_finish(job)
+		if Time.get_ticks_usec() - t0 >= usec:
+			return
+
+
+## A model being baked: a hidden instance posed frame by frame, the vertex data so far.
+class BakeJob:
+	var name := ""
+	var inst: Node3D
+	var ap: AnimationPlayer
+	var mi: MeshInstance3D
+	var src: ArrayMesh
+	var offsets: Array[int] = []
+	var width := 0
+	var model: Model
+	var draw := true
+	var pos := PackedByteArray()
+	var nrm := PackedByteArray()
+	var rows := 0
+	var baked: ArrayMesh
+	var todo: Array = []   # [animation, frames] still to bake
+	var frame := 0
+	var failed := false
+	var usec := 0
+
+
+## Bakes the model's idle / march / cheer / attack cycles into vertex animation textures and builds
+## its batched mesh (reduced detail, the crowd shader with the model's own material values).
+func _bake_start(mname: String) -> BakeJob:
+	var t0 := Time.get_ticks_usec()
+	var ps: PackedScene = Game.model(mname)
+	if ps == null:
+		return null
+	var inst: Node3D = ps.instantiate()
+	var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
+	var mis := inst.find_children("*", "MeshInstance3D", true, false)
+	if ap == null or mis.size() != 1 or not ap.has_animation("idle") or (mis[0] as MeshInstance3D).skin == null \
+			or not (mis[0] as MeshInstance3D).mesh is ArrayMesh:
+		inst.free()
+		return null
+	var job := BakeJob.new()
+	job.name = mname
+	job.inst = inst
+	job.ap = ap
+	job.mi = mis[0]
+	job.src = job.mi.mesh
+	for s in job.src.get_surface_count():
+		job.offsets.append(job.width)
+		job.width += job.src.surface_get_array_len(s)
+	job.model = Model.new()
+	job.model.ground_speed = float(Game.anim_meta(mname, "run").get("ground_speed", 0.0))
+	# without a renderer (headless runs) there is no skinning to bake from, and nothing is drawn:
+	# the bookkeeping stays the same
+	job.draw = DisplayServer.get_name() != "headless"
+	for an in ANIMS:
+		if ap.has_animation(an):
+			job.todo.append([an, ANIMS[an]])
+			job.model.anims[an] = [job.rows, ANIMS[an], ap.get_animation(an).length]
+			job.rows += ANIMS[an]
+	inst.visible = false
+	add_child(inst)
+	job.usec = Time.get_ticks_usec() - t0
+	return job
+
+
+## Bakes frames of the job for about `usec` microseconds (at least one). True when all are done.
+func _bake_step(job: BakeJob, usec: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	while not job.todo.is_empty() and not job.failed:
+		if not job.draw:
+			job.todo.clear()
+			break
+		var an: String = job.todo[0][0]
+		var frames: int = job.todo[0][1]
+		var anim := job.ap.get_animation(an)
+		if job.frame == 0:
+			job.ap.play(an, 0.0)
+		job.ap.seek(anim.length * job.frame / frames, true)
+		job.baked = job.mi.bake_mesh_from_current_skeleton_pose(job.baked)
+		if job.baked == null:
+			job.failed = true
+			break
+		for s in job.src.get_surface_count():
+			var arr := job.baked.surface_get_arrays(s)
+			job.pos.append_array((arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array())
+			job.nrm.append_array((arr[Mesh.ARRAY_NORMAL] as PackedVector3Array).to_byte_array())
+		job.frame += 1
+		if job.frame >= frames:
+			job.frame = 0
+			job.todo.pop_front()
+		if Time.get_ticks_usec() - t0 >= usec:
+			break
+	job.usec += Time.get_ticks_usec() - t0
+	return job.todo.is_empty() or job.failed
+
+
+func _bake_finish(job: BakeJob) -> Model:
+	var t0 := Time.get_ticks_usec()
+	var mname := job.name
+	var src := job.src
+	var ns := src.get_surface_count()
+	var mats: Array[Material] = []
+	for s in ns:
+		mats.append(job.mi.get_active_material(s))
+	remove_child(job.inst)
+	job.inst.free()
+	if job.failed or job.rows == 0 or job.width > 16384:
+		push_warning("Crowd: cannot batch model '%s'" % mname)
+		return null
+	var m := job.model
+	var ptex: Texture2D = null
+	var ntex: Texture2D = null
+	if job.draw:
+		var pimg := Image.create_from_data(job.width, job.rows, false, Image.FORMAT_RGBF, job.pos)
+		pimg.convert(Image.FORMAT_RGBAH)
+		var nimg := Image.create_from_data(job.width, job.rows, false, Image.FORMAT_RGBF, job.nrm)
+		nimg.convert(Image.FORMAT_RGBAH)
+		ptex = ImageTexture.create_from_image(pimg)
+		ntex = ImageTexture.create_from_image(nimg)
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	var mesh := ArrayMesh.new()
+	var tris := 0
+	var tris_full := 0
+	for s in ns:
+		var arr := src.surface_get_arrays(s)
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = arr[Mesh.ARRAY_VERTEX]
+		out[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
+		out[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
+		var idx := _lod_indices(src, s, arr[Mesh.ARRAY_INDEX])
+		out[Mesh.ARRAY_INDEX] = idx
+		tris += idx.size() / 3
+		tris_full += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		var mat := ShaderMaterial.new()
+		mat.shader = _shader
+		mat.set_shader_parameter("vat_pos", ptex)
+		mat.set_shader_parameter("vat_nrm", ntex)
+		mat.set_shader_parameter("vert_offset", job.offsets[s])
+		mat.set_shader_parameter("draw_range", DRAW_RANGE)
+		var sm := mats[s] as BaseMaterial3D
+		if sm != null:
+			mat.set_shader_parameter("albedo_tex", sm.albedo_texture)
+			mat.set_shader_parameter("albedo_color", sm.albedo_color)
+			mat.set_shader_parameter("roughness", sm.roughness)
+			mat.set_shader_parameter("metallic", sm.metallic)
+			mat.set_shader_parameter("specular", sm.metallic_specular)
+			if sm.emission_enabled:
+				mat.set_shader_parameter("emission_color", sm.emission)
+				mat.set_shader_parameter("emission_energy", sm.emission_energy_multiplier)
+				mat.set_shader_parameter("emission_tex", sm.emission_texture)
+				mat.set_shader_parameter("emission_add", sm.emission_operator == BaseMaterial3D.EMISSION_OP_ADD)
+		mesh.surface_set_material(s, mat)
+	m.mesh = mesh
+	m.shadow = _batch(mesh, true)
+	m.plain = _batch(mesh, false)
+	job.usec += Time.get_ticks_usec() - t0
+	print("Crowd: baked %s (%d frames, %d vertices, %d of %d triangles) in %.1f ms" % [mname, job.rows, job.width,
+			tris, tris_full, job.usec / 1000.0])
+	return m
+
+
+## The index buffer of the coarsest level of detail the importer generated for the surface that
+## still has LOD_SHARE of its triangles (the full one if there is none).
+func _lod_indices(src: ArrayMesh, s: int, full: PackedInt32Array) -> PackedInt32Array:
+	var sd: Dictionary = RenderingServer.mesh_get_surface(src.get_rid(), s)
+	var ic: int = sd.get("index_count", 0)
+	var data: PackedByteArray = sd.get("index_data", PackedByteArray())
+	if ic <= 0 or data.is_empty():
+		return full
+	var stride := data.size() / ic
+	var pick := PackedByteArray()
+	for lod in sd.get("lods", []):
+		var d: PackedByteArray = lod.get("index_data", PackedByteArray())
+		if d.size() / stride >= int(full.size() * LOD_SHARE) and (pick.is_empty() or d.size() < pick.size()):
+			pick = d
+	if pick.is_empty():
+		return full
+	if stride == 4:
+		return pick.to_int32_array()
+	var out := PackedInt32Array()
+	out.resize(pick.size() / 2)
+	for i in out.size():
+		out[i] = pick.decode_u16(i * 2)
+	return out
+
+
+func _batch(mesh: Mesh, shadows: bool) -> Batch:
+	var b := Batch.new()
+	b.mm = MultiMesh.new()
+	b.mm.transform_format = MultiMesh.TRANSFORM_3D
+	b.mm.use_custom_data = true
+	b.mm.mesh = mesh
+	b.mm.instance_count = 64
+	b.mm.visible_instance_count = 0
+	b.node = MultiMeshInstance3D.new()
+	b.node.multimesh = b.mm
+	b.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# instances move in the shader: cull the batch as a whole, never by the rest pose
+	var h := 200.0
+	if Game.level != null:
+		h = float(Game.level.get("half")) + 40.0
+	b.node.custom_aabb = AABB(Vector3(-h, -20.0, -h), Vector3(2.0 * h, 60.0, 2.0 * h))
+	add_child(b.node)
+	return b

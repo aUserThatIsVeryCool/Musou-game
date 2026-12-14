@@ -244,6 +244,11 @@ func _tick(_delta: float) -> void:
 func _update_lod() -> void:
 	if Game.player == null or not is_instance_valid(Game.player) or self == Game.player:
 		return
+	var c := Game.crowd_lod()
+	if c != null and c.can_batch(self):
+		if c.far(global_position) and _crowd_ready():
+			c.demote(self)   # hands the unit over to the cheap crowd simulation (Crowd)
+		return
 	var d := global_position.distance_to(Game.player.global_position)
 	var should_sleep := d > 95.0 and not wakeful and state in [State.IDLE, State.MOVE]
 	if should_sleep != dormant:
@@ -441,6 +446,8 @@ func _on_attack_end(_n: String) -> void:
 func take_hit(h: Dictionary) -> int:
 	if dead or invuln:
 		return 0
+	wake()
+	hurt_t = Game.battle_time
 	var dir: Vector3 = h.get("dir", -forward())
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.01 else -forward()
@@ -640,3 +647,127 @@ func nav_move(goal: Vector3, speed_mult: float, delta: float) -> void:
 		move_dir = to.normalized() * speed_mult
 		return
 	move_dir = flat_to(_path[_path_i]).normalized() * speed_mult
+
+
+# --- crowd level of detail -----------------------------------------------------------------------------
+# Far from the hero, a unit that is only standing about or marching leaves the per-frame simulation:
+# Crowd updates it a few times a second and draws it as one instance of a batched, pre-baked
+# animation (see crowd.gd). Anything that makes it matter again hands it straight back (wake()).
+
+var crowd := false               # simulated and drawn by Crowd right now
+var hurt_t := -100.0             # Game.battle_time of the last blow taken
+var crowd_anim := "idle"         # crowd mode: baked animation shown ...
+var crowd_cps := 0.0             # ... its cycles per second
+var crowd_ph := 0.0              # ... its phase (0..1) at crowd_t0
+var crowd_speed := 0.0           # ... metres per second along the facing
+var crowd_t0 := 0.0              # Crowd.time of the last update
+var crowd_next := 0.0            # Crowd.time of the next update
+var crowd_fight := false         # set by crowd_think: trading blows with a crowd foe
+var crowd_face := Vector3.ZERO   # set by crowd_think: where to look while standing
+var crowd_batch: Object = null   # Crowd bookkeeping: batch, slot and data of the instance
+var crowd_slot := -1
+var crowd_xf := Transform3D()
+var crowd_data := Color()
+var _path_goal := Vector3.INF
+
+
+## Hands the unit back to the full simulation right away (a blow, a cut-scene focus, a script that
+## needs it to act now). Safe to call on any unit, crowd or not.
+func wake() -> void:
+	if crowd and Game.crowd != null and is_instance_valid(Game.crowd):
+		Game.crowd.promote(self)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and crowd and Game.crowd != null and is_instance_valid(Game.crowd):
+		Game.crowd.drop(self)
+
+
+## Whether this kind of unit may ever be simulated as part of the crowd. Override.
+func _crowd_allowed() -> bool:
+	return model != null and not named and not super_armor and not scripted and ground_y < 0.5 \
+			and self != Game.player
+
+
+## Whether the unit may leave the full simulation now (it is far enough away): on its feet and not
+## reeling from a blow. A far-off swing is simply called off: the fight goes on in the crowd.
+func _crowd_ready() -> bool:
+	if dead or sinking or not state in [State.IDLE, State.MOVE, State.ATTACK, State.GUARD] or not _crowd_allowed():
+		return false
+	if position.y > ground_y + 0.02 or vy != 0.0 or knock.length_squared() > 0.04:
+		return false
+	return Game.battle_time - hurt_t > 1.5
+
+
+## Called by Crowd as the unit joins the crowd: calls off what it was doing. Override to tidy up more.
+func _crowd_enter() -> void:
+	_interrupt()
+	if state == State.ATTACK:
+		state = State.IDLE
+
+
+## Crowd-mode controller, called a few times a second by Crowd with the seconds since the last
+## call: sets move_dir, state (IDLE / MOVE / GUARD = cheering), crowd_face and crowd_fight.
+## Returns true if the unit must go back to the full simulation. Override.
+func crowd_think(_dt: float) -> bool:
+	move_dir = Vector3.ZERO
+	return false
+
+
+## Damage per second this unit deals in an abstract fight between crowd units. Override.
+func crowd_dps() -> float:
+	return 0.0
+
+
+## A blow in an abstract fight between crowd units: just lost health, no reaction. The killing blow
+## goes through the full simulation (death animation, KO, outpost and mission bookkeeping).
+func crowd_damage(amount: float, source: Unit) -> void:
+	if dead or invuln:
+		return
+	if hp > amount:
+		hp -= amount
+		last_attacker = source
+		_on_crowd_hurt(source)
+		return
+	var dir := -forward()
+	if is_instance_valid(source):
+		dir = -flat_to(source.global_position)
+	take_hit({"damage": amount + 1.0, "kind": "light", "dir": dir, "force": 2.5, "source": source,
+		"guard_break": true})
+
+
+func _on_crowd_hurt(_source: Unit) -> void:
+	pass
+
+
+## Steering in crowd mode: follows a path to `goal` (shared with squad mates, see Crowd.path),
+## finding a new one only every few seconds or when the goal has moved a good way.
+func crowd_nav(goal: Vector3, speed_mult: float, dt: float) -> void:
+	var to := flat_to(goal)
+	var dist := to.length()
+	if dist < 0.5:
+		move_dir = Vector3.ZERO
+		return
+	_repath -= dt
+	var moved := Vector2(_path_goal.x - goal.x, _path_goal.z - goal.z).length() > maxf(3.0, dist * 0.3)
+	if moved or _repath <= 0.0:
+		_repath = randf_range(4.0, 6.0)
+		_path_goal = goal
+		_path = Game.crowd.path(global_position, goal) if Game.crowd != null else PackedVector3Array()
+		_path_i = 0
+	while _path_i < _path.size():
+		var wp := _path[_path_i]
+		if flat_to(wp).length() < 1.6:
+			_path_i += 1
+			continue
+		if _path_i + 1 < _path.size():   # a shared path may start behind this unit: skip what it has passed
+			var nx := _path[_path_i + 1]
+			if flat_to(nx).length() < Vector2(nx.x - wp.x, nx.z - wp.z).length() and Game.level != null \
+					and Game.level.line_clear(global_position, nx):
+				_path_i += 1
+				continue
+		break
+	if _path_i >= _path.size():
+		move_dir = to / dist * speed_mult
+	else:
+		move_dir = flat_to(_path[_path_i]).normalized() * speed_mult

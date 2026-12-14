@@ -327,6 +327,8 @@ func _stumble(delta: float) -> void:
 func vanish() -> void:
 	if dead:
 		return
+	if crowd:
+		Game.crowd.drop(self)   # far off and fleeing: it just goes
 	dead = true
 	sinking = true
 	Game.unregister(self)
@@ -368,6 +370,8 @@ func _choose_target() -> void:
 		if target:
 			var off := global_position - target.global_position
 			_ring_angle = atan2(off.z, off.x)
+	if target != null and target.crowd and not crowd:
+		target.wake()   # a fully simulated foe is coming for it
 
 
 ## Wake up this soldier and its comrades nearby.
@@ -927,3 +931,84 @@ func _tank_explodes() -> void:
 	Fx.explosion(p, 0.7)
 	var src: Unit = Game.player if is_instance_valid(Game.player) else null
 	Combat.blast(src, p, 4.5, 80.0, "blast", 7.0, 7.0)
+
+
+# --- crowd mode (far from the hero, see Crowd) -----------------------------------------------------------
+
+func _crowd_allowed() -> bool:
+	return super() and kind in [Kind.GRUNT, Kind.RIFLE, Kind.SHIELD, Kind.FLAMER, Kind.DOG, Kind.RIOT] \
+			and duel == null and perch_tower == null
+
+
+func _crowd_ready() -> bool:
+	return _blind_t <= 0.0 and super()
+
+
+func _crowd_enter() -> void:
+	super._crowd_enter()
+	_release()
+	if state == State.GUARD and passive == 0:
+		state = State.IDLE
+
+
+## Cheap AI for crowd mode: march on the hero (or home), alert comrades, trade blows with rebels
+## that are part of the crowd too (abstract damage).
+func crowd_think(dt: float) -> bool:
+	move_dir = Vector3.ZERO
+	crowd_fight = false
+	crowd_face = Vector3.ZERO
+	if passive > 0:
+		if passive == 1 and Game.player != null and is_instance_valid(Game.player):
+			if _flee_dir == Vector3.ZERO:
+				_flee_dir = -flat_to(Game.player.global_position).normalized().rotated(Vector3.UP, randf_range(-0.6, 0.6))
+			crowd_nav(global_position + _flee_dir * 25.0, 1.15, dt)
+			state = State.MOVE
+		else:
+			state = State.GUARD   # cheering, or watching a duel
+			if passive == 3:
+				crowd_face = flat_to(watch_at)
+		return false
+	cooldown -= dt
+	_gas_cd -= dt
+	_think -= dt
+	if _think <= 0.0:
+		_think = randf_range(0.8, 1.3)
+		_choose_target()
+	if target != null and (not is_instance_valid(target) or target.dead):
+		target = null
+	if target == null:
+		if flat_to(home).length() > 4.0:
+			crowd_nav(home, 0.6, dt)
+	else:
+		var to := flat_to(target.global_position)
+		var d := to.length()
+		if d < 9.0 and not target.crowd and not Game.crowd.joins_crowd(target):
+			return true   # a foe that stays fully simulated (the hero's side, an officer) is at hand
+		if d < 2.4:
+			crowd_fight = true
+			crowd_face = to
+			target.crowd_damage(crowd_dps() * dt * Game.morale_mult(team), self)
+		else:
+			crowd_nav(target.global_position - to / maxf(d, 0.01) * 1.8, 1.0, dt)
+	state = State.MOVE if move_dir != Vector3.ZERO else State.IDLE
+	return false
+
+
+func crowd_dps() -> float:
+	match kind:
+		Kind.FLAMER:
+			return damage * 2.0   # flame ticks for most of a burst every few seconds
+		Kind.RIFLE:
+			return damage / 5.0
+		Kind.SHIELD:
+			return damage / 4.4
+		Kind.DOG:
+			return damage / 2.6
+	return damage / 3.8
+
+
+func _on_crowd_hurt(source: Unit) -> void:
+	if not aggro:
+		alert()
+	if source != null and is_instance_valid(source) and source != target and randf() < 0.5:
+		target = source

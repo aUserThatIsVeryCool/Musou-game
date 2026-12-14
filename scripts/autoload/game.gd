@@ -48,6 +48,8 @@ var allies_lost := 0
 ## True while a cut-scene runs: the player has no control, the AI and the mission clock pause.
 var cinematic := false
 var skip_cutscenes := false   # automated tests
+## Level of detail for big crowds (Crowd), created with the first unit of a battle.
+var crowd: Crowd = null
 
 var _grid: Dictionary = {}
 var _combo_timer := 0.0
@@ -95,6 +97,7 @@ func reset() -> void:
 	units.clear()
 	_grid.clear()
 	_tokens.clear()
+	crowd = null
 	ko_count = 0
 	combo = 0
 	max_combo = 0
@@ -143,6 +146,17 @@ func _physics_process(delta: float) -> void:
 
 func register(u: Node) -> void:
 	units.append(u)
+	if battle != null and (crowd == null or not is_instance_valid(crowd)) and u.get_parent() is Node3D:
+		crowd = Crowd.new()
+		crowd.name = "Crowd"
+		u.get_parent().add_child.call_deferred(crowd)
+
+
+## The crowd level of detail of the running battle, or null (none yet, or switched off).
+func crowd_lod() -> Crowd:
+	if crowd != null and is_instance_valid(crowd) and crowd.is_inside_tree() and Crowd.enabled:
+		return crowd
+	return null
 
 
 func unregister(u: Node) -> void:
@@ -150,17 +164,19 @@ func unregister(u: Node) -> void:
 	release_token_all(u)
 
 
+## Cells are keyed by an int ((x + 32768) * 65536 + z + 32768): cheaper to hash than a Vector2i.
 func _rebuild_grid() -> void:
 	_grid.clear()
 	for u in units:
 		if not is_instance_valid(u) or u.dead:
 			continue
 		var p: Vector3 = u.global_position
-		var k := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
-		if _grid.has(k):
-			_grid[k].append(u)
-		else:
+		var k := (floori(p.x / CELL) + 32768) * 65536 + floori(p.z / CELL) + 32768
+		var cell = _grid.get(k)
+		if cell == null:
 			_grid[k] = [u]
+		else:
+			cell.append(u)
 
 
 ## Living units within radius r (XZ plane). team = -1 for all teams,
@@ -173,8 +189,9 @@ func units_near(pos: Vector3, r: float, team: int = -1, exclude_team: int = -1) 
 	var z0 := floori((pos.z - r) / CELL)
 	var z1 := floori((pos.z + r) / CELL)
 	for gx in range(x0, x1 + 1):
+		var kx := (gx + 32768) * 65536 + 32768
 		for gz in range(z0, z1 + 1):
-			var cell = _grid.get(Vector2i(gx, gz))
+			var cell = _grid.get(kx + gz)
 			if cell == null:
 				continue
 			for u in cell:

@@ -126,6 +126,8 @@ func _choose_target() -> void:
 		_flank = 0.0
 		_flank_t = 0.0
 	target = best
+	if target != null and target.crowd and not crowd:
+		target.wake()   # a fully simulated rebel is coming for it
 
 
 static func _is_shield(u: Unit) -> bool:
@@ -179,3 +181,58 @@ func cheer() -> void:
 	state = State.GUARD
 	move_dir = Vector3.ZERO
 	play("cheer", 0.3)
+
+
+# --- crowd mode (far from the hero, see Crowd) -----------------------------------------------------------
+
+func _crowd_enter() -> void:
+	super._crowd_enter()
+	_shove = false
+
+
+## Cheap AI for crowd mode: catch up with the hero or hold the post, and trade blows with Directorate
+## soldiers that are part of the crowd too (abstract damage).
+func crowd_think(dt: float) -> bool:
+	move_dir = Vector3.ZERO
+	crowd_fight = false
+	crowd_face = Vector3.ZERO
+	if state == State.GUARD:   # cheering
+		return false
+	cooldown -= dt
+	_think -= dt
+	if _think <= 0.0:
+		_think = randf_range(0.8, 1.3)
+		_choose_target()
+	if target != null and is_instance_valid(target) and not target.dead:
+		var to := flat_to(target.global_position)
+		var d := to.length()
+		if d < 9.0 and not target.crowd and not Game.crowd.joins_crowd(target):
+			return true   # a foe that stays fully simulated (an officer, the armored car) is at hand
+		if d < 2.4:
+			crowd_fight = true
+			crowd_face = to
+			var dps := crowd_dps() * (0.5 if _is_shield(target) else 1.0)
+			target.crowd_damage(dps * dt * Game.morale_mult(team), self)
+		else:
+			crowd_nav(target.global_position - to / maxf(d, 0.01) * 1.8, 1.0, dt)
+	else:
+		var goal := home
+		var p := Game.player as Unit
+		if not guard_home and p and not p.dead:
+			goal = p.global_position + _follow_offset
+		var d := flat_to(goal).length()
+		if d > (0.8 if guard_dir != Vector3.ZERO else 2.0):
+			crowd_nav(goal, 1.0 if d > 8.0 else 0.55, dt)
+		elif guard_home and guard_dir != Vector3.ZERO:
+			crowd_face = guard_dir
+	state = State.MOVE if move_dir != Vector3.ZERO else State.IDLE
+	return false
+
+
+func crowd_dps() -> float:
+	return damage / 2.8
+
+
+func _on_crowd_hurt(source: Unit) -> void:
+	if target == null and source != null and is_instance_valid(source):
+		target = source

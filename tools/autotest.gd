@@ -6,6 +6,10 @@ extends Node
 ## stage=foundry / prison / radio plays that campaign stage instead of the Battle of Kaldor.
 ## "cine" plays the cut-scenes (intro, entrances, ending) instead of skipping them;
 ## "cineonly" shows only the cut-scenes and a liberated district, "introonly" only the intro.
+## "stress=<n>" is a crowd benchmark on the Kaldor map: it keeps <n> Directorate soldiers (plus
+## rebels) about the city for "secs=<s>" seconds (default 60) while the hero fights his way round,
+## and logs frame times, fully simulated / crowd units and draw calls. "nolod" switches the crowd
+## level of detail off (everybody fully simulated) for comparison; "shots" saves crowd screenshots.
 
 var out := "user://autotest"
 var battle: Node
@@ -23,6 +27,10 @@ var touch_test := false
 var photo_test := false
 var danger_test := false
 var stage := "kaldor"
+var stress := 0
+var stress_secs := 60.0
+var stress_shots := false
+var stress_calm := false    # "calm": the hero stands still in the plaza, the soldiers stand about him
 
 
 func _ready() -> void:
@@ -49,6 +57,18 @@ func _ready() -> void:
 	for a in args:
 		if String(a).begins_with("stage="):
 			stage = String(a).substr(6)
+		elif String(a).begins_with("stress="):
+			stress = int(String(a).substr(7))
+		elif String(a).begins_with("secs="):
+			stress_secs = float(String(a).substr(5))
+		elif String(a).begins_with("crowdr="):
+			Crowd.radius_override = float(String(a).substr(7))
+		elif String(a).begins_with("detail="):
+			Settings.crowd_detail = int(String(a).substr(7))
+	if "nolod" in args:
+		Crowd.enabled = false
+	stress_shots = "shots" in args
+	stress_calm = "calm" in args
 	DirAccess.make_dir_recursive_absolute(out)
 	Campaign.current = maxi(0, Campaign.index_of(stage))
 	battle = load(String(Campaign.stage().scene)).instantiate()
@@ -198,6 +218,9 @@ func _run() -> void:
 		return
 	if danger_test:
 		await _run_danger_test()
+		return
+	if stress > 0:
+		await _run_stress()
 		return
 	if stage != "kaldor":
 		await _run_stage()
@@ -1243,3 +1266,334 @@ func _boss_steps() -> void:
 	log_line("xp: %s Lv %d -> %d, gained %d (KOs and bonus), total %d, saved %d" % [hero.char_id, hero.start_level,
 		hero.level, hero.xp_gained, Campaign.fighter_xp(hero.char_id), _saved_xp(hero.char_id)])
 	get_tree().quit()
+
+
+# --- crowd benchmark ---------------------------------------------------------------------------------------------
+
+## Times the scripted part of every physics frame: from before the first node's _physics_process
+## (priority -100000) to after the last one's (priority 100000).
+class PhysMark extends Node:
+	var on_tick: Callable
+
+	func _physics_process(_delta: float) -> void:
+		on_tick.call()
+
+
+var _phys_t0 := 0
+var _phys_ms: Array[float] = []
+var _frame_ms: Array[float] = []
+var _proc_ms: Array[float] = []
+var _crowd_ms: Array[float] = []
+var _draws: Array[float] = []
+var _prims: Array[float] = []
+var _counts: Array[Vector2i] = []   # (fully simulated, crowd) units, sampled every 5th frame
+var _last_frame := 0
+var _measuring := false
+var _cpu0 := -1.0   # process CPU time (ms) and wall clock (usec) when the measurement began
+var _wall0 := 0
+
+
+## CPU time used by this process so far (all threads, user + system), in ms; -1 where unknown.
+## Unlike wall-clock timings it is barely affected by other programs competing for the cores.
+static func _cpu_ms() -> float:
+	var f := FileAccess.open("/proc/self/stat", FileAccess.READ)
+	if f == null:
+		return -1.0
+	var line := f.get_line()
+	var fields := line.substr(line.rfind(")") + 2).split(" ")
+	if fields.size() < 13:
+		return -1.0
+	return (float(fields[11]) + float(fields[12])) * 10.0   # clock ticks of 10 ms
+
+
+func _process(_delta: float) -> void:
+	if not _measuring:
+		return
+	var now := Time.get_ticks_usec()
+	if _cpu0 < 0.0:
+		_cpu0 = _cpu_ms()
+		_wall0 = now
+	if _last_frame > 0:
+		_frame_ms.append((now - _last_frame) / 1000.0)
+	_last_frame = now
+	_proc_ms.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	if DisplayServer.get_name() != "headless":
+		_draws.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		_prims.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	if _frame_ms.size() % 5 != 0:
+		return
+	var full := 0
+	var crowd := 0
+	for u in Game.units:
+		if is_instance_valid(u) and u != Game.player:
+			if u.crowd:
+				crowd += 1
+			else:
+				full += 1
+	_counts.append(Vector2i(full, crowd))
+
+
+func _stress_marks() -> void:
+	var a := PhysMark.new()
+	a.process_physics_priority = -100000
+	a.on_tick = func(): _phys_t0 = Time.get_ticks_usec()
+	add_child(a)
+	var b := PhysMark.new()
+	b.process_physics_priority = 100000
+	b.on_tick = func():
+		if _measuring and _phys_t0 > 0:
+			_phys_ms.append((Time.get_ticks_usec() - _phys_t0) / 1000.0)
+			var c := Game.crowd_lod()
+			_crowd_ms.append(c.think_usec / 1000.0 if c != null else 0.0)
+	add_child(b)
+
+
+## A random open spot of the city (streets, squares, outposts; not the walled Ministry district),
+## at least `min_d` from the hero.
+func _open_spot(min_d: float) -> Vector3:
+	var lv: Level = Game.level
+	var pl: Unit = Game.player
+	for i in 60:
+		var r: Rect2 = lv.open_rects.pick_random()
+		if r.position.y < -54.0:
+			continue
+		var p := Vector3(randf_range(r.position.x + 2, r.end.x - 2), 0, randf_range(r.position.y + 2, r.end.y - 2))
+		if lv.is_open(p) and (pl == null or pl.global_position.distance_to(p) >= min_d):
+			return p
+	return lv.player_start
+
+
+## A squad: "post" (stands guard), "march" (hunts the hero) or "skirmish" (fights a band of rebels).
+func _stress_squad(at: Vector3, n: int, mode: String) -> void:
+	var lv: Level = Game.level
+	for i in n:
+		var p := at + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+		if not lv.is_open(p):
+			p = at
+		var e := Enemy.new().configure(battle._mix_kind([1.0, 0.35, 0.4, 0.12, 0.1, 0.08]))
+		e.position = p
+		e.rotation.y = randf() * TAU
+		battle.units_root.add_child(e)
+		if mode == "march":
+			e.aggro = true
+			e.leash = 500.0
+	if mode == "skirmish":
+		var base := at + Vector3(randf_range(-7, 7), 0, randf_range(-7, 7))
+		if not lv.is_open(base):
+			base = at
+		for i in maxi(3, n / 2):
+			var a := Ally.new()
+			a.guard_home = true
+			a.position = base + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+			battle.units_root.add_child(a)
+			a.home = a.global_position
+
+
+func _stress_mode() -> String:
+	var r := randf()
+	return "march" if r < 0.15 else ("skirmish" if r < 0.3 else "post")
+
+
+func _stress_topup() -> void:
+	var want := stress - Game.count_team(Game.TEAM_REGIME)
+	while want > 0:
+		var n := mini(want, randi_range(8, 12))
+		_stress_squad(_open_spot(60.0), n, _stress_mode())
+		want -= n
+
+
+static func _pct(a: Array[float], q: float) -> float:
+	if a.is_empty():
+		return 0.0
+	var s := a.duplicate()
+	s.sort()
+	return s[clampi(int(q * (s.size() - 1)), 0, s.size() - 1)]
+
+
+static func _avg(a: Array) -> float:
+	if a.is_empty():
+		return 0.0
+	var t := 0.0
+	for v in a:
+		t += float(v)
+	return t / a.size()
+
+
+## Why the fully simulated units are not part of the crowd right now (benchmark diagnostics).
+func _full_reasons() -> String:
+	var c := Game.crowd_lod()
+	if c == null:
+		return "-"
+	var why := {}
+	for u in Game.units:
+		if not is_instance_valid(u) or u == Game.player or u.crowd:
+			continue
+		var k := "pending"
+		if not c.far(u.global_position):
+			k = "near"
+		elif not c.can_batch(u):
+			k = "kind"
+		elif not u.state in [Unit.State.IDLE, Unit.State.MOVE]:
+			k = "state%d" % u.state
+		elif Game.battle_time - u.hurt_t <= 4.0:
+			k = "hurt"
+		elif not u._crowd_ready():
+			k = "busy"
+		why[k] = why.get(k, 0) + 1
+	return str(why)
+
+
+func _stress_report(tag: String) -> void:
+	var fulls: Array = _counts.map(func(c): return c.x)
+	var crowds: Array = _counts.map(func(c): return c.y)
+	var cpu := _cpu_ms() - _cpu0
+	var wall := (Time.get_ticks_usec() - _wall0) / 1000.0
+	if _cpu0 >= 0.0 and wall > 0.0:
+		log_line("%s: cpu %.0f ms over %.1f s = %.2f cores, %.2f ms per physics tick" % [tag, cpu, wall / 1000.0,
+			cpu / wall, cpu / maxf(1.0, _phys_ms.size())])
+	log_line(("%s: frames=%d frame avg=%.2f p50=%.2f p95=%.2f p99=%.2f max=%.2f ms | physics scripts avg=%.2f p95=%.2f " +
+		"max=%.2f ms (crowd %.3f ms) | process avg=%.2f ms | units full=%.0f crowd=%.0f (max full %d) | draws=%.0f " +
+		"prims=%.0f | regime=%d rebels=%d KO=%d") % [tag, _frame_ms.size(), _avg(_frame_ms), _pct(_frame_ms, 0.5),
+		_pct(_frame_ms, 0.95), _pct(_frame_ms, 0.99), _pct(_frame_ms, 1.0), _avg(_phys_ms), _pct(_phys_ms, 0.95),
+		_pct(_phys_ms, 1.0), _avg(_crowd_ms), _avg(_proc_ms), _avg(fulls), _avg(crowds),
+		fulls.max() if not fulls.is_empty() else 0, _avg(_draws), _avg(_prims), Game.count_team(Game.TEAM_REGIME),
+		Game.count_team(Game.TEAM_REBEL), Game.ko_count])
+
+
+func _run_stress() -> void:
+	var pl: Player = Game.player
+	# a controlled population: no mission reinforcements or counterattacks
+	battle._reinforce_t = 1e9
+	battle._counter_t = 1e9
+	_stress_marks()
+	for i in 28:   # rebels about the city
+		var a := Ally.new()
+		a.position = _open_spot(10.0)
+		battle.units_root.add_child(a)
+	_stress_topup()
+	await wait(3.0)
+	var c := Game.crowd_lod()
+	log_line("stress: n=%d lod=%s detail=%d radius=%.0f units=%d regime=%d rebels=%d crowd=%d" % [stress, Crowd.enabled,
+		Settings.crowd_detail, c.radius() if c else 0.0, Game.units.size(), Game.count_team(Game.TEAM_REGIME),
+		Game.count_team(Game.TEAM_REBEL), c.count() if c else 0])
+	if stress_shots:
+		await _stress_shots()
+	if stress_calm:
+		await _stress_calm()
+		return
+	var tour := [Vector3(0, 0, 30), Vector3(-40, 0, 40), Vector3(-76, 0, 52), Vector3(-30, 0, -25), Vector3(0, 0, -40),
+		Vector3(40, 0, -25), Vector3(76, 0, 52), Vector3(40, 0, 40), Vector3(0, 0, 70)]
+	var t_end := Game.battle_time + stress_secs
+	var leg := 0
+	var next_log := Game.battle_time + 10.0
+	var next_top := Game.battle_time + 2.0
+	_measuring = true
+	while Game.battle_time < t_end:
+		teleport(tour[leg % tour.size()], randf() * TAU)
+		leg += 1
+		var t_leg := Game.battle_time + 8.0
+		while Game.battle_time < t_leg and Game.battle_time < t_end:
+			face_nearest_enemy()
+			await combo(4, true)
+			if Game.battle_time >= next_top:
+				next_top = Game.battle_time + 2.0
+				_stress_topup()
+			if Game.battle_time >= next_log:
+				next_log = Game.battle_time + 10.0
+				var cl := Game.crowd_lod()
+				log_line("stress t=%.0f fps=%d units=%d regime=%d crowd=%d promoted=%d demoted=%d KO=%d full: %s" % [
+					stress_secs - (t_end - Game.battle_time), Engine.get_frames_per_second(), Game.units.size(),
+					Game.count_team(Game.TEAM_REGIME), cl.count() if cl else 0, cl.promoted if cl else 0,
+					cl.demoted if cl else 0, Game.ko_count, _full_reasons()])
+	_measuring = false
+	_stress_report("stress n=%d %s" % [stress, "lod" if Crowd.enabled else "nolod"])
+	get_tree().quit()
+
+
+## Per-unit cost: the hero stands in the plaza with all soldiers placed 12-40 m around him, idle.
+func _stress_calm() -> void:
+	var pl: Player = Game.player
+	teleport(Vector3(0, 0, 12), 0.0)
+	pl.invuln = true
+	for u in Game.units.duplicate():
+		if u is Enemy and not u.named and u.ground_y < 0.5 and u.kind != Enemy.Kind.SNIPER:
+			var p := Vector3.ZERO
+			for i in 20:
+				var a := randf() * TAU
+				p = Vector3(0, 0, 12) + Vector3(cos(a), 0, sin(a)) * randf_range(12.0, 40.0)
+				if Game.level.is_open(p):
+					break
+			u.wake()
+			u.global_position = p
+			u.home = p
+			u.aggro = false
+			u.target = null
+			u.passive = 3
+			u.watch_at = pl.global_position
+	await wait(3.0)
+	_measuring = true
+	await wait(stress_secs)
+	_measuring = false
+	_stress_report("calm n=%d %s r=%.0f" % [stress, "lod" if Crowd.enabled else "nolod",
+		Game.crowd_lod().radius() if Game.crowd_lod() else 0.0])
+	get_tree().quit()
+
+
+## Screenshots of the crowd from the game camera: close by, down a long street, from high up.
+func _stress_shots() -> void:
+	var cam: CameraRig = battle.cam
+	# the same squad close up, fully simulated and then batched: same build, colours, light, pose
+	# (everybody holds still meanwhile, as in a cut-scene, so nobody walks into the picture)
+	Game.cinematic = true
+	var kinds := [Enemy.Kind.GRUNT, Enemy.Kind.RIFLE, Enemy.Kind.SHIELD, Enemy.Kind.GRUNT, Enemy.Kind.FLAMER,
+		Enemy.Kind.RIOT, Enemy.Kind.GRUNT, Enemy.Kind.DOG, Enemy.Kind.RIFLE]
+	var spots: Array[Vector3] = []
+	for tries in 80:
+		var at := _open_spot(40.0)
+		spots.clear()
+		if not Game.level.is_open(at + Vector3(0, 0, 9)):   # room for the camera behind the hero
+			continue
+		for i in kinds.size():
+			var q := at + Vector3(-3.0 + (i % 3) * 3.0, 0, -8.0 - (i / 3) * 2.5)
+			if Game.level.is_open(q) and Game.units_near(q, 2.0).is_empty():
+				spots.append(q)
+		if spots.size() == kinds.size():
+			teleport(at, 0.0)
+			cam.distance = 9.0
+			cam.pitch = -0.32
+			break
+	var squad: Array[Enemy] = []
+	for i in spots.size():
+		var e := Enemy.new().configure(kinds[i])
+		e.position = spots[i]
+		e.rotation.y = randf_range(-0.8, 0.8)
+		battle.units_root.add_child(e)
+		squad.append(e)
+	Crowd.radius_override = 1000.0
+	Game.crowd_lod()._apply_settings()
+	await wait(1.5)
+	await shot("crowd_cmp_full")
+	Crowd.radius_override = 2.0
+	Game.crowd_lod()._apply_settings()
+	await wait(2.5)
+	await shot("crowd_cmp_batched")
+	log_line("showcase squad: %d of %d batched" % [squad.filter(func(e): return e.crowd).size(), squad.size()])
+	Crowd.radius_override = 0.0
+	Game.crowd_lod()._apply_settings()
+	Game.cinematic = false
+	cam.distance = 7.2
+	cam.pitch = -0.36
+	teleport(Vector3(0, 0, 62), 0.0)
+	await wait(2.0)
+	await shot("crowd_near")
+	teleport(Vector3(-20, 0, 40), -PI / 2.0)
+	cam.pitch = -0.12
+	await wait(2.0)
+	await shot("crowd_street")
+	teleport(Vector3(0, 0, 22), 0.0)
+	cam.distance = 30.0
+	cam.pitch = -0.55
+	await wait(2.0)
+	await shot("crowd_far")
+	cam.distance = 7.2
+	cam.pitch = -0.36

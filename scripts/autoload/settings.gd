@@ -9,6 +9,7 @@ const QUALITY_NAMES := ["Low", "Medium", "High"]
 const WEATHER_NAMES := ["Clear", "Rain", "Random"]
 const HUD_NAMES := ["Full", "Minimal", "Hidden"]
 const TOUCH_NAMES := ["Auto", "On", "Off"]
+const CROWD_NAMES := ["Low", "Medium", "High"]
 
 var music_volume := 0.8      # 0..1
 var sfx_volume := 0.9        # 0..1
@@ -21,6 +22,9 @@ var weather := 2             # 0 clear, 1 rain, 2 random (decided per battle)
 var hud_mode := 0            # 0 full, 1 minimal, 2 hidden (cinematic)
 var vibration := true
 var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
+## How far around the hero soldiers are fully simulated and animated (beyond that they march and
+## fight as a batched crowd, see Crowd): 0 low (34 m), 1 medium (44 m), 2 high (58 m).
+var crowd_detail := 1
 
 var _bus_music := -1
 var _bus_sfx := -1
@@ -59,6 +63,7 @@ func load_settings() -> void:
 	hud_mode = clampi(int(cf.get_value("gameplay", "hud_mode", hud_mode)), 0, 2)
 	vibration = bool(cf.get_value("input", "vibration", vibration))
 	touch_controls = clampi(int(cf.get_value("input", "touch_controls", touch_controls)), 0, 2)
+	crowd_detail = clampi(int(cf.get_value("video", "crowd_detail", crowd_detail)), 0, 2)
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
 	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
 
@@ -76,6 +81,7 @@ func save_settings() -> void:
 	cf.set_value("gameplay", "hud_mode", hud_mode)
 	cf.set_value("input", "vibration", vibration)
 	cf.set_value("input", "touch_controls", touch_controls)
+	cf.set_value("video", "crowd_detail", crowd_detail)
 	cf.set_value("gameplay", "character", Game.character)
 	cf.set_value("gameplay", "difficulty", Game.difficulty)
 	cf.save(PATH)

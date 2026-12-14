@@ -51,6 +51,9 @@ func _ready() -> void:
 	_choice(grid, "Graphics quality", Settings.QUALITY_NAMES, Settings.quality, func(i: int):
 		Settings.quality = i
 		Settings.apply())
+	_choice(grid, "Crowd detail", Settings.CROWD_NAMES, Settings.crowd_detail, func(i: int):
+		Settings.crowd_detail = i
+		Settings.apply())
 	_toggle(grid, "Fullscreen", Settings.fullscreen, func(on: bool):
 		Settings.fullscreen = on
 		Settings.apply())
@@ -72,7 +75,7 @@ func _ready() -> void:
 		Settings.touch_controls = i
 		Settings.apply())
 
-	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO / surface grain  -  High: full quality.  Weather and quality apply fully to the next battle.", 14,
+	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO / surface grain  -  High: full quality.  Weather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).", 14,
 			Color(0.8, 0.75, 0.7, 0.8), 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
