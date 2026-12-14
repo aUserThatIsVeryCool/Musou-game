@@ -1,6 +1,7 @@
 extends Node3D
 ## Dev tool: renders a lineup of static props.
-## godot --path . res://tools/preview_props.tscn -- <out.png> <model1,model2,...> [spacing]
+## godot --path . res://tools/preview_props.tscn -- <out.png> <model1,model2,...> [spacing] [yaw] [detail]
+## "detail" applies the in-game surface detail (Level.surface_detail).
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -8,6 +9,7 @@ func _ready() -> void:
 	var models: PackedStringArray = args[1].split(",")
 	var spacing: float = float(args[2]) if args.size() > 2 else 12.0
 	var yaw: float = float(args[3]) if args.size() > 3 else 0.0
+	var detail: Level = Level.new() if "detail" in args else null
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
@@ -28,6 +30,8 @@ func _ready() -> void:
 	for m in models:
 		var inst: Node3D = load("res://assets/models/%s.glb" % m).instantiate()
 		add_child(inst)
+		if detail:
+			detail.surface_detail(inst)
 		inst.position = Vector3(x, 0, 0)
 		inst.rotation_degrees.y = yaw
 		var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
@@ -45,4 +49,6 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out)
 	print("saved ", out)
+	if detail:
+		detail.free()
 	get_tree().quit()

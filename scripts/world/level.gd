@@ -117,9 +117,66 @@ func tex(n: String) -> Texture2D:
 	return _tex[n]
 
 
+## Fine surface grain for the props' plain colours: plaster, stone, wood and painted metal get a
+## faint mottling and tiny bumps (object-space triplanar detail maps), from Medium quality up.
+func surface_detail(inst: Node) -> void:
+	if Settings.quality < 1:
+		return
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		if m == null:
+			continue
+		for i in m.get_surface_count():
+			var mat := m.surface_get_material(i) as StandardMaterial3D
+			if mat == null or mat.has_meta("detail"):
+				continue
+			mat.set_meta("detail", true)
+			if mat.emission_enabled or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue   # lamps, windows that light up, flags and posters stay clean
+			var metal := mat.metallic > 0.4
+			mat.texture_repeat = true   # glTF palettes come in clamped; the detail maps must tile
+			mat.detail_enabled = true
+			mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+			mat.uv2_triplanar = true
+			mat.uv2_world_triplanar = false
+			mat.uv2_triplanar_sharpness = 6.0
+			mat.uv2_scale = Vector3.ONE * (1.4 if metal else 0.7)
+			mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+			mat.detail_albedo = _detail_tex("albedo_metal" if metal else "albedo")
+			mat.detail_normal = _detail_tex("normal")
+
+
+func _detail_tex(kind: String) -> Texture2D:
+	if _tex.has("detail_" + kind):
+		return _tex["detail_" + kind]
+	var n := FastNoiseLite.new()
+	n.seed = 7 if kind == "normal" else 3
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = 5
+	n.frequency = 0.03 if kind == "normal" else 0.018
+	var t := NoiseTexture2D.new()
+	t.width = 256
+	t.height = 256
+	t.seamless = true
+	t.noise = n
+	if kind == "normal":
+		t.as_normal_map = true
+		t.bump_strength = 3.0
+	else:
+		var g := Gradient.new()
+		var lo := 0.88 if kind == "albedo_metal" else 0.78
+		g.set_color(0, Color(lo, lo * 0.98, lo * 0.96))
+		g.set_color(1, Color(1, 1, 1))
+		t.color_ramp = g
+	_tex["detail_" + kind] = t
+	return t
+
+
 ## Instances a prop, adds its collision boxes and marks the nav grid.
 func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, parent: Node3D = null) -> Node3D:
 	var inst: Node3D = scene(n).instantiate()
+	surface_detail(inst)
 	(parent if parent else props_root).add_child(inst)
 	inst.position = pos
 	inst.rotation.y = deg_to_rad(rot_deg)

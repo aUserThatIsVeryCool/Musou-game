@@ -41,6 +41,7 @@ func setup(level: Node, scene: PackedScene) -> void:
 	_level = level
 	model = scene.instantiate()
 	add_child(model)
+	level.surface_detail(model)
 	body = StaticBody3D.new()
 	body.collision_layer = 1
 	level.add_child(body)
