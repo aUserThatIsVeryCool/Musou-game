@@ -156,6 +156,62 @@ def basis_from_axis(axis):
 # Geometry accumulation
 # ---------------------------------------------------------------------------
 
+# Tessellation: round primitives (tube, cone, sphere, lathe, capsule, loft) get enough sides for
+# their size, so a thick limb or a big column is as smooth as a thin strap. Callers' side counts
+# are minimums; counts below `min_round` are deliberate polygons (squares, triangles) and kept.
+DETAIL = {"edge": 0.026, "max_sides": 32, "min_round": 6}
+
+
+def round_sides(sides, r):
+    if sides < DETAIL["min_round"]:
+        return sides
+    want = min(DETAIL["max_sides"], int(math.ceil(2 * math.pi * max(r, 0.0) / DETAIL["edge"])))
+    n = max(sides, want)
+    return n + (n % 2)  # even, so shapes stay symmetric
+
+
+def _arc_steps(steps, r, angle):
+    """Segments for an arc of `angle` radians and radius r (at least `steps`)."""
+    return max(steps, min(DETAIL["max_sides"] // 2, int(math.ceil(angle * max(r, 0.0) / DETAIL["edge"]))))
+
+
+def _pchip_slopes(y):
+    """Fritsch-Carlson slopes (unit spacing): a smooth curve through y that never overshoots."""
+    n = len(y)
+    d = [y[i + 1] - y[i] for i in range(n - 1)]
+    m = [0.0] * n
+    m[0], m[-1] = d[0], d[-1]
+    for i in range(1, n - 1):
+        m[i] = 0.0 if d[i - 1] * d[i] <= 0 else 2.0 / (1.0 / d[i - 1] + 1.0 / d[i])
+    return m
+
+
+def _loft_refine(secs, colors, subdiv):
+    """Inserts spline-interpolated rings between loft sections (Catmull-Rom path, monotone radii)."""
+    n = len(secs)
+    cs = [s_[0] for s_ in secs]
+    scal = [[s_[k] for s_ in secs] for k in (1, 2, 3)]
+    slopes = [_pchip_slopes(v) for v in scal]
+    out, ocol = [], []
+    for i in range(n - 1):
+        span = float(np.linalg.norm(cs[i + 1] - cs[i]))
+        m = (int(np.clip(math.ceil(span / 0.035) - 1, 0, 6)) if subdiv == "auto" else int(subdiv))
+        p0 = cs[max(i - 1, 0)] if i > 0 else cs[0] - (cs[1] - cs[0])
+        p3 = cs[i + 2] if i + 2 < n else cs[-1] + (cs[-1] - cs[-2])
+        p1, p2 = cs[i], cs[i + 1]
+        for k in range(m + 1):
+            t = k / (m + 1)
+            t2, t3 = t * t, t * t * t
+            c = 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+            h00, h10, h01, h11 = 2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, -2 * t3 + 3 * t2, t3 - t2
+            vals = [h00 * v[i] + h10 * sl[i] + h01 * v[i + 1] + h11 * sl[i + 1] for v, sl in zip(scal, slopes)]
+            out.append((c, max(vals[0], 0.0), max(vals[1], 0.0), max(vals[2], 1.0)))
+            if colors:
+                ocol.append(colors[min(i, len(colors) - 1)])
+    out.append(secs[-1])
+    return out, (ocol or None)
+
+
 class Geo:
     """Collects flat-shaded triangles grouped by material.
 
@@ -244,9 +300,13 @@ class Geo:
         self.poly([b[0], b[3], t[3], t[0]], col("-x"), joint, mat)
 
     def tube(self, p0, p1, r0, r1, color, joint=0, mat="cloth", sides=6, caps=True,
-             phase=0.0, scale_u=1.0, smooth=False):
+             phase=0.0, scale_u=1.0, smooth=None):
         """Prism from p0 to p1 with radii r0, r1 (scale_u stretches one axis).
-        smooth=True shades the sides round (caps stay flat)."""
+        Round tubes (6+ sides) are tessellated for their size and shaded smooth (caps stay flat);
+        smooth=False keeps the facets."""
+        if smooth is None:
+            smooth = sides >= DETAIL["min_round"]
+        sides = round_sides(sides, max(r0, r1) * max(scale_u, 1.0))
         p0, p1 = v3(p0), v3(p1)
         u, w, a = basis_from_axis(p1 - p0)
         L = float(np.linalg.norm(p1 - p0))
@@ -267,9 +327,12 @@ class Geo:
             self.poly(ring1, color, joint, mat)
 
     def sphere(self, center, radii, color, joint=0, mat="cloth", rings=4, segs=8,
-               colors_fn=None, smooth=False):
+               colors_fn=None, smooth=True):
         c = v3(center)
         rx, ry, rz = radii if hasattr(radii, "__len__") else (radii, radii, radii)
+        if segs >= DETAIL["min_round"]:
+            segs = round_sides(segs, max(rx, rz))
+            rings = max(rings, _arc_steps(rings, max(rx, ry, rz), math.pi), segs // 2 - 2)
         if smooth:
             self._sphere_smooth(c, (rx, ry, rz), color, joint, mat, rings, segs, colors_fn)
             return
@@ -294,13 +357,24 @@ class Geo:
                 else:
                     self.poly(quad, col, joint, mat)
 
-    def cone(self, base, tip, r, color, joint=0, mat="cloth", sides=6):
+    def cone(self, base, tip, r, color, joint=0, mat="cloth", sides=6, smooth=None):
+        if smooth is None:
+            smooth = sides >= DETAIL["min_round"]
+        sides = round_sides(sides, r)
         base, tip = v3(base), v3(tip)
         u, w, a = basis_from_axis(tip - base)
-        ring = [base + (u * math.cos(2 * math.pi * i / sides) + w * math.sin(2 * math.pi * i / sides)) * r
-                for i in range(sides)]
+        L = float(np.linalg.norm(tip - base))
+        dirs = [u * math.cos(2 * math.pi * i / sides) + w * math.sin(2 * math.pi * i / sides) for i in range(sides)]
+        ring = [base + d * r for d in dirs]
         for i in range(sides):
-            self.tri(ring[i], ring[(i + 1) % sides], tip, color, joint, mat)
+            j = (i + 1) % sides
+            if smooth:
+                nrm = lambda d: normalize(d * L + a * r)
+                mid = normalize(dirs[i] + dirs[j])
+                self.tri(ring[i], ring[j], tip, color, joint, mat,
+                         normals=(nrm(dirs[i]), nrm(dirs[j]), nrm(mid)))
+            else:
+                self.tri(ring[i], ring[j], tip, color, joint, mat)
         self.poly(list(reversed(ring)), color, joint, mat)
 
     def prism(self, outline, y0, y1, color, joint=0, mat="cloth", side_color=None):
@@ -358,10 +432,12 @@ class Geo:
                     self.poly(quad, col, joint, mat, normals=qn)
 
     def rbox(self, center, size, color, joint=0, mat="cloth", bevel=0.02, rot=None, taper=(1.0, 1.0),
-             colors=None):
-        """Box with chamfered (bevelled) edges, which catch the light like real edges do.
+             colors=None, rounded=True):
+        """Box with bevelled edges, which catch the light like real edges do.
+        rounded=True shades the bevels as round fillets (their normals turn from one face to the
+        next) while the faces stay flat; rounded=False leaves hard chamfers.
         colors: optional dict face->color for the six main faces (+x,-x,+y,-y,+z,-z); the
-        chamfers take the colour of `color`."""
+        bevels take the colour of `color`."""
         c = v3(center)
         hx, hy, hz = [x / 2 for x in size]
         bv = min(bevel, hx * 0.9, hy * 0.9, hz * 0.9)
@@ -373,6 +449,7 @@ class Geo:
             return R @ v3(x * (1 + (tx - 1) * f), y, z * (1 + (tz - 1) * f)) + c
 
         col = lambda f: (colors or {}).get(f, color)
+        face_n = {}
         V = {}
         for sx in (-1, 1):
             for sy in (-1, 1):
@@ -395,43 +472,51 @@ class Geo:
                         pts.append(V[(sgn[0], sgn[1], sgn[2], ax)])
                 d = [0, 0, 0]
                 d[ax] = sg
+                fn = np.cross(pts[1] - pts[0], pts[2] - pts[0]) + np.cross(pts[2] - pts[0], pts[3] - pts[0])
+                fn = normalize(fn) if np.linalg.norm(fn) > 1e-12 else normalize(out(*d))
+                face_n[(ax, sg)] = fn if np.dot(fn, out(*d)) >= 0 else -fn
                 self._oriented(pts, out(*d), col(("+" if sg > 0 else "-") + key), joint, mat)
         if bv <= 1e-6:
             return
+        # a vertex V[(sx, sy, sz, k)] lies on the main face of axis k: as a fillet it takes that normal
+        vnorm = (lambda key: face_n[(key[3], key[key[3]])]) if rounded else (lambda key: None)
         # edge chamfers
         for ax in range(3):  # edge runs along axis `ax`
             o = [i for i in range(3) if i != ax]
             for s1 in (-1, 1):
                 for s2 in (-1, 1):
-                    pts = []
+                    keys = []
                     for sa in (-1, 1):
                         sgn = [0, 0, 0]
                         sgn[ax] = sa
                         sgn[o[0]] = s1
                         sgn[o[1]] = s2
-                        pts.append(V[(sgn[0], sgn[1], sgn[2], o[0])])
+                        keys.append((sgn[0], sgn[1], sgn[2], o[0]))
                     for sa in (1, -1):
                         sgn = [0, 0, 0]
                         sgn[ax] = sa
                         sgn[o[0]] = s1
                         sgn[o[1]] = s2
-                        pts.append(V[(sgn[0], sgn[1], sgn[2], o[1])])
+                        keys.append((sgn[0], sgn[1], sgn[2], o[1]))
                     d = [0, 0, 0]
                     d[o[0]] = s1
                     d[o[1]] = s2
-                    self._oriented(pts, out(*d), color, joint, mat)
+                    self._oriented([V[k] for k in keys], out(*d), color, joint, mat,
+                                   normals=[vnorm(k) for k in keys] if rounded else None)
         # corner triangles
         for sx in (-1, 1):
             for sy in (-1, 1):
                 for sz in (-1, 1):
-                    self._oriented([V[(sx, sy, sz, 0)], V[(sx, sy, sz, 1)], V[(sx, sy, sz, 2)]],
-                                   out(sx, sy, sz), color, joint, mat)
+                    keys = [(sx, sy, sz, 0), (sx, sy, sz, 1), (sx, sy, sz, 2)]
+                    self._oriented([V[k] for k in keys], out(sx, sy, sz), color, joint, mat,
+                                   normals=[vnorm(k) for k in keys] if rounded else None)
 
     def lathe(self, base, axis, profile, color, joint=0, mat="cloth", sides=10, smooth=True,
               caps=True, phase=0.0, crease=50.0, colors=None):
         """Surface of revolution around `axis` through `base`. profile: [(radius, height), ...]
         along the axis. Smooth shading except at creases sharper than `crease` degrees.
         colors: optional list with one colour per profile segment."""
+        sides = round_sides(sides, max(r for r, _ in profile))
         base = v3(base)
         u, w, a = basis_from_axis(v3(axis))
         n = len(profile)
@@ -482,6 +567,7 @@ class Geo:
         """Smooth rounded limb from p0 to p1: a tapered tube with half-sphere ends."""
         p0, p1 = v3(p0), v3(p1)
         L = float(np.linalg.norm(p1 - p0))
+        rings = _arc_steps(rings, max(r0, r1), math.pi / 2)
         prof = []
         for i in range(rings + 1):  # bottom cap, pole to equator
             t = math.pi / 2 * i / rings
@@ -491,6 +577,128 @@ class Geo:
             prof.append((r1 * math.cos(t), L + r1 * math.sin(t)))
         self.lathe(p0, p1 - p0, prof, color, joint, mat, sides=sides, smooth=True, caps=False,
                    phase=phase, crease=89.0)
+
+    def loft(self, sections, color, joint=0, mat="cloth", sides=12, caps="flat", side=(1, 0, 0),
+             colors=None, smooth=True, cap_depth=None, subdiv="auto"):
+        """Organic tube through a list of cross-sections - torsos, limbs with muscle, boots, stocks.
+
+        sections: [(center, rx, rz) or (center, rx, rz, power), ...] along a path. Each ring is a
+        superellipse perpendicular to the path: power 2 = ellipse, 3-5 = rounded rectangle, large
+        = box. rx lies along `side` (made perpendicular to the path), rz across it.
+        caps: "flat", "round" (domed ends), None (open), or a pair like ("round", "flat").
+        colors: optional list with one colour per segment between sections.
+        joint: int or callable(position) -> int, e.g. to split a torso between hips and chest.
+        Normals come from the surface itself, so every shape shades smooth. The path and radii are
+        spline-interpolated between the given sections (subdiv: extra rings per span, or "auto")."""
+        secs = []
+        for sct in sections:
+            c, rx, rz = v3(sct[0]), float(sct[1]), float(sct[2])
+            secs.append((c, rx, rz, float(sct[3]) if len(sct) > 3 else 2.0))
+        n = len(secs)
+        if n < 2:
+            return
+        if colors:
+            colors = list(colors)
+        if n > 2 and subdiv != 0:
+            secs, colors = _loft_refine(secs, colors, subdiv)
+            n = len(secs)
+        sides = round_sides(sides, max(max(s_[1], s_[2]) for s_ in secs))
+        cs = [s_[0] for s_ in secs]
+        tang = []
+        for i in range(n):
+            d = cs[min(i + 1, n - 1)] - cs[max(i - 1, 0)]
+            tang.append(normalize(d) if np.linalg.norm(d) > 1e-9 else v3(0, 1, 0))
+        sd = v3(side)
+        cap0, cap1 = (caps, caps) if not isinstance(caps, (tuple, list)) else caps
+        cols = list(colors) if colors else [color] * (n - 1)
+
+        def frame(t):
+            x = sd - t * np.dot(sd, t)
+            if np.linalg.norm(x) < 1e-6:
+                alt = v3(0, 0, 1) if abs(t[2]) < 0.9 else v3(1, 0, 0)
+                x = alt - t * np.dot(alt, t)
+            x = normalize(x)
+            return x, np.cross(t, x)
+
+        def ring(c, t, rx, rz, pw):
+            x, z = frame(t)
+            pts = []
+            for j in range(sides):
+                th = 2 * math.pi * j / sides
+                cth, sth = math.cos(th), math.sin(th)
+                e = 2.0 / pw
+                cx = math.copysign(abs(cth) ** e, cth)
+                sz = math.copysign(abs(sth) ** e, sth)
+                pts.append(c + x * rx * cx + z * rz * sz)
+            return pts
+
+        rows = [ring(c, t, rx, rz, pw) for (c, rx, rz, pw), t in zip(secs, tang)]
+        seg_col = list(cols)
+        poles = [None, None]
+        # domed ends: extra shrinking rings past the end sections
+        for end, cap in ((0, cap0), (1, cap1)):
+            if cap != "round":
+                continue
+            c, rx, rz, pw = secs[0] if end == 0 else secs[-1]
+            t = tang[0] if end == 0 else tang[-1]
+            dirn = -t if end == 0 else t
+            depth = cap_depth if cap_depth is not None else min(rx, rz) * 0.9
+            k = max(3, _arc_steps(3, min(rx, rz), math.pi / 2))
+            extra = []
+            for m in range(1, k):
+                ph = math.pi / 2 * m / k
+                extra.append(ring(c + dirn * depth * math.sin(ph), t, rx * math.cos(ph), rz * math.cos(ph), pw))
+            pole = c + dirn * depth
+            extra.append([pole] * sides)
+            if end == 0:
+                rows = list(reversed(extra)) + rows
+                seg_col = [seg_col[0]] * k + seg_col
+                poles[0] = -t
+            else:
+                rows = rows + extra
+                seg_col = seg_col + [seg_col[-1]] * k
+                poles[1] = t
+        nr = len(rows)
+        centers = [np.mean(r, axis=0) for r in rows]
+        # surface normals from neighbouring points (around x along), pointing away from the axis
+        nrm = []
+        for i in range(nr):
+            row_n = []
+            for j in range(sides):
+                if (i == 0 and poles[0] is not None) or (i == nr - 1 and poles[1] is not None):
+                    row_n.append(poles[0] if i == 0 else poles[1])
+                    continue
+                du = rows[i][(j + 1) % sides] - rows[i][(j - 1) % sides]
+                dv = rows[min(i + 1, nr - 1)][j] - rows[max(i - 1, 0)][j]
+                nn = np.cross(du, dv)
+                if np.linalg.norm(nn) < 1e-12:
+                    nn = rows[i][j] - centers[i]
+                nn = normalize(nn)
+                if np.dot(nn, rows[i][j] - centers[i]) < 0:
+                    nn = -nn
+                row_n.append(nn)
+            nrm.append(row_n)
+        for i in range(nr - 1):
+            col = seg_col[min(i, len(seg_col) - 1)]
+            for j in range(sides):
+                k = (j + 1) % sides
+                pts = [rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j]]
+                nq = [nrm[i][j], nrm[i][k], nrm[i + 1][k], nrm[i + 1][j]]
+                outward = nq[0] + nq[1] + nq[2] + nq[3]
+                if smooth:
+                    # split so a collapsed (pole) edge leaves one clean triangle
+                    if np.linalg.norm(pts[0] - pts[1]) < 1e-9:
+                        self._oriented([pts[0], pts[2], pts[3]], outward, col, joint, mat, normals=[nq[0], nq[2], nq[3]])
+                    elif np.linalg.norm(pts[2] - pts[3]) < 1e-9:
+                        self._oriented([pts[0], pts[1], pts[2]], outward, col, joint, mat, normals=[nq[0], nq[1], nq[2]])
+                    else:
+                        self._oriented(pts, outward, col, joint, mat, normals=nq)
+                else:
+                    self._oriented(pts, outward, col, joint, mat)
+        if cap0 == "flat":
+            self._oriented(rows[0], -tang[0], cols[0], joint, mat)
+        if cap1 == "flat":
+            self._oriented(rows[-1], tang[-1], cols[-1], joint, mat)
 
     def quad_textured(self, corners, uvs, joint=0, mat="flag", double=True):
         a, b, c, d = [v3(p) for p in corners]
@@ -603,24 +811,40 @@ class GLTF:
         return idx
 
     # -- meshes -----------------------------------------------------------------
-    def mesh(self, name, geo, textures=None, skinned=False):
-        """textures: dict material_name -> png bytes for textured materials."""
+    def mesh(self, name, geo, textures=None, skinned=False, skin_fn=None):
+        """textures: dict material_name -> png bytes for textured materials.
+        skin_fn(pos, jnt) -> (joints[N,4], weights[N,4]) replaces rigid one-bone skinning."""
         textures = textures or {}
         prims = []
         for mat, (pos, nrm, uv, jnt) in geo.arrays().items():
-            idx = np.arange(len(pos), dtype=np.uint32)
+            if skinned:
+                if skin_fn is not None:
+                    joints, weights = skin_fn(pos, jnt)
+                else:
+                    joints = np.zeros((len(pos), 4), np.uint8)
+                    joints[:, 0] = jnt
+                    weights = np.zeros((len(pos), 4), np.float32)
+                    weights[:, 0] = 1.0
+            # weld vertices that are identical in every attribute: smaller files, and smooth
+            # surfaces become connected meshes that Godot's LOD generator can simplify
+            cols = [np.round(pos * 1e5), np.round(nrm * 1e4), np.round(uv * 1e6)]
+            if skinned:
+                cols += [joints.astype(np.float64), np.round(weights * 1e4)]
+            key = np.ascontiguousarray(np.concatenate(cols, axis=1).astype(np.int64))
+            _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+            inv = np.asarray(inv).reshape(-1)
+            pos, nrm, uv = pos[first], nrm[first], uv[first]
+            idx = inv.astype(np.uint32)
             attrs = {
                 "POSITION": self.accessor(pos, FLOAT, "VEC3", ARRAY_BUFFER, minmax=True),
                 "NORMAL": self.accessor(nrm, FLOAT, "VEC3", ARRAY_BUFFER),
                 "TEXCOORD_0": self.accessor(uv, FLOAT, "VEC2", ARRAY_BUFFER),
             }
             if skinned:
-                joints = np.zeros((len(pos), 4), np.uint8)
-                joints[:, 0] = jnt
-                weights = np.zeros((len(pos), 4), np.float32)
-                weights[:, 0] = 1.0
-                attrs["JOINTS_0"] = self.accessor(joints, UBYTE, "VEC4", ARRAY_BUFFER)
-                attrs["WEIGHTS_0"] = self.accessor(weights, FLOAT, "VEC4", ARRAY_BUFFER)
+                attrs["JOINTS_0"] = self.accessor(np.ascontiguousarray(joints[first], np.uint8), UBYTE, "VEC4",
+                                                  ARRAY_BUFFER)
+                attrs["WEIGHTS_0"] = self.accessor(np.ascontiguousarray(weights[first], np.float32), FLOAT, "VEC4",
+                                                   ARRAY_BUFFER)
             if mat in textures:
                 mi = self.material(mat, png=textures[mat], double=True, alpha=True)
             else:
@@ -1245,7 +1469,76 @@ def ground_frames(skel, frames, an, feet):
     return out, speed
 
 
-def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30):
+# --- soft skinning -----------------------------------------------------------------------------
+# Rigid one-bone skinning makes knees and elbows fold like two pipes. Near each limb joint the
+# vertices are shared between the two bones instead (at most half and half right at the joint),
+# so the surface bends in a curve. The blend zone grows with the bones' length and only reaches
+# as far out as the limb is thick, measured from its own vertices, so a pouch or a coat skirt
+# beside the joint keeps to its bone.
+SOFT_CHILDREN = ("spine", "chest", "neck", "upperarm", "forearm", "hand", "thigh", "shin", "foot",
+                 "front_upper", "front_lower", "front_paw", "back_upper", "back_lower", "back_paw",
+                 "tail_2", "scarf_2", "cloth_")
+SOFT_PARENTS = ("hips", "spine", "chest", "neck", "upperarm", "forearm", "thigh", "shin",
+                "front_upper", "front_lower", "back_upper", "back_lower", "tail_1", "scarf_1", "cloth_")
+
+
+def _soft_pair(parent, child):
+    return parent is not None and child.startswith(SOFT_CHILDREN) and parent.startswith(SOFT_PARENTS)
+
+
+def _smoothstep(e0, e1, x):
+    t = np.clip((x - e0) / max(e1 - e0, 1e-9), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def soft_skin(skel, pos, jnt, max_share=0.75):
+    pos = np.asarray(pos, np.float64)
+    jnt = np.asarray(jnt)
+    n, nb = len(pos), len(skel.names)
+    other = np.zeros((n, nb))
+    kids = {b: [c for c in skel.names if skel.parent[c] == b] for b in skel.names}
+    for ci, c in enumerate(skel.names):
+        p = skel.parent[c]
+        if not _soft_pair(p, c):
+            continue
+        pi = skel.idx(p)
+        mc, mp = jnt == ci, jnt == pi
+        if not mc.any():
+            continue
+        K = skel.gpos[c]
+        ch = [k for k in kids[c] if _soft_pair(c, k)] or kids[c]
+        a = (skel.gpos[ch[0]] - K) if ch else (K - skel.gpos[p])
+        L = float(np.linalg.norm(a))
+        Lp = float(np.linalg.norm(K - skel.gpos[p]))
+        if L < 1e-6:
+            continue
+        a = a / L
+        R = float(np.clip(0.22 * min(L, Lp if Lp > 1e-6 else L), 0.015, 0.08))
+        rel = pos - K
+        sa = rel @ a
+        radial = np.linalg.norm(rel - sa[:, None] * a, axis=1)
+        near = mc & (sa > 0.0) & (sa < 2.5 * R)
+        if near.sum() < 8:
+            near = mc
+        r_in = float(np.percentile(radial[near], 80)) * 1.15
+        fr = 1.0 - _smoothstep(r_in, r_in * 1.5, radial)
+        wc = _smoothstep(-R, R, sa)  # how much this spot belongs to the child
+        other[mc, pi] += np.minimum(0.5, 1.0 - wc[mc]) * fr[mc]
+        other[mp, ci] += np.minimum(0.5, wc[mp]) * fr[mp]
+    tot = other.sum(axis=1)
+    scale = np.where(tot > max_share, max_share / np.maximum(tot, 1e-9), 1.0)
+    other *= scale[:, None]
+    full = other
+    full[np.arange(n), jnt] += 1.0 - other.sum(axis=1)
+    order = np.argsort(-full, axis=1)[:, :4]
+    w = np.take_along_axis(full, order, axis=1)
+    w[w < 0.02] = 0.0
+    w /= w.sum(axis=1, keepdims=True)
+    order = np.where(w > 0.0, order, 0)
+    return order.astype(np.uint8), w.astype(np.float32)
+
+
+def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30, soft=True):
     g = GLTF()
     root = g.node(path.split("/")[-1].replace(".glb", ""))
     joint_nodes = {}
@@ -1262,7 +1555,8 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
     g.j["skins"].append({"joints": [joint_nodes[n] for n in skel.names],
                          "inverseBindMatrices": ibm_acc,
                          "skeleton": joint_nodes[skel.names[0]]})
-    mesh = g.mesh("body", geo, textures=textures, skinned=True)
+    mesh = g.mesh("body", geo, textures=textures, skinned=True,
+                  skin_fn=(lambda pos, jnt: soft_skin(skel, pos, jnt)) if soft else None)
     g.node("body", root, mesh=mesh, skin=0)
 
     meta = {}
