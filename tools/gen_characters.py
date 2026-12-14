@@ -2281,6 +2281,27 @@ class run_overlay:
         return self.bob * 0.5 * math.sin(math.pi * (v - d) / (0.5 - d)) if v > d else 0.0
 
 
+class reverse_loco:
+    """A locomotion overlay played backwards: a walk cycle turned into stepping back (the planted foot
+    slides forwards under the body, so the body really travels backwards)."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.length = inner.length
+
+    def bind(self, skel):
+        self.inner.bind(skel)
+
+    def __call__(self, bone, t):
+        return self.inner(bone, self.length - t)
+
+    def stance(self, t):
+        return self.inner.stance(self.length - t)
+
+    def lift(self, t):
+        return self.inner.lift(self.length - t)
+
+
 def breathe_overlay(length, amt=2.5, bob=0.008):
     """Idle life: breathing in the chest and shoulders, a slow shift of weight from foot to foot
     (pelvis sways and rolls, the spine balances it) and a head that drifts a little."""
@@ -2877,6 +2898,44 @@ def soldier_anims(style="rifle"):
           "root": (0, 0.02, 0)}
     mid = merge(up, {"upperarm_R": (-150, 0, -15), "upperarm_L": (-120, 0, 35), "root": (0, -0.04, 0)})
     a.key(0.0, up).key(0.6, mid).key(1.2, up)
+    A.append(a)
+
+    # --- fear and caution (the AI's "step back" and "cower") ---------------------------------
+    # stepping back with the weapon held out in front, eyes on the threat
+    wary = merge(S, {"root": (0, -0.08, 0), "spine": (2, 0, 0), "chest": (-4, 0, 0), "head": (6, 0, 0)})
+    if style == "rifle":
+        wary.update({"upperarm_R": (-28, 0, -22), "forearm_R": (-70, 0, 0), "weapon@aim": (70, -8, 0),
+                     "ikL": (1, 0.5, 0)})
+    elif style == "shield":
+        wary.update({"upperarm_L": (-45, 0, 12), "forearm_L": (0, 0, -98), "hips": (0, 8, 0)})
+    else:
+        wary.update({"upperarm_R": (-60, 0, -22), "forearm_R": (-55, 0, 0), "weapon@aim": (60, -30, 0),
+                     "upperarm_L": (-30, 0, 30), "forearm_L": (-40, 0, 0)})
+    a = Anim("backstep", 0.9, merge(wary, LEGS_NEUTRAL), loop=True)
+    a.overlay(reverse_loco(run_overlay(0.9, amp=26, knee=40, bob=0.02, twist=4, gait="walk", duty=0.62,
+                                       speed=1.6)))
+    A.append(a)
+
+    # cowering: knees bent, head pulled in, the weapon (or the free arm) raised before the face; trembling
+    cower = merge(S, {"root": (0, -0.3, -0.04), "hips": (0, 0, 0), "spine": (32, 0, 0), "chest": (18, 0, 0),
+                      "neck": (20, 0, 0), "head": (16, -18, 0),
+                      "thigh_L": (-62, 6, 10), "shin_L": (104, 0, 0), "foot_L": (-36, 0, 0),
+                      "thigh_R": (-40, -6, -10), "shin_R": (92, 0, 0), "foot_R": (-48, 0, 0)})
+    if style == "rifle":
+        cower.update({"upperarm_R": (-70, 0, -30), "forearm_R": (-95, 0, 0), "weapon@aim": (100, -60, 0),
+                      "ikL": (1, 0.55, 0)})
+    elif style == "shield":
+        cower.update({"upperarm_L": (-80, 0, 6), "forearm_L": (0, 0, -105), "upperarm_R": (-20, 0, -20),
+                      "forearm_R": (-110, 0, 0)})
+    else:
+        cower.update({"upperarm_L": (-150, 0, 40), "forearm_L": (-100, 0, 0), "upperarm_R": (-20, 0, -18),
+                      "forearm_R": (-70, 0, 0), "weapon@aim": (10, -70, 0)})
+    a = Anim("cower", 1.2, cower, loop=True)
+    ws = periodic(1.2, 12)
+    wb = periodic(1.2, 1)
+    a.overlay(lambda bone, t: (1.4 * math.sin(wb * t), 0, 1.5 * math.sin(ws * t)) if bone == "chest" else
+              ((0, -2 * math.sin(wb * t), 2.2 * math.sin(ws * t + 1.0)) if bone == "head" else
+               ((0.003 * math.sin(ws * t), 0.005 * math.sin(wb * t), 0) if bone == "root" else None)))
     A.append(a)
     return A
 

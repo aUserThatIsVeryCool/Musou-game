@@ -453,6 +453,7 @@ func _start_ilya() -> void:
 	ilya.guard_home = true
 	ilya.position = best
 	units_root.add_child(ilya)
+	ilya.make_vip()
 	ilya.died.connect(_on_ilya_died)
 	_ilya_ambush = _spawn_squad(best + Vector3(0, 0, 5), 12, [1.0, 0.3, 0.3], false)
 	_ilya_ambush.append(_spawn_named(Enemy.Kind.OFFICER, best + Vector3(4, 0, -4), "Lieutenant Graf"))

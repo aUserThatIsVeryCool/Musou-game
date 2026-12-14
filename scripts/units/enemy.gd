@@ -53,6 +53,24 @@ var _gas_cd := 0.0             # riot police: tear gas
 var _barked := false           # dogs
 var duel: Node                 # duelists: the Duel they started
 var _blind_t := 0.0            # caught in a smoke screen
+# awareness (see _aware): fear of the hero, keeping clear of the hero's spins, officers' orders, riflemen's lanes
+const FEAR_DECAY := 9.0        # fear lost per second (twice as fast with an officer nearby)
+var fear := 0.0                # 0..100: grows when comrades nearby are sent flying or cut down
+var _fear_act := 0             # 0 none, 1 stepping back, 2 cowering
+var _fear_t := 0.0
+var _officer: Enemy = null     # an officer within 12 m (steadies the men), refreshed a few times a second
+var _brace := false            # waiting at the edge of the hero's spin
+var _surge_t := 0.0             # the spin just ended: rushing in
+var _order_cd := 0.0           # officers: time until the next shouted order
+var _lane_t := 0.0             # riflemen: sidestepping to get a comrade out of the line of fire
+static var officers: Array = []          # officers on the field (for the men to look to)
+static var _last_cower_morale := -10.0
+static var _last_bark := -10.0
+static var ai_stats := {}      # how often each kind of awareness fired (read by the autotest)
+
+
+static func _count(what: String) -> void:
+	ai_stats[what] = ai_stats.get(what, 0) + 1
 
 
 func configure(k: int) -> Enemy:
@@ -162,6 +180,8 @@ static func _model_or(want: String, fallback: String) -> String:
 func _ready() -> void:
 	super._ready()
 	home = global_position
+	if kind == Kind.OFFICER:
+		officers.append(self)
 	if kind == Kind.BOSS:
 		model.scale = Vector3.ONE  # model is already built at 1.32x
 	elif kind == Kind.FLAMER:
@@ -262,15 +282,21 @@ func _tick(delta: float) -> void:
 			return
 	cooldown -= delta
 	_gas_cd -= delta
+	_surge_t -= delta
+	_order_cd -= delta
+	if fear > 0.0:
+		fear = maxf(0.0, fear - delta * FEAR_DECAY * (2.0 if _officer != null else 1.0))
 	_think -= delta
 	if _think <= 0.0:
 		_think = randf_range(0.25, 0.5)
 		_choose_target()
+		_look_around()
 	match state:
 		State.IDLE, State.MOVE:
-			_decide(delta)
-			if state == State.IDLE or state == State.MOVE:
-				_locomotion_anim()
+			if not _aware(delta):
+				_decide(delta)
+				if state == State.IDLE or state == State.MOVE:
+					_locomotion_anim()
 		State.ATTACK:
 			_attack_control(delta)
 		State.GUARD:
@@ -382,9 +408,17 @@ func alert() -> void:
 	if kind == Kind.DOG and not _barked:
 		_barked = true
 		Sfx.play("dog_bark", global_position + Vector3(0, 0.8, 0), -2.0, randf_range(0.9, 1.1), 0.1, 0.4)
-	for u in Game.units_near(global_position, 12.0, Game.TEAM_REGIME):
+	var r := 12.0
+	if kind == Kind.OFFICER:
+		# an officer blows a whistle and calls the whole street
+		r = 28.0
+		_count("officer_alarm")
+		Sfx.play("whistle", global_position + Vector3(0, 1.6, 0), -6.0, randf_range(0.95, 1.1), 0.0)
+		bark(["There - the rebel!", "To me! All of you!", "Sound the alarm!"].pick_random())
+	for u in Game.units_near(global_position, r, Game.TEAM_REGIME):
 		if u is Enemy and not u.aggro:
 			u.aggro = true
+			u._think = minf(u._think, randf_range(0.05, 0.5))   # they turn at the whistle
 
 
 func _release() -> void:
@@ -393,11 +427,187 @@ func _release() -> void:
 	has_token = false
 
 
+func _exit_tree() -> void:
+	officers.erase(self)
+
+
+# --- awareness: fear, the hero's spins, officers' orders --------------------------------------------
+
+## Rank-and-file soldiers can lose their nerve; officers, named foes, bosses and dogs never do.
+func _fearful() -> bool:
+	return kind in [Kind.GRUNT, Kind.RIFLE, Kind.SHIELD, Kind.FLAMER, Kind.RIOT] and not named \
+			and duel == null and passive == 0 and not crowd
+
+
+## A comrade sent flying or cut down shakes the soldiers who see it (within 7 m). Fear builds
+## faster while the uprising is winning (morale) and during the hero's Fury, slower on harder
+## difficulties and next to an officer. Shield troopers and riot police are steadier.
+static func spread_fear(at: Vector3, amount: float) -> void:
+	var m := (1.0 + Game.morale / 100.0 * 0.6) / maxf(Game.difficulty, 0.5)
+	var p = Game.player
+	if p != null and is_instance_valid(p) and p.state == State.ATTACK and p.attack_name == "musou":
+		m *= 1.5
+	for u in Game.units_near(at, 7.0, Game.TEAM_REGIME):
+		if not (u is Enemy) or u.dead or not u._fearful():
+			continue
+		var d := Vector2(u.global_position.x - at.x, u.global_position.z - at.z).length()
+		var f: float = amount * m * clampf(1.0 - d / 9.0, 0.2, 1.0)
+		if u.kind == Kind.SHIELD:
+			f *= 0.7
+		elif u.kind == Kind.RIOT:
+			f *= 0.5
+		if u._officer != null:
+			f *= 0.5
+		u.fear = minf(100.0, u.fear + f)
+
+
+## Called a few times a second: look for an officer to steady them, keep clear of the hero's
+## spins (and rush in when one ends), and as an officer, shout the shaken men back into line.
+func _look_around() -> void:
+	if _fearful():
+		_officer = null
+		for o in officers:
+			if is_instance_valid(o) and not o.dead and o.global_position.distance_squared_to(global_position) < 144.0:
+				_officer = o
+				break
+	if kind == Kind.OFFICER and aggro and _order_cd <= 0.0:
+		_officer_orders()
+	var p = Game.player
+	if target != null and target == p and duel == null and not crowd \
+			and not kind in [Kind.BOSS, Kind.DOG, Kind.SNIPER, Kind.RIFLE]:
+		var r: float = p.threat_radius()
+		if r > 0.0:
+			if not _brace and state != State.ATTACK and randf() < 0.75 \
+					and global_position.distance_to(p.global_position) < r + 3.5:
+				_brace = true
+				_release()
+				_count("brace")
+		elif _brace:
+			# the spin is over and the hero is open: the ring surges in
+			_brace = false
+			_surge_t = randf_range(0.9, 1.4)
+			_count("surge")
+			cooldown = minf(cooldown, 0.35)
+			if state in [State.IDLE, State.MOVE]:
+				extra_vel += flat_to(p.global_position).normalized() * 3.5
+	elif _brace:
+		_brace = false
+
+
+## Fear and caution come before the plan: stepping back, cowering, waiting out a spin.
+## Returns true while one of them is in control this frame.
+func _aware(delta: float) -> bool:
+	if _fear_act > 0:
+		_fear_t -= delta
+		if _fear_t <= 0.0 or target == null or target.dead:
+			if _fear_act == 2:
+				fear = minf(fear, 45.0)   # the worst has passed: back on their feet
+			_fear_act = 0
+	if _fear_act == 0 and fear >= 55.0 and target != null and not target.dead and randf() < delta * 3.0:
+		_release()
+		if fear >= 80.0:
+			_fear_act = 2
+			_fear_t = randf_range(1.4, 2.4)
+			_cower_morale()
+			_count("cower")
+		else:
+			_fear_act = 1
+			_fear_t = randf_range(0.7, 1.3)
+			_count("step_back")
+	if _fear_act == 2:
+		state = State.IDLE
+		face(flat_to(target.global_position), 4.0, delta)
+		play("cower" if has_anim("cower") else "guard", 0.2)
+		return true
+	if _fear_act == 1:
+		var to := flat_to(target.global_position)
+		face(to, 6.0, delta)
+		move_dir = -to.normalized() * 0.55
+		_locomotion_anim()
+		return true
+	if _brace:
+		var p = Game.player
+		if p == null or not is_instance_valid(p) or p.dead:
+			_brace = false
+			return false
+		var to := flat_to(p.global_position)
+		var d := to.length()
+		face(to, 8.0, delta)
+		if d < p.threat_radius() + 1.5:
+			move_dir = -to / maxf(d, 0.01) * 0.75   # back off to the edge of the blades
+			_locomotion_anim()
+		else:
+			state = State.IDLE
+			play("guard" if has_anim("guard") else "idle", 0.15)   # braced, waiting for an opening
+		return true
+	return false
+
+
+## A soldier cowering before the hero lifts the uprising's spirits (a little, and not too often).
+func _cower_morale() -> void:
+	var now := Game.clock()
+	if now - _last_cower_morale >= 0.6:
+		_last_cower_morale = now
+		Game.add_morale(0.25)
+
+
+## Officers: when three or more men around are shaken, blow the whistle and order them back in line.
+func _officer_orders() -> void:
+	var shaken: Array = []
+	for u in Game.units_near(global_position, 12.0, Game.TEAM_REGIME):
+		if u is Enemy and u != self and not u.dead and u.fear >= 35.0:
+			shaken.append(u)
+	if shaken.size() < 3:
+		_order_cd = randf_range(1.5, 2.5)
+		return
+	_order_cd = randf_range(7.0, 11.0)
+	_count("rally")
+	for u in shaken:
+		u.fear *= 0.4
+		u._fear_act = 0
+	Sfx.play("whistle", global_position + Vector3(0, 1.6, 0), -8.0, randf_range(0.95, 1.1), 0.0)
+	bark(["Hold the line!", "Stand your ground!", "Back in line, cowards!"].pick_random())
+
+
+## A shouted line floating above the soldier's head: only near the hero, one at a time.
+func bark(text: String) -> void:
+	var p = Game.player
+	if p == null or not is_instance_valid(p) or global_position.distance_to(p.global_position) > 30.0:
+		return
+	var now := Game.clock()
+	if now - _last_bark < 2.5:
+		return
+	_last_bark = now
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0007
+	l.font = Fx._num_font
+	l.font_size = 40
+	l.outline_size = 12
+	l.modulate = Color(1.0, 0.88, 0.62)
+	l.outline_modulate = Color(0, 0, 0, 0.9)
+	l.render_priority = 10
+	l.outline_render_priority = 9
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(l)
+	l.position = Vector3(0, 2.4, 0)
+	var t := l.create_tween().set_parallel()
+	t.tween_property(l, "position:y", 2.9, 1.8)
+	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(1.3)
+	t.chain().tween_callback(l.queue_free)
+
+
 func _locomotion_anim() -> void:
 	var sp := move_dir.length()
 	if sp > 0.05:
 		state = State.MOVE
-		play_run(0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
+		if move_dir.dot(forward()) < -0.5 * sp and has_anim("backstep"):
+			play("backstep", 0.15, clampf(sp * move_speed / 1.62, 0.6, 2.0))   # backing away, eyes front
+		else:
+			play_run(0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
 	else:
 		state = State.IDLE
 		play("idle", 0.2)
@@ -439,11 +649,15 @@ func _melee(d: float, to: Vector3, delta: float) -> void:
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 10.0, delta)
 		return
-	if not has_token and cooldown <= 0.0:
+	if has_token and fear >= 30.0 and state != State.ATTACK:
+		_release()   # loses their nerve and falls back into the ring
+		_count("hesitate")
+	if not has_token and cooldown <= 0.0 and fear < 30.0:
 		if kind == Kind.OFFICER or kind == Kind.DUELIST:
 			has_token = true
 		else:
-			has_token = Game.take_token(target, self, max_attackers())
+			# right after the hero's spin the ring surges in: more of them may strike at once
+			has_token = Game.take_token(target, self, max_attackers() + (2 if _surge_t > 0.0 else 0))
 	if has_token:
 		face(to, 10.0, delta)
 		if d > reach:
@@ -456,7 +670,8 @@ func _melee(d: float, to: Vector3, delta: float) -> void:
 
 func _surround(to: Vector3, delta: float) -> void:
 	_ring_angle += delta * 0.22 * _strafe
-	var tp := target.global_position + Vector3(cos(_ring_angle), 0.0, sin(_ring_angle)) * _ring_r
+	var rr := _ring_r + (fear * 0.05 if fear > 30.0 else 0.0)   # the frightened keep a wider berth
+	var tp := target.global_position + Vector3(cos(_ring_angle), 0.0, sin(_ring_angle)) * rr
 	var to_p := flat_to(tp)
 	if to_p.length() > 0.8:
 		move_dir = to_p.normalized() * clampf(to_p.length() / 3.0, 0.3, 0.9)
@@ -483,16 +698,46 @@ func _start_melee(to: Vector3) -> void:
 
 func _rifle(d: float, to: Vector3, delta: float) -> void:
 	face(to, 8.0, delta)
-	if d < 7.0:
-		move_dir = -to.normalized() * 0.8
+	if _lane_t > 0.0:   # sidestepping until no comrade stands in the line of fire
+		_lane_t -= delta
+		move_dir = to.normalized().cross(Vector3.UP) * 0.65 * _strafe
+		return
+	if d < 9.0:
+		move_dir = -to.normalized() * 0.8   # keeps their distance, backing away with the rifle levelled
 	elif d > 24.0 or (Game.level and not Game.level.line_clear(global_position, target.global_position)):
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 8.0, delta)
 	elif cooldown <= 0.0 and not Effects.in_smoke(target.global_position):
-		start_attack("shoot")
-		cooldown = randf_range(3.5, 6.5)
+		if _lane_blocked(target):
+			_lane_t = randf_range(0.5, 0.9)
+			_count("lane")
+			if randf() < 0.4:
+				_strafe = -_strafe
+			cooldown = 0.25
+		else:
+			start_attack("shoot")
+			cooldown = randf_range(3.5, 6.5)
 	else:
 		move_dir = to.normalized().cross(Vector3.UP) * 0.3 * _strafe
+
+
+## A comrade in the line of fire: riflemen don't shoot through their own side.
+func _lane_blocked(t: Unit) -> bool:
+	var a := global_position
+	var ab := t.global_position - a
+	ab.y = 0.0
+	var l2 := ab.length_squared()
+	if l2 < 4.0:
+		return false
+	for u in Game.units_near(a + ab * 0.5, sqrt(l2) * 0.5, Game.TEAM_REGIME):
+		if u == self or u.dead:
+			continue
+		var ap: Vector3 = u.global_position - a
+		ap.y = 0.0
+		var k := ap.dot(ab) / l2
+		if k > 0.06 and k < 0.94 and (ap - ab * k).length_squared() < 0.6:
+			return true
+	return false
 
 
 func _flamer(d: float, to: Vector3, delta: float) -> void:
@@ -832,9 +1077,14 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 	super._react(k, dir, h)
 	if state != State.ATTACK:
 		_release()
+	if k in ["launch", "blast", "knockdown"]:
+		var src = h.get("source")
+		if src is Unit and src.team == Game.TEAM_REBEL:
+			spread_fear(global_position, 6.0 if src == Game.player else 2.5)
 
 
 func _on_damaged(h: Dictionary) -> void:
+	_fear_act = 0
 	if not aggro:
 		alert()
 	if ground_y > 1.0:  # struck off the watchtower
@@ -895,7 +1145,10 @@ func _roar() -> void:
 
 func _on_death(h: Dictionary) -> void:
 	_release()
+	officers.erase(self)
 	var src = h.get("source")
+	if src is Unit and src.team == Game.TEAM_REBEL and kind != Kind.BOSS:
+		spread_fear(global_position, (10.0 if src == Game.player else 4.0) * (2.0 if kind == Kind.OFFICER else 1.0))
 	if src == Game.player or kind in [Kind.OFFICER, Kind.BOSS, Kind.DUELIST]:
 		Game.add_ko(Progression.ko_xp(kind))
 	elif src is Unit and src.team == Game.TEAM_REBEL:

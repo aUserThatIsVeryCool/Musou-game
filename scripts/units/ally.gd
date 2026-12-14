@@ -15,6 +15,7 @@ var _flank := 0.0               # +1 / -1: which side of the shield to go round
 var _flank_t := 0.0             # how long this ally has been stuck in front of the shield
 var _shove_cd := 0.0
 var _shove := false
+static var vips: Array = []     # comrades the rebels must keep alive (Ilya, Dana): see make_vip
 
 
 func _init() -> void:
@@ -31,6 +32,16 @@ func _ready() -> void:
 	super._ready()
 	home = global_position
 	Game.allies_total += 1
+
+
+## Marks this ally as someone the others protect: soldiers going for a VIP are cut down first.
+func make_vip() -> void:
+	if not vips.has(self):
+		vips.append(self)
+
+
+func _exit_tree() -> void:
+	vips.erase(self)
 
 
 func _tick(delta: float) -> void:
@@ -116,26 +127,78 @@ func _choose_target() -> void:
 	if target and is_instance_valid(target) and not target.dead and target.get("target") == self \
 			and global_position.distance_to(target.global_position) < 6.0:
 		return
-	var best: Unit = null
-	var best_s := INF
-	for u in Game.units_near(center, POST_LEASH if guard_home else 16.0, Game.TEAM_REGIME):
-		var e := u as Unit
-		if e == null or e.dead:
-			continue
-		var sc := global_position.distance_to(e.global_position)
-		if _is_shield(e) and e.state in [State.IDLE, State.MOVE, State.GUARD]:
-			sc += 3.5
-		if e.get("named"):
-			sc += 2.0
-		if sc < best_s:
-			best_s = sc
-			best = e
+	# first a soldier going for a VIP, then the foe the hero has locked on to, then the nearest
+	var best: Unit = _vip_threat()
+	if best != null:
+		Enemy._count("ally_guards_vip")
+	else:
+		best = _lock_on_target(p)
+		if best != null:
+			Enemy._count("ally_on_lock")
+	if best == null:
+		var best_s := INF
+		for u in Game.units_near(center, POST_LEASH if guard_home else 16.0, Game.TEAM_REGIME):
+			var e := u as Unit
+			if e == null or e.dead:
+				continue
+			var sc := global_position.distance_to(e.global_position)
+			if _is_shield(e) and e.state in [State.IDLE, State.MOVE, State.GUARD]:
+				sc += 3.5
+			if e.get("named"):
+				sc += 2.0
+			if sc < best_s:
+				best_s = sc
+				best = e
 	if best != target:
 		_flank = 0.0
 		_flank_t = 0.0
 	target = best
 	if target != null and target.crowd and not crowd:
 		target.wake()   # a fully simulated rebel is coming for it
+
+
+## A soldier attacking (or right next to) a VIP within 22 m of this ally.
+func _vip_threat() -> Unit:
+	var best: Unit = null
+	var bd := INF
+	for v in vips:
+		if v == self or not is_instance_valid(v) or v.dead \
+				or global_position.distance_to(v.global_position) > 22.0:
+			continue
+		for e in Game.units_near(v.global_position, 9.0, Game.TEAM_REGIME):
+			if e.dead:
+				continue
+			var after_vip: bool = e.get("target") == v
+			if not after_vip and e.global_position.distance_to(v.global_position) > 6.0:
+				continue
+			if guard_home and e.global_position.distance_to(home) > POST_LEASH:
+				continue
+			var d := global_position.distance_to(e.global_position) - (4.0 if after_vip else 0.0)
+			if d < bd:
+				bd = d
+				best = e
+	return best
+
+
+## The foe the hero has locked on to, if the hero is close and it isn't swamped by rebels already.
+func _lock_on_target(p: Unit) -> Unit:
+	if p == null or p.dead:
+		return null
+	var lt = p.get("lock_target")
+	if not is_instance_valid(lt) or lt.dead or lt.team == team:
+		return null
+	if guard_home:
+		if lt.global_position.distance_to(home) > POST_LEASH:
+			return null
+	elif p.global_position.distance_to(global_position) > 22.0 or global_position.distance_to(lt.global_position) > 18.0:
+		return null
+	if lt == target:
+		return lt
+	var n := 0
+	for a in Game.units_near(lt.global_position, 3.5, Game.TEAM_REBEL):
+		if a != p and a.get("target") == lt:
+			n += 1
+	return lt if n < 3 else null
 
 
 static func _is_shield(u: Unit) -> bool:
@@ -178,6 +241,7 @@ func _on_attack_hit(_n: String, _i: int) -> void:
 
 
 func _on_death(_h: Dictionary) -> void:
+	vips.erase(self)
 	Game.allies_lost += 1
 	Sfx.play("pain", global_position + Vector3(0, 1.4, 0), -6.0, 1.1)
 	Game.add_morale(-0.5)

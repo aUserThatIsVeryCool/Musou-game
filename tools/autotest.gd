@@ -26,6 +26,7 @@ var tower_test := false
 var touch_test := false
 var photo_test := false
 var danger_test := false
+var fear_test := false
 var stage := "kaldor"
 var _t_load := 0
 # performance over the play-through (sampled once a second by _monitor)
@@ -46,6 +47,7 @@ func _ready() -> void:
 	touch_test = "touch" in args
 	photo_test = "phototest" in args
 	danger_test = "dangertest" in args
+	fear_test = "feartest" in args
 	if touch_test:
 		Settings.touch_controls = 1
 	cine = "cine" in args or cine_only or intro_only
@@ -215,6 +217,7 @@ func log_perf() -> void:
 	log_line("perf: fps min=%d avg=%.0f  physics max=%.1fms avg=%.1fms (%d s over 16.7 ms)  regime max=%d (battle max_alive=%d) units max=%d  time=%.0f s" % [
 		_perf.min_fps, _perf.fps_sum / n, _perf.max_phys, _perf.phys_sum / n, _perf.slow, _perf.max_regime,
 		battle.max_alive, _perf.max_units, Game.battle_time])
+	log_line("ai: %s" % JSON.stringify(Enemy.ai_stats))
 
 
 ## An open spot near `p` (the hero is teleported there instead of walking).
@@ -307,6 +310,9 @@ func _run() -> void:
 		return
 	if danger_test:
 		await _run_danger_test()
+		return
+	if fear_test:
+		await _run_fear_test()
 		return
 	if stress > 0:
 		await _run_stress()
@@ -992,6 +998,97 @@ func _run_danger_test() -> void:
 	pl.gain_xp(Progression.xp_at(pl.level + 1) - Campaign.fighter_xp(pl.char_id))
 	await wait(0.35)
 	await shot("level_up")
+	get_tree().quit()
+
+
+## Awareness: a ring of soldiers backs off from a spin and surges in after it, then panics, then an
+## officer shouts them back into line.
+func _run_fear_test() -> void:
+	var pl := Game.player as Player
+	teleport(Vector3(0, 0, 60), 0.0)
+	await wait(1.0)
+	for e in Game.units_near(pl.global_position, 40.0, Game.TEAM_REGIME):
+		kill(e)
+	for a in Game.units_near(pl.global_position, 40.0, Game.TEAM_REBEL):
+		if a != pl:
+			a.global_position += Vector3(0, 0, 30)   # rebels out of the way
+	for u in Game.units.duplicate():
+		if u is Enemy and u.kind == Enemy.Kind.SNIPER:
+			kill(u)   # no laser across the shots
+	battle.hud.visible = false
+	var men: Array = []
+	for i in 14:
+		var k := Enemy.Kind.RIFLE if i % 5 == 4 else (Enemy.Kind.SHIELD if i % 7 == 3 else Enemy.Kind.GRUNT)
+		var e := Enemy.new().configure(k)
+		var a := TAU * i / 14.0
+		e.position = pl.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(3.5, 6.0)
+		battle.units_root.add_child(e)
+		e.max_hp = 99999.0
+		e.hp = e.max_hp
+		e.aggro = true
+		men.append(e)
+	await wait(1.0)
+	battle.cam.yaw = 0.0
+	battle.cam.distance = 5.6
+	battle.cam.pitch = -0.45
+	# a spin attack: the first charge with three or more all-round cuts
+	var spin := ""
+	for n in pl.charge_for:
+		var c := 0
+		for hd in pl.atk.get(n, {}).get("hits", []):
+			if float(hd.get("arc", 0)) >= 300.0:
+				c += 1
+		if c >= 3:
+			spin = n
+			break
+	log_line("fear test: spin=%s" % spin)
+	for e in men:
+		e.cooldown = 1.0
+	pl._begin(spin, 1.0)
+	await wait(0.15)
+	for e in men:
+		e._think = 0.0   # look up now
+	await wait(0.35)
+	var braced := men.filter(func(e): return e._brace).size()
+	log_line("fear test: spin r=%.1f braced=%d of %d" % [pl.threat_radius(), braced, men.size()])
+	await shot("spin_backoff")
+	while pl.state == Unit.State.ATTACK:
+		await wait(0.05)
+	await wait(0.45)
+	var surging := men.filter(func(e): return e._surge_t > 0.0).size()
+	log_line("fear test: surging=%d" % surging)
+	await shot("spin_rush_in")
+	await wait(1.5)
+	for i in men.size():
+		var e: Enemy = men[i]
+		if not e.dead:
+			e.fear = 95.0 if i % 2 == 0 else 70.0
+			e._think = 0.0
+	await wait(1.2)
+	var cower := men.filter(func(e): return e._fear_act == 2).size()
+	var back := men.filter(func(e): return e._fear_act == 1).size()
+	log_line("fear test: cowering=%d stepping back=%d" % [cower, back])
+	await shot("fear")
+	var off := Enemy.new().configure(Enemy.Kind.OFFICER)
+	off.position = pl.global_position + Vector3(0, 0, -7)
+	battle.units_root.add_child(off)
+	off.max_hp = 99999.0
+	off.hp = off.max_hp
+	off.cooldown = 99.0
+	await wait(0.2)
+	off.alert()
+	off.aggro = true
+	off._order_cd = 99.0
+	await wait(2.7)   # the whistle's shout has faded
+	for e in men:
+		if not e.dead:
+			e.fear = maxf(e.fear, 60.0)
+	off._order_cd = 0.0
+	off._think = 0.0
+	await wait(0.5)
+	var shaken := men.filter(func(e): return e.fear >= 35.0).size()
+	log_line("fear test: after the officer's order shaken=%d  ai=%s" % [shaken, JSON.stringify(Enemy.ai_stats)])
+	await shot("officer_rally")
 	get_tree().quit()
 
 

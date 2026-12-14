@@ -274,6 +274,7 @@ var charge_for: Array = []
 var atk: Dictionary = {}
 var crit_chance := 0.12
 var lock_target: Unit
+var _spin_info: Dictionary = {}   # attack name -> (all-round cuts, reach), for threat_radius()
 var _sheet: Dictionary = {}
 var combo_step := 0
 var queued := ""
@@ -711,6 +712,26 @@ func _begin(n: String, power: float) -> void:
 	start_attack(n, 1.0, 0.06)
 	_set_trail(n != "dodge" and n != "throw" and n != "charge6",
 			Color(1.0, 0.25, 0.12) if n == "musou" or n.begins_with("charge") else Color(1.0, 0.62, 0.3))
+
+
+## How far around the hero a sweeping spin (or Fury) reaches right now, 0 if none. Soldiers who see one
+## coming back off to its edge and rush in the moment it ends (see Enemy._aware).
+func threat_radius() -> float:
+	if dead or state != State.ATTACK:
+		return 0.0
+	if attack_name == "musou":
+		return 6.0
+	if not _spin_info.has(attack_name):
+		var n := 0
+		var r := 0.0
+		for hd in atk.get(attack_name, {}).get("hits", []):
+			if float(hd.get("arc", 0)) >= 300.0:
+				n += 1
+				r = maxf(r, float(hd.get("radius", 3.0)))
+		_spin_info[attack_name] = Vector2(n, r)
+	var info: Vector2 = _spin_info[attack_name]
+	# a spin is three or more all-round cuts; it counts until its last cut has landed
+	return info.y + 0.5 if info.x >= 3.0 and _hit_i < attack_hits.size() else 0.0
 
 
 func _dodge() -> void:

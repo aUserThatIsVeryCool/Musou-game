@@ -256,6 +256,27 @@ to knock them down, or bring the whole tower down), the armored car and Grand Ma
 **Your rebels fight smart against shields:** they go for unshielded soldiers first, work their way round to a
 shield trooper's open side, and shoulder-charge through a raised shield when they get stuck in front of it.
 
+### How the soldiers think
+
+- **Fear.** Soldiers who see comrades nearby sent flying or cut down get scared. A little fear makes them
+  hesitate: they drop back into the ring and wait instead of attacking. More fear makes them back away, eyes
+  on you. Too much, and they cower with their arms over their heads. Every soldier who cowers nudges the
+  morale bar towards the uprising. Fear grows faster when the uprising is winning and during your Fury, and
+  slower on harder difficulties. Shield troopers and riot police are steadier; officers, duelists, named foes,
+  dogs and bosses are never afraid. Hitting a scared soldier snaps them out of it.
+- **Officers.** An officer who spots you blows a whistle and calls every soldier within about 28 m. Soldiers
+  near an officer get scared only half as fast and calm down twice as fast. When three or more soldiers around
+  an officer are shaken, the officer shouts them back into line ("Hold the line!") and their fear drops. Kill
+  the officer first and the squad breaks much sooner.
+- **Spin attacks.** When you start a spinning charge attack (or your Fury), soldiers close by back off to the
+  edge of your blades and wait with their guard up. The moment the spin ends, they rush in, and more of them
+  attack at once than usual. Finish a spin with your back covered.
+- **Riflemen** keep at least 9 m away, backing off with the rifle raised if you close in. They only shoot
+  when no comrade is standing in the line of fire. If one is in the way, they sidestep until the line is clear.
+- **Your rebels** attack the soldier you have locked on to (Tab / F / LB), as long as you are close and no
+  more than three rebels are on that soldier already. They protect Ilya and Dana first: a soldier going for one of them
+  is cut down before anyone else.
+
 ### Controls
 
 | Action | Keyboard / Mouse | Gamepad |

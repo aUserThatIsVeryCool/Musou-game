@@ -244,6 +244,7 @@ func _start_hold() -> void:
 	dana.guard_home = true
 	dana.position = RadioLevel.TRANSMIT + Vector3(0, 0, -2)
 	units_root.add_child(dana)
+	dana.make_vip()   # the rebels nearby step in for her
 	dana.home = RadioLevel.TRANSMIT + Vector3(0, 0, -2)
 	dana.guard_dir = Vector3(0, 0, 1)
 	dana.died.connect(func(_u):

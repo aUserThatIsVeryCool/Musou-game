@@ -365,7 +365,18 @@
    "length": 1.0,
    "loop": false
   },
+  "backstep": {
+   "ground_speed": -1.621,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
   "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
    "hits": [],
    "length": 1.2,
    "loop": true
@@ -752,7 +763,18 @@
    "length": 1.0,
    "loop": false
   },
+  "backstep": {
+   "ground_speed": -1.631,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
   "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
    "hits": [],
    "length": 1.2,
    "loop": true
@@ -887,7 +909,18 @@
    "length": 1.0,
    "loop": false
   },
+  "backstep": {
+   "ground_speed": -1.621,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
   "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
    "hits": [],
    "length": 1.2,
    "loop": true
@@ -966,7 +999,18 @@
    "length": 1.0,
    "loop": false
   },
+  "backstep": {
+   "ground_speed": -1.621,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
   "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
    "hits": [],
    "length": 1.2,
    "loop": true
@@ -1124,7 +1168,18 @@
    "length": 1.0,
    "loop": false
   },
+  "backstep": {
+   "ground_speed": -1.63,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
   "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
    "hits": [],
    "length": 1.2,
    "loop": true
@@ -1203,7 +1258,18 @@
    "length": 1.0,
    "loop": false
   },
+  "backstep": {
+   "ground_speed": -1.621,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
   "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
    "hits": [],
    "length": 1.2,
    "loop": true
@@ -1282,7 +1348,18 @@
    "length": 1.0,
    "loop": false
   },
+  "backstep": {
+   "ground_speed": -1.621,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
   "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
    "hits": [],
    "length": 1.2,
    "loop": true

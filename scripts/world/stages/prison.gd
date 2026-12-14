@@ -310,6 +310,7 @@ func _free_ilya(at: Vector3) -> void:
 	ilya.damage = 30.0
 	ilya.position = at
 	units_root.add_child(ilya)
+	ilya.make_vip()
 	ilya.died.connect(func(_u):
 		_ilya_state = 2
 		Game.add_morale(-20.0, "Ilya Sorn has fallen!")
