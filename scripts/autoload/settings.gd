@@ -23,7 +23,7 @@ var hud_mode := 0            # 0 full, 1 minimal, 2 hidden (cinematic)
 var vibration := true
 var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
 ## How far around the hero soldiers are fully simulated and animated (beyond that they march and
-## fight as a batched crowd, see Crowd): 0 low (34 m), 1 medium (44 m), 2 high (58 m).
+## fight as a batched crowd, see Crowd): 0 low (26 m), 1 medium (34 m), 2 high (46 m).
 var crowd_detail := 1
 
 var _bus_music := -1

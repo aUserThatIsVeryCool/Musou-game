@@ -27,10 +27,6 @@ var touch_test := false
 var photo_test := false
 var danger_test := false
 var stage := "kaldor"
-var stress := 0
-var stress_secs := 60.0
-var stress_shots := false
-var stress_calm := false    # "calm": the hero stands still in the plaza, the soldiers stand about him
 
 
 func _ready() -> void:
@@ -1269,6 +1265,12 @@ func _boss_steps() -> void:
 
 
 # --- crowd benchmark ---------------------------------------------------------------------------------------------
+
+var stress := 0             # "stress=N": N regime soldiers about the city (see _run_stress)
+var stress_secs := 60.0
+var stress_shots := false
+var stress_calm := false    # "calm": the hero stands still in the plaza, the soldiers stand about him
+
 
 ## Times the scripted part of every physics frame: from before the first node's _physics_process
 ## (priority -100000) to after the last one's (priority 100000).

@@ -9,25 +9,29 @@ extends Node3D
 ## with another crowd unit) and in between it walks on along its facing at a constant speed.
 ## Anything that makes it matter hands it straight back to the full simulation (Unit.wake): a blow
 ## of any kind (melee, bullet, blast, fire, gas), the hero or the camera coming within radius(), the
-## hero locking on to it, a fully simulated foe at arm's length or targeting it, a cut-scene focus.
+## hero locking on to it, a fully simulated foe within a few metres or targeting it, a cut-scene focus.
 ## Commanders, bosses, officers, duelists, snipers on towers, the armored car and anything scripted
 ## never leave the full simulation (Unit._crowd_allowed).
 ##
 ## Drawing. For every soldier model an idle / march / cheer / attack flipbook is baked when the
 ## battle loads (MeshInstance3D.bake_mesh_from_current_skeleton_pose) into vertex animation
-## textures. A crowd unit is one instance of the model's MultiMesh: its shader plays the flipbook
+## textures; a model first seen in mid-battle is baked a little each frame (its units stay fully
+## simulated meanwhile). A crowd unit is one instance of the model's MultiMesh: its shader plays the flipbook
 ## (blending between frames, each instance at its own phase and tempo) and extrapolates the march,
 ## so an instance only changes when its unit is updated. Same palette textures and material values
-## as the full model, a reduced-detail level of its mesh, shadows only within shadow_range().
+## as the full model, reduced-detail levels of its mesh (a coarser one beyond MESH_FAR), shadows
+## only within shadow_range().
 
 const THINK := 0.25            # seconds between updates of a crowd unit ...
 const THINK_FAR := 0.5         # ... and beyond FAR from the hero and the camera
 const FAR := 75.0
 const HYSTERESIS := 6.0        # metres beyond radius() before a unit leaves the full simulation
-const RADII := [34.0, 44.0, 58.0]     # full-simulation radius per Settings.crowd_detail
-const SHADOWS := [0.0, 60.0, 90.0]    # crowd units this close to the camera cast shadows
+const RADII := [26.0, 34.0, 46.0]     # full-simulation radius per Settings.crowd_detail
+const SHADOWS := [0.0, 60.0, 70.0]    # crowd units this close to the camera cast shadows (at most MESH_FAR)
 const DRAW_RANGE := 160.0      # like the full models' visibility range (plus a little)
-const LOD_SHARE := 0.25        # coarsest mesh LOD that keeps at least this share of the triangles
+const LOD_SHARE := 0.25        # coarsest mesh LOD that keeps at least this share of the triangles ...
+const LOD_SHARE_FAR := 0.08    # ... and beyond MESH_FAR from the camera
+const MESH_FAR := 70.0
 const BAKE_BUDGET := 2500      # microseconds per frame for baking a model first seen in mid-battle
 ## Baked animations (frames per cycle). The march is "run" (paced to the ground like the full model).
 const ANIMS := {"idle": 10, "run": 12, "cheer": 10, "attack": 12}
@@ -103,13 +107,14 @@ class Batch:
 	var units: Array = []
 
 
-## A model ready for batched drawing: baked animations (name -> [first row, frames, length]).
+## A model ready for batched drawing: baked animations (name -> [first row, frames, length]) and
+## its batches: near the camera with and without shadows, far off (coarser mesh).
 class Model:
 	var anims := {}
 	var ground_speed := 0.0
-	var mesh: ArrayMesh
 	var shadow: Batch
 	var plain: Batch
+	var far: Batch
 
 
 var time := 0.0                  # crowd clock (game time, stops with the game)
@@ -124,7 +129,7 @@ var _paths := {}                 # (from, to) in 8 m cells -> [time, path]
 var _paths_sweep := 0.0
 var _player_pos := Vector3.INF
 var _cam_pos := Vector3.INF
-var _radius := 44.0
+var _radius := 34.0
 var _shadow_r := 60.0
 
 
@@ -212,6 +217,9 @@ func demote(u: Unit) -> void:
 	u.crowd = true
 	u.dormant = false
 	demoted += 1
+	var cb := _on_unit_visibility.bind(u)
+	if not u.visibility_changed.is_connected(cb):
+		u.visibility_changed.connect(cb)
 	u.set_physics_process(false)
 	u.velocity = Vector3.ZERO
 	u.knock = Vector3.ZERO
@@ -267,6 +275,16 @@ func promote(u: Unit) -> void:
 		u.anim.seek(fposmod(u.crowd_ph + dt * u.crowd_cps, 1.0) * l, true)
 	u.crowd_speed = 0.0
 	u.set_physics_process(true)
+
+
+## A cut-scene hides units in its way (Cinematics._clear_view) and shows them again: at once.
+func _on_unit_visibility(u: Unit) -> void:
+	if not u.crowd or not is_instance_valid(u):
+		return
+	if u.visible:
+		_visit(u)
+	else:
+		_unplace(u)
 
 
 ## Forgets a unit that is leaving the battle (vanishing, freed) without bringing it back.
@@ -445,7 +463,12 @@ func _place(u: Unit, m: Model, p: Vector3) -> void:
 	if not u.visible:   # hidden by a cut-scene (Cinematics._clear_view)
 		_unplace(u)
 		return
-	var b: Batch = m.shadow if _shadow_r > 0.0 and _flat_d2(p, _cam_pos) < _shadow_r * _shadow_r else m.plain
+	var d2 := _flat_d2(p, _cam_pos)
+	var b: Batch = m.far
+	if d2 < _shadow_r * _shadow_r:
+		b = m.shadow
+	elif d2 < MESH_FAR * MESH_FAR:
+		b = m.plain
 	if u.crowd_batch != b:
 		_unplace(u)
 		_add(b, u)
@@ -500,9 +523,9 @@ func batches_in_use() -> int:
 		var m: Model = _models[k]
 		if m == null:
 			continue
-		for b in [m.shadow, m.plain]:
+		for b in [m.shadow, m.plain, m.far]:
 			if not b.units.is_empty():
-				n += m.mesh.get_surface_count()
+				n += b.mm.mesh.get_surface_count()
 	return n
 
 
@@ -645,9 +668,9 @@ func _bake_finish(job: BakeJob) -> Model:
 	var mname := job.name
 	var src := job.src
 	var ns := src.get_surface_count()
-	var mats: Array[Material] = []
+	var src_mats: Array[Material] = []
 	for s in ns:
-		mats.append(job.mi.get_active_material(s))
+		src_mats.append(job.mi.get_active_material(s))
 	remove_child(job.inst)
 	job.inst.free()
 	if job.failed or job.rows == 0 or job.width > 16384:
@@ -666,28 +689,15 @@ func _bake_finish(job: BakeJob) -> Model:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = SHADER
-	var mesh := ArrayMesh.new()
-	var tris := 0
-	var tris_full := 0
+	var mats: Array[ShaderMaterial] = []
 	for s in ns:
-		var arr := src.surface_get_arrays(s)
-		var out := []
-		out.resize(Mesh.ARRAY_MAX)
-		out[Mesh.ARRAY_VERTEX] = arr[Mesh.ARRAY_VERTEX]
-		out[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
-		out[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
-		var idx := _lod_indices(src, s, arr[Mesh.ARRAY_INDEX])
-		out[Mesh.ARRAY_INDEX] = idx
-		tris += idx.size() / 3
-		tris_full += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 		var mat := ShaderMaterial.new()
 		mat.shader = _shader
 		mat.set_shader_parameter("vat_pos", ptex)
 		mat.set_shader_parameter("vat_nrm", ntex)
 		mat.set_shader_parameter("vert_offset", job.offsets[s])
 		mat.set_shader_parameter("draw_range", DRAW_RANGE)
-		var sm := mats[s] as BaseMaterial3D
+		var sm := src_mats[s] as BaseMaterial3D
 		if sm != null:
 			mat.set_shader_parameter("albedo_tex", sm.albedo_texture)
 			mat.set_shader_parameter("albedo_color", sm.albedo_color)
@@ -699,19 +709,42 @@ func _bake_finish(job: BakeJob) -> Model:
 				mat.set_shader_parameter("emission_energy", sm.emission_energy_multiplier)
 				mat.set_shader_parameter("emission_tex", sm.emission_texture)
 				mat.set_shader_parameter("emission_add", sm.emission_operator == BaseMaterial3D.EMISSION_OP_ADD)
-		mesh.surface_set_material(s, mat)
-	m.mesh = mesh
+		mats.append(mat)
+	var tris := [0, 0, 0]   # triangles: full model, near mesh, far mesh
+	var mesh := _crowd_mesh(src, mats, LOD_SHARE, tris)
+	var mesh_far := _crowd_mesh(src, mats, LOD_SHARE_FAR, tris)
 	m.shadow = _batch(mesh, true)
 	m.plain = _batch(mesh, false)
+	m.far = _batch(mesh_far, false)
 	job.usec += Time.get_ticks_usec() - t0
-	print("Crowd: baked %s (%d frames, %d vertices, %d of %d triangles) in %.1f ms" % [mname, job.rows, job.width,
-			tris, tris_full, job.usec / 1000.0])
+	print("Crowd: baked %s (%d frames, %d vertices, %d / %d of %d triangles) in %.1f ms" % [mname, job.rows,
+			job.width, tris[1], tris[2], tris[0] / 2, job.usec / 1000.0])
 	return m
 
 
+## The model's mesh for the crowd shader: rest-pose vertices (the shader replaces them), UVs and
+## the indices of a reduced level of detail. Counts triangles into tris (full model, near, far).
+func _crowd_mesh(src: ArrayMesh, mats: Array[ShaderMaterial], share: float, tris: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var arr := src.surface_get_arrays(s)
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = arr[Mesh.ARRAY_VERTEX]
+		out[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
+		out[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
+		var idx := _lod_indices(src, s, arr[Mesh.ARRAY_INDEX], share)
+		out[Mesh.ARRAY_INDEX] = idx
+		tris[0] += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		tris[1 if share >= LOD_SHARE else 2] += idx.size() / 3
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		mesh.surface_set_material(s, mats[s])
+	return mesh
+
+
 ## The index buffer of the coarsest level of detail the importer generated for the surface that
-## still has LOD_SHARE of its triangles (the full one if there is none).
-func _lod_indices(src: ArrayMesh, s: int, full: PackedInt32Array) -> PackedInt32Array:
+## still has `share` of its triangles (the full one if there is none).
+func _lod_indices(src: ArrayMesh, s: int, full: PackedInt32Array, share: float) -> PackedInt32Array:
 	var sd: Dictionary = RenderingServer.mesh_get_surface(src.get_rid(), s)
 	var ic: int = sd.get("index_count", 0)
 	var data: PackedByteArray = sd.get("index_data", PackedByteArray())
@@ -721,7 +754,7 @@ func _lod_indices(src: ArrayMesh, s: int, full: PackedInt32Array) -> PackedInt32
 	var pick := PackedByteArray()
 	for lod in sd.get("lods", []):
 		var d: PackedByteArray = lod.get("index_data", PackedByteArray())
-		if d.size() / stride >= int(full.size() * LOD_SHARE) and (pick.is_empty() or d.size() < pick.size()):
+		if d.size() / stride >= int(full.size() * share) and (pick.is_empty() or d.size() < pick.size()):
 			pick = d
 	if pick.is_empty():
 		return full

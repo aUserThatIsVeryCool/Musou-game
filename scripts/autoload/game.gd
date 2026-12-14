@@ -146,10 +146,14 @@ func _physics_process(delta: float) -> void:
 
 func register(u: Node) -> void:
 	units.append(u)
-	if battle != null and (crowd == null or not is_instance_valid(crowd)) and u.get_parent() is Node3D:
-		crowd = Crowd.new()
-		crowd.name = "Crowd"
-		u.get_parent().add_child.call_deferred(crowd)
+	if battle != null and (crowd == null or not is_instance_valid(crowd)):
+		var root = battle.get("units_root")   # hidden with the units (the ending)
+		if not root is Node3D:
+			root = u.get_parent()
+		if root is Node3D:
+			crowd = Crowd.new()
+			crowd.name = "Crowd"
+			root.add_child.call_deferred(crowd)
 
 
 ## The crowd level of detail of the running battle, or null (none yet, or switched off).
