@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import gen_characters as C  # noqa: E402
+import gen_characters_extra as X  # noqa: E402
 import gen_textures as T  # noqa: E402
 from glb import write_character  # noqa: E402
 
@@ -46,6 +47,12 @@ def characters():
         "civilian_a": (lambda: C.build_civilian(0), C.civilian_anims),
         "civilian_b": (lambda: C.build_civilian(1), C.civilian_anims),
         "civilian_c": (lambda: C.build_civilian(2), C.civilian_anims),
+        # guard dog, riot police, the duelist and foundry workers (tools/gen_characters_extra.py)
+        "dog": (X.build_dog, X.dog_anims),
+        "riot_police": (X.build_riot_police, X.riot_anims),
+        "duelist": (X.build_duelist, X.duelist_anims),
+        "worker_a": (lambda: X.build_worker(0), C.civilian_anims),
+        "worker_b": (lambda: X.build_worker(1), C.civilian_anims),
     }
 
 

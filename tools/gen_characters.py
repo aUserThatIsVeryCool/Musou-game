@@ -2748,4 +2748,48 @@ def civilian_anims():
                                         "root": (0, 0.06, 0)})).key(1.1, up)
     A.append(a)
     A.append(pull_anim())
+
+    # cowering: down on the knees, curled forward, forearms crossed over the head, shivering
+    cower = merge(S, {"root": (0, -0.49, -0.12), "hips": (22, 0, 0), "spine": (28, 0, 0), "chest": (18, 0, 0),
+                      "neck": (6, 0, 0), "head": (16, 0, 0),
+                      "upperarm_R": (-100, -10, 30), "forearm_R": (-132, 0, 0),
+                      "upperarm_L": (-96, 10, -32), "forearm_L": (-130, 0, 0),
+                      "thigh_L": (-68, 0, 10), "shin_L": (132, 0, 0), "foot_L": (40, 0, 0),
+                      "thigh_R": (-58, 0, -10), "shin_R": (126, 0, 0), "foot_R": (40, 0, 0)})
+    a = Anim("cower", 1.2, cower, loop=True)
+    ws = periodic(1.2, 12)
+    wb = periodic(1.2, 1)
+    a.overlay(lambda bone, t: (1.5 * math.sin(wb * t), 0, 1.6 * math.sin(ws * t)) if bone == "chest" else
+              ((0, -2 * math.sin(wb * t), 2.5 * math.sin(ws * t + 1.0)) if bone == "head" else
+               ((0.003 * math.sin(ws * t), 0.006 * math.sin(wb * t), 0) if bone == "root" else None)))
+    A.append(a)
+
+    # overhand stone throw with the right hand (release at 0.3)
+    a = Anim("throw", 0.7, S)
+    a.key(0.2, {"root": (0, -0.04, -0.06), "hips": (0, -42, 0), "spine": (-10, -12, 0), "chest": (-8, -22, 0),
+                "head": (0, 44, 0), "upperarm_R": (-138, -20, -46), "forearm_R": (-118, 0, 0),
+                "upperarm_L": (-80, 0, 12), "forearm_L": (-20, 0, 0),
+                "thigh_L": (-32, 0, 6), "shin_L": (14, 0, 0), "foot_L": (10, 0, 0),
+                "thigh_R": (12, 0, -6), "shin_R": (26, 0, 0), "foot_R": (-14, 0, 0)}, "out")
+    a.key(0.3, {"root": (0, -0.07, 0.1), "hips": (0, 12, 0), "spine": (16, 6, 0), "chest": (6, 16, 0),
+                "head": (-6, -10, 0), "upperarm_R": (-146, 14, -14), "forearm_R": (-12, 0, 0),
+                "upperarm_L": (-24, 0, 24), "forearm_L": (-70, 0, 0),
+                "thigh_L": (-38, 0, 6), "shin_L": (34, 0, 0), "foot_L": (4, 0, 0),
+                "thigh_R": (24, 0, -6), "shin_R": (34, 0, 0), "foot_R": (-26, 0, 0)}, "snap")
+    a.key(0.42, {"root": (0, -0.09, 0.12), "hips": (0, 20, 0), "spine": (26, 8, 0), "chest": (6, 20, 0),
+                 "head": (-14, -14, 0), "upperarm_R": (-34, 30, 14), "forearm_R": (-24, 0, 0),
+                 "upperarm_L": (-6, 0, 28), "forearm_L": (-60, 0, 0)}, "out")
+    a.key(0.7, S, "smooth")
+    a.hit(0.3)
+    A.append(a)
+
+    # waving one raised arm (loop)
+    wave = merge(S, {"spine": (-2, 0, 0), "head": (-8, 0, 0), "upperarm_R": (-160, 0, -26),
+                     "forearm_R": (-28, 0, 0)})
+    a = Anim("wave", 1.0, wave, loop=True)
+    ww = periodic(1.0, 2)
+    a.overlay(lambda bone, t: (0, 0, 12 * math.sin(ww * t)) if bone == "upperarm_R" else
+              ((0, 0, 28 * math.sin(ww * t - 0.6)) if bone == "forearm_R" else
+               ((0, 0, 1.5 * math.sin(ww * t / 2)) if bone == "spine" else None)))
+    A.append(a)
     return A
