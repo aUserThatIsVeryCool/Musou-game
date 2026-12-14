@@ -1,0 +1,768 @@
+"""Minimal glTF 2.0 (.glb) writer + low-poly geometry helpers.
+
+Everything in this game is modelled in code: characters are built from
+primitives (boxes, tubes, spheres), coloured through a small palette texture,
+rigidly skinned to a humanoid skeleton and animated with hand-authored
+keyframes. No external model files are used.
+"""
+import io
+import json
+import math
+import struct
+from collections import defaultdict
+
+import numpy as np
+from PIL import Image
+
+# ---------------------------------------------------------------------------
+# Palette
+# ---------------------------------------------------------------------------
+
+PALETTE = {
+    # people
+    "skin": (226, 176, 142), "skin_dark": (172, 120, 92), "skin_pale": (236, 205, 180),
+    "hair": (44, 30, 24), "hair_red": (120, 40, 24), "hair_grey": (150, 150, 150),
+    # rebels
+    "red": (186, 26, 32), "red_dark": (122, 16, 22), "red_bright": (230, 50, 40),
+    "olive": (82, 92, 56), "olive_dark": (56, 64, 40), "khaki": (150, 132, 92),
+    "brown": (98, 66, 42), "brown_dark": (62, 42, 28), "leather": (84, 54, 34),
+    "denim": (58, 70, 96), "cream": (214, 204, 178), "green": (60, 90, 60),
+    # regime
+    "black": (22, 22, 26), "charcoal": (44, 46, 52), "uniform": (58, 62, 70),
+    "uniform_dark": (36, 38, 44), "grey": (98, 102, 110), "grey_light": (156, 158, 162),
+    "white": (232, 230, 222), "gold": (206, 164, 62), "gold_dark": (150, 112, 40),
+    "steel": (160, 166, 176), "steel_dark": (82, 86, 96), "gunmetal": (52, 56, 62),
+    "rubber": (30, 32, 30), "filter": (70, 74, 70),
+    # world
+    "wood": (126, 88, 54), "wood_dark": (82, 58, 36), "concrete": (146, 142, 134),
+    "concrete_dark": (104, 102, 98), "concrete_light": (178, 174, 164),
+    "brick": (146, 72, 54), "brick_dark": (104, 52, 42), "plaster": (186, 170, 140),
+    "plaster_dark": (140, 126, 104), "roof": (70, 56, 52), "roof_dark": (48, 40, 38),
+    "window": (28, 34, 44), "sandbag": (152, 132, 98), "sandbag_dark": (118, 102, 76),
+    "rust": (130, 70, 40), "barrel_red": (160, 30, 26), "asphalt": (52, 52, 56),
+    "marble": (200, 196, 188), "bronze": (96, 82, 60), "bronze_dark": (66, 58, 44),
+    "dark_green": (40, 56, 44), "army": (70, 78, 62), "tire": (26, 26, 26),
+    "yellow": (220, 180, 40),
+    # emissive (used with the glow material)
+    "glow_red": (255, 46, 30), "glow_window": (255, 196, 110), "glow_white": (255, 244, 220),
+    "glow_orange": (255, 140, 40),
+}
+
+PAL_CELL = 8  # each palette colour occupies an 8x8 block
+PAL_COLS = 16
+
+
+def _palette_index():
+    return {name: i for i, name in enumerate(PALETTE.keys())}
+
+
+PAL_INDEX = _palette_index()
+
+
+def palette_png() -> bytes:
+    n = len(PALETTE)
+    rows = (n + PAL_COLS - 1) // PAL_COLS
+    size = PAL_COLS * PAL_CELL
+    img = Image.new("RGB", (size, max(size, rows * PAL_CELL)), (255, 0, 255))
+    px = img.load()
+    for name, i in PAL_INDEX.items():
+        cx, cy = (i % PAL_COLS) * PAL_CELL, (i // PAL_COLS) * PAL_CELL
+        for y in range(PAL_CELL):
+            for x in range(PAL_CELL):
+                px[cx + x, cy + y] = PALETTE[name]
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue(), img.size
+
+
+_PAL_PNG, _PAL_SIZE = palette_png()
+
+
+def pal_uv(name):
+    i = PAL_INDEX[name]
+    w, h = _PAL_SIZE
+    u = ((i % PAL_COLS) * PAL_CELL + PAL_CELL / 2) / w
+    v = ((i // PAL_COLS) * PAL_CELL + PAL_CELL / 2) / h
+    return (u, v)
+
+
+# ---------------------------------------------------------------------------
+# Math helpers
+# ---------------------------------------------------------------------------
+
+def v3(*a):
+    if len(a) == 1:
+        a = a[0]
+    return np.array(a, dtype=np.float64)
+
+
+def normalize(v):
+    n = np.linalg.norm(v)
+    return v / n if n > 1e-12 else v
+
+
+def rot_x(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def rot_y(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+
+
+def rot_z(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def euler_deg(x=0.0, y=0.0, z=0.0):
+    """Rotation matrix R = Ry @ Rx @ Rz (degrees)."""
+    return rot_y(math.radians(y)) @ rot_x(math.radians(x)) @ rot_z(math.radians(z))
+
+
+def quat_from_euler_deg(x, y, z):
+    def q_axis(axis, ang):
+        h = math.radians(ang) / 2
+        s = math.sin(h)
+        return np.array([axis[0] * s, axis[1] * s, axis[2] * s, math.cos(h)])
+    return quat_mul(quat_mul(q_axis((0, 1, 0), y), q_axis((1, 0, 0), x)), q_axis((0, 0, 1), z))
+
+
+def quat_mul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return np.array([
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ])
+
+
+def basis_from_axis(axis):
+    """Orthonormal basis (u, w, axis) with `axis` as the third vector."""
+    a = normalize(axis)
+    helper = v3(0, 0, 1) if abs(a[2]) < 0.9 else v3(1, 0, 0)
+    u = normalize(np.cross(helper, a))
+    w = np.cross(a, u)
+    return u, w, a
+
+
+# ---------------------------------------------------------------------------
+# Geometry accumulation
+# ---------------------------------------------------------------------------
+
+class Geo:
+    """Collects flat-shaded triangles grouped by material.
+
+    Each vertex stores position, normal, uv and a single joint index
+    (rigid skinning). `joint` can be an int or a callable(position)->int.
+    """
+
+    def __init__(self):
+        self.mats = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "jnt": []})
+        self.xf_stack = [(np.eye(3), np.zeros(3))]
+
+    # -- transform stack --------------------------------------------------
+    def push(self, rot=None, offset=(0, 0, 0)):
+        R0, t0 = self.xf_stack[-1]
+        R = np.eye(3) if rot is None else np.array(rot)
+        self.xf_stack.append((R0 @ R, R0 @ v3(offset) + t0))
+
+    def pop(self):
+        self.xf_stack.pop()
+
+    def _xf(self, p):
+        R, t = self.xf_stack[-1]
+        return R @ v3(p) + t
+
+    # -- core -------------------------------------------------------------
+    def tri(self, a, b, c, color, joint=0, mat="cloth", uvs=None):
+        a, b, c = self._xf(a), self._xf(b), self._xf(c)
+        n = np.cross(b - a, c - a)
+        if np.linalg.norm(n) < 1e-12:
+            return
+        n = normalize(n)
+        m = self.mats[mat]
+        if uvs is None:
+            uv = pal_uv(color)
+            uvs = (uv, uv, uv)
+        joints = joint if isinstance(joint, (list, tuple)) else (joint, joint, joint)
+        for p, uv, jt in zip((a, b, c), uvs, joints):
+            m["pos"].append(p)
+            m["nrm"].append(n)
+            m["uv"].append(uv)
+            m["jnt"].append(jt(p) if callable(jt) else jt)
+
+    def poly(self, pts, color, joint=0, mat="cloth", uvs=None):
+        for i in range(1, len(pts) - 1):
+            self.tri(pts[0], pts[i], pts[i + 1], color, joint, mat,
+                     None if uvs is None else (uvs[0], uvs[i], uvs[i + 1]))
+
+    # -- primitives -------------------------------------------------------
+    def box(self, center, size, color, joint=0, mat="cloth", rot=None, taper=(1.0, 1.0),
+            colors=None):
+        """Axis-aligned (or rotated) box. taper scales the top face (x, z).
+        colors: optional dict face->color with faces +x,-x,+y,-y,+z,-z."""
+        c = v3(center)
+        hx, hy, hz = [s / 2 for s in size]
+        tx, tz = taper
+        R = np.eye(3) if rot is None else np.array(rot)
+        b = [v3(-hx, -hy, -hz), v3(hx, -hy, -hz), v3(hx, -hy, hz), v3(-hx, -hy, hz)]
+        t = [v3(-hx * tx, hy, -hz * tz), v3(hx * tx, hy, -hz * tz), v3(hx * tx, hy, hz * tz),
+             v3(-hx * tx, hy, hz * tz)]
+        b = [R @ p + c for p in b]
+        t = [R @ p + c for p in t]
+        col = lambda f: (colors or {}).get(f, color)
+        self.poly([b[0], b[1], b[2], b[3]], col("-y"), joint, mat)
+        self.poly([t[3], t[2], t[1], t[0]], col("+y"), joint, mat)
+        self.poly([b[3], b[2], t[2], t[3]], col("+z"), joint, mat)
+        self.poly([b[1], b[0], t[0], t[1]], col("-z"), joint, mat)
+        self.poly([b[2], b[1], t[1], t[2]], col("+x"), joint, mat)
+        self.poly([b[0], b[3], t[3], t[0]], col("-x"), joint, mat)
+
+    def tube(self, p0, p1, r0, r1, color, joint=0, mat="cloth", sides=6, caps=True,
+             phase=0.0, scale_u=1.0):
+        """Prism from p0 to p1 with radii r0, r1 (scale_u stretches one axis)."""
+        p0, p1 = v3(p0), v3(p1)
+        u, w, a = basis_from_axis(p1 - p0)
+        ring0, ring1 = [], []
+        for i in range(sides):
+            ang = phase + 2 * math.pi * i / sides
+            d = u * math.cos(ang) * scale_u + w * math.sin(ang)
+            ring0.append(p0 + d * r0)
+            ring1.append(p1 + d * r1)
+        for i in range(sides):
+            j = (i + 1) % sides
+            self.poly([ring0[i], ring0[j], ring1[j], ring1[i]], color, joint, mat)
+        if caps:
+            self.poly(list(reversed(ring0)), color, joint, mat)
+            self.poly(ring1, color, joint, mat)
+
+    def sphere(self, center, radii, color, joint=0, mat="cloth", rings=4, segs=8,
+               colors_fn=None):
+        c = v3(center)
+        rx, ry, rz = radii if hasattr(radii, "__len__") else (radii, radii, radii)
+        pts = []
+        for i in range(rings + 1):
+            phi = math.pi * i / rings
+            row = []
+            for j in range(segs):
+                th = 2 * math.pi * j / segs
+                row.append(c + v3(rx * math.sin(phi) * math.cos(th), ry * math.cos(phi),
+                                  rz * math.sin(phi) * math.sin(th)))
+            pts.append(row)
+        for i in range(rings):
+            for j in range(segs):
+                k = (j + 1) % segs
+                quad = [pts[i][j], pts[i][k], pts[i + 1][k], pts[i + 1][j]]
+                col = colors_fn(quad) if colors_fn else color
+                if i == 0:
+                    self.tri(quad[0], quad[2], quad[3], col, joint, mat)
+                elif i == rings - 1:
+                    self.tri(quad[0], quad[1], quad[2], col, joint, mat)
+                else:
+                    self.poly(quad, col, joint, mat)
+
+    def cone(self, base, tip, r, color, joint=0, mat="cloth", sides=6):
+        base, tip = v3(base), v3(tip)
+        u, w, a = basis_from_axis(tip - base)
+        ring = [base + (u * math.cos(2 * math.pi * i / sides) + w * math.sin(2 * math.pi * i / sides)) * r
+                for i in range(sides)]
+        for i in range(sides):
+            self.tri(ring[i], ring[(i + 1) % sides], tip, color, joint, mat)
+        self.poly(list(reversed(ring)), color, joint, mat)
+
+    def prism(self, outline, y0, y1, color, joint=0, mat="cloth", side_color=None):
+        """Extrude a 2D outline (list of (x, z), CCW seen from above) between y0..y1."""
+        bot = [v3(x, y0, z) for x, z in outline]
+        top = [v3(x, y1, z) for x, z in outline]
+        self.poly(list(reversed(top)), color, joint, mat)
+        self.poly(bot, color, joint, mat)
+        n = len(outline)
+        for i in range(n):
+            j = (i + 1) % n
+            self.poly([bot[j], bot[i], top[i], top[j]], side_color or color, joint, mat)
+
+    def blade(self, p0, p1, width, thick, color, joint=0, mat="metal", width_dir=(1, 0, 0), tip_len=0.2):
+        """Flat blade from p0 (base) to p1 (tip) with a pointed tip."""
+        p0, p1 = v3(p0), v3(p1)
+        a = normalize(p1 - p0)
+        wd = normalize(v3(width_dir) - a * np.dot(v3(width_dir), a))
+        td = np.cross(a, wd)
+        L = np.linalg.norm(p1 - p0)
+        shoulder = p0 + a * (L - tip_len)
+        hw, ht = width / 2, thick / 2
+        pts_base = [p0 + wd * hw, p0 + td * ht, p0 - wd * hw, p0 - td * ht]
+        pts_sh = [shoulder + wd * hw, shoulder + td * ht, shoulder - wd * hw, shoulder - td * ht]
+        for i in range(4):
+            j = (i + 1) % 4
+            self.poly([pts_base[i], pts_base[j], pts_sh[j], pts_sh[i]], color, joint, mat)
+            self.tri(pts_sh[i], pts_sh[j], p1, color, joint, mat)
+        self.poly(list(reversed(pts_base)), color, joint, mat)
+
+    def quad_textured(self, corners, uvs, joint=0, mat="flag", double=True):
+        a, b, c, d = [v3(p) for p in corners]
+        self.poly([a, b, c, d], None, joint, mat, uvs=list(uvs))
+        if double:
+            self.poly([d, c, b, a], None, joint, mat, uvs=list(reversed(uvs)))
+
+    # -- export arrays --------------------------------------------------------
+    def arrays(self):
+        out = {}
+        for mat, m in self.mats.items():
+            if not m["pos"]:
+                continue
+            out[mat] = (np.array(m["pos"], np.float32), np.array(m["nrm"], np.float32),
+                        np.array(m["uv"], np.float32), np.array(m["jnt"], np.int32))
+        return out
+
+
+# ---------------------------------------------------------------------------
+# glTF builder
+# ---------------------------------------------------------------------------
+
+FLOAT, UBYTE, USHORT, UINT = 5126, 5121, 5123, 5125
+ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
+
+MATERIAL_PRESETS = {
+    "cloth": dict(metal=0.0, rough=0.85),
+    "metal": dict(metal=0.75, rough=0.38),
+    "glow": dict(metal=0.0, rough=0.6, emissive=True),
+    "stone": dict(metal=0.0, rough=0.95),
+}
+
+
+class GLTF:
+    def __init__(self):
+        self.j = {"asset": {"version": "2.0", "generator": "musou-game tools/glb.py"},
+                  "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [],
+                  "materials": [], "textures": [], "images": [], "samplers": [],
+                  "accessors": [], "bufferViews": [], "buffers": [], "skins": [],
+                  "animations": [], "extensionsUsed": []}
+        self.bin = bytearray()
+        self._mat_cache = {}
+        self._img_cache = {}
+
+    # -- buffers ------------------------------------------------------------
+    def _view(self, data, target=None):
+        while len(self.bin) % 4:
+            self.bin.append(0)
+        off = len(self.bin)
+        self.bin.extend(data)
+        bv = {"buffer": 0, "byteOffset": off, "byteLength": len(data)}
+        if target:
+            bv["target"] = target
+        self.j["bufferViews"].append(bv)
+        return len(self.j["bufferViews"]) - 1
+
+    def accessor(self, arr, ctype, atype, target=None, minmax=False):
+        arr = np.ascontiguousarray(arr)
+        view = self._view(arr.tobytes(), target)
+        count = arr.shape[0]
+        acc = {"bufferView": view, "componentType": ctype, "count": int(count), "type": atype}
+        if minmax:
+            a = arr.reshape(count, -1).astype(np.float64)
+            acc["min"] = [float(x) for x in a.min(axis=0)]
+            acc["max"] = [float(x) for x in a.max(axis=0)]
+        self.j["accessors"].append(acc)
+        return len(self.j["accessors"]) - 1
+
+    # -- textures/materials ---------------------------------------------------
+    def image(self, key, png_bytes, nearest=False):
+        if key in self._img_cache:
+            return self._img_cache[key]
+        view = self._view(png_bytes)
+        self.j["images"].append({"bufferView": view, "mimeType": "image/png", "name": key})
+        if nearest:
+            self.j["samplers"].append({"magFilter": 9728, "minFilter": 9984, "wrapS": 33071, "wrapT": 33071})
+        else:
+            self.j["samplers"].append({"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497})
+        self.j["textures"].append({"source": len(self.j["images"]) - 1, "sampler": len(self.j["samplers"]) - 1})
+        tex = len(self.j["textures"]) - 1
+        self._img_cache[key] = tex
+        return tex
+
+    def material(self, name, png=None, png_key=None, double=False, alpha=False):
+        if name in self._mat_cache:
+            return self._mat_cache[name]
+        preset = MATERIAL_PRESETS.get(name, dict(metal=0.0, rough=0.9))
+        if png is None:
+            tex = self.image("palette", _PAL_PNG, nearest=True)
+        else:
+            tex = self.image(png_key or name, png, nearest=False)
+        m = {"name": name,
+             "pbrMetallicRoughness": {"baseColorTexture": {"index": tex},
+                                      "metallicFactor": preset["metal"],
+                                      "roughnessFactor": preset["rough"]}}
+        if preset.get("emissive"):
+            m["emissiveTexture"] = {"index": tex}
+            m["emissiveFactor"] = [1.0, 1.0, 1.0]
+            m["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": 3.0}}
+            if "KHR_materials_emissive_strength" not in self.j["extensionsUsed"]:
+                self.j["extensionsUsed"].append("KHR_materials_emissive_strength")
+        if double:
+            m["doubleSided"] = True
+        if alpha:
+            m["alphaMode"] = "MASK"
+            m["alphaCutoff"] = 0.5
+        self.j["materials"].append(m)
+        idx = len(self.j["materials"]) - 1
+        self._mat_cache[name] = idx
+        return idx
+
+    # -- meshes -----------------------------------------------------------------
+    def mesh(self, name, geo, textures=None, skinned=False):
+        """textures: dict material_name -> png bytes for textured materials."""
+        textures = textures or {}
+        prims = []
+        for mat, (pos, nrm, uv, jnt) in geo.arrays().items():
+            idx = np.arange(len(pos), dtype=np.uint32)
+            attrs = {
+                "POSITION": self.accessor(pos, FLOAT, "VEC3", ARRAY_BUFFER, minmax=True),
+                "NORMAL": self.accessor(nrm, FLOAT, "VEC3", ARRAY_BUFFER),
+                "TEXCOORD_0": self.accessor(uv, FLOAT, "VEC2", ARRAY_BUFFER),
+            }
+            if skinned:
+                joints = np.zeros((len(pos), 4), np.uint8)
+                joints[:, 0] = jnt
+                weights = np.zeros((len(pos), 4), np.float32)
+                weights[:, 0] = 1.0
+                attrs["JOINTS_0"] = self.accessor(joints, UBYTE, "VEC4", ARRAY_BUFFER)
+                attrs["WEIGHTS_0"] = self.accessor(weights, FLOAT, "VEC4", ARRAY_BUFFER)
+            if mat in textures:
+                mi = self.material(mat, png=textures[mat], double=True, alpha=True)
+            else:
+                mi = self.material(mat)
+            prims.append({"attributes": attrs,
+                          "indices": self.accessor(idx, UINT, "SCALAR", ELEMENT_ARRAY_BUFFER),
+                          "material": mi})
+        self.j["meshes"].append({"name": name, "primitives": prims})
+        return len(self.j["meshes"]) - 1
+
+    def node(self, name, parent=None, translation=None, rotation=None, scale=None, mesh=None, skin=None):
+        n = {"name": name}
+        if translation is not None and any(abs(x) > 1e-9 for x in translation):
+            n["translation"] = [float(x) for x in translation]
+        if rotation is not None:
+            n["rotation"] = [float(x) for x in rotation]
+        if scale is not None:
+            n["scale"] = [float(x) for x in scale]
+        if mesh is not None:
+            n["mesh"] = mesh
+        if skin is not None:
+            n["skin"] = skin
+        self.j["nodes"].append(n)
+        idx = len(self.j["nodes"]) - 1
+        if parent is None:
+            self.j["scenes"][0]["nodes"].append(idx)
+        else:
+            self.j["nodes"][parent].setdefault("children", []).append(idx)
+        return idx
+
+    # -- output -------------------------------------------------------------------
+    def save(self, path):
+        self.j["buffers"] = [{"byteLength": len(self.bin)}]
+        j = {k: v for k, v in self.j.items() if not (isinstance(v, list) and len(v) == 0)}
+        js = json.dumps(j, separators=(",", ":")).encode("utf-8")
+        while len(js) % 4:
+            js += b" "
+        binb = bytes(self.bin)
+        while len(binb) % 4:
+            binb += b"\x00"
+        total = 12 + 8 + len(js) + 8 + len(binb)
+        with open(path, "wb") as f:
+            f.write(struct.pack("<III", 0x46546C67, 2, total))
+            f.write(struct.pack("<II", len(js), 0x4E4F534A))
+            f.write(js)
+            f.write(struct.pack("<II", len(binb), 0x004E4942))
+            f.write(binb)
+
+
+# ---------------------------------------------------------------------------
+# Skeletons & animation
+# ---------------------------------------------------------------------------
+
+class Skeleton:
+    def __init__(self):
+        self.names = []
+        self.parent = {}
+        self.gpos = {}
+
+    def add(self, name, parent, gpos):
+        self.names.append(name)
+        self.parent[name] = parent
+        self.gpos[name] = v3(gpos)
+        return len(self.names) - 1
+
+    def idx(self, name):
+        return self.names.index(name)
+
+    def local(self, name):
+        p = self.parent[name]
+        return self.gpos[name] - (self.gpos[p] if p else 0)
+
+
+def ease(t, kind):
+    if kind == "lin":
+        return t
+    if kind == "in":
+        return t * t
+    if kind == "out":
+        return 1 - (1 - t) * (1 - t)
+    if kind == "snap":  # very fast start (for strikes)
+        return 1 - (1 - t) ** 3
+    return t * t * (3 - 2 * t)  # smooth
+
+
+class Anim:
+    """Keyframed animation authored as euler angles (degrees) per bone.
+
+    keys: list of (time, {bone: (x, y, z) | "root": (x, y, z) offset}, ease)
+    Unspecified bones carry their previous value forward.
+    """
+
+    def __init__(self, name, length, base_pose, loop=False):
+        self.name = name
+        self.length = length
+        self.loop = loop
+        self.keys = []
+        self.base = dict(base_pose)
+        self.hits = []
+        self.meta = {}
+        self.overlays = []  # callables (bone, t) -> (dx, dy, dz)
+
+    def key(self, t, pose, ease_kind="smooth"):
+        self.keys.append((t, dict(pose), ease_kind))
+        return self
+
+    def hit(self, *times):
+        self.hits.extend(times)
+        return self
+
+    def overlay(self, fn):
+        self.overlays.append(fn)
+        return self
+
+    def resolved(self, bones):
+        """Return per-bone list of (t, value, ease) with carry-forward."""
+        keys = sorted(self.keys, key=lambda k: k[0])
+        if not keys or keys[0][0] > 0:
+            keys.insert(0, (0.0, {}, "smooth"))
+        tracks = {}
+        for b in list(bones) + ["root"]:
+            cur = self.base.get(b, (0.0, 0.0, 0.0))
+            tr = []
+            for t, pose, e in keys:
+                if b in pose:
+                    cur = pose[b]
+                tr.append((t, tuple(float(x) for x in cur), e))
+            if tr[-1][0] < self.length:
+                tr.append((self.length, tr[0][1] if self.loop else tr[-1][1], "smooth"))
+            tracks[b] = tr
+        return tracks
+
+    @staticmethod
+    def sample(track, t):
+        if t <= track[0][0]:
+            return np.array(track[0][1])
+        for (t0, v0, _), (t1, v1, e1) in zip(track, track[1:]):
+            if t0 <= t <= t1:
+                if t1 - t0 < 1e-9:
+                    return np.array(v1)
+                f = ease((t - t0) / (t1 - t0), e1)
+                return np.array(v0) + (np.array(v1) - np.array(v0)) * f
+        return np.array(track[-1][1])
+
+
+def mat_to_quat(m):
+    t = m[0, 0] + m[1, 1] + m[2, 2]
+    if t > 0:
+        s = math.sqrt(t + 1.0) * 2
+        w, x, y, z = 0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
+        w, x, y, z = (m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s
+    elif m[1, 1] > m[2, 2]:
+        s = math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
+        w, x, y, z = (m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s
+    else:
+        s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
+        w, x, y, z = (m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s
+    q = np.array([x, y, z, w])
+    return q / np.linalg.norm(q)
+
+
+def quat_to_mat(q):
+    x, y, z, w = q
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ])
+
+
+def slerp(a, b, t):
+    d = float(np.dot(a, b))
+    if d < 0:
+        b, d = -b, -d
+    if d > 0.9995:
+        q = a + (b - a) * t
+        return q / np.linalg.norm(q)
+    th = math.acos(d)
+    return (math.sin((1 - t) * th) * a + math.sin(t * th) * b) / math.sin(th)
+
+
+def align(a, b):
+    """Minimal rotation matrix mapping direction a onto b."""
+    a, b = normalize(a), normalize(b)
+    c = float(np.dot(a, b))
+    axis = np.cross(a, b)
+    s = np.linalg.norm(axis)
+    if s < 1e-8:
+        if c > 0:
+            return np.eye(3)
+        perp = normalize(np.cross(a, v3(1, 0, 0) if abs(a[0]) < 0.9 else v3(0, 1, 0)))
+        return 2 * np.outer(perp, perp) - np.eye(3)
+    k = axis / s
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    ang = math.atan2(s, c)
+    return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * (K @ K)
+
+
+SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole")
+
+
+def evaluate_pose(skel, tracks, overlays, t):
+    """Returns (local rotation matrices per bone, root offset)."""
+    eul = {}
+    for b in list(skel.names) + ["root"] + [s for s in SPECIAL_TRACKS if s in tracks]:
+        e = Anim.sample(tracks[b], t) if b in tracks else np.zeros(3)
+        for fn in overlays:
+            d = fn(b, t)
+            if d is not None:
+                e = e + np.array(d)
+        eul[b] = e
+    local = {b: euler_deg(*eul[b]) for b in skel.names}
+    root_off = eul["root"]
+
+    def globals_():
+        G, P = {}, {}
+        for b in skel.names:
+            p = skel.parent[b]
+            if p is None:
+                G[b] = local[b]
+                P[b] = skel.gpos[b] + root_off
+            else:
+                G[b] = G[p] @ local[b]
+                P[b] = P[p] + G[p] @ skel.local(b)
+        return G, P
+
+    G, P = globals_()
+    if "weapon@aim" in eul and "weapon" in skel.parent:
+        y, x, z = eul["weapon@aim"]
+        want = G[skel.names[0]] @ euler_deg(x, y, z)  # aim is relative to the hips
+        local["weapon"] = G[skel.parent["weapon"]].T @ want
+        G, P = globals_()
+    if "ikL" in eul and eul["ikL"][0] > 0.01 and "hand_L" in skel.parent:
+        w, dist, out = eul["ikL"]
+        w = min(1.0, w)
+        target = P["weapon"] + G["weapon"] @ v3(0, 0, dist)
+        S = P["upperarm_L"]
+        l1 = np.linalg.norm(skel.gpos["forearm_L"] - skel.gpos["upperarm_L"])
+        l2 = np.linalg.norm(skel.gpos["hand_L"] - skel.gpos["forearm_L"]) + 0.04
+        d_vec = target - S
+        d = np.linalg.norm(d_vec)
+        d = min(max(d, abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3)
+        n = normalize(d_vec)
+        a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+        h = math.sqrt(max(0.0, l1 * l1 - a * a))
+        pole = eul.get("ikL@pole", None)
+        pole_dir = v3(0.7, -1.0, -0.4) if pole is None or not np.any(pole) else v3(pole)
+        pole_dir = G["hips"] @ pole_dir
+        perp = normalize(pole_dir - n * np.dot(pole_dir, n))
+        E = S + n * a + perp * h
+        T = S + n * d
+        rest_ua = normalize(skel.gpos["forearm_L"] - skel.gpos["upperarm_L"])
+        rest_fa = normalize(skel.gpos["hand_L"] - skel.gpos["forearm_L"])
+        Gua = align(rest_ua, E - S)
+        Gfa = Gua @ align(rest_fa, Gua.T @ (T - E))
+        ik_ua = G[skel.parent["upperarm_L"]].T @ Gua
+        ik_fa = Gua.T @ Gfa
+        # point the hand along the forearm, then blend with FK
+        for bone, ikm in (("upperarm_L", ik_ua), ("forearm_L", ik_fa), ("hand_L", np.eye(3))):
+            qa, qb = mat_to_quat(local[bone]), mat_to_quat(ikm)
+            local[bone] = quat_to_mat(slerp(qa, qb, w))
+    return local, root_off
+
+
+def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30):
+    g = GLTF()
+    root = g.node(path.split("/")[-1].replace(".glb", ""))
+    joint_nodes = {}
+    for name in skel.names:
+        parent = skel.parent[name]
+        pnode = joint_nodes[parent] if parent else root
+        joint_nodes[name] = g.node(name, pnode, translation=skel.local(name))
+    ibms = []
+    for name in skel.names:
+        m = np.eye(4, dtype=np.float32)
+        m[:3, 3] = -skel.gpos[name]
+        ibms.append(m.T.reshape(16))  # column-major
+    ibm_acc = g.accessor(np.array(ibms, np.float32), FLOAT, "MAT4")
+    g.j["skins"].append({"joints": [joint_nodes[n] for n in skel.names],
+                         "inverseBindMatrices": ibm_acc,
+                         "skeleton": joint_nodes[skel.names[0]]})
+    mesh = g.mesh("body", geo, textures=textures, skinned=True)
+    g.node("body", root, mesh=mesh, skin=0)
+
+    meta = {}
+    hips = skel.names[0]
+    for an in anims:
+        tracks = an.resolved(list(skel.names) + [s for s in SPECIAL_TRACKS
+                                                 if s in an.base or any(s in k[1] for k in an.keys)])
+        n = max(2, int(round(an.length * fps)) + 1)
+        times = np.linspace(0, an.length, n).astype(np.float32)
+        t_acc = g.accessor(times, FLOAT, "SCALAR", minmax=True)
+        quats = {b: [] for b in skel.names}
+        trans = []
+        for t in times:
+            local, off = evaluate_pose(skel, tracks, an.overlays, float(t))
+            for b in skel.names:
+                q = mat_to_quat(local[b])
+                if quats[b] and np.dot(q, quats[b][-1]) < 0:
+                    q = -q
+                quats[b].append(q)
+            trans.append(skel.local(hips) + off)
+        samplers, channels = [], []
+        for b in skel.names:
+            out = g.accessor(np.array(quats[b], np.float32), FLOAT, "VEC4")
+            samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1,
+                             "target": {"node": joint_nodes[b], "path": "rotation"}})
+        out = g.accessor(np.array(trans, np.float32), FLOAT, "VEC3")
+        samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
+        channels.append({"sampler": len(samplers) - 1,
+                         "target": {"node": joint_nodes[hips], "path": "translation"}})
+        g.j["animations"].append({"name": an.name, "samplers": samplers, "channels": channels})
+        meta[an.name] = {"length": round(an.length, 4), "hits": [round(h, 4) for h in an.hits],
+                         "loop": an.loop, **an.meta}
+    g.save(path)
+    return meta
+
+
+def write_static(path, parts, textures=None):
+    """parts: list of (name, Geo) or a single Geo. Saved as separate mesh nodes."""
+    g = GLTF()
+    root = g.node(path.split("/")[-1].replace(".glb", ""))
+    if isinstance(parts, Geo):
+        parts = [("mesh", parts)]
+    for name, geo in parts:
+        mesh = g.mesh(name, geo, textures=textures)
+        g.node(name, root, mesh=mesh)
+    g.save(path)
+
+
+def write_animated_prop(path, skel, geo, anims, textures=None):
+    return write_character(path, skel, geo, anims, textures=textures)

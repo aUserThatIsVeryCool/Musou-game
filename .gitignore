@@ -1,0 +1,12 @@
+# Godot
+.godot/
+*.translation
+export_presets.cfg
+/build/
+
+# Python
+__pycache__/
+*.pyc
+
+# Asset generator cache (rebuilt by tools/build_assets.py)
+tools/cache/

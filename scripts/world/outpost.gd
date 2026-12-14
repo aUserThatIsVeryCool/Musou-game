@@ -1,0 +1,167 @@
+class_name Outpost
+extends Node3D
+## A Directorate outpost. Its garrison keeps sending soldiers while Mara is
+## near. When enough of them have fallen the commander steps out; defeating
+## the commander liberates the outpost.
+
+signal captured(outpost: Outpost)
+signal status_changed(outpost: Outpost)
+
+var id := ""
+var title := ""
+var commander_name := ""
+var kind := "checkpoint"
+var team: int = Game.TEAM_REGIME
+var strength := 30
+var strength_max := 30
+var garrison: Array = []
+var commander: Enemy
+var commander_spawned := false
+var units_root: Node3D
+var _spawn_t := 0.0
+var _flag: Node3D
+var _beacon: OmniLight3D
+var _squad := 0
+
+
+func setup(data: Dictionary, root: Node3D) -> Outpost:
+	id = data.id
+	title = data.name
+	commander_name = data.commander
+	kind = data.kind
+	position = data.pos
+	units_root = root
+	strength_max = int(round(30 * Game.difficulty))
+	strength = strength_max
+	return self
+
+
+func _ready() -> void:
+	_flag = Game.level.place("flag_regime", global_position + Vector3(0, 0, 0), 0.0, false)
+	_beacon = OmniLight3D.new()
+	_beacon.light_color = Color(1.0, 0.15, 0.1)
+	_beacon.light_energy = 2.5
+	_beacon.omni_range = 14.0
+	_beacon.position = Vector3(0, 7.5, 0)
+	add_child(_beacon)
+	for i in 9:
+		_spawn_one(_pick_kind(), global_position + _ring(4.0, 11.0), false)
+
+
+func _ring(r0: float, r1: float) -> Vector3:
+	var a := randf() * TAU
+	var p := Vector3(cos(a), 0, sin(a)) * randf_range(r0, r1)
+	for i in 6:
+		if Game.level.is_open(global_position + p):
+			break
+		a = randf() * TAU
+		p = Vector3(cos(a), 0, sin(a)) * randf_range(r0, r1)
+	return p
+
+
+func _pick_kind() -> int:
+	var r := randf()
+	match kind:
+		"camp":
+			return Enemy.Kind.SHIELD if r < 0.3 else (Enemy.Kind.RIFLE if r < 0.4 else Enemy.Kind.GRUNT)
+		"barracks":
+			return Enemy.Kind.SHIELD if r < 0.3 else (Enemy.Kind.RIFLE if r < 0.55 else Enemy.Kind.GRUNT)
+		_:
+			return Enemy.Kind.RIFLE if r < 0.3 else (Enemy.Kind.SHIELD if r < 0.4 else Enemy.Kind.GRUNT)
+
+
+func _spawn_one(k: int, pos: Vector3, aggro: bool) -> Enemy:
+	var e := Enemy.new().configure(k)
+	e.outpost = self
+	e.position = pos
+	e.rotation.y = randf() * TAU
+	units_root.add_child(e)
+	e.died.connect(_on_unit_died)
+	garrison.append(e)
+	if aggro:
+		e.aggro = true
+		e.leash = 120.0
+	return e
+
+
+func _physics_process(delta: float) -> void:
+	if team != Game.TEAM_REGIME or Game.player == null or not is_instance_valid(Game.player):
+		return
+	var d := global_position.distance_to(Game.player.global_position)
+	if d > 55.0 or commander_spawned:
+		return
+	_spawn_t -= delta
+	if _spawn_t > 0.0:
+		return
+	_spawn_t = randf_range(3.0, 4.5)
+	var alive := garrison.size()
+	var budget := strength - alive
+	if alive >= 16 or budget <= 0:
+		return
+	# a squad marches out of the barracks door, opposite side from the street
+	var side := -1.0 if global_position.x < 0.0 else 1.0
+	var door := global_position + Vector3(side * 9.0, 0, (-1.0 if _squad % 2 == 0 else 1.0) * 6.0)
+	_squad += 1
+	for i in mini(budget, randi_range(3, 5)):
+		_spawn_one(_pick_kind(), door + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), true)
+
+
+func _on_unit_died(u: Unit) -> void:
+	garrison.erase(u)
+	if u == commander:
+		_liberate()
+		return
+	if team != Game.TEAM_REGIME:
+		return
+	strength = maxi(0, strength - 1)
+	status_changed.emit(self)
+	if strength <= 0 and not commander_spawned:
+		_spawn_commander()
+
+
+func _spawn_commander() -> void:
+	commander_spawned = true
+	var p := global_position + _ring(3.0, 5.0)
+	commander = _spawn_one(Enemy.Kind.OFFICER, p, true)
+	commander.display_name = commander_name
+	for i in 3:
+		_spawn_one(Enemy.Kind.SHIELD, p + _ring(2.0, 3.5), true)
+	Fx.shockwave(p, 4.0, Color(1, 0.2, 0.1), 0.5)
+	Sfx.play("alarm", null, -10.0, 1.0, 0.0)
+	var taunts := ["You will hang in the square, rebel!", "Hold the line! For the Directorate!",
+		"Nobody leaves my post alive!", "Order will be restored!"]
+	Game.say("%s: \"%s\"" % [commander_name, taunts.pick_random()], Game.COL_BAD)
+	Game.say("The commander of %s has appeared!" % title, Game.COL_GOLD)
+	Game.focus_changed.emit(commander)
+	status_changed.emit(self)
+
+
+func _liberate() -> void:
+	team = Game.TEAM_REBEL
+	strength = 0
+	if _flag:
+		_flag.queue_free()
+	_flag = Game.level.place("flag_rebel", global_position, 0.0, false)
+	_beacon.light_color = Color(0.35, 0.65, 1.0)
+	Fx.shockwave(global_position, 10.0, Color(0.4, 0.7, 1.0), 0.8)
+	Fx.fury_burst(global_position + Vector3(0, 1, 0))
+	Sfx.play("capture", null, -2.0, 1.0, 0.0)
+	Game.say("%s has been liberated!" % title, Game.COL_GOOD)
+	# the remaining garrison loses heart
+	for e in garrison.duplicate():
+		if is_instance_valid(e) and not e.dead:
+			e.take_hit({"damage": e.hp + 1.0, "kind": "knockdown", "dir": (e.global_position - global_position),
+				"force": 3.0, "source": Game.player})
+	garrison.clear()
+	# freed prisoners / defectors join the uprising
+	for i in 4:
+		var a := Ally.new()
+		a.guard_home = i < 2
+		a.position = global_position + _ring(3.0, 7.0)
+		units_root.add_child(a)
+	var pl := Game.player as Player
+	if pl and not pl.dead:
+		pl.heal(pl.max_hp * 0.25)
+		pl.add_fury(35.0)
+	status_changed.emit(self)
+	captured.emit(self)

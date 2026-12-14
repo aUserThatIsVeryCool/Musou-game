@@ -1,0 +1,69 @@
+class_name Combat
+## Hit queries shared by the player, enemies and allies.
+
+
+## Melee strike in an arc in front of `attacker` (or a full circle).
+## p: radius, arc (degrees), offset (center pushed forward), damage, kind,
+##    force, lift, height, guard_break, radial (knock away from the attacker
+##    instead of along its facing), spark (Color)
+## Returns the number of targets that took damage.
+static func melee(attacker: Unit, p: Dictionary) -> int:
+	var fwd := attacker.forward()
+	var origin := attacker.global_position
+	var center: Vector3 = origin + fwd * float(p.get("offset", 0.0))
+	var r: float = p.get("radius", 2.5)
+	var half_arc: float = deg_to_rad(float(p.get("arc", 360.0))) * 0.5
+	var height: float = p.get("height", 2.6)
+	var radial: bool = p.get("radial", false)
+	var spark: Color = p.get("spark", Color(1.0, 0.65, 0.3))
+	var landed := 0
+	var targets := Game.units_near(center, r + 1.0, -1, attacker.team)
+	for u in targets:
+		var to: Vector3 = u.global_position - origin
+		to.y = 0.0
+		var dc: Vector3 = u.global_position - center
+		dc.y = 0.0
+		if dc.length() > r + u.radius:
+			continue
+		if half_arc < PI - 0.01 and to.length() > 0.6:
+			if fwd.angle_to(to.normalized()) > half_arc:
+				continue
+		if absf(u.global_position.y - origin.y) > height:
+			continue
+		var dir := to.normalized() if to.length() > 0.2 else fwd
+		if not radial:
+			dir = (dir + fwd * 1.5).normalized()
+		var dmg: float = float(p.get("damage", 20.0)) * randf_range(0.9, 1.1)
+		var h := {
+			"damage": dmg, "kind": p.get("kind", "light"), "dir": dir,
+			"force": p.get("force", 3.0), "lift": p.get("lift", 7.0), "source": attacker,
+			"guard_break": p.get("guard_break", false),
+		}
+		var res: int = u.take_hit(h)
+		var at: Vector3 = u.global_position + Vector3(0, 1.1, 0)
+		if res > 0:
+			landed += 1
+			Fx.hit_spark(at, spark, h.kind != "light")
+		elif res < 0:
+			Fx.hit_spark(at, Color(0.8, 0.9, 1.0), false)
+			Sfx.play("clang", at, -3.0)
+	return landed
+
+
+## Damage everything of the other teams in a radius (explosions, shockwaves).
+static func blast(source: Unit, pos: Vector3, radius: float, damage: float, kind: String = "blast",
+		lift: float = 9.0, force: float = 9.0, team_filter: int = -1) -> int:
+	var landed := 0
+	var exclude := source.team if source != null else -1
+	for u in Game.units_near(pos, radius + 0.5, team_filter, exclude):
+		var to: Vector3 = u.global_position - pos
+		to.y = 0.0
+		var falloff := clampf(1.0 - to.length() / (radius + 0.5) * 0.5, 0.5, 1.0)
+		var h := {
+			"damage": damage * falloff, "kind": kind,
+			"dir": to.normalized() if to.length() > 0.1 else Vector3.FORWARD,
+			"force": force, "lift": lift, "source": source, "guard_break": true,
+		}
+		if u.take_hit(h) > 0:
+			landed += 1
+	return landed

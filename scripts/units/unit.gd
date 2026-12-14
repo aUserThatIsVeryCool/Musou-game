@@ -1,0 +1,489 @@
+class_name Unit
+extends CharacterBody3D
+## Base class for every combatant: model + animation handling, hit reactions
+## (flinch, knockback, launch/juggle, knockdown, get-up), attacks with timed
+## hit frames, crowd separation and death.
+
+signal died(unit: Unit)
+
+enum State { IDLE, MOVE, ATTACK, HIT, AIR, DOWN, GETUP, DEAD, GUARD }
+
+const GRAVITY := 26.0
+
+static var _flash_mat: StandardMaterial3D
+static var _loops_done: Dictionary = {}
+
+var team: int = 1  # Game.TEAM_REGIME
+var model_name := ""
+var display_name := ""
+var max_hp := 100.0
+var hp := 100.0
+var move_speed := 4.5
+var radius := 0.45
+var weight := 1.0
+var super_armor := false        # light/heavy hits don't interrupt
+var named := false              # show a health bar when engaged
+var invuln := false
+var dead := false
+var state := State.IDLE
+var state_time := 0.0
+var vy := 0.0
+var knock := Vector3.ZERO
+var move_dir := Vector3.ZERO     # set by the controller (length <= 1)
+var extra_vel := Vector3.ZERO    # lunges, dashes
+var down_duration := 0.9
+var getup_invuln := false
+
+var model: Node3D
+var anim: AnimationPlayer
+var skeleton: Skeleton3D
+var meshes: Array[MeshInstance3D] = []
+var cur_anim := ""
+var attack_name := ""
+var attack_len := 1.0
+var attack_speed := 1.0
+var attack_hits: Array = []
+var _hit_i := 0
+var _flash := 0.0
+var _stun := 0.0
+var _hit_alt := false
+var _lod_t := 0.0
+var dormant := false
+var last_attacker: Node
+var _path: PackedVector3Array = PackedVector3Array()
+var _path_i := 0
+var _repath := 0.0
+var _direct := true
+var _direct_t := 0.0
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = radius
+	cap.height = 1.8
+	shape.shape = cap
+	shape.position.y = 0.95
+	add_child(shape)
+	hp = max_hp
+	if model_name != "":
+		setup_model(model_name)
+	Game.register(self)
+	_lod_t = randf() * 0.5
+
+
+func setup_model(mname: String) -> void:
+	model = Game.model(mname).instantiate()
+	add_child(model)
+	anim = model.find_child("AnimationPlayer", true, false)
+	skeleton = model.find_child("Skeleton3D", true, false)
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		meshes.append(mi)
+		mi.visibility_range_end = 150.0
+	if anim and not _loops_done.has(mname):
+		_loops_done[mname] = true
+		for an in anim.get_animation_list():
+			var meta := Game.anim_meta(mname, an)
+			if meta.get("loop", false):
+				anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+	play("idle", 0.0)
+
+
+# --- animation helpers -----------------------------------------------------------
+
+func has_anim(n: String) -> bool:
+	return anim != null and anim.has_animation(n)
+
+
+func play(n: String, blend: float = 0.12, speed: float = 1.0, restart: bool = false) -> void:
+	if not has_anim(n):
+		return
+	anim.speed_scale = speed
+	if n == cur_anim and not restart and anim.is_playing():
+		return
+	cur_anim = n
+	anim.play(n, blend)
+	if restart:
+		anim.seek(0.0, true)
+
+
+func anim_length(n: String) -> float:
+	var m := Game.anim_meta(model_name, n)
+	return float(m.get("length", 1.0))
+
+
+# --- orientation ---------------------------------------------------------------------
+
+func forward() -> Vector3:
+	return Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+
+
+func face(dir: Vector3, rate: float, delta: float) -> void:
+	if dir.x * dir.x + dir.z * dir.z < 1e-5:
+		return
+	rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(rate * delta, 0.0, 1.0))
+
+
+func face_now(dir: Vector3) -> void:
+	if dir.x * dir.x + dir.z * dir.z < 1e-5:
+		return
+	rotation.y = atan2(dir.x, dir.z)
+
+
+func flat_to(p: Vector3) -> Vector3:
+	var d := p - global_position
+	d.y = 0.0
+	return d
+
+
+# --- main loop -----------------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	state_time += delta
+	if _flash > 0.0:
+		_flash -= delta
+		if _flash <= 0.0:
+			_set_overlay(null)
+	_lod_t -= delta
+	if _lod_t <= 0.0:
+		_lod_t = 0.5
+		_update_lod()
+	if not dead:
+		if not dormant:
+			_tick(delta)
+		_update_state(delta)
+		_update_attack()
+	_move(delta)
+
+
+## Controller logic (player input / AI). Override.
+func _tick(_delta: float) -> void:
+	pass
+
+
+func _update_lod() -> void:
+	if Game.player == null or not is_instance_valid(Game.player) or self == Game.player:
+		return
+	var d := global_position.distance_to(Game.player.global_position)
+	var should_sleep := d > 95.0 and state in [State.IDLE, State.MOVE]
+	if should_sleep != dormant:
+		dormant = should_sleep
+		if anim:
+			anim.active = not dormant
+		if dormant:
+			move_dir = Vector3.ZERO
+
+
+func _update_state(delta: float) -> void:
+	match state:
+		State.HIT:
+			_stun -= delta
+			if _stun <= 0.0:
+				_to_idle()
+		State.DOWN:
+			if state_time >= down_duration:
+				state = State.GETUP
+				state_time = 0.0
+				if getup_invuln:
+					invuln = true
+				play("getup", 0.15, 1.0, true)
+		State.GETUP:
+			if state_time >= anim_length("getup") * 0.95:
+				if getup_invuln:
+					invuln = false
+				_to_idle()
+
+
+func _to_idle() -> void:
+	state = State.IDLE
+	state_time = 0.0
+	play("idle", 0.2)
+
+
+func _move(delta: float) -> void:
+	var hv := Vector3.ZERO
+	if not dead and (state == State.IDLE or state == State.MOVE):
+		hv = move_dir * move_speed
+	hv += extra_vel + knock
+	var grounded := position.y <= 0.001 and vy <= 0.0
+	knock = knock.move_toward(Vector3.ZERO, (16.0 if grounded else 3.0) * delta)
+	if not dead and not dormant:
+		hv += _separation()
+	if not grounded or state == State.AIR:
+		vy -= GRAVITY * delta
+	velocity = Vector3(hv.x, vy, hv.z)
+	if velocity.length_squared() > 1e-6:
+		move_and_slide()
+	if position.y <= 0.0:
+		position.y = 0.0
+		if vy < 0.0:
+			var impact := vy
+			vy = 0.0
+			if state == State.AIR or (dead and impact < -3.0):
+				_on_land(impact)
+
+
+func _separation() -> Vector3:
+	var push := Vector3.ZERO
+	for o in Game.units_near(global_position, radius + 0.9):
+		if o == self:
+			continue
+		var d: Vector3 = global_position - o.global_position
+		d.y = 0.0
+		var dist := d.length()
+		var min_d: float = radius + o.radius
+		if dist < min_d:
+			if dist < 0.01:
+				d = Vector3(randf() - 0.5, 0, randf() - 0.5)
+				dist = 0.01
+			var share: float = o.weight / (weight + o.weight)
+			push += d / dist * (min_d - dist) * 9.0 * share
+	return push.limit_length(6.0)
+
+
+# --- attacks ---------------------------------------------------------------------------
+
+func start_attack(n: String, speed: float = 1.0, blend: float = 0.08) -> void:
+	state = State.ATTACK
+	state_time = 0.0
+	attack_name = n
+	attack_speed = speed
+	var meta := Game.anim_meta(model_name, n)
+	attack_hits = meta.get("hits", []).duplicate()
+	attack_len = float(meta.get("length", 1.0))
+	_hit_i = 0
+	play(n, blend, speed, true)
+
+
+func attack_t() -> float:
+	return state_time * attack_speed
+
+
+func _update_attack() -> void:
+	if state != State.ATTACK:
+		return
+	var t := attack_t()
+	while _hit_i < attack_hits.size() and t >= float(attack_hits[_hit_i]):
+		var i := _hit_i
+		_hit_i += 1
+		_on_attack_hit(attack_name, i)
+		if state != State.ATTACK:
+			return
+	if t >= attack_len:
+		_on_attack_end(attack_name)
+
+
+func _on_attack_hit(_n: String, _i: int) -> void:
+	pass
+
+
+func _on_attack_end(_n: String) -> void:
+	extra_vel = Vector3.ZERO
+	_to_idle()
+
+
+# --- taking damage ------------------------------------------------------------------------
+
+## h: damage, kind ("light", "heavy", "launch", "knockdown", "blast", "bullet"),
+## dir (knockback direction), force, lift, source, guard_break
+## Returns 1 if damage was dealt, 0 if ignored, -1 if blocked.
+func take_hit(h: Dictionary) -> int:
+	if dead or invuln:
+		return 0
+	var dir: Vector3 = h.get("dir", -forward())
+	dir.y = 0.0
+	dir = dir.normalized() if dir.length() > 0.01 else -forward()
+	if _try_block(h, dir):
+		knock += dir * 2.5 / weight
+		return -1
+	var dmg: float = h.get("damage", 10.0)
+	hp -= dmg
+	last_attacker = h.get("source")
+	_flash_hit()
+	_on_damaged(h)
+	if hp <= 0.0:
+		hp = 0.0
+		_die(h, dir)
+		return 1
+	_react(String(h.get("kind", "light")), dir, h)
+	return 1
+
+
+func _try_block(_h: Dictionary, _dir: Vector3) -> bool:
+	return false
+
+
+func _on_damaged(_h: Dictionary) -> void:
+	pass
+
+
+func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
+	var force: float = float(h.get("force", 3.0)) / weight
+	var lift: float = float(h.get("lift", 7.0))
+	if state == State.AIR or position.y > 0.05:  # juggle
+		vy = maxf(vy, lift * 0.55 if kind != "blast" else lift)
+		knock = dir * force * 0.6
+		return
+	if state == State.DOWN or state == State.GETUP:
+		if kind == "launch" or kind == "blast":
+			_launch(dir, lift, force)
+		return
+	if super_armor and kind in ["light", "heavy", "bullet"]:
+		knock += dir * force * 0.15
+		return
+	match kind:
+		"launch", "blast":
+			_launch(dir, lift, force)
+		"knockdown":
+			_knockdown(dir, force)
+		"heavy":
+			_stagger(dir, force * 1.4, 0.5)
+		_:
+			_stagger(dir, force, 0.32)
+
+
+func _interrupt() -> void:
+	extra_vel = Vector3.ZERO
+
+
+func _stagger(dir: Vector3, force: float, stun: float) -> void:
+	_interrupt()
+	state = State.HIT
+	state_time = 0.0
+	_stun = stun
+	knock = dir * force
+	_hit_alt = not _hit_alt
+	play("hit2" if _hit_alt and has_anim("hit2") else "hit", 0.05, 1.0, true)
+
+
+func _launch(dir: Vector3, lift: float, force: float) -> void:
+	_interrupt()
+	state = State.AIR
+	state_time = 0.0
+	vy = lift
+	position.y = maxf(position.y, 0.02)
+	knock = dir * force * 0.5
+	play("air" if has_anim("air") else "knockdown", 0.08, 1.0, true)
+
+
+func _knockdown(dir: Vector3, force: float) -> void:
+	_interrupt()
+	state = State.DOWN
+	state_time = 0.0
+	down_duration = anim_length("knockdown") + 0.6
+	knock = dir * force
+	play("knockdown", 0.06, 1.0, true)
+
+
+func _on_land(impact: float) -> void:
+	Fx.dust(global_position, 0.8)
+	if impact < -8.0:
+		Sfx.play("footstep", global_position, -2.0, 0.7)
+	if dead:
+		return
+	state = State.DOWN
+	state_time = 0.0
+	down_duration = 0.8
+	play("down" if has_anim("down") else "knockdown", 0.1)
+
+
+func _die(h: Dictionary, dir: Vector3) -> void:
+	dead = true
+	_interrupt()
+	Game.unregister(self)
+	collision_layer = 0
+	var kind := String(h.get("kind", "light"))
+	var force: float = float(h.get("force", 3.0)) / weight
+	knock = dir * maxf(force, 2.5) * 1.2
+	if state == State.AIR or position.y > 0.05 or kind in ["launch", "blast"]:
+		vy = maxf(vy, float(h.get("lift", 7.0)) * (1.0 if kind == "blast" else 0.6))
+		position.y = maxf(position.y, 0.02)
+		play("air" if has_anim("air") else "death", 0.08, 1.0, true)
+	elif state == State.DOWN:
+		pass
+	else:
+		play("death", 0.08, 1.0, true)
+	state = State.DEAD
+	state_time = 0.0
+	_on_death(h)
+	died.emit(self)
+	_fade_out()
+
+
+func _on_death(_h: Dictionary) -> void:
+	pass
+
+
+func _fade_out() -> void:
+	await get_tree().create_timer(3.0, false).timeout
+	if not is_instance_valid(self):
+		return
+	if position.y > 0.01:
+		await get_tree().create_timer(1.0, false).timeout
+	if has_anim("down") and cur_anim == "air":
+		play("down", 0.2)
+	var t := create_tween()
+	t.tween_property(self, "position:y", position.y - 1.2, 1.6)
+	t.tween_callback(queue_free)
+
+
+func heal(amount: float) -> void:
+	if dead:
+		return
+	hp = minf(max_hp, hp + amount)
+
+
+# --- hit flash --------------------------------------------------------------------------------
+
+func _flash_hit() -> void:
+	if _flash_mat == null:
+		_flash_mat = StandardMaterial3D.new()
+		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_flash_mat.albedo_color = Color(1.0, 0.95, 0.85, 0.38)
+	_flash = 0.08
+	_set_overlay(_flash_mat)
+
+
+func _set_overlay(mat: Material) -> void:
+	for m in meshes:
+		if is_instance_valid(m):
+			m.material_overlay = mat
+
+
+# --- navigation -------------------------------------------------------------------------------
+
+## Steers towards `goal`: straight line when nothing is in the way, otherwise
+## follows an A* path over the level's navigation grid.
+func nav_move(goal: Vector3, speed_mult: float, delta: float) -> void:
+	var to := flat_to(goal)
+	if to.length() < 0.3:
+		move_dir = Vector3.ZERO
+		return
+	var lvl = Game.level
+	_direct_t -= delta
+	_repath -= delta
+	if lvl == null:
+		move_dir = to.normalized() * speed_mult
+		return
+	if _direct_t <= 0.0:
+		_direct_t = randf_range(0.35, 0.6)
+		_direct = lvl.line_clear(global_position, goal)
+	if _direct:
+		_path = PackedVector3Array()
+		move_dir = to.normalized() * speed_mult
+		return
+	if _repath <= 0.0 or _path.is_empty() or _path_i >= _path.size():
+		_repath = randf_range(1.0, 1.6)
+		_path = lvl.find_path(global_position, goal)
+		_path_i = 0
+	while _path_i < _path.size() and flat_to(_path[_path_i]).length() < 1.3:
+		_path_i += 1
+	if _path_i >= _path.size():
+		move_dir = to.normalized() * speed_mult
+		return
+	move_dir = flat_to(_path[_path_i]).normalized() * speed_mult

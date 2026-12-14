@@ -1,0 +1,254 @@
+extends Node
+## Global game state: unit registry, spatial queries, melee "tokens",
+## KO / combo counters, hitstop and the input map.
+
+signal message(text: String, color: Color)
+signal ko_changed(total: int)
+signal combo_changed(hits: int)
+signal objective_changed(text: String)
+signal focus_changed(unit: Node)
+signal shake_requested(amount: float)
+
+const TEAM_REBEL := 0
+const TEAM_REGIME := 1
+const TEAM_NEUTRAL := 2
+const CELL := 4.0
+
+const COL_INFO := Color(1.0, 0.92, 0.75)
+const COL_GOOD := Color(0.55, 0.85, 1.0)
+const COL_BAD := Color(1.0, 0.35, 0.3)
+const COL_GOLD := Color(1.0, 0.8, 0.3)
+
+var player: Node3D
+var level: Node3D
+var battle: Node3D
+var units: Array = []
+var ko_count := 0
+var combo := 0
+var max_combo := 0
+var battle_time := 0.0
+var in_battle := false
+var difficulty := 1.0
+var mouse_sensitivity := 1.0
+var invert_y := false
+
+var _grid: Dictionary = {}
+var _combo_timer := 0.0
+var _tokens: Dictionary = {}
+var _models: Dictionary = {}
+var _hitstop_serial := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_input()
+
+
+func reset() -> void:
+	units.clear()
+	_grid.clear()
+	_tokens.clear()
+	ko_count = 0
+	combo = 0
+	max_combo = 0
+	battle_time = 0.0
+	player = null
+	level = null
+	battle = null
+	in_battle = false
+	Engine.time_scale = 1.0
+
+
+# --- assets -------------------------------------------------------------------
+
+func model(model_name: String) -> PackedScene:
+	if not _models.has(model_name):
+		_models[model_name] = load("res://assets/models/%s.glb" % model_name)
+	return _models[model_name]
+
+
+func anim_meta(model_name: String, anim_name: String) -> Dictionary:
+	var m: Dictionary = AssetMeta.ANIMS.get(model_name, {})
+	return m.get(anim_name, {})
+
+
+# --- frame update ---------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if get_tree().paused:
+		return
+	_rebuild_grid()
+	if in_battle:
+		battle_time += delta
+	if combo > 0:
+		_combo_timer -= delta
+		if _combo_timer <= 0.0:
+			combo = 0
+			combo_changed.emit(0)
+
+
+func register(u: Node) -> void:
+	units.append(u)
+
+
+func unregister(u: Node) -> void:
+	units.erase(u)
+	release_token_all(u)
+
+
+func _rebuild_grid() -> void:
+	_grid.clear()
+	for u in units:
+		if not is_instance_valid(u) or u.dead:
+			continue
+		var p: Vector3 = u.global_position
+		var k := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+		if _grid.has(k):
+			_grid[k].append(u)
+		else:
+			_grid[k] = [u]
+
+
+## Living units within radius r (XZ plane). team = -1 for all teams,
+## otherwise only that team. exclude_team skips one team instead.
+func units_near(pos: Vector3, r: float, team: int = -1, exclude_team: int = -1) -> Array:
+	var out: Array = []
+	var r2 := r * r
+	var x0 := floori((pos.x - r) / CELL)
+	var x1 := floori((pos.x + r) / CELL)
+	var z0 := floori((pos.z - r) / CELL)
+	var z1 := floori((pos.z + r) / CELL)
+	for gx in range(x0, x1 + 1):
+		for gz in range(z0, z1 + 1):
+			var cell = _grid.get(Vector2i(gx, gz))
+			if cell == null:
+				continue
+			for u in cell:
+				if team != -1 and u.team != team:
+					continue
+				if exclude_team != -1 and u.team == exclude_team:
+					continue
+				var dx: float = u.global_position.x - pos.x
+				var dz: float = u.global_position.z - pos.z
+				if dx * dx + dz * dz <= r2:
+					out.append(u)
+	return out
+
+
+func nearest_unit(pos: Vector3, r: float, team: int) -> Node:
+	var best: Node = null
+	var bd := INF
+	for u in units_near(pos, r, team):
+		var d: float = pos.distance_squared_to(u.global_position)
+		if d < bd:
+			bd = d
+			best = u
+	return best
+
+
+func count_team(team: int) -> int:
+	var n := 0
+	for u in units:
+		if is_instance_valid(u) and not u.dead and u.team == team:
+			n += 1
+	return n
+
+
+# --- melee tokens: limits how many enemies attack one target at once -------------
+
+func take_token(target: Node, holder: Node, max_n: int) -> bool:
+	var id := target.get_instance_id()
+	var holders: Array = _tokens.get(id, [])
+	holders = holders.filter(func(h): return is_instance_valid(h) and not h.dead)
+	if holder in holders:
+		return true
+	if holders.size() >= max_n:
+		_tokens[id] = holders
+		return false
+	holders.append(holder)
+	_tokens[id] = holders
+	return true
+
+
+func release_token(target: Node, holder: Node) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var id := target.get_instance_id()
+	if _tokens.has(id):
+		_tokens[id].erase(holder)
+
+
+func release_token_all(holder: Node) -> void:
+	for id in _tokens:
+		_tokens[id].erase(holder)
+
+
+# --- feedback ------------------------------------------------------------------------
+
+func say(text: String, color: Color = COL_INFO) -> void:
+	message.emit(text, color)
+
+
+func add_hit() -> void:
+	combo += 1
+	_combo_timer = 2.2
+	max_combo = maxi(max_combo, combo)
+	combo_changed.emit(combo)
+
+
+func add_ko() -> void:
+	ko_count += 1
+	ko_changed.emit(ko_count)
+	if ko_count % 100 == 0:
+		say("%d KO!" % ko_count, COL_GOLD)
+
+
+func shake(amount: float) -> void:
+	shake_requested.emit(amount)
+
+
+## Briefly slows time to sell heavy impacts.
+func hitstop(duration: float = 0.06, scale: float = 0.05) -> void:
+	_hitstop_serial += 1
+	var serial := _hitstop_serial
+	Engine.time_scale = scale
+	await get_tree().create_timer(duration, true, false, true).timeout
+	if serial == _hitstop_serial:
+		Engine.time_scale = 1.0
+
+
+# --- input map -------------------------------------------------------------------------
+
+func _setup_input() -> void:
+	_action("move_forward", [KEY_W, KEY_UP], [], [], [[JOY_AXIS_LEFT_Y, -1.0]])
+	_action("move_back", [KEY_S, KEY_DOWN], [], [], [[JOY_AXIS_LEFT_Y, 1.0]])
+	_action("move_left", [KEY_A, KEY_LEFT], [], [], [[JOY_AXIS_LEFT_X, -1.0]])
+	_action("move_right", [KEY_D, KEY_RIGHT], [], [], [[JOY_AXIS_LEFT_X, 1.0]])
+	_action("attack", [KEY_J], [MOUSE_BUTTON_LEFT], [JOY_BUTTON_X], [])
+	_action("charge", [KEY_K], [MOUSE_BUTTON_RIGHT], [JOY_BUTTON_Y], [])
+	_action("musou", [KEY_Q, KEY_L], [MOUSE_BUTTON_MIDDLE], [JOY_BUTTON_B], [])
+	_action("dodge", [KEY_SPACE, KEY_SHIFT], [], [JOY_BUTTON_A], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_action("pause", [KEY_ESCAPE, KEY_P], [], [JOY_BUTTON_START], [])
+	_action("cam_reset", [KEY_R], [], [JOY_BUTTON_RIGHT_STICK], [])
+
+
+func _action(action: String, keys: Array, mouse: Array, joy_buttons: Array, joy_axes: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.25)
+	for k in keys:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		InputMap.action_add_event(action, e)
+	for b in mouse:
+		var e := InputEventMouseButton.new()
+		e.button_index = b
+		InputMap.action_add_event(action, e)
+	for b in joy_buttons:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		InputMap.action_add_event(action, e)
+	for a in joy_axes:
+		var e := InputEventJoypadMotion.new()
+		e.axis = a[0]
+		e.axis_value = a[1]
+		InputMap.action_add_event(action, e)

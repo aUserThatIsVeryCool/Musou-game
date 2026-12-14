@@ -1,0 +1,454 @@
+class_name Enemy
+extends Unit
+## Soldiers of the Directorate. Crowds surround the target and only a few
+## attack at once (melee tokens), riflemen keep their distance and shoot,
+## shield troopers block frontal blows, officers guard and combo, and
+## Grand Marshal Vorn has super armor, a poise meter and phase changes.
+
+signal phase_changed(enemy: Enemy, phase: int)
+
+enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS }
+
+var kind := Kind.GRUNT
+var target: Unit
+var home := Vector3.ZERO
+var aggro := false
+var aggro_range := 18.0
+var leash := 70.0
+var damage := 20.0
+var has_token := false
+var cooldown := 0.0
+var attack_set: Array = ["attack"]
+var drop_chance := 0.05
+var outpost: Node
+var boss_phase := 0
+var poise := 0.0
+var poise_max := 650.0
+var _think := 0.0
+var _ring_angle := 0.0
+var _ring_r := 4.0
+var _strafe := 1.0
+var _guard_t := 0.0
+var _charge_t := 0.0
+var passive := false   # set when the battle is over
+
+
+func configure(k: int) -> Enemy:
+	kind = k
+	team = Game.TEAM_REGIME
+	_strafe = 1.0 if randf() < 0.5 else -1.0
+	_ring_r = randf_range(3.4, 5.2)
+	cooldown = randf_range(0.5, 2.0)
+	match k:
+		Kind.GRUNT:
+			model_name = "soldier"
+			max_hp = 60.0
+			move_speed = randf_range(4.2, 4.8)
+			damage = 15.0
+		Kind.RIFLE:
+			model_name = "soldier"
+			max_hp = 50.0
+			move_speed = 4.2
+			damage = 18.0
+			aggro_range = 26.0
+			attack_set = ["shoot"]
+		Kind.SHIELD:
+			model_name = "shield_trooper"
+			max_hp = 140.0
+			move_speed = 3.7
+			damage = 20.0
+			weight = 1.8
+			drop_chance = 0.1
+		Kind.OFFICER:
+			model_name = "officer"
+			max_hp = 1000.0 * Game.difficulty
+			move_speed = 5.2
+			damage = 42.0
+			weight = 2.5
+			named = true
+			aggro_range = 24.0
+			attack_set = ["attack", "attack2"]
+			drop_chance = 1.0
+		Kind.BOSS:
+			model_name = "general"
+			max_hp = 9000.0 * Game.difficulty
+			move_speed = 4.8
+			damage = 75.0
+			weight = 8.0
+			radius = 0.75
+			named = true
+			super_armor = true
+			aggro_range = 40.0
+			leash = 200.0
+			attack_set = ["attack", "attack2", "attack3"]
+			drop_chance = 0.0
+	damage *= Game.difficulty
+	return self
+
+
+func _ready() -> void:
+	super._ready()
+	home = global_position
+	if kind == Kind.BOSS:
+		model.scale = Vector3.ONE  # model is already built at 1.32x
+
+
+func max_attackers() -> int:
+	return 3 + int(Game.difficulty) if target == Game.player else 2
+
+
+# --- AI ---------------------------------------------------------------------------------------
+
+func _tick(delta: float) -> void:
+	move_dir = Vector3.ZERO
+	if passive:
+		if state == State.MOVE:
+			_to_idle()
+		return
+	cooldown -= delta
+	_think -= delta
+	if _think <= 0.0:
+		_think = randf_range(0.25, 0.5)
+		_choose_target()
+	match state:
+		State.IDLE, State.MOVE:
+			_decide(delta)
+			if state == State.IDLE or state == State.MOVE:
+				_locomotion_anim()
+		State.ATTACK:
+			_attack_control(delta)
+		State.GUARD:
+			_guard_t -= delta
+			if target:
+				face(flat_to(target.global_position), 6.0, delta)
+			if _guard_t <= 0.0:
+				_to_idle()
+
+
+func _choose_target() -> void:
+	var p := Game.player as Unit
+	var best: Unit = null
+	var bd := INF
+	if p and not p.dead:
+		best = p
+		bd = global_position.distance_to(p.global_position) * 0.85
+	for u in Game.units_near(global_position, 14.0, Game.TEAM_REBEL):
+		if u == p:
+			continue
+		var d := global_position.distance_to(u.global_position)
+		if d < bd:
+			bd = d
+			best = u
+	if not aggro:
+		if best and bd < aggro_range:
+			alert()
+		else:
+			best = null
+	elif bd > leash:
+		aggro = false
+		best = null
+	if best != target:
+		_release()
+		target = best
+		if target:
+			var off := global_position - target.global_position
+			_ring_angle = atan2(off.z, off.x)
+
+
+## Wake up this soldier and its comrades nearby.
+func alert() -> void:
+	if aggro:
+		return
+	aggro = true
+	for u in Game.units_near(global_position, 12.0, Game.TEAM_REGIME):
+		if u is Enemy and not u.aggro:
+			u.aggro = true
+
+
+func _release() -> void:
+	if has_token:
+		Game.release_token(target, self)
+	has_token = false
+
+
+func _locomotion_anim() -> void:
+	var sp := move_dir.length()
+	if sp > 0.05:
+		state = State.MOVE
+		play("run", 0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
+	else:
+		state = State.IDLE
+		play("idle", 0.2)
+
+
+func _decide(delta: float) -> void:
+	if target == null or target.dead:
+		var to_home := flat_to(home)
+		if to_home.length() > 4.0:
+			nav_move(home, 0.6, delta)
+			face(move_dir, 6.0, delta)
+		return
+	var to := flat_to(target.global_position)
+	var d := to.length()
+	match kind:
+		Kind.RIFLE:
+			_rifle(d, to, delta)
+		Kind.BOSS:
+			_boss(d, to, delta)
+		_:
+			_melee(d, to, delta)
+
+
+func _melee(d: float, to: Vector3, delta: float) -> void:
+	var reach := 2.3 if kind == Kind.GRUNT or kind == Kind.SHIELD else 2.7
+	if d > 9.0:
+		_release()
+		nav_move(target.global_position, 1.0, delta)
+		face(move_dir, 10.0, delta)
+		return
+	if not has_token and cooldown <= 0.0:
+		if kind == Kind.OFFICER:
+			has_token = true
+		else:
+			has_token = Game.take_token(target, self, max_attackers())
+	if has_token:
+		face(to, 10.0, delta)
+		if d > reach:
+			move_dir = to.normalized()
+		elif cooldown <= 0.0:
+			_start_melee(to)
+	else:
+		_surround(to, delta)
+
+
+func _surround(to: Vector3, delta: float) -> void:
+	_ring_angle += delta * 0.22 * _strafe
+	var tp := target.global_position + Vector3(cos(_ring_angle), 0.0, sin(_ring_angle)) * _ring_r
+	var to_p := flat_to(tp)
+	if to_p.length() > 0.8:
+		move_dir = to_p.normalized() * clampf(to_p.length() / 3.0, 0.3, 0.9)
+	face(to, 8.0, delta)
+
+
+func _start_melee(to: Vector3) -> void:
+	face_now(to)
+	var a: String = attack_set.pick_random()
+	start_attack(a, 1.0 if kind != Kind.OFFICER else 1.15)
+	match kind:
+		Kind.OFFICER:
+			cooldown = randf_range(0.6, 1.5)
+		_:
+			cooldown = randf_range(1.8, 3.6)
+
+
+func _rifle(d: float, to: Vector3, delta: float) -> void:
+	face(to, 8.0, delta)
+	if d < 7.0:
+		move_dir = -to.normalized() * 0.8
+	elif d > 24.0 or (Game.level and not Game.level.line_clear(global_position, target.global_position)):
+		nav_move(target.global_position, 1.0, delta)
+		face(move_dir, 8.0, delta)
+	elif cooldown <= 0.0:
+		start_attack("shoot")
+		cooldown = randf_range(3.5, 6.5)
+	else:
+		move_dir = to.normalized().cross(Vector3.UP) * 0.3 * _strafe
+
+
+func _boss(d: float, to: Vector3, delta: float) -> void:
+	face(to, 5.0, delta)
+	if cooldown > 0.0:
+		if d > 3.5:
+			nav_move(target.global_position, 0.8, delta)
+		return
+	if d < 4.6:
+		var r := randf()
+		start_attack("attack" if r < 0.45 else ("attack3" if r < 0.75 else "attack2"))
+		face_now(to)
+		cooldown = randf_range(0.8, 1.8) / (1.0 + boss_phase * 0.25)
+	elif d < 11.0 and randf() < 0.5:
+		start_attack("attack2")
+		face_now(to)
+		_charge_t = 0.7
+		cooldown = randf_range(1.0, 2.0)
+	else:
+		nav_move(target.global_position, 1.0 + boss_phase * 0.15, delta)
+		face(move_dir, 6.0, delta)
+		play("run", 0.2, 1.1)
+
+
+func _attack_control(delta: float) -> void:
+	extra_vel = Vector3.ZERO
+	var t := attack_t()
+	var first_hit := float(attack_hits[0]) if attack_hits.size() > 0 else attack_len
+	if target and is_instance_valid(target) and t < first_hit - 0.15:
+		face(flat_to(target.global_position), 4.0 if kind != Kind.BOSS else 3.0, delta)
+	if kind == Kind.BOSS and attack_name == "attack2" and _charge_t > 0.0 and target:
+		# leaping slam: close the distance during the wind-up
+		_charge_t -= delta
+		var to := flat_to(target.global_position)
+		if to.length() > 3.0:
+			extra_vel = to.normalized() * minf(12.0, to.length() * 1.6)
+	elif t > first_hit - 0.2 and t < first_hit + 0.05 and kind != Kind.RIFLE:
+		extra_vel = forward() * 3.0
+
+
+func _on_attack_hit(n: String, _i: int) -> void:
+	if n == "shoot":
+		_fire()
+		return
+	var p := {"radius": 2.4, "arc": 90, "offset": 0.8, "damage": damage, "kind": "light", "force": 3.0}
+	match kind:
+		Kind.SHIELD:
+			p = {"radius": 2.3, "arc": 110, "offset": 0.8, "damage": damage, "kind": "heavy", "force": 5.0}
+		Kind.OFFICER:
+			if n == "attack":
+				p = {"radius": 2.9, "arc": 130, "offset": 0.7, "damage": damage, "kind": "heavy", "force": 5.0}
+			else:
+				p = {"radius": 3.1, "arc": 230, "offset": 0.4, "damage": damage * 0.8, "kind": "light", "force": 4.0}
+		Kind.BOSS:
+			match n:
+				"attack":
+					p = {"radius": 4.8, "arc": 230, "offset": 0.6, "damage": damage, "kind": "knockdown", "force": 9.0}
+				"attack2":
+					p = {"radius": 6.8, "arc": 360, "offset": 1.5, "damage": damage * 1.25, "kind": "launch",
+						"lift": 9.0, "force": 7.0, "radial": true}
+					var c := global_position + forward() * 1.5
+					Fx.shockwave(c, 7.0, Color(1.0, 0.25, 0.15), 0.5)
+					Fx.flash_light(c + Vector3(0, 1, 0), Color(1, 0.4, 0.2), 5.0, 12.0, 0.4)
+					Sfx.play("explosion", c, -2.0, 1.3)
+					Game.shake(0.7)
+				_:
+					p = {"radius": 4.4, "arc": 360, "damage": damage * 0.55, "kind": "heavy", "force": 7.0,
+						"radial": true}
+	p["guard_break"] = kind == Kind.BOSS
+	p["spark"] = Color(1.0, 0.85, 0.6)
+	var landed := Combat.melee(self, p)
+	Sfx.play("swing_heavy" if kind == Kind.BOSS else "swing", global_position + Vector3(0, 1.2, 0), -6.0)
+	if landed > 0:
+		Sfx.play("hit_heavy" if kind == Kind.BOSS else "hit", global_position + forward() + Vector3(0, 1, 0), -4.0)
+
+
+func _fire() -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var muzzle := global_position + Vector3(0, 1.5, 0) + forward() * 1.05
+	var aim := target.global_position + Vector3(0, 1.1, 0) + target.velocity * 0.15
+	aim += Vector3(randf_range(-0.6, 0.6), randf_range(-0.2, 0.3), randf_range(-0.6, 0.6))
+	var b := Projectile.new()
+	b.team = team
+	b.damage = damage
+	b.source = self
+	get_parent().add_child(b)
+	b.launch(muzzle, (aim - muzzle).normalized() * 42.0)
+	Fx.muzzle_flash(muzzle)
+	Sfx.play("gunshot", muzzle, -3.0, 1.0, 0.1, 0.06)
+
+
+func _on_attack_end(_n: String) -> void:
+	extra_vel = Vector3.ZERO
+	_release()
+	_to_idle()
+
+
+# --- reactions ------------------------------------------------------------------------------------
+
+func _try_block(h: Dictionary, dir: Vector3) -> bool:
+	if h.get("guard_break", false):
+		return false
+	var from_front := forward().dot(-dir) > 0.25
+	if not from_front:
+		return false
+	if kind == Kind.SHIELD and state in [State.IDLE, State.MOVE, State.GUARD]:
+		play("guard", 0.05, 1.0, true)
+		state = State.GUARD
+		_guard_t = 0.5
+		return true
+	if kind == Kind.OFFICER and state == State.GUARD:
+		return true
+	return false
+
+
+func _react(k: String, dir: Vector3, h: Dictionary) -> void:
+	if kind == Kind.BOSS:
+		poise += float(h.get("damage", 0.0))
+		if poise >= poise_max and state != State.ATTACK or poise >= poise_max * 1.6:
+			poise = 0.0
+			super_armor = false
+			if k in ["launch", "blast", "knockdown"]:
+				_knockdown(dir, 4.0)
+				down_duration = 1.6
+			else:
+				_stagger(dir, 2.0, 0.9)
+			super_armor = true
+			Game.say("The Marshal staggers!", Game.COL_GOLD)
+		else:
+			knock += dir * 0.3
+		return
+	if kind == Kind.OFFICER and k == "light" and state in [State.IDLE, State.MOVE] and randf() < 0.3:
+		state = State.GUARD
+		_guard_t = randf_range(0.8, 1.4)
+		play("guard", 0.05, 1.0, true)
+		return
+	if kind == Kind.OFFICER and state == State.ATTACK and k in ["light", "bullet"]:
+		return  # officers power through light hits mid-swing
+	super._react(k, dir, h)
+	if state != State.ATTACK:
+		_release()
+
+
+func _on_damaged(h: Dictionary) -> void:
+	if not aggro:
+		alert()
+	if h.get("source") is Unit and h.get("source") != target and kind != Kind.BOSS and randf() < 0.5:
+		_release()
+		target = h.get("source")
+	if randf() < 0.3:
+		Sfx.play("pain", global_position + Vector3(0, 1.5, 0), -8.0, 1.0 if kind != Kind.BOSS else 0.7, 0.12, 0.1)
+	if kind == Kind.BOSS:
+		var frac := hp / max_hp
+		var want := 0
+		if frac < 0.66:
+			want = 1
+		if frac < 0.33:
+			want = 2
+		if want > boss_phase:
+			boss_phase = want
+			phase_changed.emit(self, boss_phase)
+			_roar()
+
+
+func _roar() -> void:
+	_interrupt()
+	state = State.ATTACK
+	state_time = 0.0
+	attack_name = "roar"
+	attack_hits = []
+	attack_len = anim_length("roar")
+	_hit_i = 0
+	invuln = true
+	play("roar", 0.1, 1.0, true)
+	Sfx.play("alarm", null, -6.0, 0.9, 0.0)
+	Fx.shockwave(global_position, 8.0, Color(1, 0.2, 0.1), 0.8)
+	Combat.blast(self, global_position, 6.0, 30.0, "knockdown", 4.0, 8.0)
+	await get_tree().create_timer(attack_len, false).timeout
+	if is_instance_valid(self):
+		invuln = false
+
+
+func _on_death(h: Dictionary) -> void:
+	_release()
+	var src = h.get("source")
+	if src == Game.player or kind == Kind.OFFICER or kind == Kind.BOSS:
+		Game.add_ko()
+	elif src is Unit and src.team == Game.TEAM_REBEL:
+		Game.add_ko()
+	Sfx.play("death", global_position + Vector3(0, 1.4, 0), -5.0 if kind != Kind.BOSS else 2.0,
+			1.0 if kind != Kind.BOSS else 0.75, 0.1, 0.12)
+	if randf() < drop_chance:
+		var pk := Pickup.new()
+		pk.kind = "ration" if kind == Kind.OFFICER or randf() < 0.6 else "banner"
+		get_parent().add_child(pk)
+		pk.global_position = Vector3(global_position.x, 0.0, global_position.z)
+	if named and kind == Kind.OFFICER:
+		Game.say("%s has been defeated!" % display_name, Game.COL_GOOD)

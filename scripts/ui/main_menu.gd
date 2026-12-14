@@ -1,0 +1,335 @@
+extends Node3D
+## Title screen: a small 3D scene of the rebel camp at dusk behind the menu.
+
+const STORY := """Kaldor, the fourteenth year of the Directorate.
+
+The Supreme Director's statue watches over a city of curfews, informants and labor camps. Grand Marshal Vorn's Iron Guard rules the streets; dissent ends in the camps or on the gallows.
+
+Tonight the workers of Kaldor rise. At their head marches Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7.
+
+Break the four Directorate outposts, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
+
+const CREDITS := """RED BANNER: UPRISING
+A Musou-style action game made with Godot 4.8.
+All 3D models, animations and textures were generated procedurally for this game (tools/ folder).
+
+MUSIC
+"JRPG Epic Rock Battle Theme #1" by HydroGene (CC0)
+"Ashbringer (Epic Main Menu Theme)" by William Hector (CC-BY 4.0)
+"Victory Fanfare Short" by cynicmusic (CC0)  -  "Lose Game Short Music Clip" by Robin Lamb (CC0)
+
+SOUND EFFECTS (opengameart.org)
+"Battlecry" by spookymodem (CC-BY 3.0)
+"11 male human pain/death sounds" by Michel Baradari (CC-BY 3.0)
+"Gunshot Sounds" by Tabasco / Vincent Sevedge (CC-BY 3.0)
+"Big Explosion" (Yo Frankie!) by the Blender Foundation (CC-BY 3.0)
+CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, Jan Schupke, EmoPreben,
+thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn,
+Fantozzi, Kenney, StarNinjas and HaelDB.
+Sounds were trimmed, normalized and mixed. Full list: assets/sfx/CREDITS.md
+CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
+
+All characters, places and organizations are fictional."""
+
+const DIFFS := [["Easy", 0.7], ["Normal", 1.0], ["Hard", 1.4]]
+
+var cam: Camera3D
+var _t := 0.0
+var _menu: VBoxContainer
+var _panel: Control
+var _panel_text: Label
+var _panel_buttons: HBoxContainer
+var _diff_button: Button
+var _diff_i := 1
+
+
+func _ready() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	Game.reset()
+	Fx.clear()
+	_diff_i = DIFFS.map(func(d): return d[1]).find(Game.difficulty)
+	if _diff_i < 0:
+		_diff_i = 1
+	_scene()
+	_ui()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Sfx.play_music("music_menu", -8.0, 2.0)
+
+
+func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0) -> Node3D:
+	var m: Node3D = Game.model(n).instantiate()
+	add_child(m)
+	m.position = pos
+	m.rotation.y = deg_to_rad(rot)
+	var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.has_animation(anim_name):
+		ap.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
+		ap.play(anim_name)
+		ap.speed_scale = speed
+		ap.seek(randf() * ap.current_animation_length, true)
+	return m
+
+
+func _scene() -> void:
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.08, 0.07, 0.13)
+	sm.sky_horizon_color = Color(0.7, 0.28, 0.16)
+	sm.ground_bottom_color = Color(0.05, 0.04, 0.04)
+	sm.ground_horizon_color = Color(0.45, 0.2, 0.14)
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.8
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.45, 0.25, 0.2)
+	env.fog_density = 0.02
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.55, 0.35)
+	sun.light_energy = 0.9
+	sun.rotation_degrees = Vector3(-15, 150, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(120, 120)
+	ground.mesh = pm
+	var gm := StandardMaterial3D.new()
+	gm.albedo_texture = load("res://assets/textures/cobblestone.png")
+	gm.uv1_scale = Vector3(24, 24, 1)
+	gm.roughness = 0.95
+	ground.material_override = gm
+	add_child(ground)
+
+	# Mara on the barricade, comrades around the fire, the regime's city behind
+	_model("hero", Vector3(0, 0, 0), 200.0, "idle")
+	_model("flag_rebel", Vector3(1.6, 0, -1.2), 0.0, "wave")
+	_model("rebel_a", Vector3(-2.6, 0, -1.8), 160.0, "idle", 0.9)
+	_model("rebel_b", Vector3(2.9, 0, -3.0), 215.0, "cheer")
+	_model("rebel_a", Vector3(-4.2, 0, -4.4), 175.0, "cheer", 0.85)
+	_model("rebel_b", Vector3(4.6, 0, -0.6), 230.0, "idle", 1.1)
+	_model("barricade", Vector3(-1.5, 0, 2.6), 10.0, "")
+	_model("sandbags", Vector3(3.2, 0, 2.2), -15.0, "")
+	_model("car_wreck", Vector3(-6.5, 0, 0.5), 70.0, "")
+	_model("crate", Vector3(5.6, 0, 1.4), 25.0, "")
+	_model("campfire", Vector3(-1.0, 0, -3.5), 0.0, "")
+	_model("bld_block_b", Vector3(-14, 0, -22), 0.0, "")
+	_model("bld_block_a", Vector3(4, 0, -26), 0.0, "")
+	_model("bld_house_b", Vector3(20, 0, -18), -30.0, "")
+	_model("ministry", Vector3(0, 0, -70), 0.0, "")
+	_model("watchtower", Vector3(-24, 0, -30), 0.0, "")
+	_model("lamp", Vector3(8, 0, -6), 0.0, "")
+	var fire := OmniLight3D.new()
+	fire.light_color = Color(1.0, 0.5, 0.2)
+	fire.light_energy = 3.0
+	fire.omni_range = 10.0
+	fire.position = Vector3(-1.0, 1.2, -3.5)
+	add_child(fire)
+	var tw := fire.create_tween().set_loops()
+	tw.tween_property(fire, "light_energy", 2.2, 0.15)
+	tw.tween_property(fire, "light_energy", 3.4, 0.2)
+	var rim := OmniLight3D.new()
+	rim.light_color = Color(1.0, 0.2, 0.15)
+	rim.light_energy = 2.0
+	rim.omni_range = 8.0
+	rim.position = Vector3(2, 3, 3)
+	add_child(rim)
+
+	var embers := CPUParticles3D.new()
+	embers.amount = 60
+	embers.lifetime = 4.0
+	embers.preprocess = 4.0
+	var q := QuadMesh.new()
+	q.size = Vector2(0.06, 0.06)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = Fx.SOFT
+	m.vertex_color_use_as_albedo = true
+	q.material = m
+	embers.mesh = q
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(6, 0.5, 6)
+	embers.position = Vector3(-1, 0.5, -3)
+	embers.direction = Vector3.UP
+	embers.spread = 25.0
+	embers.initial_velocity_min = 0.6
+	embers.initial_velocity_max = 1.6
+	embers.gravity = Vector3(0.3, 0.4, 0)
+	embers.color = Color(1.0, 0.5, 0.2)
+	add_child(embers)
+
+	cam = Camera3D.new()
+	cam.fov = 50.0
+	add_child(cam)
+	cam.current = true
+	_update_cam()
+
+
+func _update_cam() -> void:
+	var a := 0.35 + sin(_t * 0.12) * 0.25
+	cam.position = Vector3(sin(a) * 6.5 - 2.2, 1.7, cos(a) * 6.5 + 1.0)
+	cam.look_at(Vector3(-1.6, 1.5, -1.0), Vector3.UP)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_update_cam()
+
+
+# --- UI ----------------------------------------------------------------------------------------------
+
+func _ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+	var shade := TextureRect.new()
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	grad.colors = PackedColorArray([Color(0, 0, 0, 0.85), Color(0, 0, 0, 0.35), Color(0, 0, 0, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 0)
+	shade.texture = gt
+	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	shade.offset_right = 900.0
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(shade)
+
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	col.position = Vector2(90, -300)
+	col.custom_minimum_size = Vector2(560, 600)
+	col.add_theme_constant_override("separation", 10)
+	root.add_child(col)
+	var emblem := TextureRect.new()
+	emblem.texture = load("res://assets/textures/icon_rebel.png")
+	emblem.custom_minimum_size = Vector2(96, 96)
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	col.add_child(emblem)
+	var title := Hud.make_label("RED BANNER", 92, Color(0.95, 0.18, 0.12), 14)
+	title.label_settings.font = Hud.heading_font()
+	col.add_child(title)
+	var sub := Hud.make_label("U P R I S I N G", 34, Color(1.0, 0.88, 0.7), 8)
+	sub.label_settings.font = Hud.heading_font()
+	col.add_child(sub)
+	var tag := Hud.make_label("One fighter. One city. A thousand soldiers of the Directorate.", 18,
+			Color(0.9, 0.82, 0.75), 4)
+	col.add_child(tag)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 26)
+	col.add_child(spacer)
+	_menu = VBoxContainer.new()
+	_menu.add_theme_constant_override("separation", 10)
+	col.add_child(_menu)
+	var start := Hud.make_button("Start the Uprising", _show_story)
+	_menu.add_child(start)
+	_diff_button = Hud.make_button("", _cycle_difficulty)
+	_menu.add_child(_diff_button)
+	_update_diff()
+	_menu.add_child(Hud.make_button("Controls", func(): _show_panel("CONTROLS", Hud.controls_text(), false)))
+	_menu.add_child(Hud.make_button("Credits", func(): _show_panel("CREDITS", CREDITS, false)))
+	_menu.add_child(Hud.make_button("Quit", func(): get_tree().quit()))
+	start.grab_focus()
+
+	var ver := Hud.make_label("Godot 4.8  -  fictional setting", 13, Color(1, 1, 1, 0.5), 3)
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.position = Vector2(-260, -30)
+	root.add_child(ver)
+
+	# overlay panel for story / controls / credits
+	_panel = ColorRect.new()
+	(_panel as ColorRect).color = Color(0.02, 0.02, 0.03, 0.88)
+	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel.visible = false
+	root.add_child(_panel)
+	var pv := VBoxContainer.new()
+	pv.set_anchors_preset(Control.PRESET_CENTER)
+	pv.position = Vector2(-480, -330)
+	pv.custom_minimum_size = Vector2(960, 660)
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.add_theme_constant_override("separation", 18)
+	_panel.add_child(pv)
+	var ph := Hud.make_label("", 48, Color(0.95, 0.25, 0.15), 10)
+	ph.label_settings.font = Hud.heading_font()
+	ph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ph.name = "Heading"
+	pv.add_child(ph)
+	_panel_text = Hud.make_label("", 19, Color(0.95, 0.9, 0.85), 4)
+	_panel_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_panel_text.custom_minimum_size = Vector2(960, 0)
+	_panel_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pv.add_child(_panel_text)
+	_panel_buttons = HBoxContainer.new()
+	_panel_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel_buttons.add_theme_constant_override("separation", 20)
+	pv.add_child(_panel_buttons)
+
+
+func _show_panel(heading: String, text: String, story: bool) -> void:
+	_panel.visible = true
+	(_panel.get_child(0).get_node("Heading") as Label).text = heading
+	_panel_text.text = text
+	for c in _panel_buttons.get_children():
+		c.queue_free()
+	var back := Hud.make_button("Back", _hide_panel)
+	if story:
+		var go := Hud.make_button("Raise the Banner!", _start)
+		_panel_buttons.add_child(go)
+		_panel_buttons.add_child(back)
+		go.grab_focus()
+	else:
+		_panel_buttons.add_child(back)
+		back.grab_focus()
+
+
+func _hide_panel() -> void:
+	_panel.visible = false
+	_menu.get_child(0).grab_focus()
+
+
+func _show_story() -> void:
+	_show_panel("THE CITY OF KALDOR", STORY, true)
+
+
+func _cycle_difficulty() -> void:
+	_diff_i = (_diff_i + 1) % DIFFS.size()
+	_update_diff()
+
+
+func _update_diff() -> void:
+	Game.difficulty = DIFFS[_diff_i][1]
+	_diff_button.text = "Difficulty: %s" % DIFFS[_diff_i][0]
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _panel.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+		_hide_panel()
+
+
+func _start() -> void:
+	Sfx.stop_music(0.8)
+	var fade := ColorRect.new()
+	fade.color = Color(0, 0, 0, 0)
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel.get_parent().add_child(fade)
+	var t := fade.create_tween()
+	t.tween_property(fade, "color:a", 1.0, 0.8)
+	t.tween_callback(func(): get_tree().change_scene_to_file("res://scenes/battle.tscn"))

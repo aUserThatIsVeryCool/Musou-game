@@ -1,0 +1,570 @@
+class_name Hud
+extends CanvasLayer
+## In-battle interface: health / fury, KO and combo counters, objective,
+## message log, minimap, officer health bar, pause menu and end screen.
+
+const C_PANEL := Color(0.06, 0.05, 0.06, 0.72)
+const C_HP := Color(0.32, 0.78, 0.42)
+const C_HP_LOW := Color(0.9, 0.25, 0.2)
+const C_FURY := Color(1.0, 0.42, 0.12)
+const C_RED := Color(0.85, 0.12, 0.1)
+const C_GOLD := Color(1.0, 0.8, 0.3)
+
+var battle: Node
+var hp_bar: ProgressBar
+var hp_lag: ProgressBar
+var fury_bar: ProgressBar
+var fury_label: Label
+var hp_text: Label
+var ko_label: Label
+var combo_box: Control
+var combo_label: Label
+var objective_label: Label
+var timer_label: Label
+var focus_box: Control
+var focus_name: Label
+var focus_bar: ProgressBar
+var focus_unit: Unit
+var log_box: VBoxContainer
+var minimap: Minimap
+var outpost_box: VBoxContainer
+var pause_layer: Control
+var end_layer: Control
+var _focus_scan := 0.0
+var _combo_t := 0.0
+var _fury_full := false
+var _pulse := 0.0
+var _outpost_labels: Dictionary = {}
+
+
+static func label_settings(size: int, color := Color.WHITE, outline := 6) -> LabelSettings:
+	var ls := LabelSettings.new()
+	ls.font_size = size
+	ls.font_color = color
+	ls.outline_size = outline
+	ls.outline_color = Color(0, 0, 0, 0.85)
+	ls.shadow_size = 2
+	ls.shadow_color = Color(0, 0, 0, 0.5)
+	ls.shadow_offset = Vector2(2, 2)
+	return ls
+
+
+static func heading_font() -> Font:
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Impact", "Oswald", "Bebas Neue", "Arial Black", "DejaVu Sans Condensed",
+		"Liberation Sans Narrow", "Sans"])
+	f.font_weight = 800
+	return f
+
+
+static func make_label(text: String, size: int, color := Color.WHITE, outline := 6) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.label_settings = label_settings(size, color, outline)
+	return l
+
+
+static func make_bar(fill: Color, bg := Color(0.05, 0.04, 0.04, 0.85), h := 18.0) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(0, h)
+	var sf := StyleBoxFlat.new()
+	sf.bg_color = fill
+	sf.set_corner_radius_all(2)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = Color(0, 0, 0, 0.9)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(2)
+	b.add_theme_stylebox_override("fill", sf)
+	b.add_theme_stylebox_override("background", sb)
+	b.max_value = 1.0
+	b.step = 0.0001
+	b.value = 1.0
+	return b
+
+
+static func make_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(320, 52)
+	b.add_theme_font_size_override("font_size", 24)
+	var n := StyleBoxFlat.new()
+	n.bg_color = Color(0.1, 0.08, 0.08, 0.85)
+	n.border_color = Color(0.55, 0.12, 0.1)
+	n.set_border_width_all(2)
+	n.set_corner_radius_all(3)
+	var hv := n.duplicate() as StyleBoxFlat
+	hv.bg_color = Color(0.55, 0.1, 0.08, 0.95)
+	hv.border_color = C_GOLD
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", hv)
+	b.add_theme_stylebox_override("focus", hv)
+	b.add_theme_stylebox_override("pressed", hv)
+	b.add_theme_color_override("font_color", Color(0.95, 0.9, 0.85))
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_focus_color", Color.WHITE)
+	b.pressed.connect(func():
+		Sfx.play("ui_confirm", null, -6.0, 1.0, 0.0)
+		cb.call())
+	b.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	b.mouse_entered.connect(func(): b.grab_focus())
+	return b
+
+
+func _panel(rect_min: Vector2) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = C_PANEL
+	sb.border_color = Color(0.55, 0.12, 0.1, 0.9)
+	sb.border_width_left = 4
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 10
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = rect_min
+	return p
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# --- player status (top left)
+	var st := _panel(Vector2(420, 0))
+	st.position = Vector2(24, 20)
+	root.add_child(st)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	st.add_child(v)
+	var name_row := HBoxContainer.new()
+	var icon := TextureRect.new()
+	icon.texture = load("res://assets/textures/icon_rebel.png")
+	icon.custom_minimum_size = Vector2(34, 34)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	name_row.add_child(icon)
+	var nm := make_label("MARA KADE", 24, Color(1, 0.95, 0.9))
+	nm.label_settings.font = heading_font()
+	name_row.add_child(nm)
+	var sub := make_label("  the Red Banner", 16, Color(0.95, 0.5, 0.4), 4)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_END
+	name_row.add_child(sub)
+	v.add_child(name_row)
+	var hp_stack := Control.new()
+	hp_stack.custom_minimum_size = Vector2(390, 20)
+	v.add_child(hp_stack)
+	hp_lag = make_bar(Color(1.0, 0.92, 0.8), Color(0.05, 0.04, 0.04, 0.85), 20)
+	hp_lag.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_stack.add_child(hp_lag)
+	hp_bar = make_bar(C_HP, Color(0, 0, 0, 0), 20)
+	hp_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_stack.add_child(hp_bar)
+	hp_text = make_label("1400 / 1400", 13, Color.WHITE, 4)
+	hp_text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hp_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hp_stack.add_child(hp_text)
+	fury_bar = make_bar(C_FURY, Color(0.05, 0.04, 0.04, 0.85), 12)
+	fury_bar.value = 0.0
+	v.add_child(fury_bar)
+	fury_label = make_label("FURY", 15, Color(1, 0.7, 0.5), 4)
+	v.add_child(fury_label)
+
+	# --- objective (top center)
+	var top := VBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top.position = Vector2(-330, 18)
+	top.custom_minimum_size = Vector2(660, 0)
+	top.alignment = BoxContainer.ALIGNMENT_BEGIN
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top)
+	objective_label = make_label("", 21, Color(1, 0.92, 0.75))
+	objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top.add_child(objective_label)
+	timer_label = make_label("00:00", 16, Color(0.85, 0.8, 0.75), 4)
+	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top.add_child(timer_label)
+	focus_box = VBoxContainer.new()
+	focus_box.visible = false
+	top.add_child(focus_box)
+	focus_name = make_label("", 20, Color(1, 0.55, 0.45))
+	focus_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	focus_box.add_child(focus_name)
+	focus_bar = make_bar(C_RED, Color(0.05, 0.04, 0.04, 0.85), 14)
+	focus_bar.custom_minimum_size = Vector2(520, 14)
+	focus_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	focus_box.add_child(focus_bar)
+
+	# --- minimap + outposts (top right)
+	minimap = Minimap.new()
+	minimap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	minimap.position = Vector2(-254, 20)
+	minimap.custom_minimum_size = Vector2(230, 230)
+	minimap.size = Vector2(230, 230)
+	root.add_child(minimap)
+	outpost_box = VBoxContainer.new()
+	outpost_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	outpost_box.position = Vector2(-254, 258)
+	outpost_box.custom_minimum_size = Vector2(230, 0)
+	outpost_box.add_theme_constant_override("separation", 0)
+	root.add_child(outpost_box)
+
+	# --- KO counter (right)
+	var kob := VBoxContainer.new()
+	kob.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	kob.position = Vector2(-250, -10)
+	kob.custom_minimum_size = Vector2(226, 0)
+	root.add_child(kob)
+	var kot := make_label("KO", 20, Color(0.9, 0.85, 0.8))
+	kot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kob.add_child(kot)
+	ko_label = make_label("0", 54, C_GOLD, 10)
+	ko_label.label_settings.font = heading_font()
+	ko_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kob.add_child(ko_label)
+
+	# --- combo (left middle)
+	combo_box = Control.new()
+	combo_box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	combo_box.position = Vector2(40, -60)
+	combo_box.visible = false
+	root.add_child(combo_box)
+	combo_label = make_label("0", 64, Color(1, 0.95, 0.85), 10)
+	combo_label.label_settings.font = heading_font()
+	combo_box.add_child(combo_label)
+	var ht := make_label("HITS", 24, Color(1, 0.5, 0.35), 6)
+	ht.position = Vector2(4, 74)
+	combo_box.add_child(ht)
+
+	# --- message log (bottom left)
+	log_box = VBoxContainer.new()
+	log_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	log_box.position = Vector2(26, -250)
+	log_box.custom_minimum_size = Vector2(760, 230)
+	log_box.alignment = BoxContainer.ALIGNMENT_END
+	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(log_box)
+
+	# --- controls hint (bottom right)
+	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [Esc] Pause", 14,
+			Color(0.85, 0.8, 0.75, 0.8), 4)
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	hint.position = Vector2(-640, -34)
+	hint.custom_minimum_size = Vector2(620, 0)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(hint)
+
+	_build_pause(root)
+	Game.message.connect(_on_message)
+	Game.ko_changed.connect(_on_ko)
+	Game.combo_changed.connect(_on_combo)
+	Game.objective_changed.connect(func(t: String): objective_label.text = t)
+	Game.focus_changed.connect(_on_focus)
+
+
+func bind(b: Node) -> void:
+	battle = b
+	var p: Player = b.player
+	p.hp_changed.connect(_on_hp)
+	p.fury_changed.connect(_on_fury)
+	_on_hp(p.hp, p.max_hp)
+	hp_lag.value = 1.0
+	minimap.battle = b
+	for o in b.outposts:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var l := make_label("", 15, Color.WHITE, 4)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var bar := make_bar(C_RED, Color(0.05, 0.04, 0.04, 0.85), 8)
+		bar.custom_minimum_size = Vector2(64, 8)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
+		outpost_box.add_child(row)
+		_outpost_labels[o] = [l, bar]
+		o.status_changed.connect(_on_outpost)
+		_on_outpost(o)
+
+
+# --- updates ----------------------------------------------------------------------------------------------
+
+func _on_hp(v: float, m: float) -> void:
+	var f := v / m
+	hp_bar.value = f
+	hp_text.text = "%d / %d" % [ceili(v), int(m)]
+	var sf := hp_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	sf.bg_color = C_HP.lerp(C_HP_LOW, clampf(1.0 - f * 2.5, 0.0, 1.0))
+
+
+func _on_fury(v: float, m: float) -> void:
+	fury_bar.value = v / m
+	_fury_full = v >= m
+	if _fury_full:
+		fury_label.text = "FURY READY!  Press [Q] / [Middle Mouse] / (B)"
+	else:
+		fury_label.text = "FURY"
+		fury_label.modulate = Color.WHITE
+
+
+func _on_ko(n: int) -> void:
+	ko_label.text = str(n)
+	ko_label.pivot_offset = ko_label.size * Vector2(1.0, 0.5)
+	ko_label.scale = Vector2(1.15, 1.15)
+	var t := ko_label.create_tween()
+	t.tween_property(ko_label, "scale", Vector2.ONE, 0.15)
+
+
+func _on_combo(n: int) -> void:
+	if n <= 1:
+		return  # a reset (0) lets the counter fade out on its own
+	combo_box.visible = true
+	combo_box.modulate.a = 1.0
+	_combo_t = 2.2
+	combo_label.text = str(n)
+	combo_label.pivot_offset = Vector2(0, combo_label.size.y * 0.5)
+	combo_label.scale = Vector2(1.25, 1.25)
+	var c := Color(1, 0.95, 0.85)
+	if n >= 50:
+		c = C_GOLD
+	if n >= 100:
+		c = Color(1.0, 0.4, 0.25)
+	combo_label.label_settings.font_color = c
+	var t := combo_label.create_tween()
+	t.tween_property(combo_label, "scale", Vector2.ONE, 0.12)
+
+
+func _on_message(text: String, color: Color) -> void:
+	var l := make_label(text, 19, color, 5)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(760, 0)
+	log_box.add_child(l)
+	while log_box.get_child_count() > 6:
+		var old := log_box.get_child(0)
+		log_box.remove_child(old)
+		old.queue_free()
+	l.modulate.a = 0.0
+	var t := l.create_tween()
+	t.tween_property(l, "modulate:a", 1.0, 0.25)
+	t.tween_interval(7.0)
+	t.tween_property(l, "modulate:a", 0.0, 1.2)
+	t.tween_callback(l.queue_free)
+
+
+func _on_focus(u: Node) -> void:
+	if u is Unit and not u.dead:
+		focus_unit = u
+		_focus_scan = 3.0
+
+
+func _on_outpost(o: Outpost) -> void:
+	var row: Array = _outpost_labels.get(o, [])
+	if row.is_empty():
+		return
+	var l: Label = row[0]
+	var bar: ProgressBar = row[1]
+	l.text = o.title
+	if o.team == Game.TEAM_REBEL:
+		l.text = "%s - LIBERATED" % o.title
+		l.label_settings.font_color = Color(0.55, 0.8, 1.0)
+		bar.visible = false
+	elif o.commander_spawned:
+		l.text = "%s - COMMANDER!" % o.title
+		l.label_settings.font_color = C_GOLD
+		bar.value = 0.0
+	else:
+		l.label_settings.font_color = Color(1.0, 0.6, 0.5)
+		bar.value = float(o.strength) / float(o.strength_max)
+
+
+func _process(delta: float) -> void:
+	_pulse += delta
+	if Game.in_battle:
+		var t := int(Game.battle_time)
+		timer_label.text = "%02d:%02d" % [t / 60, t % 60]
+	hp_lag.value = move_toward(hp_lag.value, hp_bar.value, delta * 0.35) if hp_lag.value > hp_bar.value \
+			else hp_bar.value
+	if _fury_full:
+		fury_label.modulate = Color(1, 1, 1, 0.6 + 0.4 * sin(_pulse * 8.0))
+		(fury_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = C_FURY.lerp(Color(1, 0.9, 0.4),
+				0.5 + 0.5 * sin(_pulse * 8.0))
+	else:
+		(fury_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = C_FURY
+	if combo_box.visible:
+		_combo_t -= delta
+		if _combo_t < 0.5:
+			combo_box.modulate.a = maxf(0.0, _combo_t / 0.5)
+			if _combo_t <= 0.0:
+				combo_box.visible = false
+	_update_focus(delta)
+
+
+func _update_focus(delta: float) -> void:
+	_focus_scan -= delta
+	if focus_unit != null and (not is_instance_valid(focus_unit) or focus_unit.dead):
+		focus_unit = null
+	if focus_unit == null and _focus_scan <= 0.0:
+		_focus_scan = 0.3
+		var p := Game.player as Unit
+		if p and is_instance_valid(p):
+			var best_d := 16.0
+			for u in Game.units_near(p.global_position, 16.0, Game.TEAM_REGIME):
+				if u.named and not u.dead:
+					var d: float = u.global_position.distance_to(p.global_position)
+					if d < best_d:
+						best_d = d
+						focus_unit = u
+	if focus_unit:
+		focus_box.visible = true
+		focus_name.text = focus_unit.display_name if focus_unit.display_name != "" else "Officer"
+		focus_bar.value = focus_unit.hp / focus_unit.max_hp
+	else:
+		focus_box.visible = false
+
+
+# --- pause & end screens -------------------------------------------------------------------------------------
+
+func _build_pause(root: Control) -> void:
+	pause_layer = ColorRect.new()
+	(pause_layer as ColorRect).color = Color(0, 0, 0, 0.6)
+	pause_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_layer.visible = false
+	root.add_child(pause_layer)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.position = Vector2(-260, -250)
+	box.custom_minimum_size = Vector2(520, 0)
+	box.add_theme_constant_override("separation", 12)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	pause_layer.add_child(box)
+	var t := make_label("PAUSED", 56, Color(1, 0.9, 0.8), 10)
+	t.label_settings.font = heading_font()
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(t)
+	var c := make_label(controls_text(), 16, Color(0.9, 0.85, 0.8), 4)
+	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(c)
+	for b in [make_button("Resume", _resume), make_button("Restart Battle", _restart),
+			make_button("Quit to Main Menu", _to_menu)]:
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(b)
+
+
+static func controls_text() -> String:
+	return "\n".join([
+		"Move: WASD / Left Stick      Camera: Mouse / Right Stick      Re-center camera: R",
+		"Attack: Left Mouse / J / (X)      Charge Attack: Right Mouse / K / (Y)",
+		"Charge after N attacks = a different finisher (C1 - C6)",
+		"Fury (Musou) attack when the orange bar is full: Q / Middle Mouse / (B)",
+		"Dodge: Space / Shift / (A)      Pause: Esc / P / Start",
+	])
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if end_layer != null:
+		return
+	if event.is_action_pressed("pause"):
+		if pause_layer.visible:
+			_resume()
+		else:
+			_pause()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and not pause_layer.visible \
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pause_layer and not pause_layer.visible \
+			and end_layer == null and Game.in_battle:
+		_pause()
+
+
+func _pause() -> void:
+	get_tree().paused = true
+	pause_layer.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	(pause_layer.get_child(0).get_child(2) as Button).grab_focus()
+
+
+func _resume() -> void:
+	get_tree().paused = false
+	pause_layer.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _restart() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	get_tree().reload_current_scene()
+
+
+func _to_menu() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	Sfx.stop_music(0.5)
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func show_end(victory: bool) -> void:
+	pause_layer.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	end_layer = ColorRect.new()
+	(end_layer as ColorRect).color = Color(0.02, 0.02, 0.03, 0.0)
+	end_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_layer.get_parent().add_child(end_layer)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.position = Vector2(-330, -280)
+	box.custom_minimum_size = Vector2(660, 0)
+	box.add_theme_constant_override("separation", 14)
+	end_layer.add_child(box)
+	var title := make_label("VICTORY" if victory else "DEFEAT", 96,
+			Color(1.0, 0.82, 0.35) if victory else Color(0.9, 0.2, 0.15), 14)
+	title.label_settings.font = heading_font()
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var sub := make_label("Kaldor is free. The Directorate has fallen." if victory
+			else "The uprising was crushed... but the red banner will rise again.", 22, Color(0.95, 0.9, 0.85))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(sub)
+	var t := int(Game.battle_time)
+	var captured: int = battle.captured if battle else 0
+	var stats := make_label("Time  %02d:%02d\nKOs  %d\nMax Combo  %d\nOutposts liberated  %d / 4" % [
+			t / 60, t % 60, Game.ko_count, Game.max_combo, captured], 26, Color.WHITE, 6)
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(stats)
+	var rank := _rank(victory)
+	var rl := make_label("Rank: %s" % rank, 34, C_GOLD, 8)
+	rl.label_settings.font = heading_font()
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(rl)
+	var b1 := make_button("Fight Again", _restart)
+	var b2 := make_button("Main Menu", _to_menu)
+	for b in [b1, b2]:
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(b)
+	b1.grab_focus()
+	end_layer.modulate.a = 0.0
+	var tw := end_layer.create_tween().set_parallel(true)
+	tw.tween_property(end_layer, "modulate:a", 1.0, 1.0)
+	tw.tween_property(end_layer, "color:a", 0.75, 1.0)
+
+
+func _rank(victory: bool) -> String:
+	if not victory:
+		return "Martyr" if Game.ko_count >= 500 else "Recruit"
+	var score := Game.ko_count * 2 + Game.max_combo * 3 - int(Game.battle_time / 6.0)
+	if score >= 1400:
+		return "S - Legend of the Revolution"
+	if score >= 1000:
+		return "A - Hero of Kaldor"
+	if score >= 600:
+		return "B - Banner Bearer"
+	return "C - Freedom Fighter"
