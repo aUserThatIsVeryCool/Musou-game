@@ -535,6 +535,261 @@ def dirt(size=1024, seed=13):
     return img
 
 
+def _blit_wrapped(draw_fn, x, y, r, size):
+    """draw_fn(dx, dy) once, plus the periodic copies only when the shape (radius r) crosses an edge."""
+    for dx in ((-size, 0, size) if (x < r or x > size - r) else (0,)):
+        for dy in ((-size, 0, size) if (y < r or y > size - r) else (0,)):
+            draw_fn(dx, dy)
+
+
+def _blob(size, sx, sy, rx, ry):
+    """Periodic soft elliptical blob (0..1) centred at (sx, sy)."""
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    ddx = np.minimum(np.abs(xx - sx), size - np.abs(xx - sx))
+    ddy = np.minimum(np.abs(yy - sy), size - np.abs(yy - sy))
+    return np.exp(-(ddx ** 2 / (2 * rx * rx) + ddy ** 2 / (2 * ry * ry)))
+
+
+def concrete(size=1024, seed=15):
+    """Industrial concrete floor slabs (4 x 4 per tile): per-slab tone and brushed finish, sawn joints (some
+    tar-sealed), spalled slab edges and corners, aggregate speckle, cracks, oil stains with darker cores and
+    drips, rust marks and large-scale wear."""
+    rng = random.Random(seed)
+    nrng = np.random.default_rng(seed)
+    n = 4
+    s = size // n
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    ix, iy = (xx // s).astype(np.int32), (yy // s).astype(np.int32)
+    lx, ly = xx % s, yy % s
+    tone = np.zeros((n, n), np.float32)
+    brush = np.zeros((n, n), np.int32)
+    for i in range(n):
+        for j in range(n):
+            tone[j, i] = rng.gauss(0, 4)
+            brush[j, i] = rng.randint(0, 1)
+    big = _fbm(size, seed)
+    v = 134 + tone[iy, ix] + 16 * (big - 0.5) + 6 * (_tile_noise(size, 96, seed + 1) - 0.5)
+    # brushed finish: fine streaks along x or y depending on the slab
+    strx = _tile_noise(size, 512, seed + 3)
+    lines_x = np.sin(yy * 0.9 + 6 * strx) * 0.5 + 0.5
+    lines_y = np.sin(xx * 0.9 + 6 * strx) * 0.5 + 0.5
+    v += np.where(brush[iy, ix] == 0, lines_x, lines_y) * 3.0 - 1.5
+    a = np.stack([v, v * 0.985, v * 0.955], -1)
+    # aggregate speckle and grain
+    nn = nrng.random((size, size)).astype(np.float32)
+    a += ((nn > 0.985) * nrng.uniform(-28, 22, (size, size)))[..., None]
+    a *= (1 + nrng.normal(0, 1, (size, size)).astype(np.float32) * 0.03)[..., None]
+    # joints: darker dirt seeping in, the sawn groove itself
+    edge = np.minimum(np.minimum(lx, s - 1 - lx), np.minimum(ly, s - 1 - ly))
+    seep = np.exp(-edge / 4.0) * (0.5 + 0.7 * _tile_noise(size, 64, seed + 4))
+    a = a * (1 - 0.3 * seep)[..., None] + np.array([70, 66, 60], np.float32) * (0.3 * seep)[..., None]
+    joint = edge < 1.6
+    a[joint] = np.array([52, 50, 48], np.float32) * (0.85 + 0.3 * nrng.random((int(joint.sum()), 1)))
+    img = _to_img(a)
+    d = ImageDraw.Draw(img)
+    # tar-sealed joint runs
+    for _ in range(3):
+        horiz = rng.random() < 0.5
+        k = rng.randrange(n) * s
+        t0 = rng.uniform(0, size)
+        ln = rng.uniform(120, 400)
+        if horiz:
+            pts = [(t0, k), (t0 + ln, k)]
+        else:
+            pts = [(k, t0), (k, t0 + ln)]
+        _wrap_draw(lambda dx, dy, pts=pts: d.line([(x + dx, y + dy) for x, y in pts], fill=(30, 30, 32), width=4), size)
+    # spalled edges and broken corners along the joints
+    for _ in range(26):
+        i, j = rng.randrange(n), rng.randrange(n)
+        if rng.random() < 0.5:
+            cx, cy = i * s + rng.uniform(10, s - 10), j * s
+        else:
+            cx, cy = i * s, j * s + rng.uniform(10, s - 10)
+        r = rng.uniform(3, 11)
+        pts = [(cx + math.cos(t) * r * rng.uniform(0.5, 1.2), cy + math.sin(t) * r * rng.uniform(0.5, 1.2))
+               for t in np.linspace(0, 2 * math.pi, 9)[:-1]]
+        g = rng.randint(88, 104)
+        _wrap_draw(lambda dx, dy, pts=pts, g=g: d.polygon([(x + dx, y + dy) for x, y in pts], fill=(g, g - 3, g - 8)),
+                   size)
+    # cracks: long ones across slabs, short corner cracks
+    for pts in _crack_paths(rng, size, 6, 260, 7, branch=0.12, turn=0.4):
+        col = (rng.randint(66, 78),) * 3
+        _wrap_draw(lambda dx, dy, pts=pts, col=col: d.line([(x + dx, y + dy) for x, y in pts], fill=col, width=1),
+                   size)
+    for _ in range(8):
+        i, j = rng.randrange(n), rng.randrange(n)
+        cx, cy = i * s + rng.choice([2, s - 2]), j * s + rng.choice([2, s - 2])
+        for pts in _crack_paths(rng, size, 1, rng.uniform(30, 90), 6, x0=cx, y0=cy, branch=0.2):
+            _wrap_draw(lambda dx, dy, pts=pts: d.line([(x + dx, y + dy) for x, y in pts], fill=(70, 68, 66), width=1),
+                       size)
+    img = img.filter(ImageFilter.GaussianBlur(0.5))
+    a = np.asarray(img).astype(np.float32)
+    # oil stains: broad soft halo, dark core, a few drips around
+    for _ in range(7):
+        sx, sy = rng.uniform(0, size), rng.uniform(0, size)
+        rx, ry = rng.uniform(18, 60), rng.uniform(14, 44)
+        brk = 0.45 + 0.9 * _tile_noise(size, 48, seed + 20 + _)
+        halo = _blob(size, sx, sy, rx * 1.6, ry * 1.6) * brk
+        core = np.clip(_blob(size, sx, sy, rx * 0.6, ry * 0.6) * brk, 0, 1)
+        a *= (1 - 0.18 * halo - 0.28 * core)[..., None]
+        a += (np.array([-4, -2, 3], np.float32) * core[..., None])
+        for _ in range(rng.randint(2, 6)):
+            ox, oy = rng.uniform(-2.5, 2.5) * rx, rng.uniform(-2.5, 2.5) * ry
+            r = rng.uniform(3, 7)
+            a *= (1 - 0.16 * _blob(size, (sx + ox) % size, (sy + oy) % size, r, r * 0.7))[..., None]
+    # rust marks (from steel stock / machines) and large-scale wear
+    for _ in range(4):
+        sx, sy = rng.uniform(0, size), rng.uniform(0, size)
+        rx, ry = rng.uniform(10, 40), rng.uniform(4, 16)
+        b = _blob(size, sx, sy, rx, ry) * 0.35
+        a = a * (1 - b)[..., None] + np.array([120, 70, 40], np.float32) * b[..., None]
+    wear = np.clip((_tile_noise(size, 6, seed + 9) - 0.55) * 2.5, 0, 1)[..., None]
+    a = a * (1 - 0.12 * wear) + np.array([160, 156, 148], np.float32) * 0.12 * wear
+    return _to_img(a)
+
+
+def gravel(size=1024, seed=17):
+    """Prison-yard gravel: densely packed angular grey and buff chippings with shadows and highlights over a
+    dark earthy base, thinned out in muddy patches (wet brown mud with puddle sheen and boot / wheel ruts)."""
+    rng = random.Random(seed)
+    nrng = np.random.default_rng(seed)
+    big = _fbm(size, seed)
+    mud = np.clip((_tile_noise(size, 6, seed + 1) * 0.7 + _tile_noise(size, 16, seed + 2) * 0.3 - 0.42) * 4.0, 0, 1)
+    v = 0.75 + 0.15 * big
+    base = np.stack([100 * v, 93 * v, 82 * v], -1)
+    mudc = np.stack([66 * v, 52 * v, 38 * v], -1)
+    a = base * (1 - mud[..., None]) + mudc * mud[..., None]
+    a *= (1 + nrng.normal(0, 1, (size, size)).astype(np.float32) * 0.06)[..., None]
+    img = _to_img(a)
+    d = ImageDraw.Draw(img)
+    # chippings: skip most of them where the mud is deep
+    count = 30000
+    for k in range(count):
+        x, y = rng.uniform(0, size), rng.uniform(0, size)
+        m = mud[int(y) % size, int(x) % size]
+        if rng.random() < m * 0.92:
+            continue
+        r = rng.uniform(2.0, 5.5) if k < count - 600 else rng.uniform(6, 10)
+        kind = rng.random()
+        if kind < 0.55:
+            g = rng.randint(118, 168)
+            body = (g, g - rng.randint(0, 6), g - rng.randint(4, 12))
+        elif kind < 0.85:
+            g = rng.randint(120, 160)
+            body = (g, g - rng.randint(8, 16), g - rng.randint(22, 36))
+        else:
+            g = rng.randint(70, 100)
+            body = (g, g - 2, g - 4)
+        if m > 0.3:
+            body = tuple(int(c * (1 - 0.35 * m)) for c in body)
+        nv = rng.randint(5, 7)
+        a0 = rng.uniform(0, 2 * math.pi)
+        poly = [(math.cos(a0 + 2 * math.pi * i / nv) * r * rng.uniform(0.65, 1.15),
+                 math.sin(a0 + 2 * math.pi * i / nv) * r * rng.uniform(0.55, 1.0)) for i in range(nv)]
+        hi = tuple(min(255, c + 22) for c in body)
+
+        def chip(dx, dy, x=x, y=y, poly=poly, body=body, hi=hi, r=r):
+            d.polygon([(x + px + 1.3 + dx, y + py + 1.6 + dy) for px, py in poly], fill=(38, 34, 30))
+            d.polygon([(x + px + dx, y + py + dy) for px, py in poly], fill=body)
+            d.polygon([(x + px * 0.5 - r * 0.2 + dx, y + py * 0.45 - r * 0.25 + dy) for px, py in poly[:4]], fill=hi)
+        _blit_wrapped(chip, x, y, r + 3, size)
+    img = img.filter(ImageFilter.GaussianBlur(0.45))
+    a = np.asarray(img).astype(np.float32)
+    # ruts through the mud and puddle sheen in the deepest parts
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    for _ in range(2):
+        y0 = rng.uniform(0, size)
+        ph = rng.uniform(0, 2 * math.pi)
+        for off in (0, 46):
+            cy = (y0 + off + 18 * np.sin(xx / size * 2 * math.pi + ph)) % size
+            dist = np.minimum(np.abs(yy - cy), size - np.abs(yy - cy))
+            rut = np.exp(-(dist / 7.0) ** 2) * (0.35 + 0.65 * mud)
+            a *= (1 - 0.22 * rut)[..., None]
+    deep = np.clip((mud - 0.85) * 5, 0, 1) * np.clip((_tile_noise(size, 24, seed + 5) - 0.5) * 2.5, 0, 1)
+    deep = np.asarray(Image.fromarray((deep * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))) / 255.0
+    a = a * (1 - 0.45 * deep[..., None]) + np.array([104, 108, 112], np.float32) * (0.45 * deep)[..., None]
+    dust = np.clip((_tile_noise(size, 8, seed + 6) - 0.62) * 3, 0, 1)[..., None] * (1 - mud[..., None])
+    a = a * (1 - 0.12 * dust) + np.array([150, 142, 128], np.float32) * 0.12 * dust
+    return _to_img(a)
+
+
+def _fit_font(d, text, max_w, size):
+    f = font(size)
+    while d.textlength(text, font=f) > max_w and size > 8:
+        size -= 2
+        f = font(size)
+    return f
+
+
+def billboard(kind, w=1024, h=512):
+    """Directorate propaganda hoarding (2:1), pasted in sheets: kind 0 "ORDER IS FREEDOM", kind 1
+    "WORK. OBEY. ENDURE.". Paper seams, peeled sheet corners showing older paper, rain streaks, grunge."""
+    paper = (214, 202, 176)
+    img = Image.new("RGB", (w, h), paper)
+    d = ImageDraw.Draw(img)
+    rng = random.Random(40 + kind)
+    if kind == 0:
+        cx, cy = w * 0.2, h * 0.45
+        for i in range(18):  # muted ochre sunburst behind the emblem
+            a0 = 2 * math.pi * i / 18
+            d.polygon([(cx, cy), (cx + math.cos(a0 - 0.09) * w, cy + math.sin(a0 - 0.09) * w),
+                       (cx + math.cos(a0 + 0.09) * w, cy + math.sin(a0 + 0.09) * w)], fill=(184, 158, 112))
+        d.rectangle([w * 0.4, 0, w, h], fill=paper)
+        d.rectangle([w * 0.4 - 8, 0, w * 0.4, h], fill=BLACK)
+        draw_gear_eye(d, cx, cy, h * 0.3, fg=BLACK, bg=paper)
+        x0 = w * 0.45
+        d.text((x0, h * 0.08), "ORDER", font=_fit_font(d, "ORDER", w * 0.5, int(h * 0.3)), fill=BLACK)
+        d.text((x0 + 4, h * 0.46), "IS FREEDOM", font=_fit_font(d, "IS FREEDOM", w * 0.5, int(h * 0.15)), fill=CRIMSON)
+        d.rectangle([x0, h * 0.7, w * 0.95, h * 0.715], fill=BLACK)
+        d.text((x0, h * 0.76), "THE DIRECTORATE", font=_fit_font(d, "THE DIRECTORATE", w * 0.5, int(h * 0.075)),
+               fill=BLACK)
+        d.rectangle([0, h * 0.88, w * 0.4 - 8, h], fill=BLACK)
+    else:
+        d.rectangle([0, 0, w, h], fill=BLACK)
+        d.polygon([(w * 0.56, h), (w * 0.74, 0), (w, 0), (w, h)], fill=CRIMSON)
+        draw_gear_eye(d, w * 0.83, h * 0.42, h * 0.3, fg=paper, bg=CRIMSON, iris=BLACK)
+        f = _fit_font(d, "ENDURE.", w * 0.5, int(h * 0.2))
+        for i, (t, col) in enumerate((("WORK.", paper), ("OBEY.", CRIMSON), ("ENDURE.", paper))):
+            d.text((w * 0.05, h * (0.06 + i * 0.27)), t, font=f, fill=col)
+        d.rectangle([w * 0.05, h * 0.88, w * 0.46, h * 0.895], fill=CRIMSON)
+        t = "THE DIRECTORATE PROVIDES"
+        d.text((w * 0.62, h * 0.85), t, font=_fit_font(d, t, w * 0.34, int(h * 0.055)), fill=paper)
+    # pasted sheets: seams with a slight offset and a few peeled sheet corners showing older paper underneath
+    a = np.asarray(img).astype(np.float32)
+    cols = 4
+    seams = []
+    for c in range(1, cols):
+        x = int(w * c / cols) + rng.randint(-4, 4)
+        seams.append(x)
+        a[:, x:x + 1] *= 0.72
+        a[:, x + 1:x + 3] *= 1.06
+    a[h // 2:h // 2 + 1, :] *= 0.8
+    img = _to_img(a)
+    d = ImageDraw.Draw(img)
+    for _ in range(3):
+        x = rng.choice(seams)
+        y = rng.choice([0, h // 2])
+        sz = rng.uniform(28, 64)
+        sg = rng.choice([-1, 1])
+        corner = [(x, y), (x + sg * sz, y), (x, y + sz * rng.uniform(0.7, 1.1))]
+        d.polygon(corner, fill=rng.choice([(196, 186, 160), (172, 160, 132), (84, 90, 98)]))
+        flap = [(x + sg * sz, y), (x + sg * sz * 0.55, y + sz * 0.62), (x, corner[2][1])]
+        d.polygon(flap, fill=(226, 218, 196))
+        d.line(flap, fill=(160, 150, 128), width=1)
+    img = grunge(img, 0.28, 50 + kind)
+    a = np.asarray(img).astype(np.float32)
+    nrng = np.random.default_rng(60 + kind)
+    for _ in range(26):  # rain streaks down from the top edge
+        x = int(nrng.uniform(0, w))
+        ln = int(nrng.uniform(h * 0.15, h * 0.8))
+        wd = int(nrng.uniform(2, 9))
+        fade = np.linspace(0.22, 0.0, ln)[:, None, None]
+        a[:ln, x:x + wd] *= (1 - fade)
+    a *= (1 - 0.18 * np.clip((_tile_noise(512, 6, 70 + kind) - 0.6) * 2.5, 0, 1))[
+        np.ix_(np.arange(h) % 512, np.arange(w) % 512)][..., None]
+    return _to_img(a)
+
+
 def ui_emblems(out_dir):
     """Small icons for the HUD / menu."""
     img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
@@ -586,3 +841,7 @@ def write_world_textures(out_dir):
     banner_regime().save(os.path.join(out_dir, "banner_regime.png"))
     banner_rebel().save(os.path.join(out_dir, "banner_rebel.png"))
     ui_emblems(out_dir)
+    concrete().save(os.path.join(out_dir, "concrete.png"))
+    gravel().save(os.path.join(out_dir, "gravel.png"))
+    for i in range(2):
+        billboard(i).save(os.path.join(out_dir, f"billboard_{i}.png"))
