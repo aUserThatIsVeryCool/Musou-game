@@ -9,8 +9,6 @@ const MAX_FIRES := 8
 var level: Level
 var burning: Array = []      # building dictionaries from Level.buildings
 var _spread_t := 50.0
-var _smoke_mat: StandardMaterial3D
-var _fire_mat: StandardMaterial3D
 
 
 func setup(lv: Level, seeds: Array) -> void:
@@ -58,7 +56,7 @@ func ignite(b: Dictionary, instant := false) -> void:
 	var size: Vector2 = b.size
 	var h: float = b.h
 	# flames: one on the roof, a couple bursting from the front windows
-	_flames(root, Vector3(0, h + 0.3, 0), Vector3(size.x * 0.3, 0.3, size.y * 0.3), 1.6)
+	_flames(root, Vector3(0, h + 0.3, 0), Vector3(size.x * 0.3, 0.3, size.y * 0.3), 1.6, true)
 	for i in 2:
 		var x := randf_range(-size.x * 0.3, size.x * 0.3)
 		var y := randf_range(3.0, maxf(3.5, h - 3.0))
@@ -101,41 +99,10 @@ func _scorch(mi: MeshInstance3D, v: float) -> void:
 	(mi.material_overlay as StandardMaterial3D).albedo_color.a = 0.45 * v
 
 
-func _flames(parent: Node3D, pos: Vector3, ext: Vector3, size: float) -> void:
-	var f := CPUParticles3D.new()
-	f.amount = 22
-	f.lifetime = 1.0
-	var q := QuadMesh.new()
-	q.size = Vector2(size, size)
-	if _fire_mat == null:
-		_fire_mat = StandardMaterial3D.new()
-		_fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_fire_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_fire_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		_fire_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		_fire_mat.vertex_color_use_as_albedo = true
-		_fire_mat.albedo_texture = Fx.SOFT
-	q.material = _fire_mat
-	f.mesh = q
-	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	f.emission_box_extents = ext
-	f.direction = Vector3.UP
-	f.spread = 14.0
-	f.initial_velocity_min = 1.4
-	f.initial_velocity_max = 3.0
-	f.gravity = Vector3(0, 1.5, 0)
-	f.scale_amount_min = 0.7
-	f.scale_amount_max = 1.6
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-	g.colors = PackedColorArray([Color(1.0, 0.82, 0.4, 1.0), Color(1.0, 0.32, 0.06, 0.85), Color(0.1, 0.08, 0.08, 0.0)])
-	f.color_ramp = g
+func _flames(parent: Node3D, pos: Vector3, ext: Vector3, size: float, embers := false) -> void:
+	var f := Fx.make_burning(ext, size, embers)
 	f.position = pos
-	f.visibility_aabb = AABB(Vector3(-6, -2, -6), Vector3(12, 10, 12))
-	f.set_meta("base_amount", f.amount)
-	f.add_to_group("quality_particles")
 	parent.add_child(f)
-	f.amount = maxi(8, int(f.amount * [0.4, 0.7, 1.0][Settings.quality]))
 
 
 func _smoke() -> CPUParticles3D:
@@ -143,23 +110,9 @@ func _smoke() -> CPUParticles3D:
 	s.amount = 34
 	s.lifetime = 11.0
 	s.preprocess = 11.0
-	var q := QuadMesh.new()
-	q.size = Vector2(4.5, 4.5)
-	if _smoke_mat == null:
-		_smoke_mat = StandardMaterial3D.new()
-		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # lit by the fire and the city
-		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		_smoke_mat.vertex_color_use_as_albedo = true
-		_smoke_mat.albedo_texture = Fx.SOFT
-		_smoke_mat.roughness = 1.0
-		_smoke_mat.disable_receive_shadows = true
-		# fade out close to the lens, so a camera flying through a column doesn't see a brown wall
-		_smoke_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-		_smoke_mat.distance_fade_min_distance = 3.0
-		_smoke_mat.distance_fade_max_distance = 14.0
-	q.material = _smoke_mat
-	s.mesh = q
+	# lit by the fire and the city: unshaded, dimmed at night with the other smoke (Fx), and faded out
+	# close to the lens so a camera flying through a column doesn't see a brown wall
+	s.mesh = FxAssets.quad("smoke_far", 4.8)
 	s.local_coords = false
 	s.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	s.emission_sphere_radius = 1.5
@@ -174,15 +127,19 @@ func _smoke() -> CPUParticles3D:
 	s.angle_max = 360.0
 	s.angular_velocity_min = -12.0
 	s.angular_velocity_max = 12.0
+	s.anim_offset_max = 1.0
 	var sc := Curve.new()
+	sc.max_value = 2.6
 	sc.add_point(Vector2(0.0, 0.35))
 	sc.add_point(Vector2(1.0, 2.6))
 	s.scale_amount_curve = sc
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.12, 0.6, 1.0])
-	g.colors = PackedColorArray([Color(0.6, 0.32, 0.15, 0.0), Color(0.34, 0.23, 0.18, 0.7),
-		Color(0.21, 0.2, 0.21, 0.5), Color(0.18, 0.18, 0.2, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.1, 0.6, 1.0])
+	g.colors = PackedColorArray([Color(0.75, 0.38, 0.16, 0.0), Color(0.36, 0.24, 0.18, 0.78),
+		Color(0.21, 0.2, 0.21, 0.55), Color(0.18, 0.18, 0.2, 0.0)])
 	s.color_ramp = g
+	s.color_initial_ramp = FxAssets.grad([0.0, 1.0], [Color(0.8, 0.8, 0.8), Color(1.15, 1.12, 1.1)])
+	s.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
 	s.visibility_aabb = AABB(Vector3(-20, -4, -20), Vector3(60, 60, 40))
 	s.set_meta("base_amount", s.amount)
 	s.add_to_group("quality_particles")

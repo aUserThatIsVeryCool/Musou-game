@@ -826,6 +826,158 @@ def ui_emblems(out_dir):
     img.save(os.path.join(out_dir, "game_icon.png"))
 
 
+# ---------------------------------------------------------------------------
+# Particle textures for the visual effects (scripts/autoload/fx.gd)
+# ---------------------------------------------------------------------------
+
+def _uv(size):
+    """Pixel-centre coordinates in -1..1 (x right, y down) and the radius."""
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    u = (xx + 0.5) / size * 2 - 1
+    v = (yy + 0.5) / size * 2 - 1
+    return u, v, np.sqrt(u * u + v * v)
+
+
+def _sstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def _rgba(rgb, alpha):
+    a = np.zeros(alpha.shape + (4,), np.uint8)
+    a[..., :3] = (np.clip(rgb, 0, 1) * 255)[..., None] if rgb.ndim == 2 else np.clip(rgb, 0, 1) * 255
+    a[..., 3] = np.clip(alpha, 0, 1) * 255
+    return Image.fromarray(a, "RGBA")
+
+
+def _atlas(cells):
+    """2x2 atlas from four equally sized RGBA images."""
+    c = cells[0].size[0]
+    img = Image.new("RGBA", (c * 2, c * 2), (0, 0, 0, 0))
+    for i, cell in enumerate(cells):
+        img.paste(cell, ((i % 2) * c, (i // 2) * c))
+    return img
+
+
+def _puff(size, seed):
+    """A billowing smoke puff: a cluster of soft blobs broken up by noise, lit from above."""
+    rng = np.random.default_rng(seed)
+    u, v, r = _uv(size)
+    dens = np.zeros((size, size), np.float32)
+    for k in range(12):
+        ang = rng.uniform(0, 2 * math.pi)
+        dist = rng.uniform(0.15, 0.5) if k else 0.0
+        cx, cy = math.cos(ang) * dist, math.sin(ang) * dist
+        br = rng.uniform(0.17, 0.27) if k else 0.36
+        dens += np.exp(-((u * 0.82 - cx) ** 2 + (v * 0.82 - cy) ** 2) / (2 * br * br)) * \
+            (rng.uniform(0.5, 0.9) if k else 1.0)
+    dens /= dens.max()
+    n = _fbm(size, seed + 3, ((4, 0.45), (8, 0.35), (16, 0.2)))
+    d = dens * (0.45 + 1.0 * n)
+    window = _sstep(1.0, 0.7, r)             # guarantees nothing reaches the quad's edge
+    alpha = _sstep(0.04, 0.85, d) ** 1.3 * window
+    # pseudo-volume: treat the density as a height field and light it from the upper left
+    h = np.asarray(Image.fromarray((np.clip(d, 0, 1) * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(size / 40))).astype(np.float32) / 255.0
+    gx = np.gradient(h, axis=1) * size * 0.07
+    gy = np.gradient(h, axis=0) * size * 0.07
+    nz = 1.0 / np.sqrt(gx * gx + gy * gy + 1.0)
+    lx, ly, lz = -0.35, -0.75, 0.56
+    lam = np.clip((-gx * lx - gy * ly + lz) * nz, 0, 1)
+    shade = 0.45 + 0.55 * lam + (n - 0.5) * 0.1
+    return _rgba(np.clip(shade, 0, 1), alpha)
+
+
+def _flame(size, seed):
+    """A licking flame tongue, wide at the bottom, torn and pointed at the top; brighter in the core."""
+    u, v, r = _uv(size)
+    t = 1.0 - (v + 1.0) * 0.5                 # 0 at the bottom edge, 1 at the top
+    n1 = _fbm(size, seed, ((3, 0.5), (6, 0.3), (12, 0.2)))
+    n2 = _fbm(size, seed + 9, ((6, 0.5), (12, 0.3), (24, 0.2)))
+    ux = u + (n1 - 0.5) * 0.7 * (0.25 + t)
+    width = 0.66 * np.clip(1.0 - t, 0.0, 1.0) ** 0.65 * _sstep(0.0, 0.22, t) ** 0.35 + 1e-3
+    d = np.abs(ux) / width
+    body = _sstep(1.0, 0.35, d) * _sstep(0.02, 0.2, t) * _sstep(0.98, 0.7, t)
+    torn = _sstep(0.25, 0.6, n2 + (1.0 - t) * 0.45)   # holes and loose wisps towards the tip
+    alpha = body * torn * _sstep(1.0, 0.8, r)
+    core = _sstep(0.85, 0.0, d) * _sstep(0.95, 0.15, t)
+    return _rgba(0.5 + 0.5 * core, alpha)
+
+
+def _star(size):
+    """Bright flash: hot core, halo, four long rays and four short diagonal ones."""
+    u, v, r = _uv(size)
+    core = np.exp(-(r / 0.07) ** 2)
+    halo = np.exp(-(r / 0.3) ** 2) * 0.42
+    ray = lambda a, b, w, ln: np.exp(-(b / w) ** 2) * np.clip(1 - np.abs(a) / ln, 0, 1) ** 2.2
+    rays = ray(u, v, 0.022, 1.0) + ray(v, u, 0.022, 1.0)
+    du, dv = (u + v) * 0.7071, (u - v) * 0.7071
+    diag = (ray(du, dv, 0.02, 0.55) + ray(dv, du, 0.02, 0.55)) * 0.5
+    val = core + halo + rays * 0.95 + diag
+    alpha = np.clip(val, 0, 1) * _sstep(1.0, 0.9, r)
+    return _rgba(np.ones_like(r), alpha)
+
+
+def _ring(size, fill_amount=0.0):
+    """Soft ring (at 84 % of the radius); with fill_amount a faint shock disc glows inside it."""
+    u, v, r = _uv(size)
+    ring = np.exp(-((r - 0.84) / 0.05) ** 2)
+    soft = np.exp(-((r - 0.82) / 0.13) ** 2) * 0.35
+    fill = _sstep(0.15, 0.84, r) ** 2 * fill_amount * (r < 0.84)
+    alpha = np.clip(ring + soft + fill, 0, 1) * _sstep(1.0, 0.95, r)
+    return _rgba(np.ones_like(r), alpha)
+
+
+def _glow(size):
+    u, v, r = _uv(size)
+    alpha = np.exp(-(r / 0.45) ** 2) * _sstep(1.0, 0.85, r)
+    return _rgba(np.ones_like(r), alpha)
+
+
+def _chip(size, seed):
+    """A jagged chip of stone / plaster / wood for debris, faceted shading."""
+    rng = random.Random(seed)
+    k = 4
+    img = Image.new("L", (size * k, size * k), 0)
+    d = ImageDraw.Draw(img)
+    n = rng.randint(5, 7)
+    angs = sorted(rng.uniform(0, 2 * math.pi) for _ in range(n))
+    c = size * k / 2
+    pts = [(c + math.cos(a) * c * rng.uniform(0.55, 0.92), c + math.sin(a) * c * rng.uniform(0.45, 0.85))
+           for a in angs]
+    d.polygon(pts, fill=255)
+    mask = np.asarray(img.resize((size, size), Image.LANCZOS)).astype(np.float32) / 255.0
+    u, v, _ = _uv(size)
+    facet = 0.72 + 0.28 * np.sign(np.sin(u * rng.uniform(2, 4) + v * rng.uniform(2, 4) + rng.uniform(0, 6)))
+    shade = np.clip(facet - v * 0.15, 0, 1)
+    return _rgba(shade, mask)
+
+
+def _scorch(size, seed):
+    """Blackened ground left by an explosion: dark centre, ragged edge, a few streaks outwards."""
+    u, v, r = _uv(size)
+    n = _fbm(size, seed, ((4, 0.5), (8, 0.3), (16, 0.2)))
+    ang = np.arctan2(v, u)
+    streak = (np.sin(ang * 9.0 + n * 6.0) * 0.5 + 0.5) ** 4 * 0.1
+    rr = r + (n - 0.5) * 0.45 - streak * r
+    alpha = _sstep(0.95, 0.25, rr) * 0.92 * _sstep(1.0, 0.85, r)
+    shade = 0.55 + 0.45 * n
+    return _rgba(shade, alpha)
+
+
+def particle_textures(out_dir):
+    """Soft, noisy sprites for smoke, flames, flashes, rings, glows, debris and scorch marks."""
+    os.makedirs(out_dir, exist_ok=True)
+    _atlas([_puff(128, 300 + i) for i in range(4)]).save(os.path.join(out_dir, "particle_smoke.png"))
+    _atlas([_flame(128, 320 + i * 5) for i in range(4)]).save(os.path.join(out_dir, "particle_flame.png"))
+    _star(128).save(os.path.join(out_dir, "particle_star.png"))
+    _ring(256).save(os.path.join(out_dir, "particle_ring.png"))
+    _ring(256, 0.22).save(os.path.join(out_dir, "particle_shock.png"))
+    _glow(64).save(os.path.join(out_dir, "particle_glow.png"))
+    _atlas([_chip(32, 340 + i) for i in range(4)]).save(os.path.join(out_dir, "particle_chip.png"))
+    _scorch(128, 350).save(os.path.join(out_dir, "particle_scorch.png"))
+
+
 def write_world_textures(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     cobblestone().save(os.path.join(out_dir, "cobblestone.png"))
@@ -841,6 +993,7 @@ def write_world_textures(out_dir):
     banner_regime().save(os.path.join(out_dir, "banner_regime.png"))
     banner_rebel().save(os.path.join(out_dir, "banner_rebel.png"))
     ui_emblems(out_dir)
+    particle_textures(out_dir)
     concrete().save(os.path.join(out_dir, "concrete.png"))
     gravel().save(os.path.join(out_dir, "gravel.png"))
     for i in range(2):

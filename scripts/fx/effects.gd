@@ -18,7 +18,9 @@ var source: Node
 var _age := 0.0
 var _tick := 0.0
 var _parts: CPUParticles3D
+var _extra: Array[CPUParticles3D] = []   # further layers (embers, smoke) that stop with _parts
 var _light: OmniLight3D
+var _flicker := 0.0
 var _snd: AudioStreamPlayer3D
 
 
@@ -74,8 +76,36 @@ func _grow() -> float:
 func _ready() -> void:
 	match kind:
 		"fire":
-			_parts = _particles(46, 0.9, Vector2(1.2, 1.2), true, [Color(1.0, 0.8, 0.35, 1.0),
-				Color(1.0, 0.32, 0.06, 0.8), Color(0.12, 0.08, 0.08, 0.0)], 1.5, 3.0, Vector3(0, 1.0, 0))
+			# licking flames over the whole pool, hot embers spiralling up and dark smoke above
+			_parts = _particles(46, 0.85, "flame", 1.6, 1.0, 2.6, Vector3(0, 1.4, 0))
+			_parts.emission_sphere_radius = radius * 0.7
+			_parts.spread = 25.0
+			_parts.angle_min = -25.0
+			_parts.angle_max = 25.0
+			_parts.scale_amount_curve = FxAssets.curve([Vector2(0, 0.5), Vector2(0.3, 1.0), Vector2(1, 0.55)])
+			_parts.color_ramp = FxAssets.grad([0.0, 0.15, 0.5, 1.0], [Color(2.2, 1.5, 0.6, 0.0),
+				Color(2.2, 1.25, 0.4, 1.0), Color(1.6, 0.45, 0.1, 0.75), Color(0.3, 0.08, 0.03, 0.0)])
+			_parts.position = Vector3(0, 0.55, 0)
+			var em := _particles(14, 1.4, "spark", 0.05, 1.5, 3.5, Vector3(0, 1.6, 0), 0.45)
+			em.particle_flag_align_y = true
+			em.emission_sphere_radius = radius * 0.6
+			em.tangential_accel_min = -2.0
+			em.tangential_accel_max = 2.0
+			em.lifetime_randomness = 0.5
+			em.color_ramp = FxAssets.grad([0.0, 0.5, 1.0], [Color(3.0, 2.2, 1.2, 1.0), Color(2.2, 0.8, 0.2, 1.0),
+				Color(0.8, 0.2, 0.05, 0.0)])
+			em.position = Vector3(0, 0.5, 0)
+			_extra.append(em)
+			# smoke only starts above the flames (dark puffs in front of them would read as holes)
+			var sm := _particles(12, 2.6, "smoke", 2.4, 1.0, 1.8, Vector3(0.3, 1.0, 0.1))
+			sm.emission_sphere_radius = radius * 0.4
+			sm.spread = 20.0
+			sm.color_ramp = FxAssets.grad([0.0, 0.2, 0.45, 1.0], [Color(0.2, 0.17, 0.15, 0.0),
+				Color(0.2, 0.17, 0.15, 0.0), Color(0.24, 0.22, 0.21, 0.4), Color(0.32, 0.31, 0.3, 0.0)])
+			sm.scale_amount_curve = FxAssets.curve([Vector2(0, 0.5), Vector2(1, 1.8)])
+			sm.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+			sm.position = Vector3(0, 2.6, 0)
+			_extra.append(sm)
 			_light = OmniLight3D.new()
 			_light.light_color = Color(1.0, 0.5, 0.18)
 			_light.light_energy = 2.5
@@ -85,36 +115,40 @@ func _ready() -> void:
 			_snd = Sfx.loop3d(self, "fire_loop", -6.0, 30.0, 5.0)
 		"smoke":
 			smokes.append(self)
-			_parts = _particles(60, 4.5, Vector2(4.5, 4.5), false, [Color(0.62, 0.62, 0.6, 0.0),
-				Color(0.6, 0.6, 0.58, 0.85), Color(0.5, 0.5, 0.5, 0.0)], 0.3, 1.0, Vector3(0, 0.12, 0))
+			_parts = _particles(60, 4.5, "smoke", 4.6, 0.3, 1.0, Vector3(0, 0.12, 0))
+			_parts.color_ramp = FxAssets.grad([0.0, 0.3, 0.75, 1.0], [Color(0.66, 0.66, 0.64, 0.0),
+				Color(0.62, 0.62, 0.6, 0.9), Color(0.58, 0.58, 0.57, 0.7), Color(0.55, 0.55, 0.55, 0.0)])
 		"gas":
 			gases.append(self)
-			_parts = _particles(48, 3.6, Vector2(3.6, 3.6), false, [Color(0.85, 0.9, 0.75, 0.0),
-				Color(0.82, 0.88, 0.7, 0.6), Color(0.75, 0.8, 0.65, 0.0)], 0.3, 1.0, Vector3(0, 0.1, 0))
+			_parts = _particles(48, 3.6, "smoke", 3.7, 0.3, 1.0, Vector3(0, 0.1, 0))
+			_parts.color_ramp = FxAssets.grad([0.0, 0.3, 0.75, 1.0], [Color(0.86, 0.9, 0.72, 0.0),
+				Color(0.8, 0.86, 0.62, 0.7), Color(0.76, 0.82, 0.6, 0.5), Color(0.72, 0.78, 0.6, 0.0)])
+	if kind != "fire":
+		# a cloud: big, slowly turning and swelling puffs, lit from above, sorted back to front
+		_parts.angle_max = 360.0
+		_parts.angular_velocity_min = -10.0
+		_parts.angular_velocity_max = 10.0
+		_parts.scale_amount_curve = FxAssets.curve([Vector2(0, 0.7), Vector2(0.4, 1.0), Vector2(1, 1.2)])
+		_parts.color_initial_ramp = FxAssets.grad([0.0, 1.0], [Color(0.9, 0.9, 0.9), Color(1.05, 1.05, 1.05)])
+		_parts.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
 
 
-func _particles(n: int, life: float, size: Vector2, additive: bool, cols: Array, v0: float, v1: float,
-		grav: Vector3) -> CPUParticles3D:
+## One layer of the effect. tex: "flame", "spark", "smoke" (see FxAssets).
+func _particles(n: int, life: float, tex: String, size: float, v0: float, v1: float, grav: Vector3,
+		length: float = 0.0) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = n
 	p.lifetime = life
-	# smoke and gas start pre-warmed: particles that have not spawned yet would show up as a dark
-	# blot in the middle of the cloud (seen with the Compatibility renderer)
-	p.preprocess = 0.0 if additive else life
-	var q := QuadMesh.new()
-	q.size = size
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if additive:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	# smoke layers start pre-warmed: alpha-blended particles that have not spawned yet would show up
+	# as a dark blot in the middle of the cloud (additive layers don't need it: black adds nothing).
+	# Set before add_child - the emitter takes its first step as it enters the tree.
+	p.preprocess = life if tex == "smoke" else 0.0
+	if tex == "spark":
+		p.mesh = FxAssets.quad("spark", size, length)
 	else:
-		m.albedo_color = _night_tint()   # fire glows by itself; smoke and gas must not glow at night
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = Fx.SOFT
-	q.material = m
-	p.mesh = q
+		p.mesh = FxAssets.quad(tex, size)
+		p.angle_max = 360.0
+		p.anim_offset_max = 1.0
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = radius * 0.8
 	p.direction = Vector3.UP
@@ -124,14 +158,13 @@ func _particles(n: int, life: float, size: Vector2, additive: bool, cols: Array,
 	p.gravity = grav
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.3
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
-	g.colors = PackedColorArray(cols)
-	p.color_ramp = g
-	p.position = Vector3(0, 0.6 if additive else 1.2, 0)
+	p.position = Vector3(0, 0.6 if kind == "fire" else 1.2, 0)
 	p.visibility_aabb = AABB(Vector3(-radius - 4, -2, -radius - 4), Vector3(radius * 2 + 8, 12, radius * 2 + 8))
 	p.add_to_group("quality_particles")
 	p.set_meta("base_amount", n)
+	# sized before it enters the tree: resizing a running emitter can leave a stack of stale quads in
+	# the middle of the cloud (seen in fixed-fps recordings)
+	p.amount = maxi(mini(n, 8), int(n * [0.4, 0.7, 1.0][clampi(Settings.quality, 0, 2)]))
 	add_child(p)
 	return p
 
@@ -151,17 +184,24 @@ func _physics_process(delta: float) -> void:
 	if _age >= duration:
 		if _parts:
 			_parts.emitting = false
+		for p in _extra:
+			p.emitting = false
 		if _light:
 			_light.light_energy = move_toward(_light.light_energy, 0.0, delta * 4.0)
 		if _snd:
 			_snd.volume_db = move_toward(_snd.volume_db, -60.0, delta * 40.0)
-		if _age >= duration + (_parts.lifetime if _parts else 0.5):
+		var linger := _parts.lifetime if _parts else 0.5
+		for p in _extra:
+			linger = maxf(linger, p.lifetime)
+		if _age >= duration + linger:
 			smokes.erase(self)
 			gases.erase(self)
 			queue_free()
 		return
 	if _light:
-		_light.light_energy = randf_range(2.0, 3.0)
+		# flicker: two out-of-step waves plus a little noise, softer than a new random value each frame
+		_flicker += delta
+		_light.light_energy = 2.5 + 0.45 * sin(_flicker * 13.0) * sin(_flicker * 4.7 + 1.3) + randf_range(-0.2, 0.2)
 	_tick -= delta
 	if _tick > 0.0:
 		return

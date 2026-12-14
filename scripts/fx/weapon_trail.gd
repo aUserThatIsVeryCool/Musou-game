@@ -1,13 +1,19 @@
 class_name WeaponTrail
 extends MeshInstance3D
-## Ribbon that follows the blade between two markers while `emitting`.
+## Glowing ribbon that follows the blade between two markers while `emitting`.
+## The blade is sampled once per frame; between samples the ribbon is smoothed with a Catmull-Rom
+## spline (so fast spins stay round even at a low frame rate). Older parts of the ribbon fade out and
+## narrow towards the blade tip; the shader adds a white-hot edge along the tip.
+
+const SUBDIV := 4              # spline points per frame sample
 
 var base_node: Node3D
 var tip_node: Node3D
 var emitting := false
-var lifetime := 0.14
+var lifetime := 0.16
 var color := Color(1.0, 0.55, 0.25)
-var _pts: Array = []
+var taper := 0.7               # how much the ribbon narrows towards its tail (0 = not at all)
+var _pts: Array = []           # [hilt, tip, time] samples, oldest first
 var _im: ImmediateMesh
 
 
@@ -17,43 +23,55 @@ func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_im = ImmediateMesh.new()
 	mesh = _im
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.vertex_color_use_as_albedo = true
-	material_override = mat
+	material_override = FxAssets.mat("trail")
 	extra_cull_margin = 16384.0
 
 
 func _process(_delta: float) -> void:
-	if base_node == null or not is_instance_valid(base_node):
+	if base_node == null or not is_instance_valid(base_node) or tip_node == null or not is_instance_valid(tip_node):
 		return
 	var now := Game.clock()
 	if emitting:
 		var b := base_node.global_position
 		var t := tip_node.global_position
-		if _pts.size() > 0:
-			# add an interpolated sample so fast spins stay smooth
-			var last: Array = _pts[_pts.size() - 1]
-			var mid_b: Vector3 = (last[0] + b) * 0.5
-			var mid_t: Vector3 = ((last[1] - last[0]) + (t - b)) * 0.5
-			mid_t = mid_b + mid_t.normalized() * (t - b).length()
-			_pts.append([mid_b, mid_t, now - 0.004])
-		_pts.append([b, t, now])
+		if _pts.size() > 0 and (_pts[_pts.size() - 1][1] as Vector3).distance_squared_to(t) < 0.0004:
+			_pts[_pts.size() - 1] = [b, t, now]     # the blade barely moved: refresh the newest sample
+		else:
+			_pts.append([b, t, now])
 	while _pts.size() > 0 and now - float(_pts[0][2]) > lifetime:
 		_pts.pop_front()
 	_im.clear_surfaces()
-	if _pts.size() < 2:
+	var n := _pts.size()
+	if n < 2:
 		return
 	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	var n := _pts.size()
-	for i in n:
-		var a := float(i) / float(n - 1)
-		var c := Color(color.r, color.g, color.b, a * a * 0.85)
-		_im.surface_set_color(Color(c.r, c.g, c.b, c.a * 0.25))
-		_im.surface_add_vertex(_pts[i][0])
-		_im.surface_set_color(c)
-		_im.surface_add_vertex(_pts[i][1])
+	for i in n - 1:
+		var p0: Array = _pts[maxi(i - 1, 0)]
+		var p1: Array = _pts[i]
+		var p2: Array = _pts[i + 1]
+		var p3: Array = _pts[mini(i + 2, n - 1)]
+		var len1 := ((p1[1] as Vector3) - (p1[0] as Vector3)).length()
+		var len2 := ((p2[1] as Vector3) - (p2[0] as Vector3)).length()
+		var steps := SUBDIV + (1 if i == n - 2 else 0)
+		for k in steps:
+			var f := float(k) / SUBDIV
+			var b := _catmull(p0[0], p1[0], p2[0], p3[0], f)
+			var t := _catmull(p0[1], p1[1], p2[1], p3[1], f)
+			# keep the blade length: a spline through a fast arc would otherwise cut the corner
+			var blade := t - b
+			if blade.length_squared() > 1e-6:
+				t = b + blade.normalized() * lerpf(len1, len2, f)
+			var age := clampf((now - lerpf(float(p1[2]), float(p2[2]), f)) / lifetime, 0.0, 1.0)
+			b = b.lerp(t, age * taper)
+			var a := (1.0 - age) * (1.0 - age) * 0.9
+			_im.surface_set_color(Color(color.r, color.g, color.b, a))
+			_im.surface_set_uv(Vector2(age, 0.0))
+			_im.surface_add_vertex(b)
+			_im.surface_set_color(Color(color.r, color.g, color.b, a))
+			_im.surface_set_uv(Vector2(age, 1.0))
+			_im.surface_add_vertex(t)
 	_im.surface_end()
+
+
+static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, f: float) -> Vector3:
+	return p1.cubic_interpolate(p2, p0, p3, f)

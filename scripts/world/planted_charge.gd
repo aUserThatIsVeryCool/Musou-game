@@ -15,6 +15,9 @@ var _light: OmniLight3D
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D
 var _snd: AudioStreamPlayer3D
+var _sparks: CPUParticles3D
+var _blink: MeshInstance3D
+var _blink_mat: StandardMaterial3D
 var _t := 0.0
 
 
@@ -47,22 +50,43 @@ func _ready() -> void:
 	_light.omni_range = 4.0
 	_light.position = Vector3(0, 0.8, 0)
 	add_child(_light)
+	# the defuse radius: a soft glowing ring on the ground (the ring texture's ring sits at 84 % radius)
 	_ring = MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = RADIUS - 0.12
-	tm.outer_radius = RADIUS
-	tm.rings = 40
-	tm.ring_segments = 4
-	_ring.mesh = tm
-	_ring_mat = StandardMaterial3D.new()
-	_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_ring.mesh = FxAssets.quad("ground_ring", RADIUS * 2.0 / 0.84, RADIUS * 2.0 / 0.84, true)
+	_ring_mat = (FxAssets.mat("ground_ring") as StandardMaterial3D).duplicate() as StandardMaterial3D
+	_ring_mat.vertex_color_use_as_albedo = false
 	_ring_mat.albedo_color = Color(1.0, 0.5, 0.15, 0.6)
 	_ring.material_override = _ring_mat
-	_ring.scale = Vector3(1, 0.05, 1)
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.position.y = 0.07
 	add_child(_ring)
+	# the lit fuse spitting sparks, and a blinking red glow on the detonator
+	_sparks = CPUParticles3D.new()
+	_sparks.amount = 14
+	_sparks.lifetime = 0.35
+	_sparks.local_coords = false
+	_sparks.mesh = FxAssets.quad("spark", 0.03, 0.24)
+	_sparks.particle_flag_align_y = true
+	_sparks.direction = Vector3.UP
+	_sparks.spread = 60.0
+	_sparks.initial_velocity_min = 2.0
+	_sparks.initial_velocity_max = 5.0
+	_sparks.gravity = Vector3(0, -9.0, 0)
+	_sparks.lifetime_randomness = 0.5
+	_sparks.color_ramp = FxAssets.grad([0.0, 0.4, 1.0], [Color(3.0, 2.4, 1.4, 1.0), Color(2.2, 0.9, 0.3, 1.0),
+		Color(0.9, 0.25, 0.05, 0.0)])
+	_sparks.position = Vector3(0.25, 0.5, 0.15)
+	add_child(_sparks)
+	_blink = MeshInstance3D.new()
+	_blink.mesh = FxAssets.quad("glow", 0.9)
+	_blink_mat = (FxAssets.mat("glow") as StandardMaterial3D).duplicate() as StandardMaterial3D
+	_blink_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_blink_mat.vertex_color_use_as_albedo = false
+	_blink_mat.albedo_color = Color(2.5, 0.3, 0.2, 1.0)
+	_blink.material_override = _blink_mat
+	_blink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_blink.position = Vector3(0, 0.5, 0)
+	add_child(_blink)
 	_snd = Sfx.loop3d(self, "fuse_hiss", -10.0, 18.0, 3.0)
 
 
@@ -70,7 +94,9 @@ func _physics_process(delta: float) -> void:
 	if done or exploded:
 		return
 	_t += delta
-	_light.light_energy = 2.5 if fmod(_t, 0.8) < 0.15 else 0.3
+	var on := fmod(_t, 0.8) < 0.15
+	_light.light_energy = 2.5 if on else 0.3
+	_blink.visible = on
 	var pl := Game.player as Unit
 	if pl and not pl.dead and not Game.cinematic and \
 			Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() < RADIUS:
@@ -87,6 +113,10 @@ func _defuse() -> void:
 	done = true
 	_light.light_color = Color(0.3, 1.0, 0.4)
 	_light.light_energy = 1.0
+	_sparks.emitting = false
+	_blink.visible = true
+	_blink_mat.albedo_color = Color(0.4, 2.0, 0.6, 1.0)
+	Fx.hit_spark(global_position + Vector3(0, 0.5, 0), Color(0.5, 1.0, 0.6), false)
 	if _snd:
 		_snd.stop()
 	Sfx.play("ui_confirm", null, -4.0, 0.9, 0.0)
