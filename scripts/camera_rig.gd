@@ -17,7 +17,7 @@ var _punch := 0.0          # 0..1 zoom-in punch (officer kills), runs in real ti
 var _punch_hold := 0.0
 var _punch_fov := 0.0
 var _punch_dist := 0.0
-var _last_us := 0
+var _last_t := -1.0
 
 
 func _ready() -> void:
@@ -71,9 +71,9 @@ func _process(delta: float) -> void:
 	global_position = global_position.lerp(goal, 1.0 - exp(-14.0 * delta))
 	rotation = Vector3(pitch, yaw, 0.0)
 	# zoom and fov ease in real time, so a slow-motion zoom-in still reads
-	var now := Time.get_ticks_usec()
-	var rdt := clampf((now - _last_us) / 1000000.0, 0.0, 0.1) if _last_us > 0 else delta
-	_last_us = now
+	var now := Game.clock()
+	var rdt := clampf(now - _last_t, 0.0, 0.1) if _last_t >= 0.0 else delta
+	_last_t = now
 	if _punch_hold > 0.0:
 		_punch_hold -= rdt
 		_punch = move_toward(_punch, 1.0, rdt * 7.0)

@@ -30,7 +30,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if base_node == null or not is_instance_valid(base_node):
 		return
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := Game.clock()
 	if emitting:
 		var b := base_node.global_position
 		var t := tip_node.global_position

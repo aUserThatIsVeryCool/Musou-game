@@ -62,7 +62,7 @@ func stream(sound: String) -> AudioStream:
 ## same sound dozens of times in one frame when many enemies are hit at once.
 func play(sound: String, pos = null, volume_db: float = 0.0, pitch: float = 1.0, pitch_rand: float = 0.08,
 		min_gap: float = 0.035) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := Game.clock()
 	if now - float(_last.get(sound, -10.0)) < min_gap:
 		return
 	_last[sound] = now

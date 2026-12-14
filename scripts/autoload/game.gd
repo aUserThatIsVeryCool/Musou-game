@@ -52,12 +52,34 @@ var _combo_timer := 0.0
 var _tokens: Dictionary = {}
 var _models: Dictionary = {}
 var _hitstop_serial := 0
-var _slowmo_until := 0
+var _slowmo_until := 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
+	_movie = not Engine.get_write_movie_path().is_empty()
+	process_priority = -1000   # the clock ticks before anything reads it
+
+
+# --- clock -------------------------------------------------------------------------------
+
+var _movie := false
+var _movie_clock := 0.0
+
+
+## Seconds of unscaled time, for effects that must ignore slow motion (trails, zoom punches, sound
+## spacing). Normally the wall clock; while recording a video (Movie Maker mode) every frame takes
+## much longer than it lasts in the video, so the clock follows the recorded frames instead.
+func clock() -> float:
+	if _movie:
+		return _movie_clock
+	return Time.get_ticks_usec() / 1000000.0
+
+
+func _process(delta: float) -> void:
+	if _movie:
+		_movie_clock += delta / maxf(Engine.time_scale, 0.001)
 
 
 func reset() -> void:
@@ -282,7 +304,7 @@ func shake(amount: float) -> void:
 func slowmo(scale: float, duration: float) -> void:
 	_hitstop_serial += 1
 	var serial := _hitstop_serial
-	_slowmo_until = Time.get_ticks_msec() + int(duration * 1000.0)
+	_slowmo_until = clock() + duration
 	Engine.time_scale = scale
 	await get_tree().create_timer(duration * 0.7, true, false, true).timeout
 	var steps := 6
@@ -297,7 +319,7 @@ func slowmo(scale: float, duration: float) -> void:
 
 ## Briefly slows time to sell heavy impacts.
 func hitstop(duration: float = 0.06, scale: float = 0.05) -> void:
-	if Time.get_ticks_msec() < _slowmo_until:
+	if clock() < _slowmo_until:
 		return  # a slow-motion moment is already playing
 	_hitstop_serial += 1
 	var serial := _hitstop_serial

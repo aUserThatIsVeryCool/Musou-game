@@ -87,8 +87,8 @@ func _look(pos: Vector3, at: Vector3) -> void:
 ## Real seconds since the last call, capped so a long frame (e.g. shaders compiling when the crowd
 ## first appears) doesn't swallow half a shot.
 static func _step(clock: Array) -> float:
-	var now := Time.get_ticks_usec()
-	var dt := clampf((now - int(clock[0])) / 1000000.0, 0.0, 1.0 / 15.0)
+	var now := Game.clock()
+	var dt := clampf(now - float(clock[0]), 0.0, 1.0 / 15.0)
 	clock[0] = now
 	return dt
 
@@ -96,7 +96,7 @@ static func _step(clock: Array) -> float:
 ## Waits `sec` seconds; returns true if the player skipped.
 func _wait(sec: float) -> bool:
 	var t := 0.0
-	var clock := [Time.get_ticks_usec()]
+	var clock := [Game.clock()]
 	while t < sec:
 		if _skipped or not is_inside_tree():
 			return true
@@ -110,7 +110,7 @@ func _wait(sec: float) -> bool:
 func _shot(dur: float, f: Callable, events: Dictionary = {}) -> bool:
 	var el := 0.0
 	var fired := {}
-	var clock := [Time.get_ticks_usec()]
+	var clock := [Game.clock()]
 	while is_inside_tree():
 		var t := clampf(el / dur, 0.0, 1.0)
 		var pl: Array = f.call(t)

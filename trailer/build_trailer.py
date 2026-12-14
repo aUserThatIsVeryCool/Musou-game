@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Edits the game trailer from the takes filmed by tools/trailer.gd.
+
+    python3 trailer/build_trailer.py <takes_dir> <work_dir> <out.mp4>
+
+<takes_dir> holds <take>.avi and <take>.json for the takes kaldor, foundry, prison and radio (see the
+header of tools/trailer.gd). The edit (which shot plays when), the title cards, the music and the sound
+hits are all in edit.py next to this file. Needs ffmpeg/ffprobe and Pillow."""
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import edit      # noqa: E402  (the edit decision list)
+import titles    # noqa: E402
+
+FPS = 30
+W, H = 1920, 1080
+GRADE = "eq=contrast=1.07:saturation=1.12:gamma=0.98,vignette=angle=PI/5:mode=forward"
+
+
+def run(cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(" ".join(cmd))
+        print(r.stderr[-3000:])
+        raise SystemExit("ffmpeg failed")
+    return r.stdout
+
+
+class Takes:
+    def __init__(self, d):
+        self.d = d
+        self.meta = {}
+        self.offset = {}
+        self.frames = {}
+
+    def load(self, take):
+        if take in self.meta:
+            return
+        m = json.load(open(os.path.join(self.d, take + ".json")))
+        avi = os.path.join(self.d, take + ".avi")
+        n = int(run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
+                     "stream=nb_read_packets", "-of", "csv=p=0", avi]).strip())
+        self.meta[take] = {s["name"]: s for s in m["shots"]}
+        self.offset[take] = m["final_frame"] - n
+        self.frames[take] = n
+
+    def span(self, take, shot, t0, dur):
+        """First video frame and frame count of `dur` seconds starting `t0` seconds into the shot."""
+        self.load(take)
+        s = self.meta[take][shot]
+        a = s["start"] - self.offset[take]
+        b = s["end"] - self.offset[take]
+        if t0 < 0:                       # negative: counted back from the end of the shot
+            t0 = max(0.0, (b - a) / FPS + t0 - dur)
+        start = a + round(t0 * FPS)
+        n = round(dur * FPS)
+        if start + n > b:
+            print(f"  ! {take}/{shot}: wanted {t0:.2f}+{dur:.2f}s, shot has {(b - a) / FPS:.2f}s - clamped")
+            start = max(a, b - n)
+            n = min(n, b - a)
+        return start, n
+
+
+def render_segment(tk, seg, i, work):
+    """One piece of the edit -> seg_i.mp4 (video) + seg_i.wav (the game's sound), exact frame count."""
+    n = round(seg["dur"] * FPS)
+    v = os.path.join(work, f"seg_{i:03d}.mp4")
+    a = os.path.join(work, f"seg_{i:03d}.wav")
+    vf = []
+    if seg["kind"] == "black":
+        run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={FPS}",
+             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-frames:v", str(n), "-t", f"{n / FPS:.4f}",
+             "-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p", "-an", v])
+        run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+             "-t", f"{n / FPS:.4f}", a])
+        return v, a, n
+    start, n = tk.span(seg["take"], seg["shot"], seg.get("at", 0.0), seg["dur"])
+    avi = os.path.join(tk.d, seg["take"] + ".avi")
+    vf.append(f"trim=start_frame={start}:end_frame={start + n},setpts=PTS-STARTPTS")
+    vf.append(f"scale={W}:{H}:flags=lanczos,setsar=1,fps={FPS}")
+    if seg.get("zoom"):
+        z = seg["zoom"]   # slow push-in, e.g. 1.06 = 6 % over the segment
+        vf.append(f"zoompan=z='1+({z}-1)*on/{n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}")
+    vf.append(GRADE)
+    d = n / FPS
+    if seg.get("fade_in"):
+        vf.append(f"fade=in:st=0:d={seg['fade_in']}")
+    if seg.get("flash"):
+        vf.append(f"fade=in:st=0:d={seg['flash']}:color=white")
+    if seg.get("fade_out"):
+        vf.append(f"fade=out:st={d - seg['fade_out']:.3f}:d={seg['fade_out']}")
+    run(["ffmpeg", "-y", "-v", "error", "-i", avi, "-vf", ",".join(vf), "-frames:v", str(n), "-an",
+         "-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p", v])
+    t0, t1 = start / FPS, (start + n) / FPS
+    af = [f"atrim=start={t0:.4f}:end={t1:.4f},asetpts=PTS-STARTPTS", "aresample=48000",
+          f"apad=whole_dur={d:.4f}", f"atrim=end={d:.4f}"]
+    if seg.get("game_db") is not None:
+        af.append(f"volume={seg['game_db']}dB")
+    af.append("afade=in:st=0:d=0.03")
+    af.append(f"afade=out:st={max(0.0, d - 0.04):.4f}:d=0.04")
+    run(["ffmpeg", "-y", "-v", "error", "-i", avi, "-af", ",".join(af), "-ac", "2", "-ar", "48000", a])
+    return v, a, n
+
+
+def build(takes_dir, work, out):
+    os.makedirs(work, exist_ok=True)
+    tk = Takes(takes_dir)
+    segs = edit.SEGMENTS
+    # timeline: where every segment starts
+    t = 0.0
+    starts = {}
+    for i, s in enumerate(segs):
+        s["start"] = t
+        if s.get("label"):
+            starts[s["label"]] = t
+        t += round(s["dur"] * FPS) / FPS
+    total = t
+    print(f"edit: {len(segs)} segments, {total:.2f} s")
+    vids, auds = [], []
+    for i, s in enumerate(segs):
+        v, a, n = render_segment(tk, s, i, work)
+        vids.append(v)
+        auds.append(a)
+        print(f"  {i:2d} {s['start']:6.2f}s {s['kind']:5s} {s.get('take', ''):8s} {s.get('shot', ''):14s} {n} frames")
+    lst = os.path.join(work, "video.txt")
+    with open(lst, "w") as f:
+        f.writelines(f"file '{v}'\n" for v in vids)
+    video = os.path.join(work, "video.mp4")
+    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", video])
+    lst = os.path.join(work, "audio.txt")
+    with open(lst, "w") as f:
+        f.writelines(f"file '{a}'\n" for a in auds)
+    game = os.path.join(work, "game.wav")
+    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "pcm_s16le", game])
+
+    def at(ref):
+        """A time on the timeline: a number, or "label+seconds"."""
+        if isinstance(ref, (int, float)):
+            return float(ref)
+        lab, _, off = ref.partition("+")
+        return starts[lab] + (float(off) if off else 0.0)
+
+    # title cards: transparent PNGs laid over the picture with fades
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", video]
+    fc = []
+    last = "0:v"
+    for i, c in enumerate(edit.TITLES):
+        png = os.path.join(work, f"title_{i:02d}.png")
+        c["make"]().save(png)
+        t0 = at(c["at"])
+        dur = c["dur"]
+        fi, fo = c.get("fade_in", 0.35), c.get("fade_out", 0.4)
+        cmd += ["-loop", "1", "-t", f"{dur:.3f}", "-i", png]
+        fc.append(f"[{i + 1}:v]format=rgba,fade=in:st=0:d={fi}:alpha=1,fade=out:st={dur - fo:.3f}:d={fo}:alpha=1,"
+                  f"setpts=PTS+{t0:.3f}/TB[t{i}]")
+        fc.append(f"[{last}][t{i}]overlay=0:0:eof_action=pass:enable='between(t,{t0:.3f},{t0 + dur:.3f})'[v{i}]")
+        last = f"v{i}"
+    titled = os.path.join(work, "titled.mp4")
+    if fc:
+        cmd += ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-c:v", "libx264", "-preset", "slow",
+                "-crf", "14", "-pix_fmt", "yuv420p", titled]
+        run(cmd)
+    else:
+        titled = video
+
+    # sound: music + the game's own sound + trailer hits, then loudness to -14 LUFS
+    cmd = ["ffmpeg", "-y", "-v", "error"]
+    fc = []
+    mix = []
+    idx = 0
+    m = edit.MUSIC
+    cmd += ["-i", os.path.join(HERE, "audio", m["file"])]
+    mt0 = at(m.get("at", 0.0))
+    fc.append(f"[{idx}:a]atrim=start={m.get('from', 0.0)},asetpts=PTS-STARTPTS,volume={m.get('db', 0)}dB,"
+              f"adelay={int(mt0 * 1000)}:all=1,afade=out:st={at(m['fade_at']):.3f}:d={m.get('fade', 2.0)}[mus]")
+    mix.append("[mus]")
+    idx += 1
+    cmd += ["-i", game]
+    vol = edit.GAME_DB_DEFAULT
+    expr = str(vol)
+    for (a_, b_, db) in reversed(edit.GAME_DB):
+        expr = f"if(between(t,{at(a_):.3f},{at(b_):.3f}),{db},{expr})"
+    fc.append(f"[{idx}:a]volume='pow(10,({expr})/20)':eval=frame[game]")
+    mix.append("[game]")
+    idx += 1
+    for j, (when, name, db) in enumerate(edit.SFX):
+        cmd += ["-i", os.path.join(HERE, "audio", name)]
+        ms = int(at(when) * 1000)
+        fc.append(f"[{idx}:a]aresample=48000,volume={db}dB,adelay={ms}:all=1[s{j}]")
+        mix.append(f"[s{j}]")
+        idx += 1
+    fc.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=longest,"
+              f"atrim=end={total:.3f},afade=out:st={total - 1.5:.3f}:d=1.5,"
+              f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+    mixwav = os.path.join(work, "mix.wav")
+    cmd += ["-filter_complex", ";".join(fc), "-map", "[aout]", "-ac", "2", mixwav]
+    run(cmd)
+    run(["ffmpeg", "-y", "-v", "error", "-i", titled, "-i", mixwav, "-map", "0:v", "-map", "1:a",
+         "-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+         "-c:a", "aac", "-b:a", "192k", "-shortest", out])
+    print("wrote", out, f"({os.path.getsize(out) / 1e6:.1f} MB, {total:.1f} s)")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        raise SystemExit(__doc__)
+    build(*sys.argv[1:])

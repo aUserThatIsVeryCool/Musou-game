@@ -655,7 +655,7 @@ var _crit_t := 0.0
 
 ## Critical hit: a flash of slow motion (once per swing), a sharp ring and shake.
 func _crit_feedback() -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := Game.clock()
 	Sfx.play("clang", global_position + forward() * 1.5 + Vector3(0, 1.2, 0), -2.0, 1.5, 0.05, 0.1)
 	Sfx.play("hit_heavy", global_position + forward() * 1.5 + Vector3(0, 1.0, 0), 0.0, 1.25, 0.05, 0.1)
 	Game.shake(0.35)
@@ -750,7 +750,7 @@ var _finisher_t := -100.0
 
 ## The hero has struck down an officer: a moment of slow motion and a zoom in.
 func officer_finisher(_e: Node3D) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := Game.clock()
 	if attack_name == "musou" or now - _finisher_t < 6.0 or dead:
 		return
 	_finisher_t = now

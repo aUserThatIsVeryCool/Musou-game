@@ -7,3 +7,6 @@ export_presets.cfg
 # Python
 __pycache__/
 *.pyc
+
+# Local render overrides (tools/trailer.gd)
+override.cfg

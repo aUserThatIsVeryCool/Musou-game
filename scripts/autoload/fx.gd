@@ -83,7 +83,7 @@ func damage_number(pos: Vector3, amount: float, crit: bool = false) -> void:
 	l.font_size = 56 if crit else 40
 	l.visible = true
 	# numbers that pop up on the same spot in quick succession stack upwards instead of overlapping
-	var now := Time.get_ticks_msec()
+	var now := int(Game.clock() * 1000.0)
 	var stack := 0
 	var keep: Array = []
 	for r in _recent_numbers:
