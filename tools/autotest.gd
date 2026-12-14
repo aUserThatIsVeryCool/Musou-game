@@ -21,6 +21,7 @@ var ally_test := false
 var tower_test := false
 var touch_test := false
 var photo_test := false
+var danger_test := false
 var stage := "kaldor"
 
 
@@ -36,6 +37,7 @@ func _ready() -> void:
 	tower_test = "towertest" in args
 	touch_test = "touch" in args
 	photo_test = "phototest" in args
+	danger_test = "dangertest" in args
 	if touch_test:
 		Settings.touch_controls = 1
 	cine = "cine" in args or cine_only or intro_only
@@ -193,6 +195,9 @@ func _run() -> void:
 		return
 	if photo_test:
 		await _run_photo_test()
+		return
+	if danger_test:
+		await _run_danger_test()
 		return
 	if stage != "kaldor":
 		await _run_stage()
@@ -826,6 +831,53 @@ func _run_tower_test() -> void:
 	var path: PackedVector2Array = lv.astar.get_point_path(lv.world_to_cell(from), lv.world_to_cell(to))
 	log_line("towertest: nav path through the old footprint: %d points" % path.size())
 	log_line("towertest done")
+	get_tree().quit()
+
+
+## Screenshots of the red warning (an officer's swing, a slam with its ground ring), the guard and a level up.
+func _run_danger_test() -> void:
+	var pl := Game.player as Player
+	teleport(Vector3(0, 0, 60), 0.0)
+	await wait(1.0)
+	for e in Game.units_near(pl.global_position, 30.0, Game.TEAM_REGIME):
+		kill(e)
+	var spawn := func(k: int, at: Vector3) -> Enemy:
+		var e := Enemy.new().configure(k)
+		e.position = at
+		battle.units_root.add_child(e)
+		e.max_hp = 99999.0
+		e.hp = e.max_hp
+		return e
+	var off: Enemy = spawn.call(Enemy.Kind.OFFICER, pl.global_position + Vector3(-0.8, 0, -2.6))
+	var duel: Enemy = spawn.call(Enemy.Kind.DUELIST, pl.global_position + Vector3(3.5, 0, -2.5))
+	for i in 6:
+		spawn.call(Enemy.Kind.GRUNT, pl.global_position + Vector3(randf_range(-7, 7), 0, randf_range(-9, -4)))
+	await wait(0.4)
+	for e in [off, duel]:
+		e.cooldown = 99.0
+		e.target = pl
+	battle.cam.yaw = 0.0
+	pl.face_now(pl.flat_to(off.global_position))
+	await wait(0.6)
+	Input.action_press("guard")
+	await wait(0.4)
+	await shot("guard")
+	off.face_now(off.flat_to(pl.global_position))
+	off.start_attack("attack")
+	off.mark_unblockable(0.6, 3.6, 0.7)
+	duel.face_now(duel.flat_to(pl.global_position))
+	duel.start_attack("attack2")
+	duel.mark_unblockable(0.6)
+	var lead := float(off.attack_hits[0]) / off.attack_speed - 0.6
+	await wait(maxf(lead, 0.0) + 0.12)
+	await shot("red_flash")
+	await wait(0.2)
+	await shot("red_flash_late")
+	Input.action_release("guard")
+	await wait(2.0)
+	pl.gain_xp(Progression.xp_at(pl.level + 1) - Campaign.fighter_xp(pl.char_id))
+	await wait(0.35)
+	await shot("level_up")
 	get_tree().quit()
 
 

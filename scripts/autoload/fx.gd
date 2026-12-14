@@ -698,7 +698,10 @@ class DangerMark extends Node3D:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 			m.albedo_texture = FxAssets.tex(tex)
-			m.albedo_color = FxAssets.hdr(RED, 2.2)
+			var energy := {"star": 2.4, "glow": 1.3, "ring": 1.6, "shock": 0.55}.get(tex, 1.5) as float
+			m.albedo_color = FxAssets.hdr(RED, energy)
+			if tex == "shock":
+				m.albedo_color.a = 0.5   # the filling disc stays see-through: the fight must show through it
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m.disable_receive_shadows = true
 			m.disable_fog = true
@@ -723,8 +726,8 @@ class DangerMark extends Node3D:
 		return mi
 
 	func _ready() -> void:
-		_glow = _quad(_mat("glow", false), 1.9, false)
-		_star = _quad(_mat("star", false), 1.6, false)
+		_glow = _quad(_mat("glow", false), 1.2, false)
+		_star = _quad(_mat("star", false), 1.35, false)
 		add_child(_glow)
 		add_child(_star)
 		if ring_r > 0.0:
