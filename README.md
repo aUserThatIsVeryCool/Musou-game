@@ -9,6 +9,14 @@ soldiers, liberate the city's outposts, storm the Ministry of Order and bring do
 
 All characters, places and organizations are fictional.
 
+| | |
+|---|---|
+| ![Main menu](docs/screenshots/main_menu.jpg) | ![Fighting in Unity Plaza](docs/screenshots/plaza_fight.jpg) |
+| ![Fury attack](docs/screenshots/fury_attack.jpg) | ![The Ministry gate](docs/screenshots/ministry_gate.jpg) |
+
+*Screenshots from the automated test, rendered in software (compatibility renderer). On a real GPU the game
+uses the Forward+ renderer with shadows, glow and ambient occlusion.*
+
 ## How to play
 
 1. Install [Godot 4.8](https://godotengine.org/download) (standard build, no C# needed).

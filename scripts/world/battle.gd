@@ -309,6 +309,8 @@ func _set_objective() -> void:
 
 func _on_outpost_captured(_o: Outpost) -> void:
 	captured += 1
+	if ended:
+		return
 	_set_objective()
 	for i in 3:
 		var a := Ally.new()
@@ -328,6 +330,8 @@ func _open_ministry() -> void:
 	phase = Phase.MINISTRY
 	_set_objective()
 	await get_tree().create_timer(2.0, false).timeout
+	if ended:
+		return
 	Sfx.play("alarm", null, -4.0, 0.9, 0.0)
 	Game.say("All outposts have fallen! The workers have seized the gate machinery!", Game.COL_GOLD)
 	level.open_gate()
@@ -344,6 +348,8 @@ func _open_ministry() -> void:
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.died.connect(_on_boss_died)
 	await get_tree().create_timer(2.5, false).timeout
+	if ended:
+		return
 	Game.say("Vorn: \"So the rats crawl to my door. Come, then - I will end this myself.\"", Game.COL_BAD)
 
 

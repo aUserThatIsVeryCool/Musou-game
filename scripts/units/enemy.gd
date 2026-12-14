@@ -95,7 +95,7 @@ func _ready() -> void:
 
 
 func max_attackers() -> int:
-	return 3 + int(Game.difficulty) if target == Game.player else 2
+	return 2 + int(round(Game.difficulty)) if target == Game.player else 2
 
 
 # --- AI ---------------------------------------------------------------------------------------
@@ -267,7 +267,7 @@ func _start_melee(to: Vector3) -> void:
 		Kind.OFFICER:
 			cooldown = randf_range(0.6, 1.5)
 		_:
-			cooldown = randf_range(1.8, 3.6)
+			cooldown = randf_range(2.2, 4.2)
 
 
 func _rifle(d: float, to: Vector3, delta: float) -> void:

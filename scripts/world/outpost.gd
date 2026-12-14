@@ -108,6 +108,8 @@ func _physics_process(delta: float) -> void:
 
 func _on_unit_died(u: Unit) -> void:
 	garrison.erase(u)
+	if Game.battle and Game.battle.ended:
+		return
 	if u == commander:
 		_liberate()
 		return

@@ -278,7 +278,7 @@ func bind(b: Node) -> void:
 	minimap.battle = b
 	for o in b.outposts:
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 12)
 		var l := make_label("", 15, Color.WHITE, 4)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
