@@ -56,6 +56,8 @@ var _blocks_open := 0
 var alarms := 0
 var ilya: Ally
 var _ilya_state := 0           # 0 locked up, 1 free, 2 fallen
+var _ilya_hp_seen := 0.0
+var _ilya_calm := 0.0          # seconds since Ilya last lost health
 var _ev := 0.0
 var _alarm_t := 0.0
 var roadblocks: Array = []     # the officer of each roadblock once he has come forward (null before / once down)
@@ -302,7 +304,7 @@ func _free_ilya(at: Vector3) -> void:
 	ilya.model_name = "rebel_a"
 	ilya.display_name = "Ilya Sorn"
 	ilya.named = true
-	ilya.max_hp = 1100.0
+	ilya.max_hp = 1600.0
 	ilya.damage = 30.0
 	ilya.position = at
 	units_root.add_child(ilya)
@@ -480,6 +482,16 @@ func _on_player_died(u: Unit) -> void:
 	super._on_player_died(u)
 
 
+## Ilya catches his breath between fights: after 6 s without a wound he slowly recovers (the breakout is long).
+func _ilya_mend(dt: float) -> void:
+	if _ilya_state != 1 or not is_instance_valid(ilya) or ilya.dead:
+		return
+	_ilya_calm = 0.0 if ilya.hp < _ilya_hp_seen - 0.5 else _ilya_calm + dt
+	if _ilya_calm > 6.0 and ilya.hp < ilya.max_hp:
+		ilya.hp = minf(ilya.max_hp, ilya.hp + ilya.max_hp * 0.03 * dt)
+	_ilya_hp_seen = ilya.hp
+
+
 func _stage_tick(delta: float) -> void:
 	_alarm_t -= delta
 	_ev -= delta
@@ -490,6 +502,7 @@ func _stage_tick(delta: float) -> void:
 		_check_lights()
 	elif phase == Phase.BREAKOUT:
 		_breakout_tick(0.4)
+	_ilya_mend(0.4)
 	bonus[0][1] = alarms <= 1
 	var speakers_up := 0
 	for sp in level.speakers:
