@@ -26,30 +26,24 @@ HIDE = 0.001  # scale of an item bone while the item is not in use
 
 def bare_hand(b: Body, s, glove, skin, ar=1.0):
     """Fist like Body.hand, but with a fingerless glove: leather back, bare fingers and thumb."""
-    sx = 1 if s == "L" else -1
-    hd = b.P(f"hand_{s}") / b.s
-    J = f"hand_{s}"
-    k = 0.82 + 0.18 * ar
-    H = lambda x, y, z: hd + v3(sx * x * k, y * k, z * k)
-    b.rbox(H(0.006, -0.036, 0.002), (0.046 * k, 0.074 * k, 0.08 * k), glove, J, bevel=0.015 * k)
-    b.capsule(H(-0.002, -0.074, -0.03), H(-0.002, -0.074, 0.034), 0.024 * k, 0.025 * k, skin, J, sides=6, rings=1)
-    b.capsule(H(0.004, -0.06, -0.032), H(0.004, -0.06, 0.036), 0.0245 * k, 0.0255 * k, glove, J, sides=6, rings=1)
-    b.capsule(H(-0.025, -0.026, 0.024), H(-0.021, -0.056, 0.047), 0.0135 * k, 0.0115 * k, skin, J, sides=5, rings=1)
+    b.fist(s, glove, skin, skin, ar)
 
 
 def ring_at(b: Body, joint_a, joint_b, t, r, h, color, joint, sides=8, mat="cloth"):
-    """Band around the segment joint_a -> joint_b at fraction t."""
+    """Band around the segment joint_a -> joint_b at fraction t, with rounded edges."""
     p0, p1 = b.P(joint_a) / b.s, b.P(joint_b) / b.s
     ax = p1 - p0
-    b.lathe(p0 + ax * t, ax, [(r - 0.004, -0.002), (r, 0.0), (r, h), (r - 0.004, h + 0.002)], color, joint,
-            mat, sides=sides, caps=False, crease=40)
+    e = min(0.003, h * 0.3)
+    b.revolve(p0 + ax * t, ax, [(r - 0.004, -0.002), (r - 0.0005, e * 0.3), (r, e), (r, h - e), (r - 0.0005, h - e * 0.3),
+                                (r - 0.004, h + 0.002)], color, joint, mat, segs=max(sides, b.res("arm")))
 
 
 def bottle(b: Body, base, axis, joint, glass="dark_green", wick="cream", h=0.15, r=0.026):
     ax = normalize(v3(axis))
-    b.lathe(base, ax, [(0.0, 0.0), (r, 0.01), (r, h * 0.58), (r * 0.4, h * 0.8), (r * 0.42, h)], glass, joint,
-            "metal", sides=6, caps=False, crease=40)
-    b.lathe(base + ax * h, ax, [(r * 0.36, 0.0), (r * 0.5, 0.012), (0.0, 0.034)], wick, joint, sides=5, caps=False)
+    b.revolve(base, ax, [(0.0, 0.0), (r * 0.85, 0.002), (r, 0.012), (r, h * 0.55), (r * 0.8, h * 0.68),
+                         (r * 0.42, h * 0.8), (r * 0.42, h)], glass, joint, "metal", segs=10)
+    b.revolve(base + ax * h, ax, [(r * 0.36, 0.0), (r * 0.5, 0.012), (r * 0.3, 0.028), (0.0, 0.034)], wick, joint,
+              segs=8)
 
 
 def pose_frames(sk, pose):
@@ -90,9 +84,11 @@ def gauntlet(b: Body, s, color, rim, ar, t0=0.45, flare=1.25):
     L = float(np.linalg.norm(ax))
     r0 = prof_r(FOREARM, t0) * ar
     r1 = prof_r(FOREARM, 1.0) * ar
-    b.lathe(fa + ax * t0, ax, [(r0 * flare + 0.006, -0.01), (r0 * flare + 0.012, 0.0), (r0 * 1.04 + 0.006, L * 0.25),
-                               (r1 * 1.1 + 0.006, L * (1 - t0) + 0.01), (r1 * 1.0, L * (1 - t0) + 0.02)], color,
-            f"forearm_{s}", sides=9, caps=False, colors=[rim, color, color, color])
+    b.revolve(fa + ax * t0, ax, [(r0 * flare + 0.002, -0.012), (r0 * flare + 0.01, -0.006),
+                                 (r0 * flare + 0.012, 0.0), (r0 * 1.12 + 0.008, L * 0.12),
+                                 (r0 * 1.04 + 0.006, L * 0.25), (r1 * 1.1 + 0.006, L * (1 - t0) + 0.01),
+                                 (r1 * 1.0, L * (1 - t0) + 0.02)], color, f"forearm_{s}",
+              segs=b.res("arm") + 2, colors=[rim, rim, color, color, color, color])
 
 
 # ---------------------------------------------------------------------------
@@ -108,32 +104,33 @@ def machete(b: Body, joint="weapon", tassel=None):
     o = b.P(joint) / b.s
     W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
     Z = (0, 0, 1)
-    b.lathe(W(-0.098), Z, [(0.0, 0.0), (0.016, 0.004), (0.021, 0.018), (0.017, 0.03)], "steel_dark",
-            joint, "metal", sides=6, caps=False, crease=40)
-    wrap(b, o, -0.07, 0.062, 0.0185, "leather", step=0.033, joint=joint, sides=6)
-    collar(b, o, 0.064, 0.021, 0.022, "gold_dark", joint=joint, sides=6)
+    b.revolve(W(-0.098), Z, [(0.0, 0.0), (0.012, 0.002), (0.019, 0.008), (0.021, 0.018), (0.017, 0.03)],
+              "steel_dark", joint, "metal", segs=10)
+    wrap(b, o, -0.07, 0.062, 0.0185, "leather", step=0.033, joint=joint, sides=10)
+    collar(b, o, 0.064, 0.021, 0.022, "gold_dark", joint=joint, sides=10)
     st = [(0.084, -0.016, 0.013, 0.0068), (0.11, -0.022, 0.016, 0.0066), (0.26, -0.029, 0.017, 0.006),
           (0.42, -0.036, 0.017, 0.0055), (0.51, -0.04, 0.0155, 0.005), (0.565, -0.033, 0.012, 0.0045)]
     rings = [place(o, t, blade_sec(e, bk, th, back_th=0.55), u=(0, 1, 0), v=(1, 0, 0)) for t, e, bk, th in st]
-    rings.append([W(0.6, 0, 0.007)] * 5)
+    rings.append([W(0.6, 0, 0.007)] * len(rings[0]))
     b.loft(rings, "steel", joint, "metal", smooth=False, cap0=True)
     for sx in (1, -1):  # darker forged flats along the spine
         b.seg(W(0.1, sx * 0.0028, 0.008), W(0.5, sx * 0.0024, 0.009), 0.009, 0.002, "steel_dark", joint,
               out=(sx, 0, 0), mat="metal")
     if tassel:  # rag knotted through the pommel
-        b.ball(W(-0.1, 0, -0.012), (0.014, 0.016, 0.014), tassel, joint, rings=2, segs=6)
-        b.seg(W(-0.1, 0, -0.016), W(-0.17, 0.004, -0.05), 0.022, 0.006, tassel, joint, out=(1, 0, 0),
-              taper=(0.6, 1.0))
+        b.ball(W(-0.1, 0, -0.012), (0.014, 0.016, 0.014), tassel, joint, rings=4, segs=8)
+        b.strap([W(-0.1, 0, -0.016), W(-0.135, 0.002, -0.03), W(-0.17, 0.004, -0.05)], 0.022, 0.006, tassel, joint,
+                outs=[(1, 0, 0)], widths=[0.014, 0.022, 0.02])
 
 
 def satchel_charge(b: Body, c, R, joint, k=1.0):
     """Canvas-wrapped demolition charge with a carrying strap and a fuse cord (c = centre, R = frame)."""
-    b.rbox(c, (0.15 * k, 0.1 * k, 0.07 * k), "khaki", joint, bevel=0.016 * k, rot=R)
-    for dx in (-0.045, 0.045):
-        b.box(c + R @ v3(dx * k, 0, 0), (0.016 * k, 0.104 * k, 0.074 * k), "brown_dark", joint, rot=R)
+    b.rbox(c, (0.15 * k, 0.1 * k, 0.07 * k), "khaki", joint, bevel=0.024 * k, rot=R)
+    for dx in (-0.045, 0.045):  # binding straps
+        b.rbox(c + R @ v3(dx * k, 0, 0), (0.016 * k, 0.104 * k, 0.074 * k), "brown_dark", joint, bevel=0.006 * k,
+               rot=R)
     b.tube(c + R @ v3(0.05 * k, 0.05 * k, 0.0), c + R @ v3(0.07 * k, 0.075 * k, 0.02 * k), 0.005, 0.004, "black",
-           joint, sides=4)
-    b.ball(c + R @ v3(0.07 * k, 0.078 * k, 0.02 * k), 0.008, "red", joint, rings=2, segs=5)
+           joint, sides=6)
+    b.ball(c + R @ v3(0.07 * k, 0.078 * k, 0.02 * k), 0.008, "red", joint, rings=3, segs=6)
 
 
 def bob_hair(b: Body, color):
@@ -147,7 +144,7 @@ def bob_hair(b: Body, color):
 def build_vesna():
     sk = make_skeleton(scale=VS, extra=[("weapon_L", "hand_L", (0.245, 0.87, 0.0)),
                                        ("satchel", "hand_L", (0.245, 0.9, 0.0))])
-    b = Body(sk, scale=VS)
+    b = Body(sk, scale=VS, hi=True)
     b.hand = lambda s, color, ar=1.0: bare_hand(b, s, "leather", "skin", ar)
     b.torso("charcoal", "charcoal", "denim", width=0.9, depth=0.95, bust=True)
     b.limbs("charcoal", "skin", "leather", "denim", "denim", "black", arm_r=0.88, leg_r=0.9, boot_top=0.32,
@@ -172,26 +169,34 @@ def build_vesna():
         b.pocket(sx * 0.09, 1.155, 0.07, 0.07, "charcoal", "charcoal", "spine", inflate=0.006, button="gold_dark")
     p, R = b.on(0.085, 1.42, 1, 0.006)  # enamel depot tag (a plain number plate)
     b.rbox(p, (0.042, 0.026, 0.006), "gold_dark", "chest", "metal", bevel=0.003, rot=R)
-    b.box(p + R @ v3(0, 0, 0.003), (0.032, 0.016, 0.004), "red_dark", "chest", rot=R)
+    b.rbox(p + R @ v3(0, 0, 0.003), (0.032, 0.016, 0.004), "red_dark", "chest", bevel=0.0015, rot=R)
     neckerchief(b, "red", knot=True, r=0.9)
     armband(b, "red", arm_r=0.88)
     # trousers: belt, cargo pockets on the thighs
     b.band(0.985, 1.035, 0.014, "leather", "spine")
     buckle(b, 1.01, "steel", "spine", 0.02, w=0.04, h=0.036)
     for s, sx in (("L", 1), ("R", -1)):
-        b.box((sx * 0.172, 0.69, 0.006), (0.024, 0.11, 0.085), "denim", f"thigh_{s}")
-        b.box((sx * 0.176, 0.738, 0.006), (0.02, 0.034, 0.09), "charcoal", f"thigh_{s}")
-        b.ball((sx * 0.188, 0.73, 0.006), (0.005, 0.007, 0.007), "steel", f"thigh_{s}", "metal", rings=2, segs=5)
-        b.rbox((sx * 0.1, 0.52, 0.045), (0.07, 0.08, 0.03), "denim", f"shin_{s}", bevel=0.01)  # knee patch
+        # cargo pocket on the outside of the thigh: a soft bellows with a flap and a press stud
+        c, d, xx, zz, rx, rz = b.limb_sec(s, "thigh", 0.55)
+        n = xx * sx
+        side = c + n * (rx - 0.004)
+        F = np.column_stack([np.cross(-d, n), -d, n])  # x: front-back, y: up the leg, z: out of the leg
+        b.rbox(side + n * 0.012, (0.085, 0.11, 0.022), "denim", f"thigh_{s}", bevel=0.009, rot=F)
+        b.rbox(side + n * 0.023 - d * 0.046, (0.09, 0.034, 0.012), "charcoal", f"thigh_{s}", bevel=0.005, rot=F)
+        b.ball(side + n * 0.03 - d * 0.04, (0.006, 0.006, 0.004), "steel", f"thigh_{s}", "metal", rings=3, segs=6)
+        # knee patch: a pad over the front of the knee
+        c, d, xx, zz, rx, rz = b.limb_sec(s, "shin", -0.02)
+        F = np.column_stack([np.cross(-d, zz), -d, zz])
+        b.rbox(c + zz * (rz + 0.006), (0.07, 0.085, 0.016), "denim", f"shin_{s}", bevel=0.007, rot=F)
     # satchel on the right hip, strap across the body from the left shoulder
     torso_strap(b, 0.115, 1.46, -0.16, 1.07, 0.036, "brown", inflate=0.013, n=4)
     c = v3(-0.175, 0.95, -0.075)
     R = rot_y(math.radians(-60))
-    b.rbox(c, (0.2, 0.17, 0.07), "khaki", "hips", bevel=0.02, rot=R)
-    b.rbox(c + R @ v3(0, 0.045, 0.037), (0.206, 0.09, 0.012), "brown_dark", "hips", bevel=0.005, rot=R)
+    b.rbox(c, (0.2, 0.17, 0.07), "khaki", "hips", bevel=0.026, rot=R)
+    b.rbox(c + R @ v3(0, 0.045, 0.037), (0.206, 0.09, 0.012), "brown_dark", "hips", bevel=0.006, rot=R)
     for dx in (-0.055, 0.055):
-        b.box(c + R @ v3(dx, 0.0, 0.044), (0.018, 0.07, 0.006), "leather", "hips", rot=R)
-        b.rbox(c + R @ v3(dx, -0.02, 0.048), (0.02, 0.016, 0.005), "steel", "hips", "metal", bevel=0.0, rot=R)
+        b.rbox(c + R @ v3(dx, 0.0, 0.044), (0.018, 0.07, 0.006), "leather", "hips", bevel=0.0025, rot=R)
+        b.rbox(c + R @ v3(dx, -0.02, 0.048), (0.02, 0.016, 0.005), "steel", "hips", "metal", bevel=0.002, rot=R)
     b.strap([c + R @ v3(-0.1, 0.07, 0.0), v3(-0.15, 1.07, 0.03)], 0.03, 0.006, "brown", "hips")
     # two bottles in a leather holder at the back of the belt, a satchel charge on the left hip
     for i, dx in enumerate((0.0, 0.058)):
@@ -208,15 +213,17 @@ def build_vesna():
     hs = b.hs
     b.hair_cap("hair", front=1.775, side=1.675, back=1.62, thick=0.012, puff=0.01)
     bob_hair(b, "hair")
-    for x0, x1, y1, r in ((0.06, -0.02, 1.752, 0.02), (0.035, -0.06, 1.738, 0.018), (0.08, -0.084, 1.72, 0.016),
-                          (-0.02, -0.088, 1.7, 0.014)):
-        p0 = v3(x0, 1.808, hs.z(x0, 1.79) - 0.018)
-        p1 = v3(x1, y1, hs.z(x1, y1) + 0.012)
-        b.tube_path([p0, (p0 + p1) / 2 + v3(0, 0.008, 0.01), p1], [r, r * 0.9, 0], "hair", "head", sides=5,
-                    tip=True)  # side-swept fringe
+    for x0, x1, y1, w in ((0.06, -0.02, 1.752, 0.04), (0.035, -0.06, 1.738, 0.036), (0.08, -0.084, 1.72, 0.032),
+                          (-0.02, -0.088, 1.7, 0.028)):  # side-swept fringe
+        pts = []
+        for f in (0.0, 0.35, 0.7, 1.0):
+            x = x0 + (x1 - x0) * f
+            y = 1.795 + (y1 - 1.795) * f
+            pts.append(v3(x, y, hs.z(x, y) + 0.013 - 0.003 * f + 0.006 * math.sin(math.pi * f)))
+        b.lock(pts, [w, w * 0.92, w * 0.65, 0.0], 0.014, "hair")
     for x, z in ((0.066, 0.052), (-0.07, 0.05)):  # loose strands in front of the ears
-        b.tube_path([(x, 1.74, z), (x * 1.08, 1.68, z + 0.012), (x * 1.02, 1.61, z + 0.014)], [0.008, 0.007, 0],
-                    "hair", "head", sides=4, tip=True)
+        b.lock([(x, 1.74, z), (x * 1.08, 1.68, z + 0.012), (x * 1.02, 1.61, z + 0.014)], [0.016, 0.013, 0.0],
+               0.008, "hair", sides=6)
     x = 0.05
     b.seg((x, 1.69, hs.z(x, 1.69) + 0.002), (x + 0.012, 1.655, hs.z(x + 0.012, 1.655) + 0.002), 0.004, 0.002,
           "skin_dark", "head", out=(0.4, 0, 1))
@@ -630,7 +637,8 @@ def chain(b: Body, pts, joint, w=0.034, color="steel_dark"):
         d = c - a
         side = normalize(np.cross(d, v3(0, 0, 1) if abs(normalize(d)[2]) < 0.9 else v3(1, 0, 0)))
         out = side if i % 2 == 0 else normalize(np.cross(d, side))
-        b.seg(a - normalize(d) * 0.006, c + normalize(d) * 0.006, w, 0.011, color, joint, out=out, mat="metal")
+        b.seg(a - normalize(d) * 0.006, c + normalize(d) * 0.006, w, 0.011, color, joint, out=out, mat="metal",
+              bevel=0.0)
 
 
 def chain_club(b: Body):
@@ -715,9 +723,7 @@ def build_brask():
         hd = b.P(f"hand_{s}") / S
         b.rbox(hd + v3(sx * 0.0, -0.075, 0.0) + v3(-sx * 0.026, 0, 0), (0.016, 0.03, 0.1), "steel_dark",
                f"hand_{s}", "metal", bevel=0.004)  # knuckle plate
-    stand_collar(b, "black", r=0.085, h=0.05)
-    b.lathe((0, 1.548, -0.012), (0, 1, 0), [(0.08, 0.0), (0.083, 0.002), (0.083, 0.008), (0.078, 0.01)], "red",
-            "chest", sides=12, caps=True)
+    stand_collar(b, "black", r=0.085, h=0.05, piping="red")
     # heavy leather apron: bib with a riveted iron plate, skirt to the knees, straps
     b.panel([(1.06, -0.17, 0.17), (1.155, -0.17, 0.17), (1.25, -0.168, 0.168)], "leather", "spine", 0.008, 0.016,
             nx=4)
@@ -1250,7 +1256,7 @@ def fencing_saber(b: Body):
         yc = 0.03 * ((t - 0.1) / 0.98) ** 2
         st.append((t, yc - w / 2, yc + w / 2, th))
     rings = [place(o, t, blade_sec(e, bk, th), u=(0, 1, 0), v=(1, 0, 0)) for t, e, bk, th in st]
-    rings.append([W(1.09, 0, 0.03)] * 5)
+    rings.append([W(1.09, 0, 0.03)] * len(rings[0]))
     b.loft(rings, "steel", "weapon", "metal", smooth=False, cap0=True)
 
 
@@ -1264,9 +1270,7 @@ def build_kreutz():
     tunic_skirt(b, "uniform_dark", length=0.8, w=0.94, d=0.94, hem="red_dark")
     for s, sx in (("L", 1), ("R", -1)):  # red stripe down the outside of the breeches
         b.seg((sx * 0.172, 0.86, 0.0), (sx * 0.13, 0.52, 0.0), 0.02, 0.008, "red", f"thigh_{s}", out=(sx, 0, 0))
-    stand_collar(b, "uniform_dark", r=0.064, h=0.056)
-    b.lathe((0, 1.552, -0.012), (0, 1, 0), [(0.06, 0.0), (0.063, 0.002), (0.063, 0.007), (0.058, 0.009)], "gold",
-            "chest", sides=12, caps=True)  # gilt piping on the collar
+    stand_collar(b, "uniform_dark", r=0.064, h=0.056, piping="gold")  # gilt piping on the collar
     for sx in (1, -1):  # gold collar patches
         b.rbox((sx * 0.06, 1.528, 0.042), (0.03, 0.026, 0.008), "gold", "chest", "metal", bevel=0.003,
                rot=rot_y(sx * 0.7) @ rot_x(-0.12))
