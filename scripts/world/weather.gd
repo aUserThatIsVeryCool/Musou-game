@@ -10,6 +10,7 @@ var amount := 0.0            # 0..1, fades in and out
 var _target := 0.0
 var _rain: CPUParticles3D
 var _splash: CPUParticles3D
+var _ripples: CPUParticles3D
 var _thunder_t := 30.0
 
 
@@ -31,6 +32,8 @@ func setup(lv: Level, dc: DayCycle) -> void:
 	add_child(_rain)
 	_splash = _make_splash()
 	add_child(_splash)
+	_ripples = _make_ripples()
+	add_child(_ripples)
 	_thunder_t = randf_range(12.0, 30.0)
 	_apply()
 
@@ -42,6 +45,7 @@ func clear_now() -> void:
 	if raining:
 		_rain.emitting = false
 		_splash.emitting = false
+		_ripples.emitting = false
 		_apply()
 
 
@@ -99,32 +103,47 @@ func _make_rain() -> CPUParticles3D:
 	return p
 
 
+## Droplets jumping up where the rain hits the street.
 func _make_splash() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
-	p.amount = 260
+	p.amount = 220
 	p.lifetime = 0.3
-	var q := QuadMesh.new()
-	q.size = Vector2(0.16, 0.1)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = Fx.SOFT
-	q.material = m
-	p.mesh = q
+	p.preprocess = 0.3   # pre-warmed: alpha particles that have not spawned yet show up as a dark blot
+	p.mesh = FxAssets.quad("droplet", 0.09)
 	p.local_coords = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = Vector3(16, 0, 16)
 	p.direction = Vector3.UP
 	p.spread = 35.0
 	p.gravity = Vector3(0, -9, 0)
-	p.initial_velocity_min = 0.8
-	p.initial_velocity_max = 1.6
+	p.initial_velocity_min = 0.9
+	p.initial_velocity_max = 1.8
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.1
+	p.scale_amount_curve = FxAssets.curve([Vector2(0, 1.0), Vector2(1, 0.4)])
+	p.color_ramp = FxAssets.grad([0.0, 1.0], [Color(0.85, 0.9, 1.0, 0.6), Color(0.8, 0.85, 0.95, 0.0)])
+	p.visibility_aabb = AABB(Vector3(-20, -2, -20), Vector3(40, 4, 40))
+	p.set_meta("base_amount", p.amount)
+	p.add_to_group("quality_particles")
+	return p
+
+
+## Rings spreading on the wet ground where drops land.
+func _make_ripples() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 150
+	p.lifetime = 0.5
+	p.mesh = FxAssets.quad("ground_ring", 0.55, 0.55, true)
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(14, 0, 14)
+	p.gravity = Vector3.ZERO
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.2
-	p.color = Color(0.8, 0.85, 0.95, 0.45)
-	p.visibility_aabb = AABB(Vector3(-20, -2, -20), Vector3(40, 4, 40))
+	p.scale_amount_curve = FxAssets.curve([Vector2(0, 0.15), Vector2(0.4, 0.75), Vector2(1, 1.0)])
+	p.color_ramp = FxAssets.grad([0.0, 0.15, 1.0], [Color(0.32, 0.35, 0.4, 0.0), Color(0.32, 0.35, 0.4, 0.8),
+		Color(0.3, 0.33, 0.38, 0.0)])
+	p.visibility_aabb = AABB(Vector3(-18, -1, -18), Vector3(36, 2, 36))
 	p.set_meta("base_amount", p.amount)
 	p.add_to_group("quality_particles")
 	return p
@@ -141,8 +160,10 @@ func _process(delta: float) -> void:
 		var pl := Game.player as Node3D
 		var g := pl.global_position if is_instance_valid(pl) else f
 		_splash.global_position = Vector3(g.x, 0.08, g.z)
+		_ripples.global_position = Vector3(g.x, 0.03, g.z)
 	_rain.emitting = amount > 0.05
 	_splash.emitting = amount > 0.2
+	_ripples.emitting = amount > 0.2
 	_apply()
 	if amount > 0.5 and not Game.cinematic:
 		_thunder_t -= delta

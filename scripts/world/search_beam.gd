@@ -25,8 +25,10 @@ var _cool := 0.0
 var _light: SpotLight3D
 var _cone: MeshInstance3D
 var _pool: MeshInstance3D
-var _cone_mat: StandardMaterial3D
+var _cone_mat: ShaderMaterial
 var _pool_mat: StandardMaterial3D
+var _glare: MeshInstance3D
+static var _glare_material: StandardMaterial3D
 var _hum: AudioStreamPlayer3D
 
 
@@ -39,7 +41,7 @@ func _ready() -> void:
 	_light.spot_attenuation = 0.4
 	_light.shadow_enabled = false
 	add_child(_light)
-	# fake volumetric beam: an additive cone
+	# fake volumetric beam: an additive cone, soft at its edges and fading towards the ground
 	_cone = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.25
@@ -47,14 +49,12 @@ func _ready() -> void:
 	cm.height = 1.0
 	cm.cap_top = false
 	cm.cap_bottom = false
-	cm.radial_segments = 16
+	cm.radial_segments = 20
+	cm.rings = 1
 	_cone.mesh = cm
-	_cone_mat = StandardMaterial3D.new()
-	_cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_cone_mat.albedo_color = Color(color, 0.07)
+	_cone_mat = ShaderMaterial.new()
+	_cone_mat.shader = FxAssets.shader("beam")
+	_cone_mat.set_shader_parameter("color", Color(color, 0.07))
 	_cone.material_override = _cone_mat
 	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_cone)
@@ -69,16 +69,33 @@ func _ready() -> void:
 	_pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_pool_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_pool_mat.albedo_texture = preload("res://assets/textures/particle_soft.png")
+	_pool_mat.albedo_texture = FxAssets.tex("glow")
 	_pool_mat.albedo_color = Color(color, 0.35)
 	_pool.material_override = _pool_mat
 	_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_pool)
+	# the glare of the lamp itself, seen from below
+	_glare = MeshInstance3D.new()
+	_glare.mesh = FxAssets.quad("flash", 2.2)
+	_glare.material_override = _glare_mat()
+	_glare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_glare)
 	_pool.top_level = true
 	_cone.top_level = true
 	_light.top_level = true
+	_glare.top_level = true
 	if not path.is_empty():
 		aim = path[0]
+
+
+static func _glare_mat() -> StandardMaterial3D:
+	if _glare_material == null:
+		var m := (FxAssets.mat("glow") as StandardMaterial3D).duplicate() as StandardMaterial3D
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.vertex_color_use_as_albedo = false
+		m.albedo_color = Color(1.6, 1.5, 1.3, 0.8)
+		_glare_material = m
+	return _glare_material
 
 
 func set_active(on: bool) -> void:
@@ -86,6 +103,7 @@ func set_active(on: bool) -> void:
 	_light.visible = on
 	_cone.visible = on
 	_pool.visible = on
+	_glare.visible = on
 
 
 func _physics_process(delta: float) -> void:
@@ -139,8 +157,9 @@ func _place(origin: Vector3) -> void:
 	b = Basis(xax * r, yax * len, zax * r)
 	_cone.global_transform = Transform3D(b, origin + down * 0.5)
 	_pool.global_position = aim + Vector3(0, 0.06, 0)
+	_glare.global_position = origin + down.normalized() * 0.4
 	var alarm := _lock > 0.0
 	_pool_mat.albedo_color = Color(1.0, 0.35, 0.25, 0.45) if alarm else Color(color, 0.32 + _seen * 0.3)
-	_cone_mat.albedo_color = Color(1.0, 0.4, 0.3, 0.09) if alarm else Color(color, 0.06)
+	_cone_mat.set_shader_parameter("color", Color(1.0, 0.4, 0.3, 0.09) if alarm else Color(color, 0.065))
 	if head and is_instance_valid(head):
 		head.look_at(head.global_position * 2.0 - aim, Vector3.UP)   # the lamp's +Z faces the pool
