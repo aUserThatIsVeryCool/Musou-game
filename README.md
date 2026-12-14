@@ -45,16 +45,17 @@ uses the Forward+ renderer with shadows, glow and ambient occlusion.*
 
 ### The campaign
 
-Four stages, played in order; each cleared stage unlocks the next. Progress and the best result of every
-stage and fighter are saved to `user://progress.cfg`. **Campaign** in the main menu opens the stage select
+Four stages, played in order; each cleared stage unlocks the next. Every stage is a big map (about
+180 to 350 m across) with **650 to 1,000 Directorate soldiers** to beat on the way. Progress and the best result
+of every stage and fighter are saved to `user://progress.cfg`. **Campaign** in the main menu opens the stage select
 with each stage's briefing, boss and best ranks.
 
 | Stage | Where and when | Goal | Boss |
 |---|---|---|---|
-| **1. The Foundry** | Ironworks, sunrise | Free three workshops (the workers rise with you), deal with the spotter balloon and its mortars, then defuse three charges on the blast furnace within 2:00 | **Overseer Brask**: shield wall, then bull rushes, then molten slag |
-| **2. Blackwater Prison** | Prison, deep night | Knock out three searchlight towers without being seen (a beam that finds you raises the alarm and the dogs come), get through the gate, smash open three cell blocks and free Ilya | **Warden Ilse Marr**: baton and pistol, then dogs and tear gas, then ambushes from the smoke |
-| **3. Radio Kaldor** | Boulevard of Unity, dusk | Take two relay stations, then hold the plaza for 90 seconds while Dana broadcasts Ilya's call to rise (the broadcast stops while soldiers reach the transmitter) | **Colonel Anton Kreutz**, in a duel ring: parries, then riot police and side-steps, then lightning lunges |
-| **4. The Battle of Kaldor** | The whole city, dusk to dawn | Liberate four outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
+| **1. The Foundry** | Ironworks, sunrise | Free six workshops, from the coke ovens and the ore yard (with an armoured car) to the workers' quarter (the workers rise with you), deal with the spotter balloon and its mortars, then defuse three charges on the blast furnace within 2:00 while relief columns march on it | **Overseer Brask**: shield wall, then bull rushes, then molten slag |
+| **2. Blackwater Prison** | Prison, deep night | Knock out three searchlight towers without being seen (a beam that finds you raises the alarm and the dogs come), get through the gate, smash open three cell blocks and free Ilya. Then **break out**: through the work gate, across the exercise yard and down the quarry road past three roadblocks to the quarry halt | **Warden Ilse Marr**: baton and pistol, then dogs and tear gas, then ambushes from the smoke |
+| **3. Radio Kaldor** | Boulevard of Unity, dusk | Take the two relay stations and the three strongpoints round them (Old Arcades, Press House, Tram Depot, which also stops the armoured tram), then hold the plaza for 2 minutes against 13 marching waves while Dana broadcasts Ilya's call to rise (the broadcast stops while soldiers reach the transmitter) | **Colonel Anton Kreutz**, in a duel ring: parries, then riot police and side-steps, then lightning lunges |
+| **4. The Battle of Kaldor** | The whole city, dusk to dawn | Cross the river, liberate 7 of the 9 outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
 
 Every boss changes tactics at 66 % and 33 % health, announced with a roar and a banner.
 
@@ -70,12 +71,29 @@ time), KOs, damage taken and comrades saved. Each stage also has **three bonus o
 the overall rank **S, A, B or C** and the score. The screen shows your best result and what you unlocked, with
 buttons for the next stage, a retry, the stage select and the main menu.
 
+| Stage | KO target (grade S) | Par time |
+|---|---|---|
+| The Foundry | 700 | 20:00 |
+| Blackwater Prison | 500 | 18:00 |
+| Radio Kaldor | 650 | 20:00 |
+| The Battle of Kaldor | 1,000 | 25:00 |
+
+### A full battlefield
+
+The stages keep the streets full without flooding them. Squads wait in their quarter until you come within
+about 115 m. Reinforcements and big waves form up at far street entrances, out of sight where possible, and
+march in as columns, mostly rank-and-file soldiers with officers and elites among them. A soft cap keeps
+about 250 Directorate soldiers alive at once; named officers, counterattacks, roadblock squads and boss guards
+always come, cap or not.
+
 ### Fighter levels
 
-Every fighter grows stronger from stage to stage. **Every KO gives experience** (2 for a soldier, 4 for
-shield and riot troopers, flamers and snipers, 30 for officers and duelists, 150 for an armoured car and 400
+Every fighter grows stronger from stage to stage. **Every KO gives experience** (1 for a soldier, 3 for
+shield and riot troopers, flamers and snipers, 20 for officers and duelists, 150 for an armoured car and 400
 for a boss; KOs by your rebels count too), and a cleared stage adds a **rank bonus** (S 2500, A 1800, B 1200,
-C 700) plus 1000 the first time a fighter clears it. Experience from a lost or abandoned stage is kept.
+C 700) plus 1000 the first time a fighter clears it. Experience from a lost or abandoned stage is kept. A stage
+gives roughly 3,000 to 5,000 experience, so one run through the campaign takes a new fighter to about level 13;
+the last moves come with replays.
 
 A level up happens on the spot, in the middle of the fight: a golden burst, a big "LEVEL UP" and a second wind
 (the extra health plus 20 %). **Each level adds 3.5 % health and 3 % attack** (up to level 30, about double
@@ -109,11 +127,18 @@ A pouch of four throwables, refilled by green supply crates that fallen officers
 
 ### The Battle of Kaldor (stage 4)
 
-1. **Liberate the four outposts**: West Checkpoint, East Checkpoint, Labor Camp 7 and the Iron Guard
-   Barracks. Each outpost keeps sending soldiers while you are near. Once you have beaten enough of them, its
+The city is about 350 x 290 m. You start south of the river; three bridges are the only ways across (a
+soldier knocked into the river doesn't come back). North of it lie the tenements with their narrow alleys,
+the Old Market with its stalls as cover, the rail yard where an **armoured train** runs up and down its
+track (anyone on the rails is flung aside; it stops for good once the Rail Depot falls), and the park with
+the regime's reviewing stand and the parade ground.
+
+1. **Liberate 7 of the 9 outposts**: Bridgehead, West Checkpoint, East Checkpoint, Tenement Yard, Old Market,
+   Labor Camp 7, Iron Guard Barracks, Rail Depot and Parade Ground. Each outpost keeps sending soldiers while
+   you are near. Once you have beaten enough of them, its
    commander appears. Defeat the commander to liberate the outpost: you are healed, gain Fury and new
    rebels join you.
-2. When all four have fallen, **the Ministry gate opens**, but the workers can only hold the gate machinery
+2. When seven have fallen, **the Ministry gate opens**, but the workers can only hold the gate machinery
    for 2:30. If you are not through in time, the gate closes and the workers need 40 seconds to force it open
    again.
 3. **Defeat Grand Marshal Vorn** in front of the Ministry. He gets angrier at 66 % and 33 % health and calls

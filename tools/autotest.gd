@@ -1286,6 +1286,11 @@ func _prison() -> void:
 	await wait(3.0)
 	log_line("breakout: phase=%d roadblocks=%d north_gate_open=%s" % [battle.phase, battle.roadblocks.size(),
 		lvl.north_body == null])
+	if is_instance_valid(battle.ilya):
+		var il: Ally = battle.ilya
+		il.died.connect(func(_u): log_line("Ilya fell at %s (hero at %s, %d regime within 12 m)" % [
+			il.global_position.snapped(Vector3.ONE), Game.player.global_position.snapped(Vector3.ONE),
+			Game.units_near(il.global_position, 12.0, Game.TEAM_REGIME).size()]))
 	teleport(PrisonLevel.NORTH_GATE + Vector3(0, 0, -8), 0.0)
 	await wait(1.0)
 	await shot("breakout")
@@ -1309,8 +1314,10 @@ func _prison() -> void:
 		if battle._blocks_cleared <= i and is_instance_valid(off) and not off.dead:
 			kill(off)
 		await wait(1.5)
-		log_line("roadblock %d: %d KOs, cleared=%d phase=%d regime alive=%d" % [i, Game.ko_count - ko0,
-			battle._blocks_cleared, battle.phase, Game.count_team(Game.TEAM_REGIME)])
+		log_line("roadblock %d: %d KOs, cleared=%d phase=%d regime alive=%d ilya=%s" % [i, Game.ko_count - ko0,
+			battle._blocks_cleared, battle.phase, Game.count_team(Game.TEAM_REGIME),
+			"%d/%d" % [battle.ilya.hp, battle.ilya.max_hp] if is_instance_valid(battle.ilya) and not battle.ilya.dead
+			else "fallen"])
 		if i == 1:
 			await shot("quarry_road")
 

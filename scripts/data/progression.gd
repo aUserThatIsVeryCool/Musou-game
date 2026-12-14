@@ -6,6 +6,8 @@ class_name Progression
 
 const MAX_LEVEL := 30
 const RANK_XP := {"S": 2500, "A": 1800, "B": 1200, "C": 700}
+## Experience for a plain soldier. A stage has 650 to 1000 KOs, so the crowd adds up.
+const GRUNT_XP := 1
 const FIRST_CLEAR_XP := 1000
 const HP_PER_LEVEL := 0.035      # +3.5 % health per level (level 30: about double)
 const ATK_PER_LEVEL := 0.03      # +3 % attack per level
@@ -124,7 +126,7 @@ static func ko_xp(kind: int) -> int:
 		Enemy.Kind.BOSS:
 			return 400
 		Enemy.Kind.OFFICER, Enemy.Kind.DUELIST:
-			return 30
+			return 20
 		Enemy.Kind.SHIELD, Enemy.Kind.RIOT, Enemy.Kind.FLAMER, Enemy.Kind.SNIPER:
-			return 4
-	return 2
+			return 3
+	return GRUNT_XP

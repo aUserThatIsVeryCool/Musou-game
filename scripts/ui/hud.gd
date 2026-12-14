@@ -411,7 +411,16 @@ func bind(b: Node) -> void:
 	_on_hp(p.hp, p.max_hp)
 	hp_lag.value = 1.0
 	minimap.battle = b
-	for o in b.outposts:
+	_sync_outposts()
+
+
+## Adds a row for every outpost of the battle that has none yet (stages can add outposts later on).
+func _sync_outposts() -> void:
+	if battle == null or not "outposts" in battle:
+		return
+	for o in battle.outposts:
+		if _outpost_labels.has(o) or not is_instance_valid(o):
+			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		var l := make_label("", 15, Color.WHITE, 4)
@@ -688,6 +697,8 @@ func _on_outpost(o: Outpost) -> void:
 
 func _process(delta: float) -> void:
 	_pulse += delta
+	if battle != null and "outposts" in battle and battle.outposts.size() != _outpost_labels.size():
+		_sync_outposts()
 	if Input.is_action_just_pressed("toggle_hud") and not get_tree().paused and not Game.cinematic \
 			and Game.in_battle:
 		cycle_hud_mode()
