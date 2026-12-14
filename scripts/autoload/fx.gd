@@ -734,7 +734,9 @@ func make_flame_jet(length: float = 6.0) -> CPUParticles3D:
 	p.scale_amount_max = 1.0
 	p.scale_amount_curve = FxAssets.curve([Vector2(0, 0.25), Vector2(0.5, 1.0), Vector2(1, 1.7)])
 	p.anim_offset_max = 1.0
-	p.color_ramp = FxAssets.grad([0.0, 0.18, 0.55, 1.0], [Color(2.6, 2.3, 1.6, 1.0), Color(2.4, 1.1, 0.3, 0.95),
+	# (dozens of overlapping additive tongues near the nozzle: keep the start warm, not white, or the
+	# first metres of the jet burn out into one white glare under bloom)
+	p.color_ramp = FxAssets.grad([0.0, 0.18, 0.55, 1.0], [Color(1.9, 1.45, 0.8, 0.85), Color(2.0, 0.9, 0.25, 0.9),
 		Color(1.2, 0.3, 0.06, 0.6), Color(0.15, 0.05, 0.03, 0.0)])
 	p.local_coords = false
 	if length < 2.5:
