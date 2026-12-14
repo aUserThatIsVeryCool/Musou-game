@@ -3171,13 +3171,13 @@ def tomas_anims():
     a.hit(0.3)
     A.append(a)
 
-    a = Anim("atk5", 0.95, S)  # 1.5 heavy spins, ends with the hammer back on the shoulder
+    a = Anim("atk5", 0.95, S)  # two heavy spins, ends facing forward with the hammer back on the shoulder
     a.key(0.1, merge(LEGS_WIDE, {"hips": (0, -45, 0), "chest": (0, -20, 0), "ikL": (1, 0.45, 0),
                                  **sweep_arm(20, lift=-72), "weapon@aim": (-60, 8, 90), "root": (0, -0.14, 0)}),
           "out")
     a.key(0.66, {"hips": (0, 500, 0), "chest": (0, 10, 0), **sweep_arm(110, lift=-72), "weapon@aim": (100, 8, 90),
                  "root": (0, -0.14, 0)}, "lin")
-    a.key(0.95, merge(S, {"hips": (0, 528, 0)}))
+    a.key(0.95, merge(S, {"hips": (0, 708, 0)}))
     a.hit(0.32, 0.58)
     A.append(a)
 

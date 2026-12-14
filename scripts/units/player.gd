@@ -28,18 +28,18 @@ const COUNTER_WINDOW := 0.8  # seconds after a block (longer after an evade) in 
 const CHARS := {
 	"mara": {"model": "hero", "name": "Mara Kade", "title": "the Red Banner", "hp": 1400.0, "speed": 7.6,
 		"weight": 2.5, "crit": 0.12, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6", "atk7"],
-		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge3", "charge4", "charge5"],
-		"steer": ["musou", "charge4", "atk6", "charge2"], "trail": [1.15, 1.95],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge3", "charge4", "charge5"], "power_from": 4,
+		"steer": ["musou", "charge4", "atk6", "charge2", "atk7", "charge5"], "trail": [1.15, 1.95],
 		"musou_name": "REVOLUTIONARY FURY!", "musou_final": {"radius": 9.5, "damage": 260.0}},
 	"tomas": {"model": "tomas", "name": "Tomas Varga", "title": "the Anvil", "hp": 1750.0, "speed": 6.9,
 		"weight": 3.5, "crit": 0.16, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6"],
-		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6"], "power_from": 99,
 		"steer": ["musou", "charge4", "charge2", "atk5"], "trail": [1.1, 1.6],
 		"musou_name": "FORGE BREAKER!", "musou_final": {"radius": 10.5, "damage": 300.0}},
 	"vesna": {"model": "vesna", "name": "Vesna Dray", "title": "the Wildcat", "hp": 1150.0, "speed": 8.3,
 		"weight": 2.0, "crit": 0.22, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6", "atk7", "atk8"],
 		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge5", "charge7"],
-		"steer": ["musou", "charge2", "charge4", "charge5", "atk7"], "trail": [0.1, 0.56], "trail_l": true,
+		"power_from": 5, "steer": ["musou", "charge2", "charge4", "charge5", "atk7", "charge7"], "trail": [0.1, 0.56], "trail_l": true,
 		"musou_name": "WILDCAT FRENZY!", "musou_final": {"radius": 9.0, "damage": 240.0}},
 }
 
@@ -699,8 +699,8 @@ func _light() -> void:
 func _charge() -> void:
 	var idx := clampi(combo_step, 0, charge_for.size() - 1)
 	combo_step = 0
-	# a charge that comes back later in the list (after more hits) is its powered-up version
-	_begin(charge_for[idx], 1.35 if charge_for.find(charge_for[idx]) < idx else 1.0)
+	# charges late in the combo hit harder (a charge that comes back there is its powered-up version)
+	_begin(charge_for[idx], 1.35 if idx >= int(_sheet.power_from) else 1.0)
 
 
 func _begin(n: String, power: float) -> void:
