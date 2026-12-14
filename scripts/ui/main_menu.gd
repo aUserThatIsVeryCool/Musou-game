@@ -111,18 +111,18 @@ func _scene() -> void:
 	ground.material_override = gm
 	add_child(ground)
 
-	# Mara on the barricade, comrades around the fire, the regime's city behind
-	_model("hero", Vector3(0, 0, 0), 200.0, "idle")
-	_model("flag_rebel", Vector3(1.6, 0, -1.2), 0.0, "wave")
-	_model("rebel_a", Vector3(-2.6, 0, -1.8), 160.0, "idle", 0.9)
-	_model("rebel_b", Vector3(2.9, 0, -3.0), 215.0, "cheer")
-	_model("rebel_a", Vector3(-4.2, 0, -4.4), 175.0, "cheer", 0.85)
-	_model("rebel_b", Vector3(4.6, 0, -0.6), 230.0, "idle", 1.1)
-	_model("barricade", Vector3(-1.5, 0, 2.6), 10.0, "")
-	_model("sandbags", Vector3(3.2, 0, 2.2), -15.0, "")
-	_model("car_wreck", Vector3(-6.5, 0, 0.5), 70.0, "")
-	_model("crate", Vector3(5.6, 0, 1.4), 25.0, "")
-	_model("campfire", Vector3(-1.0, 0, -3.5), 0.0, "")
+	# Mara and her comrades around the fire, the regime's city behind them
+	_model("hero", Vector3(3.0, 0, 0), 20.0, "idle")
+	_model("flag_rebel", Vector3(4.9, 0, -1.8), 0.0, "wave")
+	_model("rebel_a", Vector3(0.6, 0, -2.0), 15.0, "idle", 0.9)
+	_model("rebel_b", Vector3(6.4, 0, -2.6), -25.0, "cheer")
+	_model("rebel_a", Vector3(-0.6, 0, -4.6), 20.0, "cheer", 0.85)
+	_model("rebel_b", Vector3(7.6, 0, -0.2), -40.0, "idle", 1.1)
+	_model("barricade", Vector3(-3.2, 0, 1.0), 55.0, "")
+	_model("sandbags", Vector3(9.0, 0, 1.6), -60.0, "")
+	_model("car_wreck", Vector3(-5.5, 0, -2.5), 70.0, "")
+	_model("crate", Vector3(8.4, 0, -3.4), 25.0, "")
+	_model("campfire", Vector3(2.4, 0, -3.6), 0.0, "")
 	_model("bld_block_b", Vector3(-14, 0, -22), 0.0, "")
 	_model("bld_block_a", Vector3(4, 0, -26), 0.0, "")
 	_model("bld_house_b", Vector3(20, 0, -18), -30.0, "")
@@ -133,7 +133,7 @@ func _scene() -> void:
 	fire.light_color = Color(1.0, 0.5, 0.2)
 	fire.light_energy = 3.0
 	fire.omni_range = 10.0
-	fire.position = Vector3(-1.0, 1.2, -3.5)
+	fire.position = Vector3(2.4, 1.2, -3.6)
 	add_child(fire)
 	var tw := fire.create_tween().set_loops()
 	tw.tween_property(fire, "light_energy", 2.2, 0.15)
@@ -142,7 +142,7 @@ func _scene() -> void:
 	rim.light_color = Color(1.0, 0.2, 0.15)
 	rim.light_energy = 2.0
 	rim.omni_range = 8.0
-	rim.position = Vector3(2, 3, 3)
+	rim.position = Vector3(5, 3, 3)
 	add_child(rim)
 
 	var embers := CPUParticles3D.new()
@@ -162,7 +162,7 @@ func _scene() -> void:
 	embers.mesh = q
 	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	embers.emission_box_extents = Vector3(6, 0.5, 6)
-	embers.position = Vector3(-1, 0.5, -3)
+	embers.position = Vector3(2.4, 0.5, -3)
 	embers.direction = Vector3.UP
 	embers.spread = 25.0
 	embers.initial_velocity_min = 0.6
@@ -179,9 +179,9 @@ func _scene() -> void:
 
 
 func _update_cam() -> void:
-	var a := 0.35 + sin(_t * 0.12) * 0.25
-	cam.position = Vector3(sin(a) * 6.5 - 2.2, 1.7, cos(a) * 6.5 + 1.0)
-	cam.look_at(Vector3(-1.6, 1.5, -1.0), Vector3.UP)
+	var a := -0.2 + sin(_t * 0.12) * 0.18
+	cam.position = Vector3(2.0 + sin(a) * 7.8, 1.45, cos(a) * 7.8 + 0.5)
+	cam.look_at(Vector3(1.6, 2.0, -1.2), Vector3.UP)
 
 
 func _process(delta: float) -> void:

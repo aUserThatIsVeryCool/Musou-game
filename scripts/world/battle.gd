@@ -385,7 +385,8 @@ func _on_boss_died(_u: Unit) -> void:
 	Engine.time_scale = 1.0
 	for u in Game.units.duplicate():
 		if u is Enemy:
-			u.passive = true
+			u.passive = 1
+	Game.say("The Directorate's soldiers throw down their weapons and flee!", Game.COL_GOOD)
 	if is_instance_valid(player) and not player.dead:
 		player.celebrate()
 	for u in Game.units:
@@ -395,7 +396,11 @@ func _on_boss_died(_u: Unit) -> void:
 	level.liberate_banners()
 	Sfx.play("victory", null, -2.0, 1.0, 0.0)
 	Game.say("The statue of the Supreme Director falls. Kaldor is free!", Game.COL_GOOD)
-	await get_tree().create_timer(5.0, false).timeout
+	await get_tree().create_timer(3.0, false).timeout
+	for u in Game.units.duplicate():
+		if u is Enemy:
+			u.vanish()
+	await get_tree().create_timer(2.0, false).timeout
 	hud.show_end(true)
 
 
@@ -412,7 +417,7 @@ func _on_player_died(_u: Unit) -> void:
 	Engine.time_scale = 1.0
 	for u in Game.units:
 		if u is Enemy:
-			u.passive = true
+			u.passive = 2
 	Sfx.play("defeat", null, -2.0, 1.0, 0.0)
 	await get_tree().create_timer(3.0, false).timeout
 	hud.show_end(false)

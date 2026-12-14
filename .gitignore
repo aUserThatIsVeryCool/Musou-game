@@ -7,6 +7,3 @@ export_presets.cfg
 # Python
 __pycache__/
 *.pyc
-
-# Asset generator cache (rebuilt by tools/build_assets.py)
-tools/cache/

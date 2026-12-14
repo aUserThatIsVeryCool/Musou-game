@@ -30,7 +30,8 @@ var _ring_r := 4.0
 var _strafe := 1.0
 var _guard_t := 0.0
 var _charge_t := 0.0
-var passive := false   # set when the battle is over
+var passive := 0   # battle over: 1 = flee in panic, 2 = cheer (Mara has fallen)
+var _flee_dir := Vector3.ZERO
 
 
 func configure(k: int) -> Enemy:
@@ -101,9 +102,8 @@ func max_attackers() -> int:
 
 func _tick(delta: float) -> void:
 	move_dir = Vector3.ZERO
-	if passive:
-		if state == State.MOVE:
-			_to_idle()
+	if passive > 0:
+		_passive(delta)
 		return
 	cooldown -= delta
 	_think -= delta
@@ -123,6 +123,35 @@ func _tick(delta: float) -> void:
 				face(flat_to(target.global_position), 6.0, delta)
 			if _guard_t <= 0.0:
 				_to_idle()
+
+
+func _passive(delta: float) -> void:
+	_release()
+	if not state in [State.IDLE, State.MOVE, State.GUARD]:
+		return
+	if passive == 2 or Game.player == null:
+		state = State.GUARD
+		play("cheer" if has_anim("cheer") else "idle", 0.3)
+		return
+	if _flee_dir == Vector3.ZERO:
+		_flee_dir = -flat_to(Game.player.global_position).normalized().rotated(Vector3.UP, randf_range(-0.6, 0.6))
+	state = State.MOVE
+	nav_move(global_position + _flee_dir * 25.0, 1.15, delta)
+	face(move_dir, 8.0, delta)
+	play("run", 0.15, 1.2)
+
+
+## Leaves the battlefield (used when the Directorate's soldiers flee).
+func vanish() -> void:
+	if dead:
+		return
+	dead = true
+	sinking = true
+	Game.unregister(self)
+	collision_layer = 0
+	var t := create_tween()
+	t.tween_property(self, "position:y", position.y - 2.2, 1.4)
+	t.tween_callback(queue_free)
 
 
 func _choose_target() -> void:

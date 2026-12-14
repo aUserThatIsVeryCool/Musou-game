@@ -33,12 +33,15 @@ func log_line(s: String) -> void:
 
 
 func shot(n: String) -> void:
-	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
 	_shot_i += 1
-	img.save_png("%s/%02d_%s.png" % [out, _shot_i, n])
-	log_line("screenshot %s  fps=%d  units=%d  regime=%d  rebels=%d  KO=%d" % [n, Engine.get_frames_per_second(),
-		Game.units.size(), Game.count_team(Game.TEAM_REGIME), Game.count_team(Game.TEAM_REBEL), Game.ko_count])
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.save_png("%s/%02d_%s.png" % [out, _shot_i, n])
+	log_line("%s  fps=%d  physics=%.1fms  process=%.1fms  units=%d  regime=%d  rebels=%d  KO=%d" % [n,
+		Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Game.units.size(),
+		Game.count_team(Game.TEAM_REGIME), Game.count_team(Game.TEAM_REBEL), Game.ko_count])
 
 
 func wait(s: float) -> void:

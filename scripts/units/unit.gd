@@ -49,6 +49,7 @@ var _stun := 0.0
 var _hit_alt := false
 var _lod_t := 0.0
 var dormant := false
+var sinking := false   # corpse sinking into the ground: physics off
 var last_attacker: Node
 var _path: PackedVector3Array = PackedVector3Array()
 var _path_i := 0
@@ -143,6 +144,8 @@ func flat_to(p: Vector3) -> Vector3:
 # --- main loop -----------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if sinking:
+		return
 	state_time += delta
 	if _flash > 0.0:
 		_flash -= delta
@@ -426,6 +429,7 @@ func _fade_out() -> void:
 		await get_tree().create_timer(1.0, false).timeout
 	if has_anim("down") and cur_anim == "air":
 		play("down", 0.2)
+	sinking = true
 	var t := create_tween()
 	t.tween_property(self, "position:y", position.y - 1.2, 1.6)
 	t.tween_callback(queue_free)

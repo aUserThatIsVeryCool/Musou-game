@@ -409,6 +409,10 @@ func _update_focus(delta: float) -> void:
 	_focus_scan -= delta
 	if focus_unit != null and (not is_instance_valid(focus_unit) or focus_unit.dead):
 		focus_unit = null
+	if battle and battle.ended:
+		focus_unit = null
+		focus_box.visible = false
+		return
 	if focus_unit == null and _focus_scan <= 0.0:
 		_focus_scan = 0.3
 		var p := Game.player as Unit

@@ -3,11 +3,14 @@
 
     python3 tools/build_assets.py            # everything
     python3 tools/build_assets.py hero       # only models whose name contains "hero"
+    python3 tools/build_assets.py props      # only the props / buildings
+    python3 tools/build_assets.py textures   # only the textures
 
 Outputs:
     assets/models/*.glb          characters (skinned + animated) and props
-    assets/models/anim_meta.json animation lengths and hit timings for the game code
     assets/textures/*.png        ground, posters, graffiti, flags, UI icons
+    scripts/data/asset_meta.gd   animation lengths, hit timings and collision boxes for the game code
+    tools/cache/*.json           the same data, so a partial rebuild keeps the other entries
 """
 import json
 import os

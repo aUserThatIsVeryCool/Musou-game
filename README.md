@@ -103,6 +103,9 @@ every outpost and defeats the boss) and saves screenshots:
 godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots
 ```
 
+`tools/menu_shot.tscn` does the same for the main menu. With `--headless` the play-through runs without
+screenshots and logs the CPU time per frame instead.
+
 ## Credits
 
 **Game code, 3D models, animations and textures:** made for this project.
