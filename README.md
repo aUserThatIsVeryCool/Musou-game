@@ -17,6 +17,10 @@ All characters, places and organizations are fictional.
 
 | | |
 |---|---|
+| ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Vesna Dray, the third fighter](docs/screenshots/vesna_select.jpg) |
+| ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![Overseer Brask throws his shield away and charges](docs/screenshots/foundry_brask.jpg) |
+| ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
+| ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Stage clear: results and rank](docs/screenshots/results_rank.jpg) |
 | ![Main menu](docs/screenshots/main_menu.jpg) | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) |
 | ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) | ![Fury attack](docs/screenshots/fury_attack.jpg) |
 | ![A liberated district in the rain](docs/screenshots/liberated_district.jpg) | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) |
