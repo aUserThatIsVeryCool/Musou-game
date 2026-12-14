@@ -114,10 +114,21 @@ func _give_way(dir: Vector3) -> void:
 	cells.clear()
 	if _level.get("tower_spots") != null:
 		_level.tower_spots.erase(global_position)
-	# the sniper on the platform is thrown off
-	for u in Game.units_near(global_position, 3.0, Game.TEAM_REGIME):
-		if is_instance_valid(u) and not u.dead and u.ground_y > 1.0:
-			u.take_hit({"damage": 70.0, "kind": "launch", "dir": dir, "force": 5.0, "lift": 5.0,
+	# whoever stands on the platform comes down with it - a fall nobody survives
+	for u in Game.units_near(global_position, 6.0):
+		if not is_instance_valid(u) or u.dead:
+			continue
+		var on_it: bool = u.get("perch_tower") == self
+		if not on_it and u.ground_y > 1.0:
+			var d: Vector3 = u.global_position - global_position
+			on_it = Vector2(d.x, d.z).length() < 4.0
+		if not on_it:
+			continue
+		if u.has_method("fall_from_perch"):
+			u.fall_from_perch(dir)
+		else:
+			u.ground_y = 0.0
+			u.take_hit({"damage": u.hp + u.max_hp, "kind": "launch", "dir": dir, "force": 6.0, "lift": 4.0,
 				"source": Game.player, "guard_break": true})
 
 
@@ -211,11 +222,14 @@ func _impact() -> void:
 		var side := _axis * signf(rel.dot(_axis))
 		if side == Vector3.ZERO:
 			side = _axis
-		if u.take_hit({"damage": 240.0, "kind": "knockdown", "dir": (side + _fall_dir * 0.5).normalized(),
+		# ten metres of timber: rank and file don't get up again, officers and bosses take a heavy blow
+		var tough: bool = u.get("named") == true or u.get("super_armor") == true
+		var dmg: float = 240.0 if tough else maxf(240.0, u.hp + 1.0)
+		if u.take_hit({"damage": dmg, "kind": "knockdown", "dir": (side + _fall_dir * 0.5).normalized(),
 				"force": 7.0, "lift": 6.0, "source": Game.player, "guard_break": true}) > 0:
 			hits += 1
 			if u.team != Game.TEAM_NEUTRAL:
-				Fx.damage_number(u.global_position + Vector3(0, 1.1, 0), 240.0)
+				Fx.damage_number(u.global_position + Vector3(0, 1.1, 0), dmg)
 	Game.add_morale(4.0, "Watchtower brought down!" if hits == 0 else "Watchtower brought down on %d soldiers!" % hits)
 	_detach_top()
 	_spawn_debris(base)

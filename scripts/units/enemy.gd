@@ -25,6 +25,7 @@ var cooldown := 0.0
 var attack_set: Array = ["attack"]
 var drop_chance := 0.05
 var outpost: Node
+var perch_tower: Node3D = null   # the watchtower a sniper stands on
 var boss_phase := 0
 var poise := 0.0
 var poise_max := 650.0
@@ -222,6 +223,18 @@ func _ready() -> void:
 func perch(height: float) -> void:
 	ground_y = height
 	position.y = height
+	if Game.level and Game.level.has_method("tower_at"):
+		perch_tower = Game.level.tower_at(global_position if is_inside_tree() else position)
+
+
+## The platform is gone (the tower came down): a fall from that height is not survived.
+func fall_from_perch(dir: Vector3) -> void:
+	perch_tower = null
+	if dead or ground_y <= 1.0:
+		return
+	var d := dir + Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4))
+	take_hit({"damage": hp + max_hp, "kind": "launch", "dir": d.normalized(), "force": 6.0, "lift": 4.0,
+		"source": Game.player, "guard_break": true})
 
 
 func max_attackers() -> int:
@@ -232,6 +245,9 @@ func max_attackers() -> int:
 
 func _tick(delta: float) -> void:
 	move_dir = Vector3.ZERO
+	if perch_tower != null and (not is_instance_valid(perch_tower) or not perch_tower.standing()):
+		fall_from_perch(-forward())
+		return
 	if kind == Kind.SHIELD and guard_hp < GUARD_MAX:
 		_guard_rest -= delta
 		if _guard_rest <= 0.0:

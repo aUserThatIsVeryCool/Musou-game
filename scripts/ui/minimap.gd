@@ -55,10 +55,14 @@ func _draw() -> void:
 	for o in battle.outposts:
 		var c := _to_map(o.global_position)
 		var col := Color(0.35, 0.65, 1.0) if o.team == Game.TEAM_REBEL else Color(0.95, 0.2, 0.15)
+		if o.team == Game.TEAM_REBEL and o.contested and fmod(_t, 0.6) < 0.3:
+			col = Color(0.95, 0.2, 0.15)   # under attack: blinks red
 		draw_circle(c, 9.0, Color(col, 0.35))
 		draw_arc(c, 9.0, 0, TAU, 20, col, 2.0)
+		if o.team == Game.TEAM_REBEL and o.control < 99.5:   # how much of it the uprising still holds
+			draw_arc(c, 12.0, -PI * 0.5, -PI * 0.5 + TAU * o.control / 100.0, 24, Color(0.45, 0.75, 1.0), 2.5)
 	# mission events
-	for m in battle.map_markers():
+	for m in battle.hud_map_markers():
 		var mc := _to_map(m[0])
 		var col: Color = m[1]
 		var pr := 7.0 + sin(_t * 6.0) * 2.5

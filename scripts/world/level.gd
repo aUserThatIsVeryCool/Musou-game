@@ -275,6 +275,16 @@ func add_tower(pos: Vector3) -> Watchtower:
 	return w
 
 
+## The standing watchtower whose platform is above `pos`, or null.
+func tower_at(pos: Vector3) -> Watchtower:
+	for w in towers:
+		if is_instance_valid(w) and w.standing():
+			var d := w.global_position - pos
+			if d.x * d.x + d.z * d.z < 2.25:
+				return w
+	return null
+
+
 # --- helpers for the stage maps (stages/*_level.gd) -----------------------------------------------------------
 
 ## Footprint (x, z extent) of a prop at a rotation, from its collision boxes or placeholder size.

@@ -3,9 +3,17 @@ extends Node3D
 ## A Directorate outpost. Its garrison keeps sending soldiers while the hero is
 ## near. When enough of them have fallen the commander steps out; defeating
 ## the commander liberates the outpost.
+##
+## A liberated outpost can be lost again: while Directorate troops near it outnumber
+## its defenders, the uprising's hold on it ("control") drains; at zero the regime's
+## flag goes back up and the attackers become its new garrison.
 
 signal captured(outpost: Outpost)
 signal status_changed(outpost: Outpost)
+signal lost(outpost: Outpost)
+
+const CONTEST_RADIUS := 13.0
+const CONTEST_STEP := 0.4
 
 var id := ""
 var title := ""
@@ -24,6 +32,11 @@ var _beacon: OmniLight3D
 var _squad := 0
 var _post_flag: Node3D
 var guards: Array = []
+var control := 100.0        # the uprising's hold on a liberated outpost, 0-100
+var contested := false      # Directorate troops outnumber the defenders right now
+var attackers := 0          # Directorate soldiers inside the contest radius
+var _contest_t := 0.0
+var _warned := 0            # 0 = quiet, 1 = "being retaken" said, 2 = "about to fall" said
 
 
 func setup(data: Dictionary, root: Node3D) -> Outpost:
@@ -96,6 +109,9 @@ func _spawn_one(k: int, pos: Vector3, aggro: bool) -> Enemy:
 
 
 func _physics_process(delta: float) -> void:
+	if team == Game.TEAM_REBEL:
+		_hold(delta)
+		return
 	if team != Game.TEAM_REGIME or Game.player == null or not is_instance_valid(Game.player):
 		return
 	var d := global_position.distance_to(Game.player.global_position)
@@ -152,6 +168,9 @@ func _spawn_commander() -> void:
 func _liberate() -> void:
 	team = Game.TEAM_REBEL
 	strength = 0
+	control = 100.0
+	contested = false
+	_warned = 0
 	if _flag:
 		_flag.queue_free()
 	_flag = Game.level.place("flag_rebel", global_position, 0.0, false)
@@ -194,10 +213,70 @@ func _liberate() -> void:
 	captured.emit(self)
 
 
+## Weighs the troops around a liberated outpost. Officers count triple, the hero four times;
+## dogs don't take ground. The more the Directorate outnumbers the defenders, the faster the
+## hold drains (about 80 s for a one-soldier edge, 10 s for a big one); it recovers when they
+## are driven off.
+func _hold(delta: float) -> void:
+	_contest_t -= delta
+	if _contest_t > 0.0:
+		return
+	_contest_t = CONTEST_STEP
+	if Game.cinematic or (Game.battle and Game.battle.ended):
+		return
+	var foes := 0.0
+	var friends := 0.0
+	var n_foes := 0
+	for u in Game.units_near(global_position, CONTEST_RADIUS):
+		if not is_instance_valid(u) or u.dead or u.dormant:
+			continue
+		if u.team == Game.TEAM_REGIME and u is Enemy:
+			var e := u as Enemy
+			if e.passive > 0 or e.kind == Enemy.Kind.DOG or e.ground_y > 1.0:
+				continue
+			foes += 3.0 if (e.kind == Enemy.Kind.OFFICER or e.named) else 1.0
+			n_foes += 1
+		elif u.team == Game.TEAM_REBEL:
+			friends += 4.0 if u == Game.player else 1.0
+	attackers = n_foes
+	var can: bool = Game.battle == null or not Game.battle.has_method("can_retake") or Game.battle.can_retake(self)
+	var net := foes - friends
+	var before := control
+	var was := contested
+	contested = can and n_foes > 0 and net > 0.0
+	if contested:
+		control -= clampf(net, 1.0, 8.0) * 1.2 * CONTEST_STEP
+	else:
+		control = minf(100.0, control + (6.0 if n_foes == 0 else 2.0) * CONTEST_STEP)
+	if contested and _warned == 0 and control < 95.0:
+		_warned = 1
+		Sfx.play("alarm", null, -10.0, 1.1, 0.0)
+		Game.say("The Directorate is retaking %s! Drive them off!" % title, Game.COL_BAD)
+	elif contested and _warned == 1 and control < 40.0:
+		_warned = 2
+		Game.say("%s is about to fall!" % title, Game.COL_BAD)
+	elif not contested and control >= 100.0:
+		_warned = 0
+	if control <= 0.0:
+		var squad: Array = []
+		for u in Game.units_near(global_position, CONTEST_RADIUS + 6.0, Game.TEAM_REGIME):
+			if u is Enemy and not u.dead and (u as Enemy).passive == 0:
+				squad.append(u)
+		recapture(squad)
+		lost.emit(self)
+		return
+	if was != contested or int(before) != int(control):
+		status_changed.emit(self)
+
+
 ## A Directorate counterattack has retaken the outpost: the regime's flag goes
 ## back up and the attackers become its new garrison.
 func recapture(squad: Array) -> void:
 	team = Game.TEAM_REGIME
+	control = 0.0
+	contested = false
+	attackers = 0
+	_warned = 0
 	strength = maxi(8, strength_max / 2)
 	commander_spawned = false
 	commander = null
@@ -211,6 +290,11 @@ func recapture(squad: Array) -> void:
 	Game.level.occupy_area(global_position, 42.0)
 	Fx.shockwave(global_position, 10.0, Color(1.0, 0.2, 0.1), 0.8)
 	Sfx.play("alarm", null, -6.0, 0.8, 0.0)
+	# the surviving defenders fall back to the hero
+	for g in guards:
+		if is_instance_valid(g) and not g.dead:
+			g.guard_home = false
+	guards.clear()
 	for e in squad:
 		if is_instance_valid(e) and not e.dead and not e in garrison:
 			e.outpost = self

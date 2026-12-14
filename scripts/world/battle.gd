@@ -36,10 +36,6 @@ var prisoners: Array = []
 var _escort: Array = []
 var _gate_timer := -1.0
 var _gate_reopen := -1.0
-var _counter_t := 80.0
-var _counter_n := 0
-var _counter_repelled := 0
-var _counter: Dictionary = {}
 var apc: ArmoredCar
 var _apc_state := 0           # 0 waiting, 1 rolling, 2 destroyed
 var _ev_tick := 0.0
@@ -78,7 +74,8 @@ func end_text(victory: bool) -> String:
 
 
 func result_lines() -> Array:
-	return [["Outposts liberated", "%d / 4" % captured], ["Counterattacks repelled", "%d" % _counter_repelled]]
+	return [["Outposts liberated", "%d / 4" % captured], ["Counterattacks repelled", "%d" % counter_repelled],
+			["Outposts lost again", "%d" % outposts_lost]]
 
 
 func _update_bonus() -> void:
@@ -326,15 +323,10 @@ func _events(delta: float) -> void:
 		if _apc_state == 0 and captured >= 2:
 			_apc_state = 1
 			_spawn_apc.call_deferred()
-		if captured >= 1 and _counter.is_empty() and _counter_n < 3:
-			_counter_t -= 0.5
-			if _counter_t <= 0.0:
-				_start_counterattack()
 		if _duel_state == 0 and captured >= 2 and player.global_position.distance_to(Vector3(0, 0, 10)) < 30.0:
 			_start_duel()
 	_check_ilya()
 	_check_convoy()
-	_check_counterattack()
 
 
 ## Lines for the HUD's event panel.
@@ -346,9 +338,6 @@ func event_lines() -> PackedStringArray:
 		out.append("RESCUE ILYA SORN on %s  -  his health %d %%" % [_ilya_street, int(100.0 * ilya.hp / ilya.max_hp)])
 	if _convoy_state == 1:
 		out.append("FREE THE PRISONER CONVOY before it reaches the Ministry  -  guards left: %d" % _escort.size())
-	if not _counter.is_empty():
-		out.append("DEFEND %s  -  %s is retaking it (%d / 10 s)" % [_counter.outpost.title,
-				_counter.officer.display_name, int(_counter.hold)])
 	if _apc_state == 1 and is_instance_valid(apc) and not apc.dead:
 		out.append("DESTROY THE ARMORED CAR  -  hull %d %%" % int(100.0 * apc.hp / apc.max_hp))
 	if _duel_state == 1 and is_instance_valid(_duel):
@@ -367,8 +356,6 @@ func map_markers() -> Array:
 		out.append([ilya.global_position, Color(0.4, 1.0, 0.5)])
 	if _convoy_state == 1:
 		out.append([_convoy_pos, Color(1.0, 0.65, 0.2)])
-	if not _counter.is_empty():
-		out.append([_counter.outpost.global_position, Color(1.0, 0.3, 0.25)])
 	if _apc_state == 1 and is_instance_valid(apc) and not apc.dead:
 		out.append([apc.global_position, Color(1.0, 0.85, 0.3)])
 	if _gate_timer > 0.0 or _gate_reopen > 0.0:
@@ -554,63 +541,6 @@ func _free_prisoners() -> void:
 					pr.leave())
 		n += 1
 	prisoners.clear()
-
-
-# Counterattacks on liberated outposts ---------------------------------------------------------------
-
-func _start_counterattack() -> void:
-	var options: Array = []
-	for o in outposts:
-		if o.team == Game.TEAM_REBEL and o.global_position.distance_to(player.global_position) > 35.0:
-			options.append(o)
-	if options.is_empty():
-		_counter_t = 10.0
-		return
-	var o: Outpost = options.pick_random()
-	var from: Vector3 = level.spawns[0]
-	for sp in level.spawns:
-		if sp.distance_to(o.global_position) < from.distance_to(o.global_position):
-			from = sp
-	var names := ["Captain Morrow", "Captain Viktor Hale", "Major Szabo", "Captain Ines Roth"]
-	var officer := _spawn_named(Enemy.Kind.OFFICER, from, names[_counter_n % names.size()])
-	officer.home = o.global_position
-	var squad := _spawn_squad(from + Vector3(0, 0, 3), 7, [1.0, 0.3, 0.4, 0.1], false)
-	for e in squad:
-		e.home = o.global_position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
-	_counter = {"outpost": o, "officer": officer, "squad": squad, "hold": 0.0}
-	_counter_n += 1
-	Sfx.play("alarm", null, -8.0, 1.0, 0.0)
-	Game.say("The Directorate is counterattacking %s! Defend it!" % o.title, Game.COL_BAD)
-	_radio("%s is under attack - %s is leading them. Get back there!" % [o.title, officer.display_name])
-
-
-func _check_counterattack() -> void:
-	if _counter.is_empty():
-		return
-	var o: Outpost = _counter.outpost
-	var officer: Enemy = _counter.officer
-	if not is_instance_valid(officer) or officer.dead:
-		_counter = {}
-		_counter_t = randf_range(75.0, 100.0) / Game.difficulty
-		Game.add_morale(8.0, "The counterattack on %s has been repelled!" % o.title)
-		_counter_repelled += 1
-		return
-	if o.team != Game.TEAM_REBEL:
-		_counter = {}
-		return
-	if officer.global_position.distance_to(o.global_position) < 7.0:
-		_counter["hold"] = float(_counter["hold"]) + 0.5
-		if float(_counter["hold"]) >= 10.0:
-			_counter = {}
-			_counter_t = randf_range(80.0, 110.0) / Game.difficulty
-			var squad: Array = [officer]
-			for e in Game.units_near(o.global_position, 25.0, Game.TEAM_REGIME):
-				if e is Enemy and not e in squad:
-					squad.append(e)
-			o.recapture(squad)
-			captured = maxi(0, captured - 1)
-			_set_objective()
-			Game.add_morale(-25.0, "%s has fallen back into Directorate hands!" % o.title)
 
 
 # The armoured car ------------------------------------------------------------------------------------------------

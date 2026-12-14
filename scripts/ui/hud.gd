@@ -591,15 +591,26 @@ func _on_outpost(o: Outpost) -> void:
 	var bar: ProgressBar = row[1]
 	l.text = o.title
 	if o.team == Game.TEAM_REBEL:
-		l.text = "%s - LIBERATED" % o.title
-		l.label_settings.font_color = Color(0.55, 0.8, 1.0)
-		bar.visible = false
+		if o.contested or o.control < 99.5:
+			l.text = "%s - %s" % [o.title, "UNDER ATTACK" if o.contested else "HOLDING"]
+			l.label_settings.font_color = Color(1.0, 0.45, 0.35) if o.contested else Color(0.55, 0.8, 1.0)
+			bar.visible = true
+			bar.value = o.control / 100.0
+			bar.modulate = Color(0.45, 0.7, 1.6)   # the uprising's hold, in blue
+		else:
+			l.text = "%s - LIBERATED" % o.title
+			l.label_settings.font_color = Color(0.55, 0.8, 1.0)
+			bar.visible = false
 	elif o.commander_spawned:
 		l.text = "%s - COMMANDER!" % o.title
 		l.label_settings.font_color = C_GOLD
+		bar.visible = true
+		bar.modulate = Color.WHITE
 		bar.value = 0.0
 	else:
 		l.label_settings.font_color = Color(1.0, 0.6, 0.5)
+		bar.visible = true
+		bar.modulate = Color.WHITE
 		bar.value = float(o.strength) / float(o.strength_max)
 
 
@@ -628,9 +639,9 @@ func _process(delta: float) -> void:
 	_update_focus(delta)
 	reticle.queue_redraw()
 	_event_scan -= delta
-	if _event_scan <= 0.0 and battle and battle.has_method("event_lines"):
+	if _event_scan <= 0.0 and battle and battle.has_method("hud_event_lines"):
 		_event_scan = 0.2
-		var lines: PackedStringArray = battle.event_lines()
+		var lines: PackedStringArray = battle.hud_event_lines()
 		event_label.visible = lines.size() > 0
 		event_label.text = "\n".join(lines)
 		if lines.size() > 0:

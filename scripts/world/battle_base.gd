@@ -28,6 +28,11 @@ var _env: Environment
 var _embers: CPUParticles3D
 var _sun: DirectionalLight3D
 var _reinforce_t := 40.0
+# counterattacks on liberated outposts
+var counter_repelled := 0
+var outposts_lost := 0
+var _counter_t := 80.0
+var _counter: Dictionary = {}   # {outpost, officer}
 
 
 func _ready() -> void:
@@ -89,6 +94,8 @@ func _ready() -> void:
 	add_child(civilians)
 	civilians.setup(self)
 	_setup_stage()
+	for o in outposts:
+		o.lost.connect(_on_outpost_lost)
 	for p in level.barrel_spots:
 		var br := Barrel.new()
 		br.position = p
@@ -200,6 +207,37 @@ func event_lines() -> PackedStringArray:
 ## [position, color] markers for the minimap.
 func map_markers() -> Array:
 	return []
+
+
+## What the HUD shows: the stage's own event lines plus every outpost under attack.
+func hud_event_lines() -> PackedStringArray:
+	var out := event_lines()
+	for o in outposts:
+		if o.team == Game.TEAM_REBEL and (o.contested or o.control < 99.5):
+			out.append("DEFEND %s  -  %s  %d %%" % [o.title.to_upper(),
+					"being retaken" if o.contested else "holding", int(ceil(o.control))])
+	if not _counter.is_empty() and is_instance_valid(_counter.officer) and not _counter.outpost.contested \
+			and _counter.outpost.team == Game.TEAM_REBEL:
+		out.append("%s marches on %s" % [_counter.officer.display_name, _counter.outpost.title])
+	return out
+
+
+func hud_map_markers() -> Array:
+	var out := map_markers()
+	if not _counter.is_empty() and is_instance_valid(_counter.officer):
+		out.append([_counter.officer.global_position, Color(1.0, 0.3, 0.25)])
+	return out
+
+
+## Whether the Directorate may win back a liberated outpost now: only while the stage is
+## still about taking them (phase 0), not once it has moved on to its finale.
+func can_retake(_o: Outpost) -> bool:
+	return not ended and phase == 0 and boss == null
+
+
+## Officers who lead counterattacks.
+func counter_officers() -> Array:
+	return ["Captain Morrow", "Captain Viktor Hale", "Major Szabo", "Captain Ines Roth", "Major Teller"]
 
 
 ## Extra lines for the results screen: [[label, value text], ...]
@@ -497,6 +535,79 @@ func _physics_process(delta: float) -> void:
 			_reinforce_t = randf_range(28.0, 40.0) / Game.difficulty
 			_reinforce()
 	_stage_tick(delta)
+	_counter_tick(delta)
+
+
+# --- counterattacks on liberated outposts ---------------------------------------------------------
+
+func _counter_tick(delta: float) -> void:
+	if outposts.is_empty():
+		return
+	if not _counter.is_empty():
+		var o: Outpost = _counter.outpost
+		var officer: Enemy = _counter.officer
+		if o.team != Game.TEAM_REBEL:
+			_counter = {}
+		elif not is_instance_valid(officer) or officer.dead:
+			_counter = {}
+			_counter_t = randf_range(75.0, 100.0) / Game.difficulty
+			counter_repelled += 1
+			Game.add_morale(8.0, "The counterattack on %s has been repelled!" % o.title)
+		return
+	var held := outposts.any(func(o): return o.team == Game.TEAM_REBEL)
+	if not held or not can_retake(null):
+		return
+	_counter_t -= delta
+	if _counter_t <= 0.0:
+		_start_counterattack()
+
+
+## An officer and a squad march from the nearest street entrance to a liberated outpost far
+## from the hero; once there they outnumber its guards and start taking it back.
+func _start_counterattack() -> void:
+	var options: Array = []
+	for o in outposts:
+		if o.team == Game.TEAM_REBEL and is_instance_valid(player) \
+				and o.global_position.distance_to(player.global_position) > 35.0:
+			options.append(o)
+	if options.is_empty() or level.spawns.is_empty():
+		_counter_t = 10.0
+		return
+	var o: Outpost = options.pick_random()
+	var from: Vector3 = level.spawns[0]
+	for sp in level.spawns:
+		if sp.distance_to(o.global_position) < from.distance_to(o.global_position):
+			from = sp
+	var names := counter_officers()
+	var officer := _spawn_named(Enemy.Kind.OFFICER, from, names[(counter_repelled + outposts_lost) % names.size()])
+	officer.home = o.global_position
+	var squad := _spawn_squad(from + Vector3(0, 0, 3), 7, reinforce_mix(), false)
+	for e in squad:
+		e.home = o.global_position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+	_counter = {"outpost": o, "officer": officer}
+	Sfx.play("alarm", null, -8.0, 1.0, 0.0)
+	Game.say("The Directorate is counterattacking %s! Defend it!" % o.title, Game.COL_BAD)
+	_radio("%s is under attack - %s is leading them. Get back there!" % [o.title, officer.display_name])
+
+
+## The Directorate has taken a liberated outpost back.
+func _on_outpost_lost(o: Outpost) -> void:
+	captured = maxi(0, captured - 1)
+	outposts_lost += 1
+	if not _counter.is_empty() and _counter.outpost == o:
+		_counter = {}
+	_counter_t = randf_range(80.0, 110.0) / Game.difficulty
+	if ended:
+		return
+	_set_objective()
+	Game.add_morale(-20.0, "%s has fallen back into Directorate hands!" % o.title)
+	_radio("We've lost %s! Their flag is going back up - take it again!" % o.title)
+	_outpost_lost(o)
+
+
+## Stage hook: a liberated outpost was retaken.
+func _outpost_lost(_o: Outpost) -> void:
+	pass
 
 
 func _reinforce() -> void:

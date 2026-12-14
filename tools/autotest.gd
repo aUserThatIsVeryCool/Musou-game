@@ -384,20 +384,34 @@ func _test_ilya() -> void:
 
 
 func _test_counterattack() -> void:
-	var target: Outpost = battle.outposts[0]
+	battle._counter_t = 0.0
 	battle._start_counterattack()
 	if battle._counter.is_empty():
 		log_line("counterattack: not started")
 		return
 	var c: Dictionary = battle._counter
-	log_line("counterattack on %s by %s" % [c.outpost.title, c.officer.display_name])
-	var off: Enemy = c.officer
-	off.global_position = c.outpost.global_position + Vector3(2, 0, 0)
-	off.home = off.global_position
-	await wait(11.5)
-	log_line("counterattack: outpost team=%d captured=%d morale=%.1f" % [c.outpost.team, battle.captured, Game.morale])
-	if target != c.outpost:
-		pass
+	var o: Outpost = c.outpost
+	log_line("counterattack on %s by %s, control=%.0f" % [o.title, c.officer.display_name, o.control])
+	# the squad arrives while the hero is far away, and the outpost's guards have already fallen
+	var squad: Array = [c.officer]
+	for e in Game.units:
+		if e is Enemy and not e.dead and e.home.distance_to(o.global_position) < 9.0:
+			squad.append(e)
+	for e in squad:
+		e.global_position = o.global_position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+		e.home = e.global_position
+	for a in Game.units_near(o.global_position, Outpost.CONTEST_RADIUS + 2.0, Game.TEAM_REBEL):
+		if a is Ally and a != battle.get("ilya"):
+			kill(a)
+	var t0 := Game.battle_time
+	var mid := -1.0
+	while o.team == Game.TEAM_REBEL and Game.battle_time - t0 < 40.0:
+		await wait(1.0)
+		if mid < 0.0 and o.control < 60.0:
+			mid = Game.battle_time - t0
+			await shot("outpost_retaken_hud")
+	log_line("counterattack: %d attackers, outpost team=%d after %.1fs (60%% at %.1fs) captured=%d lost=%d morale=%.1f" % [
+		squad.size(), o.team, Game.battle_time - t0, mid, battle.captured, battle.outposts_lost, Game.morale])
 
 
 func _test_convoy() -> void:
@@ -585,6 +599,11 @@ func _run_tower_test() -> void:
 			sniper = u
 	log_line("towertest: %d towers, %d spots, target at %s hp=%.0f sniper=%s" % [lv.towers.size(),
 		lv.tower_spots.size(), str(tp), w.hp, sniper != null])
+	# a second sniper at the platform's edge
+	var edge := Enemy.new().configure(Enemy.Kind.SNIPER)
+	edge.position = tp + Vector3(1.3, 0, 0.9)
+	battle.units_root.add_child(edge)
+	edge.perch(7.23)
 	# a few soldiers stand on the far side, where it will fall
 	var crush: Array = []
 	for i in 3:
@@ -619,6 +638,13 @@ func _run_tower_test() -> void:
 	while w.phase != Watchtower.Phase.DOWN and Game.battle_time - t0 < 10.0:
 		await get_tree().physics_frame
 	log_line("towertest: down after %.1fs (angle %.2f of %.2f)" % [Game.battle_time - t0, w._angle, w._land])
+	var perched := 0
+	for u in Game.units:
+		if is_instance_valid(u) and not u.dead and u.ground_y > 1.0 \
+				and Vector2(u.global_position.x - tp.x, u.global_position.z - tp.z).length() < 8.0:
+			perched += 1
+	log_line("towertest: sniper dead=%s, units still standing in the air=%d" % [
+		sniper == null or not is_instance_valid(sniper) or sniper.dead, perched])
 	await wait(0.3)
 	await shot("tower_impact")
 	await wait(2.5)
@@ -762,14 +788,15 @@ func _run_stage() -> void:
 
 
 func _capture_all() -> void:
-	for o in battle.outposts:
-		if o.team == Game.TEAM_REGIME:
-			teleport(o.global_position + Vector3(0, 0, 14), 0.0)
-			await wait(1.0)
-			await force_capture(o)
-			log_line("outpost %s team=%d captured=%d allies=%d" % [o.title, o.team, battle.captured,
-				Game.count_team(Game.TEAM_REBEL)])
-			await _stage_hook_after_capture()
+	for attempt in 3:   # anything a counterattack takes back meanwhile is taken again
+		for o in battle.outposts:
+			if o.team == Game.TEAM_REGIME and battle.phase == 0:
+				teleport(o.global_position + Vector3(0, 0, 14), 0.0)
+				await wait(1.0)
+				await force_capture(o)
+				log_line("outpost %s team=%d captured=%d allies=%d" % [o.title, o.team, battle.captured,
+					Game.count_team(Game.TEAM_REBEL)])
+				await _stage_hook_after_capture()
 
 
 func _stage_hook_after_capture() -> void:

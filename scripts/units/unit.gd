@@ -281,6 +281,9 @@ func _move(delta: float) -> void:
 	knock = knock.move_toward(Vector3.ZERO, (16.0 if grounded else 3.0) * delta)
 	if not dead and not dormant:
 		hv += _separation()
+	if ground_y > 1.0 and not dead:  # perched on a watchtower platform: nothing pushes it off sideways
+		hv = Vector3.ZERO
+		knock = Vector3.ZERO
 	if not grounded or state == State.AIR:
 		vy -= GRAVITY * delta
 	velocity = Vector3(hv.x, vy, hv.z)
