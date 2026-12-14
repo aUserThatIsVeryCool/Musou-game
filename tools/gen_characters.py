@@ -2453,6 +2453,35 @@ def hero_anims():
     a.overlay(scarf_overlay(0.9, base=(40, 0, 20), amp=22, speed=3, loop=False))
     A.append(a)
 
+    # Banner Breaker: gathers out of the atk6 slam, leaps with the glaive drawn far behind her head
+    # (body arched like a bow), chops it down edge-first into a kneeling lunge and holds while the
+    # shockwave runs forward along the ground (one hit per step of the line), then rips the blade out.
+    a = Anim("atk7", 1.1, S)
+    a.key(0.133, {"root": (0, -0.25, 0.02), **LEGS_SQUAT, "hips": (0, -8, 0), "spine": (30, 0, 0), "chest": (8, 0, 0),
+                  "neck": (0, 4, 0), "head": (-22, 6, 0), "upperarm_R": (-34, 0, -18), "forearm_R": (-34, 0, 0),
+                  "weapon@aim": (0, 26, 0), "ikL": (1, 0.55, 0)}, "out")
+    a.key(0.233, {"root": (0, 0.4, 0.14), "hips": (-8, -4, 0), "spine": (-8, 0, 0), "chest": (-6, 0, 0),
+                  "head": (-6, 4, 0), "upperarm_R": (-152, 0, -12), "forearm_R": (-40, 0, 0),
+                  "weapon@aim": (10, -100, 100), "thigh_L": (-34, 0, 8), "shin_L": (40, 0, 0), "foot_L": (25, 0, 0),
+                  "thigh_R": (18, 0, -6), "shin_R": (52, 0, 0), "foot_R": (30, 0, 0)}, "out")
+    a.key(0.333, {"root": (0, 0.8, 0.3), "hips": (-26, -4, 0), "spine": (-28, 0, 0), "chest": (-14, 0, 0),
+                  "neck": (8, 0, 0), "head": (20, 4, 0), "upperarm_R": (-166, 0, -14), "forearm_R": (-72, 0, 0),
+                  "weapon@aim": (24, -212, 180), "thigh_L": (30, 0, 8), "shin_L": (96, 0, 0), "foot_L": (30, 0, 0),
+                  "thigh_R": (44, 0, -6), "shin_R": (110, 0, 0), "foot_R": (35, 0, 0)}, "smooth")
+    chop = {"root": (0, -0.3, 0.36), "hips": (10, -6, 0), "spine": (26, 0, 0), "chest": (10, 0, 0), "neck": (0, 4, 0),
+            "head": (-26, 4, 0), "upperarm_R": (-74, 0, -10), "forearm_R": (-6, 0, 0), "weapon@aim": (-14, 18, 180),
+            "thigh_L": (-84, 6, 8), "shin_L": (96, 0, 0), "foot_L": (-14, 0, 0),
+            "thigh_R": (30, -8, -8), "shin_R": (62, 0, 0), "foot_R": (-34, 0, 0)}
+    a.key(0.433, chop, "in")
+    a.key(0.64, {"root": (0, -0.33, 0.34), "spine": (29, 0, 0), "head": (-22, 4, 0)}, "smooth")
+    a.key(0.84, {"root": (0, -0.14, 0.12), "hips": (4, -14, 0), "spine": (12, -4, 0), "chest": (4, -6, 0),
+                 "neck": (0, 8, 0), "head": (-8, 12, 0), "upperarm_R": (-40, 0, -18), "forearm_R": (-62, 0, 0),
+                 "weapon@aim": (18, -40, 290), **LEGS_WIDE}, "smooth")
+    a.key(1.1, merge(S, {"weapon@aim": (22, -22, 360)}))
+    a.hit(0.44, 0.5, 0.56, 0.62)
+    a.overlay(scarf_overlay(1.1, base=(45, 0, 10), amp=24, speed=3, loop=False))
+    A.append(a)
+
     # --- charge attacks ---------------------------------------------------------
     a = Anim("charge1", 0.8, S)  # rising launcher
     a.key(0.16, {"root": (0, -0.24, 0), "spine": (25, -10, 0), "upperarm_R": (-20, 0, -15),
@@ -2508,6 +2537,33 @@ def hero_anims():
     a.overlay(scarf_overlay(1.25, base=(60, 0, 40), amp=25, speed=3, loop=False))
     A.append(a)
 
+    # Banner Storm: two and a half turns that climb into the air, the glaive tilting further up on
+    # every turn (a rising spiral that carries the crowd up with it), a hang with the blade raised,
+    # then a dive into an edge-first slam.
+    a = Anim("charge5", 1.6, S)
+    a.chain = (0.012, 1.0)  # fast spin: keep the glaive on the arm
+    a.key(0.12, merge(LEGS_WIDE, {"root": (0, -0.2, 0), "hips": (0, -50, 0), "spine": (14, 0, 0), "chest": (4, 0, 0),
+                                  **sweep_arm(28, lift=-76), "weapon@aim": (-52, 4, 90), "ikL": (0, 0.5, 0),
+                                  "upperarm_L": (-10, 0, 62), "forearm_L": (-20, 0, 0)}), "out")
+    a.key(0.5, {"root": (0, 0.45, 0.04), "hips": (0, -50 + 440, 0), "spine": (4, 0, 0), **sweep_arm(70, lift=-96),
+                "weapon@aim": (-20, -14, 90), "thigh_L": (-50, 0, 8), "shin_L": (70, 0, 0), "foot_L": (20, 0, 0),
+                "thigh_R": (-14, 0, -8), "shin_R": (80, 0, 0), "foot_R": (25, 0, 0)}, "lin")
+    a.key(0.84, {"root": (0, 0.95, 0.08), "hips": (0, -50 + 900, 0), "spine": (-4, 0, 0), **sweep_arm(100, lift=-112),
+                 "weapon@aim": (10, -32, 90), "thigh_L": (-80, 0, 10), "shin_L": (110, 0, 0),
+                 "thigh_R": (-46, 0, -10), "shin_R": (112, 0, 0)}, "lin")
+    a.key(0.967, {"root": (0, 1.02, 0.12), "hips": (-8, 1062, 0), "spine": (-18, 0, 0), "chest": (-10, 0, 0),
+                 "head": (-6, 0, 0), "upperarm_R": (-172, 0, -10), "forearm_R": (-26, 0, 0),
+                 "weapon@aim": (0, -130, 180), "ikL": (1, 0.5, 0), "upperarm_L": (-30, 0, 20),
+                 "forearm_L": (-60, 0, 0)}, "smooth")
+    a.key(1.133, {"root": (0, -0.3, 0.38), "hips": (6, 1062, 0), "spine": (36, 0, 0), "chest": (12, 0, 0),
+                 "head": (-28, 0, 0), "upperarm_R": (-60, 0, -10), "forearm_R": (-6, 0, 0),
+                 "weapon@aim": (0, 46, 180), **LEGS_SQUAT}, "in")
+    a.key(1.32, {"root": (0, -0.3, 0.36)}, "smooth")
+    a.key(1.6, merge(S, {"hips": (0, 1062, 0), "weapon@aim": (22, -22, 360)}))
+    a.hit(0.22, 0.34, 0.46, 0.58, 0.7, 0.82, 1.14)
+    a.overlay(scarf_overlay(1.6, base=(60, 0, 40), amp=25, speed=3, loop=False))
+    A.append(a)
+
     # --- musou: "Revolution Fury" ------------------------------------------------
     a = Anim("musou", 2.7, S)
     a.key(0.15, {"root": (0, -0.05, 0), "spine": (-10, 0, 0), "upperarm_R": (-170, 0, -8), "forearm_R": (-5, 0, 0),
@@ -2548,6 +2604,23 @@ def hero_anims():
     a.key(0.07, {"spine": (-18, 8, 0), "chest": (-12, 0, 6), "head": (-25, 0, 0), "root": (0, -0.08, -0.06),
                  "upperarm_L": (10, 0, 40)}, "snap")
     a.key(0.38, S)
+    A.append(a)
+
+    # guard: the glaive held level across the chest in both hands, feet planted, knees soft (held loop)
+    G = merge(S, LEGS_WIDE, {"root": (0, -0.12, 0), "hips": (0, -14, 0), "spine": (12, -2, 0), "chest": (4, -4, 0),
+                             "neck": (0, 8, 0), "head": (-12, 10, 0), "upperarm_R": (-42, 0, -28),
+                             "forearm_R": (-92, 0, 0), "weapon@aim": (90, -10, 0), "ikL": (1, 0.72, 0)})
+    a = Anim("guard", 1.0, G, loop=True)
+    a.overlay(breathe_overlay(1.0, amt=1.6, bob=0.006)).overlay(scarf_overlay(1.0, base=(14, 0, 0), amp=5, speed=1.0))
+    A.append(a)
+
+    # guard_hit: a blow lands on the shaft: it is shoved back against the chest and she slides back
+    a = Anim("guard_hit", 0.35, G)
+    a.key(0.06, {"root": (0, -0.17, -0.13), "spine": (-4, 2, 0), "chest": (-8, -2, 0), "head": (-22, 8, 0),
+                 "upperarm_R": (-26, 0, -30), "forearm_R": (-108, 0, 0), "weapon@aim": (84, -14, 0)}, "snap")
+    a.key(0.16, {"root": (0, -0.15, -0.1), "spine": (6, -2, 0), "chest": (0, -4, 0)}, "out")
+    a.key(0.35, G, "smooth")
+    a.overlay(scarf_overlay(0.35, base=(20, 0, 0), amp=14, speed=3, loop=False))
     A.append(a)
 
     a = Anim("knockdown", 0.6, S)
@@ -3108,6 +3181,35 @@ def tomas_anims():
     a.hit(0.32, 0.58)
     A.append(a)
 
+    # Home Run: a long coiled backswing with the hammer high over the right shoulder, then a
+    # golfer's downswing that skims the ground in front, carries on round a full turn and finishes
+    # high over the left shoulder, rear heel up.
+    a = Anim("atk6", 1.3, S)
+    a.key(0.0, {"weapon@aim": (-12, -150, 90)})
+    top = {"root": (0, -0.1, -0.05), "hips": (0, -58, 0), "spine": (6, -18, 0), "chest": (-4, -22, 0),
+           "neck": (0, 34, 0), "head": (-12, 40, 0), "upperarm_R": (-128, 0, -52), "forearm_R": (-88, 0, 0),
+           "weapon@aim": (-86, -36, 0), "ikL": (1, 0.42, 0),
+           "thigh_L": (-26, 14, 16), "shin_L": (36, 0, 0), "foot_L": (-10, -14, 0),
+           "thigh_R": (16, -4, -14), "shin_R": (30, 0, 0), "foot_R": (-46, 6, 0)}
+    a.key(0.3, top, "out")
+    a.key(0.4, {"hips": (0, -64, 0), "chest": (-4, -26, 0), "weapon@aim": (-90, -40, 0)}, "smooth")
+    low = {"root": (0, -0.16, 0.1), "hips": (0, 8, 0), "spine": (24, 4, 0), "chest": (6, 4, 0), "neck": (0, 0, 0),
+           "head": (-22, 0, 0), "upperarm_R": (-58, 0, -12), "forearm_R": (-8, 0, 0), "weapon@aim": (4, 28, 0),
+           **LEGS_WIDE}
+    a.key(0.533, low, "in")
+    a.key(0.8, {"root": (0, -0.16, 0.08), "hips": (0, 8 + 280, 0), "spine": (16, 0, 0), "chest": (2, 0, 0),
+                "head": (-14, 0, 0), "upperarm_R": (-82, 0, -14), "weapon@aim": (2, 4, 0)}, "lin")
+    fin = {"root": (0, -0.04, 0.06), "hips": (0, 395, 0), "spine": (-8, 14, 0), "chest": (-8, 18, 0),
+           "neck": (0, -10, 0), "head": (-8, -20, 0), "upperarm_R": (-152, 30, -24), "forearm_R": (-58, 0, 0),
+           "weapon@aim": (62, -128, 0), "ikL": (1, 0.42, 0),
+           "thigh_L": (-6, 10, 10), "shin_L": (10, 0, 0), "foot_L": (-4, -8, 0),
+           "thigh_R": (14, -20, -8), "shin_R": (54, 0, 0), "foot_R": (-10, 10, 0)}
+    a.key(0.967, fin, "out")
+    a.key(1.07, {"hips": (0, 392, 0)}, "smooth")
+    a.key(1.3, merge(S, {"hips": (0, 348, 0), "weapon@aim": (-12, 210, 90)}))
+    a.hit(0.54, 0.72)
+    A.append(a)
+
     # --- charge attacks ------------------------------------------------------------------
     a = Anim("charge1", 0.9, S)  # anvil launcher
     a.key(0.2, merge(SLAMMED, {"weapon@aim": (0, 62, 0), "root": (0, -0.3, 0)}), "out")
@@ -3162,6 +3264,37 @@ def tomas_anims():
     a.hit(0.8)
     A.append(a)
 
+    # Anvil Drop: the hammer slides off the shoulder to hang low behind him, he heaves it up over
+    # his back as he springs high into the air, hangs at the top with it cocked behind his head, then
+    # drops and drives it into the ground with both hands: a quake, then an aftershock.
+    a = Anim("charge6", 1.7, S)
+    a.key(0.0, {"weapon@aim": (-12, 210, 90)})
+    a.key(0.267, {"root": (0, -0.34, -0.06), **LEGS_SQUAT, "hips": (0, -6, 0), "spine": (40, 0, 0), "chest": (10, 0, 0),
+                  "neck": (0, 0, 0), "head": (-32, 0, 0), "upperarm_R": (38, 0, -16), "forearm_R": (-10, 0, 0),
+                  "weapon@aim": (0, 162, 0), "ikL": (1, 0.45, 0)}, "out")
+    a.key(0.433, {"root": (0, 0.72, 0.16), "hips": (-4, -6, 0), "spine": (-2, 0, 0), "chest": (-4, 0, 0),
+                  "head": (-10, 0, 0), "upperarm_R": (-150, 0, -12), "forearm_R": (-32, 0, 0),
+                  "weapon@aim": (0, 222, 0), "thigh_L": (-12, 0, 6), "shin_L": (24, 0, 0), "foot_L": (24, 0, 0),
+                  "thigh_R": (18, 0, -6), "shin_R": (34, 0, 0), "foot_R": (30, 0, 0)}, "out")
+    a.key(0.633, {"root": (0, 1.42, 0.3), "hips": (-12, -6, 0), "spine": (-20, 0, 0), "chest": (-10, 0, 0),
+                  "neck": (4, 0, 0), "head": (12, 0, 0), "upperarm_R": (-174, 0, -10), "forearm_R": (-58, 0, 0),
+                  "weapon@aim": (0, 238, 0), "thigh_L": (-72, 0, 10), "shin_L": (112, 0, 0), "foot_L": (10, 0, 0),
+                  "thigh_R": (-40, 0, -10), "shin_R": (108, 0, 0), "foot_R": (10, 0, 0)}, "out")
+    a.key(0.767, {"root": (0, 1.5, 0.34), "hips": (-16, -6, 0), "spine": (-24, 0, 0), "weapon@aim": (0, 234, 0)},
+          "smooth")
+    a.key(0.9, merge(SLAMMED, {"root": (0, -0.36, 0.46), "hips": (4, -6, 0), "spine": (32, 0, 0), "chest": (12, 0, 0),
+                               "neck": (0, 0, 0), "head": (-28, 0, 0), "upperarm_R": (-70, 0, -10),
+                               "weapon@aim": (0, 378, 0),
+                               "thigh_L": (-74, 0, 14), "shin_L": (100, 0, 0), "foot_L": (-26, 0, 0),
+                               "thigh_R": (-6, 0, -16), "shin_R": (92, 0, 0), "foot_R": (-60, 0, 0)}), "in")
+    a.key(1.17, {"root": (0, -0.38, 0.44), "spine": (35, 0, 0)}, "smooth")
+    a.key(1.42, {"root": (0, -0.14, 0.2), "hips": (0, -10, 0), "spine": (16, -2, 0), "chest": (2, -4, 0),
+                 "head": (-6, 6, 0), "upperarm_R": (-90, 0, -16), "forearm_R": (-70, 0, 0),
+                 "weapon@aim": (-8, 300, 50), **LEGS_WIDE}, "smooth")
+    a.key(1.7, merge(S, {"weapon@aim": (-12, 210, 90)}))
+    a.hit(0.9, 1.04)
+    A.append(a)
+
     # --- musou: "Iron Tempest" ------------------------------------------------------------------
     a = Anim("musou", 2.9, S)
     a.key(0.15, merge(RAISED, LEGS_WIDE, {"head": (-25, 0, 0), "upperarm_L": (-140, 0, 40), "ikL": (0, 0.5, 0)}),
@@ -3195,6 +3328,22 @@ def tomas_anims():
     a = Anim("hit", 0.4, S)
     a.key(0.07, {"spine": (-14, 6, 0), "chest": (-10, 0, 6), "head": (-22, 0, 0), "root": (0, -0.08, -0.06)}, "snap")
     a.key(0.4, S)
+    A.append(a)
+
+    # guard: the haft raised level in front of the chest in both fists, feet planted wide (held loop)
+    G = merge(S, LEGS_WIDE, {"root": (0, -0.12, 0), "hips": (0, -10, 0), "spine": (12, -2, 0), "chest": (4, -4, 0),
+                             "neck": (0, 6, 0), "head": (-10, 8, 0), "upperarm_R": (-40, 0, -30),
+                             "forearm_R": (-96, 0, 0), "weapon@aim": (88, -8, 90), "ikL": (1, 0.68, 0)})
+    a = Anim("guard", 1.0, G, loop=True)
+    a.overlay(breathe_overlay(1.0, amt=1.8, bob=0.007))
+    A.append(a)
+
+    # guard_hit: the blow drives the haft back against his chest and his boots skid back
+    a = Anim("guard_hit", 0.35, G)
+    a.key(0.06, {"root": (0, -0.17, -0.12), "spine": (-2, 2, 0), "chest": (-8, -2, 0), "head": (-20, 6, 0),
+                 "upperarm_R": (-24, 0, -32), "forearm_R": (-110, 0, 0), "weapon@aim": (84, -12, 90)}, "snap")
+    a.key(0.16, {"root": (0, -0.15, -0.1), "spine": (6, -2, 0), "chest": (0, -4, 0)}, "out")
+    a.key(0.35, G, "smooth")
     A.append(a)
 
     a = Anim("knockdown", 0.65, S)
