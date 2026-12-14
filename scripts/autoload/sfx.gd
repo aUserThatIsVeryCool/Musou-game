@@ -5,7 +5,7 @@ extends Node
 const DIR := "res://assets/sfx/"
 const VARIANTS := {
 	"swing": 3, "hit": 4, "pain": 4, "death": 3, "player_hurt": 2, "gunshot": 2,
-	"explosion": 2, "footstep": 2,
+	"explosion": 2, "footstep": 2, "bullet_whiz": 2, "thunder": 1, "broadcast": 4,
 }
 const POOL_3D := 32
 const POOL_2D := 10
@@ -19,7 +19,6 @@ var _p2d: Array[AudioStreamPlayer] = []
 var _i3d := 0
 var _i2d := 0
 var _last: Dictionary = {}
-var music: AudioStreamPlayer
 var ambience: AudioStreamPlayer
 var _music_name := ""
 
@@ -39,9 +38,6 @@ func _ready() -> void:
 		p.bus = &"SFX"
 		add_child(p)
 		_p2d.append(p)
-	music = AudioStreamPlayer.new()
-	music.bus = &"Music"
-	add_child(music)
 	ambience = AudioStreamPlayer.new()
 	ambience.bus = &"SFX"
 	add_child(ambience)
@@ -102,33 +98,116 @@ func _pick3d() -> AudioStreamPlayer3D:
 	return q
 
 
-func play_music(track: String, volume_db: float = -6.0, fade: float = 1.5) -> void:
-	if track == _music_name and music.playing:
-		return
-	_music_name = track
-	var s := stream(track)
+# --- music and ambience layers ---------------------------------------------------------------------------
+# Every music track and looping 2D ambience runs in its own player and fades towards a target volume,
+# so the battle can crossfade between calm, combat, boss and ending music without restarting tracks.
+
+const RESUME := ["music_explore", "music_battle"]   # these pause when silent and resume where they were
+
+var _layers: Dictionary = {}   # name -> {player, vol, target, rate, music}
+
+
+func _layer(sound: String, music_layer: bool) -> Dictionary:
+	if _layers.has(sound):
+		return _layers[sound]
+	var s := stream(sound)
 	if s == null:
-		return
+		return {}
 	if s is AudioStreamOggVorbis:
 		s.loop = true
-	var target := volume_db + linear_to_db(music_volume * master_volume)
-	if music.playing:
-		var t := create_tween()
-		t.tween_property(music, "volume_db", -40.0, fade * 0.5)
-		await t.finished
-	music.stream = s
-	music.volume_db = -40.0
-	music.play()
-	create_tween().tween_property(music, "volume_db", target, fade)
+	elif s is AudioStreamWAV:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = int(s.get_length() * s.mix_rate)
+	var p := AudioStreamPlayer.new()
+	p.bus = &"Music" if music_layer else &"SFX"
+	p.stream = s
+	p.volume_db = -60.0
+	add_child(p)
+	var l := {"player": p, "vol": -60.0, "target": -60.0, "rate": 40.0, "music": music_layer}
+	_layers[sound] = l
+	return l
+
+
+func _fade_layer(l: Dictionary, target_db: float, fade: float) -> void:
+	l.target = target_db
+	l.rate = 60.0 / maxf(fade, 0.05)
+	var p: AudioStreamPlayer = l.player
+	if target_db > -59.0:
+		if p.stream_paused:
+			p.stream_paused = false
+		elif not p.playing:
+			p.play()
+
+
+## Crossfades to a music track; every other track fades out.
+func play_music(track: String, volume_db: float = -6.0, fade: float = 1.5) -> void:
+	var l := _layer(track, true)
+	if l.is_empty():
+		return
+	_music_name = track
+	for k in _layers:
+		var o: Dictionary = _layers[k]
+		if o.music and k != track:
+			_fade_layer(o, -60.0, fade)
+	_fade_layer(l, volume_db + linear_to_db(music_volume * master_volume), fade)
 
 
 func stop_music(fade: float = 1.0) -> void:
 	_music_name = ""
-	if not music.playing:
+	for k in _layers:
+		if _layers[k].music:
+			_fade_layer(_layers[k], -60.0, fade)
+
+
+func current_music() -> String:
+	return _music_name
+
+
+## A looping non-positional ambience layer (rain, crowd, radio static ...). volume_db <= -60 fades it out.
+func set_loop(sound: String, volume_db: float, fade: float = 1.0) -> void:
+	var l := _layer(sound, false)
+	if l.is_empty():
 		return
-	var t := create_tween()
-	t.tween_property(music, "volume_db", -50.0, fade)
-	t.tween_callback(music.stop)
+	_fade_layer(l, volume_db + linear_to_db(master_volume) if volume_db > -59.0 else -60.0, fade)
+
+
+func _process(delta: float) -> void:
+	for k in _layers:
+		var l: Dictionary = _layers[k]
+		if is_equal_approx(l.vol, l.target):
+			continue
+		l.vol = move_toward(l.vol, l.target, l.rate * delta)
+		var p: AudioStreamPlayer = l.player
+		p.volume_db = l.vol
+		if l.vol <= -59.9 and l.target <= -59.9:
+			if k in RESUME:
+				p.stream_paused = true
+			else:
+				p.stop()
+
+
+## A looping positional sound attached to a node (fire, engine, flamethrower). Returns null if missing.
+func loop3d(parent: Node3D, sound: String, volume_db: float = 0.0, max_distance: float = 45.0,
+		unit_size: float = 8.0, autoplay: bool = true) -> AudioStreamPlayer3D:
+	var s := stream(sound)
+	if s == null:
+		return null
+	if s is AudioStreamOggVorbis:
+		s.loop = true
+	elif s is AudioStreamWAV and s.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = int(s.get_length() * s.mix_rate)
+	var p := AudioStreamPlayer3D.new()
+	p.stream = s
+	p.bus = &"SFX"
+	p.volume_db = volume_db + linear_to_db(master_volume)
+	p.max_distance = max_distance
+	p.unit_size = unit_size
+	p.attenuation_filter_cutoff_hz = 9000.0
+	parent.add_child(p)
+	if autoplay:
+		p.play(randf() * maxf(0.0, s.get_length() - 0.1))
+	return p
 
 
 func play_ambience(track: String, volume_db: float = -12.0) -> void:
@@ -144,3 +223,6 @@ func play_ambience(track: String, volume_db: float = -12.0) -> void:
 
 func stop_ambience() -> void:
 	ambience.stop()
+	for k in _layers:
+		if not _layers[k].music:
+			_fade_layer(_layers[k], -60.0, 0.5)

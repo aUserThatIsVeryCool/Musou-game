@@ -9,6 +9,9 @@ signal objective_changed(text: String)
 signal focus_changed(unit: Node)
 signal shake_requested(amount: float)
 signal morale_changed(value: float)
+## A spoken line for the dialogue box. mode: "" (in person), "radio" or "broadcast".
+signal dialogue(speaker: String, text: String, mode: String)
+signal cinematic_changed(on: bool)
 
 const TEAM_REBEL := 0
 const TEAM_REGIME := 1
@@ -36,12 +39,16 @@ var character := "mara"     # playable fighter: "mara" or "tomas"
 ## Battle morale, -100 (the Directorate dominates) .. +100 (the uprising is winning).
 ## Rebels hit harder and the regime's soldiers weaker the higher it is.
 var morale := 0.0
+## True while a cut-scene runs: the player has no control, the AI and the mission clock pause.
+var cinematic := false
+var skip_cutscenes := false   # automated tests
 
 var _grid: Dictionary = {}
 var _combo_timer := 0.0
 var _tokens: Dictionary = {}
 var _models: Dictionary = {}
 var _hitstop_serial := 0
+var _slowmo_until := 0
 
 
 func _ready() -> void:
@@ -62,6 +69,7 @@ func reset() -> void:
 	battle = null
 	in_battle = false
 	morale = 0.0
+	cinematic = false
 	Engine.time_scale = 1.0
 
 
@@ -84,7 +92,7 @@ func _physics_process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_rebuild_grid()
-	if in_battle:
+	if in_battle and not cinematic:
 		battle_time += delta
 	if combo > 0:
 		_combo_timer -= delta
@@ -196,6 +204,26 @@ func say(text: String, color: Color = COL_INFO) -> void:
 	message.emit(text, color)
 
 
+## A character speaks (dialogue box with portrait). See Hud / DialogueBox for the speakers.
+func talk(speaker: String, text: String, mode: String = "") -> void:
+	dialogue.emit(speaker, text, mode)
+
+
+func set_cinematic(on: bool) -> void:
+	if cinematic == on:
+		return
+	cinematic = on
+	cinematic_changed.emit(on)
+
+
+## Controller vibration (if enabled in the settings). weak / strong motor 0..1, duration in seconds.
+func rumble(weak: float, strong: float, duration: float) -> void:
+	if not Settings.vibration:
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
+
+
 func add_hit() -> void:
 	combo += 1
 	_combo_timer = 2.2
@@ -243,8 +271,27 @@ func shake(amount: float) -> void:
 	shake_requested.emit(amount)
 
 
+## Slow motion for a moment (real seconds), easing back to full speed at the end.
+func slowmo(scale: float, duration: float) -> void:
+	_hitstop_serial += 1
+	var serial := _hitstop_serial
+	_slowmo_until = Time.get_ticks_msec() + int(duration * 1000.0)
+	Engine.time_scale = scale
+	await get_tree().create_timer(duration * 0.7, true, false, true).timeout
+	var steps := 6
+	for i in steps:
+		if serial != _hitstop_serial:
+			return
+		Engine.time_scale = lerpf(scale, 1.0, float(i + 1) / steps)
+		await get_tree().create_timer(duration * 0.3 / steps, true, false, true).timeout
+	if serial == _hitstop_serial:
+		Engine.time_scale = 1.0
+
+
 ## Briefly slows time to sell heavy impacts.
 func hitstop(duration: float = 0.06, scale: float = 0.05) -> void:
+	if Time.get_ticks_msec() < _slowmo_until:
+		return  # a slow-motion moment is already playing
 	_hitstop_serial += 1
 	var serial := _hitstop_serial
 	Engine.time_scale = scale
@@ -267,6 +314,8 @@ func _setup_input() -> void:
 	_action("pause", [KEY_ESCAPE, KEY_P], [], [JOY_BUTTON_START], [])
 	_action("cam_reset", [KEY_R], [], [JOY_BUTTON_RIGHT_STICK], [])
 	_action("lock_on", [KEY_TAB, KEY_F], [], [JOY_BUTTON_LEFT_SHOULDER], [])
+	_action("toggle_hud", [KEY_H], [], [JOY_BUTTON_BACK], [])
+	_action("skip", [KEY_ENTER, KEY_SPACE, KEY_ESCAPE], [MOUSE_BUTTON_LEFT], [JOY_BUTTON_A, JOY_BUTTON_START], [])
 
 
 func _action(action: String, keys: Array, mouse: Array, joy_buttons: Array, joy_axes: Array) -> void:

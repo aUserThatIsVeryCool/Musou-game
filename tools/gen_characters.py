@@ -1448,3 +1448,79 @@ def prisoner_anims():
     a.key(0.4, S)
     A.append(a)
     return A
+
+
+# ---------------------------------------------------------------------------
+# Civilians (the crowd of the ending) and the rope-pulling animation
+# ---------------------------------------------------------------------------
+
+def build_civilian(variant=0):
+    """0: worker in a grey coat and flat cap, 1: woman in a long red coat with a headscarf,
+    2: older man in a brown jacket."""
+    sk = make_skeleton()
+    b = Body(sk)
+    if variant == 0:
+        b.limbs("grey", "grey", "skin", "charcoal", "charcoal", "brown_dark", boot_top=0.3)
+        b.torso("grey", "grey", "charcoal")
+        b.box((0, 1.12, 0.0), (0.33, 0.42, 0.215), "grey", "spine", taper=(1.05, 1.0))  # coat skirt
+        b.neck_head("skin")
+        b.sphere((0, 1.77, 0.0), (0.115, 0.05, 0.12), "brown_dark", "head", rings=3, segs=9)  # flat cap
+        b.box((0, 1.755, 0.11), (0.15, 0.015, 0.09), "brown_dark", "head")
+        b.tube((0, 1.45, 0), (0, 1.53, 0.0), 0.085, 0.072, "red_dark", "neck", sides=8)  # scarf
+    elif variant == 1:
+        b.limbs("red_dark", "red_dark", "skin_pale", "charcoal", "charcoal", "black", arm_r=0.9, leg_r=0.86,
+                boot_top=0.28)
+        b.torso("red_dark", "red_dark", "red_dark", width=0.9, bust=True)
+        b.box((0, 0.78, 0.0), (0.36, 0.5, 0.24), "red_dark", "hips", taper=(1.2, 1.1))  # long coat
+        b.box((0, 1.02, 0.12), (0.05, 0.35, 0.01), "black", "spine")  # buttons strip
+        b.neck_head("skin_pale", jaw=0.9)
+        b.sphere((0, 1.72, -0.01), (0.112, 0.115, 0.122), "cream", "head", rings=4, segs=9)  # headscarf
+        b.box((0, 1.6, -0.06), (0.08, 0.1, 0.06), "cream", "head")
+    else:
+        b.limbs("brown", "brown", "skin_dark", "olive_dark", "olive_dark", "brown_dark", boot_top=0.3)
+        b.torso("brown", "cream", "olive_dark")
+        b.box((0, 1.3, 0.0), (0.34, 0.34, 0.235), "brown", "chest", taper=(1.1, 0.95))  # jacket
+        b.neck_head("skin_dark")
+        b.sphere((0, 1.73, -0.01), (0.112, 0.1, 0.12), "hair_grey", "head", rings=4, segs=9)
+        b.box((0, 1.62, 0.1), (0.12, 0.035, 0.03), "hair_grey", "head")  # moustache
+    return sk, b.g
+
+
+PULL = {"root": (0, -0.1, 0.06), "hips": (-14, 0, 0), "spine": (-12, 0, 0), "chest": (-6, 0, 0),
+        "head": (14, 0, 0),
+        "upperarm_R": (-36, 0, 10), "forearm_R": (-10, 0, 0), "upperarm_L": (-33, 0, -10), "forearm_L": (-12, 0, 0),
+        "thigh_L": (-38, 0, 4), "shin_L": (22, 0, 0), "foot_L": (12, 0, 0),
+        "thigh_R": (18, 0, -4), "shin_R": (30, 0, 0), "foot_R": (-20, 0, 0)}
+
+
+def pull_anim():
+    """Hauling on a rope: lean back, heave, recover (loops)."""
+    a = Anim("pull", 1.3, PULL, loop=True)
+    heave = merge(PULL, {"root": (0, -0.14, -0.08), "hips": (-24, 0, 0), "spine": (-20, 0, 0), "chest": (-10, 0, 0),
+                         "head": (22, 0, 0), "upperarm_R": (-18, 0, 14), "forearm_R": (-42, 0, 0),
+                         "upperarm_L": (-15, 0, -14), "forearm_L": (-45, 0, 0),
+                         "thigh_L": (-44, 0, 4), "shin_L": (30, 0, 0), "thigh_R": (26, 0, -4), "shin_R": (38, 0, 0)})
+    a.key(0.0, PULL).key(0.55, heave, "out").key(0.85, heave).key(1.3, PULL)
+    return a
+
+
+def civilian_anims():
+    S = merge(LEGS_NEUTRAL, {"root": (0, -0.01, 0), "spine": (3, 0, 0), "head": (4, 0, 0),
+                             "upperarm_R": (-6, 0, 10), "forearm_R": (-18, 0, 0),
+                             "upperarm_L": (-6, 0, -10), "forearm_L": (-18, 0, 0),
+                             "thigh_L": (-3, 0, 3), "thigh_R": (2, 0, -3)})
+    A = []
+    a = Anim("idle", 2.8, S, loop=True)
+    a.overlay(breathe_overlay(2.8, amt=2))
+    A.append(a)
+    a = Anim("run", 0.8, S, loop=True)
+    a.overlay(run_overlay(0.8, amp=34, knee=60, bob=0.035, twist=6))
+    A.append(a)
+    a = Anim("cheer", 1.1, S, loop=True)
+    up = {"upperarm_R": (-168, 0, -15), "forearm_R": (-12, 0, 0), "upperarm_L": (-150, 0, 30),
+          "forearm_L": (-25, 0, 0), "spine": (-8, 0, 0), "head": (-18, 0, 0), "root": (0, 0.0, 0)}
+    a.key(0.0, up).key(0.55, merge(up, {"upperarm_R": (-140, 0, -15), "upperarm_L": (-120, 0, 30),
+                                        "root": (0, 0.06, 0)})).key(1.1, up)
+    A.append(a)
+    A.append(pull_anim())
+    return A

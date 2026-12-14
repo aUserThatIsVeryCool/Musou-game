@@ -58,6 +58,13 @@ var gate_doors: Array[Node3D] = []
 var gate_body: StaticBody3D
 var statue_pivot: Node3D
 var regime_banners: Array[Sprite3D] = []
+var posters: Array[Sprite3D] = []
+var buildings: Array = []        # {node, pos, rot, size: Vector2 (x, z extent), h, name}
+var speakers: Array = []         # {node, pos, active}
+var ground_mats: Array[StandardMaterial3D] = []
+var lamp_lights: Array[OmniLight3D] = []
+var ministry_flags: Array[Node3D] = []
+var _lit_mats: Array[StandardMaterial3D] = []
 var barrel_spots: Array[Vector3] = []
 var tower_spots: Array[Vector3] = []   # watchtowers (snipers stand on their platforms)
 var gate_open := false
@@ -91,6 +98,7 @@ func build() -> void:
 		_base_decor(b)
 	_fill_city()
 	_street_props()
+	_loudspeakers()
 	_bounds()
 
 
@@ -114,6 +122,8 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 	(parent if parent else props_root).add_child(inst)
 	inst.position = pos
 	inst.rotation.y = deg_to_rad(rot_deg)
+	if n.begins_with("flag_"):
+		_play_flag(inst)
 	if collide and AssetMeta.PROPS.has(n):
 		for bx in AssetMeta.PROPS[n]["boxes"]:
 			add_box(pos, rot_deg, Vector3(bx.c[0], bx.c[1], bx.c[2]), Vector3(bx.s[0], bx.s[1], bx.s[2]))
@@ -218,6 +228,15 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	return out
 
 
+## Height of the Ministry's front steps at p (0 elsewhere): four 0.4 m steps, each 1.6 m shallower
+## than the one below, in front of the portico (see ministry() in tools/gen_props.py).
+static func step_lift(p: Vector3) -> float:
+	var z := p.z - MINISTRY_POS.z
+	if absf(p.x - MINISTRY_POS.x) > 16.5 or z < 11.3 or z > 17.7:
+		return 0.0
+	return clampf(ceilf((17.7 - z) / 1.6), 0.0, 4.0) * 0.4
+
+
 func is_open(p: Vector3) -> bool:
 	return not _solid(world_to_cell(p))
 
@@ -235,6 +254,8 @@ func _ground_plane(rect: Rect2, y: float, texture: String, tile: float, tint := 
 	m.roughness = 0.95
 	m.uv1_scale = Vector3(rect.size.x / tile, rect.size.y / tile, 1.0)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.set_meta("dry_color", tint)
+	ground_mats.append(m)
 	mi.material_override = m
 	mi.position = Vector3(rect.position.x + rect.size.x * 0.5, y, rect.position.y + rect.size.y * 0.5)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -302,7 +323,7 @@ func _ministry_district() -> void:
 		place("lamp", Vector3(side * 12, 0, -64), 90.0 * -side)
 		place("lamp", Vector3(side * 12, 0, -80), 90.0 * -side)
 		place("sandbags", Vector3(side * 9, 0, -60), 180.0)
-		place("flag_regime", Vector3(side * 22, 0, -68), 0.0)
+		ministry_flags.append(place("flag_regime", Vector3(side * 22, 0, -68), 0.0))
 	for i in 4:
 		barrel_spots.append(Vector3(rng.randf_range(-40, 40), 0, rng.randf_range(-90, -62)))
 
@@ -440,7 +461,9 @@ func _try_building(c: Vector3, offsets: Array, small_only: bool) -> void:
 			if _overlaps_open(r):
 				continue
 			_footprints.append(Rect2(pos.x - w / 2, pos.z - d / 2, w, d))
-			place(n, pos, rot)
+			var node := place(n, pos, rot)
+			buildings.append({"node": node, "pos": pos, "rot": rot, "size": Vector2(w, d), "h": float(box.s[1]),
+				"name": n})
 			_decorate_facade(n, pos, rot, Vector2(box.s[0], box.s[2]), float(box.s[1]))
 			return
 
@@ -459,6 +482,7 @@ func _decorate_facade(n: String, pos: Vector3, rot: float, size: Vector2, height
 		s.position = pos + front + right * rng.randf_range(-size.x * 0.3, size.x * 0.3) + Vector3(0, 2.6, 0)
 		s.rotation.y = deg_to_rad(rot)
 		props_root.add_child(s)
+		posters.append(s)
 	elif roll < 0.8:
 		var s := Sprite3D.new()
 		var gi := rng.randi_range(0, 2)
@@ -504,6 +528,7 @@ func _street_props() -> void:
 				l.omni_range = 10.0
 				l.position = Vector3(side * 8.3, 4.9, z)
 				add_child(l)
+				lamp_lights.append(l)
 		z += 16.0
 		i += 1
 	# wrecks, rubble and roadblocks give the streets some cover
@@ -581,3 +606,157 @@ func liberate_banners() -> void:
 	for s in regime_banners:
 		if is_instance_valid(s):
 			s.texture = tex("banner_rebel")
+
+
+# --- loudspeakers -------------------------------------------------------------------------------------------------
+
+func _loudspeakers() -> void:
+	var spots: Array = []
+	for b in BASES:
+		var p: Vector3 = b.pos
+		var sx := -1.0 if p.x < 0 else 1.0
+		spots.append([p + Vector3(-sx * 14, 0, -15), 90.0 * sx])
+	spots.append_array([[Vector3(-24, 0, 26), 135.0], [Vector3(24, 0, -4), -45.0], [Vector3(8.8, 0, 60), -90.0],
+		[Vector3(-8.8, 0, -20), 90.0], [Vector3(-20, 0, -62), 180.0], [Vector3(20, 0, -62), 180.0]])
+	for sp in spots:
+		var n := place("loudspeaker", sp[0], sp[1])
+		speakers.append({"node": n, "pos": sp[0], "active": true, "ministry": (sp[0] as Vector3).z < GATE_POS.z})
+
+
+## Silences the loudspeakers within radius r (spark + static); ministry=true includes the Ministry's own.
+func silence_speakers(center: Vector3, r: float, ministry := false) -> void:
+	for sp in speakers:
+		if not sp.active or (sp.ministry and not ministry):
+			continue
+		if (sp.pos as Vector3).distance_to(center) > r:
+			continue
+		sp.active = false
+		var top: Vector3 = sp.pos + Vector3(0, 6.0, 0)
+		Fx.hit_spark(top, Color(1.0, 0.8, 0.4), true)
+		Sfx.play("radio_off", top, 2.0, 0.7, 0.05, 0.0)
+
+
+func active_speakers_near(p: Vector3, r: float) -> Array:
+	var out: Array = []
+	for sp in speakers:
+		if sp.active and (sp.pos as Vector3).distance_to(p) < r:
+			out.append(sp)
+	out.sort_custom(func(a, b): return (a.pos as Vector3).distance_to(p) < (b.pos as Vector3).distance_to(p))
+	return out
+
+
+# --- liberated districts -------------------------------------------------------------------------------------------
+
+func _lit_material(i: int) -> StandardMaterial3D:
+	if _lit_mats.is_empty():
+		for c in [Color(1.0, 0.77, 0.43), Color(1.0, 0.68, 0.35), Color(1.0, 0.86, 0.6)]:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = c
+			m.emission_enabled = true
+			m.emission = c
+			m.emission_energy_multiplier = 3.0
+			m.roughness = 0.6
+			_lit_mats.append(m)
+	return _lit_mats[i % _lit_mats.size()]
+
+
+func _set_windows(b: Dictionary, on: bool) -> void:
+	var node: Node3D = b.node
+	if not is_instance_valid(node):
+		return
+	var w := node.find_child("win_a", true, false) as MeshInstance3D
+	if w:
+		w.material_override = _lit_material(int(absf(b.pos.x * 7.0 + b.pos.z * 3.0))) if on else null
+	b["lit"] = on
+
+
+## The people come out: windows light up, regime banners come down and the red banner goes up,
+## propaganda posters are torn down and the area's loudspeakers fall silent.
+func liberate_area(center: Vector3, r: float) -> void:
+	var flat := Vector3(center.x, 0, center.z)
+	for b in buildings:
+		var d := (b.pos as Vector3).distance_to(flat)
+		if d < r and not b.get("lit", false):
+			get_tree().create_timer(0.6 + d / r * 3.5 + randf() * 1.2, false).timeout.connect(_set_windows.bind(b, true))
+	for s in regime_banners.duplicate():
+		if is_instance_valid(s) and Vector3(s.position.x, 0, s.position.z).distance_to(flat) < r:
+			_swap_banner(s, true, randf() * 2.5)
+	for s in posters.duplicate():
+		if is_instance_valid(s) and Vector3(s.position.x, 0, s.position.z).distance_to(flat) < r:
+			posters.erase(s)
+			_tear_poster(s, 0.4 + randf() * 3.0)
+	silence_speakers(flat, r + 6.0)
+
+
+## The Directorate retakes an area: the lights go out again and its banners return.
+func occupy_area(center: Vector3, r: float) -> void:
+	var flat := Vector3(center.x, 0, center.z)
+	for b in buildings:
+		if (b.pos as Vector3).distance_to(flat) < r and b.get("lit", false):
+			_set_windows(b, false)
+	for s in props_root.get_children():
+		if s is Sprite3D and s.has_meta("liberated") and Vector3(s.position.x, 0, s.position.z).distance_to(flat) < r:
+			_swap_banner(s, false, randf() * 1.5)
+
+
+func _swap_banner(s: Sprite3D, rebel: bool, delay: float) -> void:
+	if rebel:
+		regime_banners.erase(s)
+		s.set_meta("liberated", true)
+	else:
+		s.remove_meta("liberated")
+		regime_banners.append(s)
+	var home := s.position
+	var h := s.texture.get_height() * s.pixel_size if s.texture else 6.0
+	var t := s.create_tween()
+	t.tween_interval(delay)
+	# the old banner drops away ...
+	t.tween_property(s, "position:y", home.y - h * 0.6, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(s, "modulate:a", 0.0, 0.5)
+	t.parallel().tween_property(s, "rotation:z", randf_range(-0.4, 0.4), 0.5)
+	t.tween_callback(func():
+		s.texture = tex("banner_rebel" if rebel else "banner_regime")
+		s.rotation.z = 0.0
+		s.scale = Vector3(1, 0.02, 1)
+		s.position = home + Vector3(0, h * 0.5, 0)
+		s.modulate.a = 1.0)
+	# ... and the new one unrolls from the top
+	t.tween_property(s, "scale:y", 1.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(s, "position:y", home.y, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _tear_poster(s: Sprite3D, delay: float) -> void:
+	var t := s.create_tween()
+	t.tween_interval(delay)
+	t.tween_property(s, "rotation:z", randf_range(-0.5, 0.5), 0.25).set_trans(Tween.TRANS_BACK)
+	t.tween_property(s, "position:y", 0.15, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(s, "rotation:x", -PI * 0.45, 0.9)
+	t.tween_property(s, "modulate:a", 0.0, 1.5).set_delay(2.0)
+	t.tween_callback(s.queue_free)
+
+
+## Victory: every banner and flag in the city turns red.
+func liberate_everything() -> void:
+	for s in regime_banners.duplicate():
+		if is_instance_valid(s):
+			_swap_banner(s, true, randf() * 2.0)
+	for f in ministry_flags:
+		if is_instance_valid(f):
+			var p := f.position
+			var rot := f.rotation.y
+			f.queue_free()
+			place("flag_rebel", p, rad_to_deg(rot), false)
+	ministry_flags.clear()
+	for b in buildings:
+		if not b.get("lit", false) and randf() < 0.8:
+			get_tree().create_timer(randf() * 4.0, false).timeout.connect(_set_windows.bind(b, true))
+	silence_speakers(Vector3.ZERO, 999.0, true)
+
+
+func _play_flag(n: Node3D) -> void:
+	var ap := n.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.get_animation_list().size() > 0:
+		var an: String = "wave" if ap.has_animation("wave") else ap.get_animation_list()[0]
+		ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+		ap.play(an)
+		ap.seek(randf() * ap.get_animation(an).length, true)

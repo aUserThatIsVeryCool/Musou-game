@@ -2,7 +2,9 @@ extends Node
 ## Automated smoke test: plays through the whole battle with scripted input
 ## and cheats, saving screenshots. Covers lock-on, the new enemy types and
 ## every mission event. Run with:
-##   godot --path . res://tools/autotest.tscn -- <out_dir> [mara|tomas]
+##   godot --path . res://tools/autotest.tscn -- <out_dir> [mara|tomas] [cine] [rain|clear]
+## "cine" plays the cut-scenes (intro, entrances, ending) instead of skipping them;
+## "cineonly" shows only the cut-scenes and a liberated district, "introonly" only the intro.
 
 var out := "user://autotest"
 var battle: Node
@@ -11,6 +13,9 @@ var step := 0
 var _shot_i := 0
 var _log: Array[String] = []
 var events_tested := false
+var cine := false
+var cine_only := false
+var intro_only := false
 
 
 func _ready() -> void:
@@ -19,6 +24,14 @@ func _ready() -> void:
 		out = args[0]
 	if args.size() > 1:
 		Game.character = args[1]
+	cine_only = "cineonly" in args
+	intro_only = "introonly" in args
+	cine = "cine" in args or cine_only or intro_only
+	Game.skip_cutscenes = not cine
+	if "rain" in args:
+		Settings.weather = 1
+	elif "clear" in args:
+		Settings.weather = 0
 	DirAccess.make_dir_recursive_absolute(out)
 	battle = load("res://scenes/battle.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(battle)
@@ -103,11 +116,61 @@ func force_capture(o: Outpost) -> void:
 	await wait(1.0)
 
 
+## Waits until the running cut-scene has finished, taking a few screenshots on the way.
+func wait_cine(n: String, limit: float, shots: Array = []) -> void:
+	var t0 := Time.get_ticks_msec()
+	var si := 0
+	await get_tree().process_frame
+	log_line("cut-scene %s: playing=%s cinematic=%s" % [n, battle.cine.playing, Game.cinematic])
+	var titled := false
+	while Game.cinematic and battle.cine.playing != "ending_done" and (Time.get_ticks_msec() - t0) / 1000.0 < limit:
+		if si < shots.size() and battle.cine.elapsed > float(shots[si]):
+			await shot("cine_%s_%d" % [n, si])
+			si += 1
+		# title cards run on real time, which at a few frames per second is much faster than the camera
+		# time the shots above use, so catch them separately
+		elif not titled and battle.hud._title_box.modulate.a > 0.97:
+			titled = true
+			await shot("cine_%s_title" % n)
+		await get_tree().process_frame
+	log_line("cut-scene %s over after %.1f s real, %.1f s camera time (cinematic=%s, playing=%s)" % [n,
+		(Time.get_ticks_msec() - t0) / 1000.0, battle.cine.elapsed, Game.cinematic, battle.cine.playing])
+
+
+func lit_count() -> int:
+	return Game.level.buildings.filter(func(b): return b.get("lit", false)).size()
+
+
+## The scripted hero doesn't defend itself; at a few frames per second (software rendering) the
+## soldiers would win, so keep it alive.
+func _keep_alive() -> void:
+	while is_inside_tree():
+		var pl := Game.player as Player
+		if is_instance_valid(pl) and not pl.dead and pl.hp < pl.max_hp * 0.5:
+			pl.hp = pl.max_hp
+			pl.hp_changed.emit(pl.hp, pl.max_hp)
+		await get_tree().create_timer(0.25, false).timeout
+
+
 func _run() -> void:
+	_keep_alive()
 	await wait(0.5)
+	if cine:
+		await wait_cine("intro", 240.0, [2.0, 9.0, 16.0, 21.0, 23.5, 25.0])
+	if intro_only:
+		await wait(1.0)
+		await shot("after_intro")
+		get_tree().quit()
+		return
+	if cine_only:
+		await _run_cine_only()
+		return
 	var pl: Player = Game.player
 	log_line("start: character=%s units=%d nav=%d snipers=%d" % [pl.char_id, Game.units.size(),
 		Game.level.nav_size, Game.units.filter(func(u): return u is Enemy and u.kind == Enemy.Kind.SNIPER).size()])
+	log_line("world: buildings=%d speakers=%d fires=%d raining=%s day=%.2f music=%s" % [Game.level.buildings.size(),
+		Game.level.speakers.size(), battle.fires.burning.size(), battle.weather.raining, battle.day.t,
+		Sfx.current_music()])
 	await wait(2.0)
 	await shot("start_camp")
 	# walk north up the avenue
@@ -160,8 +223,12 @@ func _run() -> void:
 		if o == battle.outposts[0]:
 			await shot("outpost_fight")
 			await _test_sniper(o)
+		var spk: int = Game.level.active_speakers_near(Vector3.ZERO, 999.0).size()
 		await force_capture(o)
-		log_line("outpost %s team=%d captured=%d" % [o.title, o.team, battle.captured])
+		await wait(5.5)
+		log_line("outpost %s team=%d captured=%d  lit windows=%d speakers %d->%d guards=%d day target=%.2f" % [o.title,
+			o.team, battle.captured, lit_count(), spk, Game.level.active_speakers_near(Vector3.ZERO, 999.0).size(),
+			o.guards.size(), battle.day.target])
 		if battle.captured == 1:
 			await _test_ilya()
 		if battle.captured == 2 and not events_tested:
@@ -190,7 +257,10 @@ func _run() -> void:
 	await wait(1.5)
 	log_line("gate reopened: open=%s timer=%.0f" % [Game.level.gate_open, battle._gate_timer])
 	teleport(Vector3(0, 0, -64), 0.0)
-	await wait(3.0)
+	await wait(1.0)
+	if cine:
+		await wait_cine("vorn", 20.0, [1.0, 2.5])
+	await wait(2.0)
 	face_nearest_enemy()
 	await combo(3, true)
 	await shot("ministry")
@@ -206,6 +276,15 @@ func _run() -> void:
 		await wait(2.0)
 		await shot("boss_phase2")
 		b.take_hit({"damage": b.max_hp, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
+	if cine:
+		await wait(6.0)
+		await wait_cine("ending", 60.0, [2.5, 5.0, 8.0, 10.5, 13.0, 17.0])
+		await wait(3.0)
+		await shot("end_screen")
+		log_line("done (cine): phase=%d day=%.2f statue=%.0f deg flags_left=%d" % [battle.phase, battle.day.t,
+			rad_to_deg(Game.level.statue_pivot.rotation.x), Game.level.regime_banners.size()])
+		get_tree().quit()
+		return
 	await wait(3.5)
 	teleport(Vector3(0, 0, -52), PI)
 	battle.cam.yaw = 0.0
@@ -216,6 +295,10 @@ func _run() -> void:
 	log_line("done: KO=%d max_combo=%d phase=%d morale=%.1f events: ilya=%d convoy=%d apc=%d counter=%d" % [
 		Game.ko_count, Game.max_combo, battle.phase, Game.morale, battle._ilya_state, battle._convoy_state,
 		battle._apc_state, battle._counter_n])
+	log_line("world: day=%.2f fires=%d lit=%d/%d speakers=%d banners_left=%d music=%s" % [battle.day.t,
+		battle.fires.burning.size(), lit_count(), Game.level.buildings.size(),
+		Game.level.active_speakers_near(Vector3.ZERO, 999.0).size(), Game.level.regime_banners.size(),
+		Sfx.current_music()])
 	get_tree().quit()
 
 
@@ -323,6 +406,8 @@ func _test_apc() -> void:
 	if car == null:
 		log_line("apc: not spawned")
 		return
+	if cine:
+		await wait_cine("apc", 15.0, [1.0, 2.5])
 	var pl: Player = Game.player
 	teleport(car.global_position + car.forward() * 14.0, 0.0)
 	var d := pl.flat_to(car.global_position)
@@ -337,3 +422,53 @@ func _test_apc() -> void:
 	await shot("armored_car_destroyed")
 	pl.hp = pl.max_hp
 	log_line("apc: state=%d morale=%.1f" % [battle._apc_state, Game.morale])
+
+
+## "cineonly": the cut-scenes and a liberated district, without the full play-through.
+func _run_cine_only() -> void:
+	var pl: Player = Game.player
+	# a liberated district: lights, red banners, guards at the sandbags
+	var o: Outpost = battle.outposts[0]
+	teleport(o.global_position + Vector3(10, 0, 0), -PI / 2.0)
+	await force_capture(o)
+	for e in Game.units_near(o.global_position, 40.0, Game.TEAM_REGIME):
+		kill(e)
+	await wait(7.0)
+	teleport(o.global_position + Vector3(24, 0, 10), -PI / 2.0 - 0.5)
+	battle.cam.pitch = -0.12
+	await wait(2.0)
+	await shot("liberated_district")
+	log_line("liberated: lit=%d guards=%d banners_left=%d" % [lit_count(), o.guards.size(),
+		Game.level.regime_banners.size()])
+	# the armored car's entrance
+	battle._apc_state = 1
+	battle._spawn_apc()
+	await wait(6.5)
+	await wait_cine("apc", 120.0, [0.5, 2.0])
+	if is_instance_valid(battle.apc):
+		kill(battle.apc)
+	await wait(1.0)
+	# the gate opens; Vorn's entrance
+	for ob in battle.outposts:
+		if ob.team != Game.TEAM_REBEL:
+			ob._liberate()
+	await wait(8.0)
+	teleport(Vector3(0, 0, -64), 0.0)
+	await wait(0.5)
+	await wait_cine("vorn", 120.0, [0.5, 1.5, 3.0])
+	await wait(1.0)
+	await shot("boss_fight")
+	# the ending
+	if is_instance_valid(battle.boss):
+		battle.boss.take_hit({"damage": 999999.0, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
+	await wait(1.0)
+	await shot("vorn_falls")
+	var t0 := Time.get_ticks_msec()
+	while battle.cine.playing != "ending" and Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().process_frame
+	await wait_cine("ending", 400.0, [1.5, 4.0, 6.5, 9.0, 11.0, 13.0, 16.0, 19.0])
+	await wait(3.0)
+	await shot("end_screen")
+	log_line("done (cineonly): phase=%d day=%.2f statue=%.0f deg" % [battle.phase, battle.day.t,
+		rad_to_deg(Game.level.statue_pivot.rotation.x)])
+	get_tree().quit()

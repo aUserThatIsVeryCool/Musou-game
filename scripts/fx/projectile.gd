@@ -11,6 +11,7 @@ var kind := "bullet"
 var source: Node
 var vel := Vector3.ZERO
 var life := 1.4
+var _whizzed := false
 
 
 func launch(from: Vector3, velocity: Vector3) -> void:
@@ -67,6 +68,16 @@ func _physics_process(delta: float) -> void:
 				Sfx.play("hit", closest, -8.0)
 				queue_free()
 				return
+	# a near miss whizzes past the hero's head
+	var pl := Game.player as Node3D
+	if not _whizzed and team != Game.TEAM_REBEL and is_instance_valid(pl):
+		var head := pl.global_position + Vector3(0, 1.5, 0)
+		var seg2 := to - from
+		var k := clampf((head - from).dot(seg2) / maxf(seg2.length_squared(), 1e-6), 0.0, 1.0)
+		var near := from + seg2 * k
+		if k > 0.0 and k < 1.0 and near.distance_to(head) < 2.6:
+			_whizzed = true
+			Sfx.play("bullet_whiz", near, 0.0, 1.0, 0.12, 0.08)
 	global_position = to
 	life -= delta
 	if life <= 0.0 or to.y < 0.0:

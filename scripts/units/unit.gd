@@ -49,6 +49,7 @@ var _stun := 0.0
 var _hit_alt := false
 var _lod_t := 0.0
 var dormant := false
+var scripted := false            # keeps acting during cut-scenes
 var sinking := false   # corpse sinking into the ground: physics off
 var ground_y := 0.0     # floor height (snipers stand on watchtower platforms)
 var last_attacker: Node
@@ -162,11 +163,22 @@ func _physics_process(delta: float) -> void:
 		_lod_t = 0.5
 		_update_lod()
 	if not dead:
-		if not dormant:
+		if Game.cinematic and not scripted:
+			_hold_still()   # everyone freezes while a cut-scene plays
+		elif not dormant:
 			_tick(delta)
 		_update_state(delta)
 		_update_attack()
 	_move(delta)
+	if model and ground_y < 0.5:   # climb the Ministry steps (they have no collision of their own)
+		model.position.y = move_toward(model.position.y, Level.step_lift(global_position), 3.0 * delta)
+
+
+func _hold_still() -> void:
+	move_dir = Vector3.ZERO
+	if state == State.MOVE:
+		state = State.IDLE
+		play("idle", 0.25)
 
 
 ## Controller logic (player input / AI). Override.

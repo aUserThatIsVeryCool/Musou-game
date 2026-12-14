@@ -22,6 +22,8 @@ var _spawn_t := 0.0
 var _flag: Node3D
 var _beacon: OmniLight3D
 var _squad := 0
+var _post_flag: Node3D
+var guards: Array = []
 
 
 func setup(data: Dictionary, root: Node3D) -> Outpost:
@@ -141,7 +143,7 @@ func _spawn_commander() -> void:
 	Sfx.play("alarm", null, -10.0, 1.0, 0.0)
 	var taunts := ["You will hang in the square, rebel!", "Hold the line! For the Directorate!",
 		"Nobody leaves my post alive!", "Order will be restored!"]
-	Game.say("%s: \"%s\"" % [commander_name, taunts.pick_random()], Game.COL_BAD)
+	Game.talk("officer:" + commander_name, taunts.pick_random())
 	Game.say("The commander of %s has appeared!" % title, Game.COL_GOLD)
 	Game.focus_changed.emit(commander)
 	status_changed.emit(self)
@@ -164,12 +166,26 @@ func _liberate() -> void:
 			e.take_hit({"damage": e.hp + 1.0, "kind": "knockdown", "dir": (e.global_position - global_position),
 				"force": 3.0, "source": Game.player})
 	garrison.clear()
-	# freed prisoners / defectors join the uprising
-	for i in 4:
+	# freed prisoners / defectors join the uprising: some follow the hero, the rest man the sandbags
+	for i in 2:
 		var a := Ally.new()
-		a.guard_home = i < 2
 		a.position = global_position + _ring(3.0, 7.0)
 		units_root.add_child(a)
+	var sx := -1.0 if global_position.x < 0.0 else 1.0
+	var posts := [[Vector3(-sx * 10.7, 0, 6), Vector3(-sx, 0, 0)], [Vector3(-sx * 10.7, 0, -6), Vector3(-sx, 0, 0)],
+		[Vector3(1.5, 0, 11.6), Vector3(0, 0, 1)], [Vector3(-2.0, 0, 11.4), Vector3(0, 0, 1)]]
+	guards = guards.filter(func(g): return is_instance_valid(g) and not g.dead)
+	for i in range(guards.size(), posts.size()):
+		var g := Ally.new()
+		g.guard_home = true
+		g.guard_dir = posts[i][1]
+		g.position = global_position + _ring(3.0, 6.0)
+		units_root.add_child(g)
+		g.home = global_position + posts[i][0]
+		guards.append(g)
+	if not is_instance_valid(_post_flag):
+		_post_flag = Game.level.place("flag_rebel", global_position + Vector3(-sx * 12.4, 0, 0), 90.0 * sx, false)
+		_post_flag.scale = Vector3(0.7, 0.7, 0.7)
 	var pl := Game.player as Player
 	if pl and not pl.dead:
 		pl.heal(pl.max_hp * 0.25)
@@ -189,6 +205,10 @@ func recapture(squad: Array) -> void:
 		_flag.queue_free()
 	_flag = Game.level.place("flag_regime", global_position, 0.0, false)
 	_beacon.light_color = Color(1.0, 0.15, 0.1)
+	if is_instance_valid(_post_flag):
+		_post_flag.queue_free()
+	_post_flag = null
+	Game.level.occupy_area(global_position, 42.0)
 	Fx.shockwave(global_position, 10.0, Color(1.0, 0.2, 0.1), 0.8)
 	Sfx.play("alarm", null, -6.0, 0.8, 0.0)
 	for e in squad:

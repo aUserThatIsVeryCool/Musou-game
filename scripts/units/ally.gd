@@ -9,6 +9,7 @@ var _think := 0.0
 var _follow_offset := Vector3.ZERO
 var home := Vector3.ZERO
 var guard_home := false
+var guard_dir := Vector3.ZERO   # sentries look out over their barricade
 
 
 func _init() -> void:
@@ -58,9 +59,11 @@ func _tick(delta: float) -> void:
 		if not guard_home and p and not p.dead:
 			goal = p.global_position + _follow_offset
 		var d := flat_to(goal).length()
-		if d > 2.0:
+		if d > (0.8 if guard_dir != Vector3.ZERO else 2.0):
 			nav_move(goal, 1.0 if d > 8.0 else 0.55, delta)
 			face(move_dir, 8.0, delta)
+		elif guard_home and guard_dir != Vector3.ZERO:
+			face(guard_dir, 4.0, delta)
 	var sp := move_dir.length()
 	if sp > 0.05:
 		state = State.MOVE

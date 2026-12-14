@@ -1,0 +1,572 @@
+class_name Cinematics
+extends Node3D
+## Cut-scenes: the intro flight over Kaldor during Vorn's broadcast, the entrance shots of the
+## armoured car and of Vorn, and the ending in which the crowd pulls down Vorn's statue at sunrise.
+## While one plays, Game.cinematic is on: units hold still, the hero can't be hurt, the HUD hides
+## (except the dialogue box) and black bars slide in. Enter / Space / Esc / click / A / Start skip.
+
+var battle: Node
+var cam: Camera3D
+var playing := ""
+var _skipped := false
+var _skip_lock := 0.0
+var _voice: AudioStreamPlayer
+var _ropes: Array = []          # [MeshInstance3D straight part, MeshInstance3D ground part, attach (pivot local), lead, tail]
+var _crowd: Node3D
+var _statue_tween: Tween
+var elapsed := 0.0               # camera time of the running cut-scene (for tests)
+var _subject: Node3D             # entrance shots: the unit the camera frames
+var _subject_h := 1.6            # height of its chest / face above its origin
+var _hidden: Array = []          # units hidden because they stood between the camera and the subject
+var _key: OmniLight3D            # a soft key light on the subject, so it isn't a black silhouette at night
+
+
+func _ready() -> void:
+	cam = Camera3D.new()
+	cam.fov = 55.0
+	cam.far = 500.0
+	add_child(cam)
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = &"SFX"
+	add_child(_voice)
+	_key = OmniLight3D.new()
+	_key.light_color = Color(1.0, 0.9, 0.8)
+	_key.omni_range = 9.0
+	_key.light_energy = 1.6
+	_key.shadow_enabled = false
+	_key.visible = false
+	add_child(_key)
+
+
+func _process(delta: float) -> void:
+	if playing == "":
+		return
+	_skip_lock -= delta / maxf(Engine.time_scale, 0.05)
+	if _skip_lock <= 0.0 and Input.is_action_just_pressed("skip"):
+		_skipped = true
+	if not _ropes.is_empty():
+		_update_ropes()
+
+
+# --- helpers ---------------------------------------------------------------------------------------------
+
+func _begin(n: String, lock: float) -> void:
+	playing = n
+	elapsed = 0.0
+	_skipped = false
+	_skip_lock = lock
+	Game.set_cinematic(true)
+	battle.hud.letterbox(true, 0.5)
+	cam.current = true
+	var p: Player = battle.player
+	if is_instance_valid(p):
+		p.invuln = true
+		p.move_dir = Vector3.ZERO
+		if p.lock_target != null:
+			p.set_lock(null)
+
+
+func _end() -> void:
+	playing = ""
+	_frame_subject(null)
+	battle.cam.cam.current = true
+	battle.hud.letterbox(false, 0.5)
+	Game.set_cinematic(false)
+	var p: Player = battle.player
+	if is_instance_valid(p) and not p.dead:
+		p.invuln = false
+
+
+func _look(pos: Vector3, at: Vector3) -> void:
+	cam.global_position = pos
+	if pos.distance_to(at) > 0.01:
+		var up := Vector3.UP if absf((at - pos).normalized().y) < 0.98 else Vector3.FORWARD
+		cam.look_at(at, up)
+
+
+## Real seconds since the last call, capped so a long frame (e.g. shaders compiling when the crowd
+## first appears) doesn't swallow half a shot.
+static func _step(clock: Array) -> float:
+	var now := Time.get_ticks_usec()
+	var dt := clampf((now - int(clock[0])) / 1000000.0, 0.0, 1.0 / 15.0)
+	clock[0] = now
+	return dt
+
+
+## Waits `sec` seconds; returns true if the player skipped.
+func _wait(sec: float) -> bool:
+	var t := 0.0
+	var clock := [Time.get_ticks_usec()]
+	while t < sec:
+		if _skipped or not is_inside_tree():
+			return true
+		await get_tree().process_frame
+		t += _step(clock)
+	return _skipped
+
+
+## Moves the camera for `dur` seconds; f(t: 0..1) returns [camera position, look-at point].
+## `events` maps a time in seconds to a Callable fired once the shot gets there.
+func _shot(dur: float, f: Callable, events: Dictionary = {}) -> bool:
+	var el := 0.0
+	var fired := {}
+	var clock := [Time.get_ticks_usec()]
+	while is_inside_tree():
+		var t := clampf(el / dur, 0.0, 1.0)
+		var pl: Array = f.call(t)
+		_look(pl[0], pl[1])
+		if _subject != null:
+			_clear_view()
+		for k in events:
+			if el >= float(k) and not fired.has(k):
+				fired[k] = true
+				(events[k] as Callable).call()
+		if t >= 1.0 or _skipped:
+			break
+		await get_tree().process_frame
+		var dt := _step(clock)
+		el += dt
+		elapsed += dt
+	return _skipped
+
+
+static func _smooth(t: float) -> float:
+	return t * t * (3.0 - 2.0 * t)
+
+
+static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
+	var t2 := t * t
+	var t3 := t2 * t
+	return 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 \
+			+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+
+
+## Point on a Catmull-Rom spline through `pts`, parameterised by distance (s = 0..1).
+static func _spline(pts: Array, lens: Array, s: float) -> Vector3:
+	var total: float = lens[lens.size() - 1]
+	var d := s * total
+	var i := 0
+	while i < lens.size() - 2 and d > lens[i + 1]:
+		i += 1
+	var seg: float = maxf(lens[i + 1] - lens[i], 0.001)
+	var t := clampf((d - lens[i]) / seg, 0.0, 1.0)
+	var p0: Vector3 = pts[maxi(i - 1, 0)]
+	var p3: Vector3 = pts[mini(i + 2, pts.size() - 1)]
+	return _catmull(p0, pts[i], pts[i + 1], p3, t)
+
+
+static func _lengths(pts: Array) -> Array:
+	var out := [0.0]
+	for i in range(1, pts.size()):
+		out.append(float(out[i - 1]) + (pts[i] as Vector3).distance_to(pts[i - 1]))
+	return out
+
+
+## Entrance shots: light `who` softly from the camera side and keep other units out of the way.
+func _frame_subject(who: Node3D, h := 1.6) -> void:
+	_subject = who if is_instance_valid(who) else null
+	_subject_h = h
+	_key.visible = _subject != null
+	if _subject == null:
+		for u in _hidden:
+			if is_instance_valid(u):
+				(u as Node3D).visible = true
+		_hidden.clear()
+
+
+## Hides units standing between the camera and the subject (and any right in front of the lens);
+## shows them again once they are out of the line.
+func _clear_view() -> void:
+	if not is_instance_valid(_subject):
+		return
+	var a := cam.global_position
+	var b := _subject.global_position + Vector3(0, _subject_h, 0)
+	var ab := b - a
+	var l := ab.length()
+	_key.global_position = b + (a - b).normalized() * 3.0 + Vector3(0, 1.6, 0)
+	var block: Array = []
+	for u in battle.units_root.get_children():
+		if u == _subject or not (u is Unit):
+			continue
+		var c: Vector3 = (u as Node3D).global_position + Vector3(0, 1.0, 0)
+		var near_lens := c.distance_to(a) < 2.5
+		var t := clampf((c - a).dot(ab) / maxf(l * l, 0.01), 0.0, 1.0)
+		var in_line := t * l < l - 2.0 and (a + ab * t).distance_to(c) < 1.5
+		if near_lens or in_line:
+			block.append(u)
+	for u in _hidden.duplicate():
+		if not is_instance_valid(u):
+			_hidden.erase(u)
+		elif not block.has(u):
+			(u as Node3D).visible = true
+			_hidden.erase(u)
+	for u in block:
+		if (u as Node3D).visible:
+			(u as Node3D).visible = false
+			_hidden.append(u)
+
+
+func _rig_view() -> Array:
+	var rig: CameraRig = battle.cam
+	var center: Vector3 = battle.player.global_position + Vector3(0, rig.height, 0)
+	var b := Basis.from_euler(Vector3(rig.pitch, rig.yaw, 0.0))
+	return [center + b * Vector3(0, 0, rig.distance), center + b * Vector3(0, 0, -4.0)]
+
+
+# --- intro -------------------------------------------------------------------------------------------------
+
+const INTRO_LINES := [
+	"Citizens of Kaldor. This is your Grand Marshal speaking.",
+	"For fourteen years the Directorate has given you order, bread and silence.",
+	"Tonight a handful of criminals wave red rags in your streets. Stay in your homes.",
+	"Whoever stands with them will hang beside them. Long live the Directorate.",
+]
+
+
+func intro() -> void:
+	_begin("intro", 0.4)
+	var hud: Hud = battle.hud
+	hud.fade_to(1.0, 0.0)
+	hud.fade_to(0.0, 1.6)
+	battle.audio.set_mode("intro")
+	var pts := [Vector3(-36, 58, -152), Vector3(-22, 36, -114), Vector3(12, 17, -84), Vector3(9, 13, -58),
+		Vector3(-2, 14, -36), Vector3(15, 19, 0), Vector3(9, 13, 40), Vector3(8, 14, 76), Vector3(10, 10, 108)]
+	# one look-at point per camera point; the last two circle the rebel camp and end behind the hero
+	var looks := [Vector3(0, 6, -72), Vector3(0, 8, -76), Vector3(0, 7, -72), Vector3(0, 6, -44),
+		Vector3(0, 3, -12), Vector3(0, 1, 22), Vector3(0, 2, 64), Vector3(0, 1, 94), Vector3(0, 1.5, 95)]
+	var rv := _rig_view()
+	pts.append(rv[0])
+	looks.append(rv[1])
+	var lp := _lengths(pts)
+	_broadcast_voice()
+	for l in INTRO_LINES:
+		Game.talk("vorn", l, "broadcast")
+	var dur := 26.0
+	var skipped := await _shot(dur, func(t: float):
+		var s := _smooth(t) * 0.25 + t * 0.75
+		return [_spline(pts, lp, s), _spline(looks, lp, s)], {2.2: func():
+			hud.title_card("KALDOR", "The 14th year of the Directorate", 3.2)
+			Sfx.play("cinematic_boom", null, -3.0, 1.0, 0.0)})
+	_voice.stop()
+	if skipped:
+		hud.dialogue.clear()
+		await hud.fade_to(1.0, 0.25).finished
+		_end()
+		hud.fade_to(0.0, 0.5)
+	else:
+		_end()
+	battle.audio.set_mode("auto")
+	battle.intro_done()
+
+
+func _broadcast_voice() -> void:
+	var n := 0
+	while playing == "intro" and n < 8:
+		var s := Sfx.stream("broadcast")
+		if s == null:
+			return
+		_voice.stream = s
+		_voice.volume_db = -2.0
+		_voice.play()
+		await _voice.finished
+		n += 1
+		if await _wait(0.35):
+			return
+
+
+# --- entrances -----------------------------------------------------------------------------------------------
+
+## The armoured car rolls into view.
+func vehicle_entrance(apc: Unit) -> void:
+	if not is_instance_valid(apc):
+		return
+	_begin("apc", 1.0)
+	apc.scripted = true
+	apc.set("cine_drive", true)
+	battle.audio.set_mode("boss")
+	Sfx.play("cinematic_boom", null, -2.0, 0.9, 0.0)
+	Game.rumble(0.4, 0.7, 0.5)
+	battle.hud.title_card("ARMORED CAR \"IRON FIST\"", "Pride of the Iron Guard", 2.4)
+	var f: Vector3 = apc.forward()
+	var r := f.cross(Vector3.UP)
+	var base: Vector3 = apc.global_position
+	var lead := 11.0
+	var side := 3.2
+	for c in [[11.0, 3.2], [11.0, -3.2], [8.0, 2.0], [8.0, -2.0], [6.0, 0.0]]:
+		if battle.level.is_open(base + f * c[0] + r * c[1]):
+			lead = c[0]
+			side = c[1]
+			break
+	_frame_subject(apc, 1.7)
+	await _shot(3.6, func(t: float):
+		var a: Vector3 = apc.global_position if is_instance_valid(apc) else base
+		var c := base + f * (lead + 1.5 * t) + r * side + Vector3(0, 0.6 + 0.3 * t, 0)
+		var ahead := (c - a).dot(f)
+		if ahead < 8.0:       # back away as it comes on, so it never fills the screen
+			c += f * (8.0 - ahead)
+		return [c, a + Vector3(0, 1.7, 0)])
+	if is_instance_valid(apc):
+		apc.set("cine_drive", false)
+		apc.scripted = false
+	_end()
+
+
+## Grand Marshal Vorn steps forward.
+func boss_entrance(boss: Enemy) -> void:
+	if not is_instance_valid(boss):
+		return
+	_begin("vorn", 1.0)
+	var p: Unit = battle.player
+	var to := (p.global_position - boss.global_position) * Vector3(1, 0, 1)
+	if to.length() > 0.1:
+		boss.face_now(to.normalized())
+	battle.audio.set_mode("boss")
+	Sfx.play("cinematic_boom", null, -1.0, 0.8, 0.0)
+	var f: Vector3 = boss.forward()
+	var r := f.cross(Vector3.UP)
+	var bp: Vector3 = boss.global_position
+	battle.hud.dialogue.clear()
+	Game.talk("vorn", "So the rats crawl to my door. Come, then - I will end this myself.")
+	_frame_subject(boss, 2.2)
+	var lift := Level.step_lift(bp)   # he may stand on the Ministry steps
+	await _shot(4.4, func(t: float):
+		var e := _smooth(t)
+		var c := bp + f * lerpf(6.5, 4.4, e) + r * lerpf(2.6, 1.6, e)
+		c.y = Level.step_lift(c) + lerpf(0.45, 0.7, e)
+		return [c, bp + Vector3(0, lift + lerpf(2.0, 2.4, e), 0)], {0.7: func():
+				if is_instance_valid(boss):
+					boss.cinematic_roar()
+					Sfx.play("battle_cry", boss.global_position, 4.0, 0.62, 0.0)
+					Game.rumble(0.6, 1.0, 0.6)
+					battle.hud.title_card("GRAND MARSHAL VORN", "Supreme Commander of the Iron Guard", 2.6)})
+	_end()
+
+
+# --- ending ------------------------------------------------------------------------------------------------------
+
+func ending() -> void:
+	_begin("ending", 2.0)
+	var hud: Hud = battle.hud
+	var level: Level = battle.level
+	await hud.fade_to(1.0, 1.2).finished
+	# a new day: the rain has passed, every flag in the city is red, the people come out
+	battle.day.set_now(0.95)
+	battle.day.target = 1.0
+	battle.day.rate = 0.006
+	battle.weather.clear_now()
+	battle.units_root.visible = false
+	level.liberate_everything()
+	_build_crowd(level)
+	Sfx.set_loop("crowd_chant_loop", -8.0, 2.0)
+	battle.audio.set_mode("none")
+	var pivot := level.statue_pivot
+	hud.dialogue.clear()
+	hud.fade_to(0.0, 1.4)
+	# 1. the wide shot from the side: the square, the ropes, the people heaving
+	if await _shot(6.5, func(t: float):
+		var e := _smooth(t)
+		return [Vector3(lerpf(20, 15, e), lerpf(10.0, 7.5, e), lerpf(-63.5, -64.5, e)), Vector3(0, 5.0, -67)],
+			{1.6: _tug.bind(pivot, 2.5), 4.2: _tug.bind(pivot, 5.0)}):
+		await _skip_ending(pivot)
+		return
+	# 2. down among the pullers: one last heave and it goes
+	if await _shot(5.8, func(t: float):
+		var e := _smooth(t)
+		return [Vector3(lerpf(5.8, 5.0, e), lerpf(0.8, 1.0, e), lerpf(-58.4, -59.4, e)),
+			Vector3(0, lerpf(6.5, 4.0, e), -71)], {0.4: _tug.bind(pivot, 7.0), 1.5: _fall.bind(pivot)}):
+		await _skip_ending(pivot)
+		return
+	# 3. the hero at sunrise
+	if await _shot(7.0, func(t: float):
+		var e := _smooth(t)
+		return [Vector3(lerpf(-11.6, -10.6, e), lerpf(1.6, 1.85, e), lerpf(-57.9, -58.7, e)),
+			Vector3(lerpf(-5.0, -4.6, e), lerpf(2.3, 2.6, e), lerpf(-62.0, -62.5, e))],
+			{1.0: func(): hud.title_card("KALDOR IS FREE", "Dawn of the first day", 4.0)}):
+		await _skip_ending(pivot)
+		return
+	_finish_ending()
+
+
+func _skip_ending(pivot: Node3D) -> void:
+	playing = "ending_skip"
+	await battle.hud.fade_to(1.0, 0.3).finished
+	if _statue_tween and _statue_tween.is_valid():
+		_statue_tween.kill()
+	if pivot:
+		pivot.rotation.x = deg_to_rad(84.0)
+	_crowd_cheer()
+	Sfx.set_loop("crowd_chant_loop", -14.0, 1.0)
+	_look(Vector3(-10.6, 1.35, -58.7), Vector3(-4.6, 2.6, -62.5))
+	battle.audio.set_mode("dawn")
+	battle.hud.fade_to(0.0, 0.6)
+	_finish_ending()
+
+
+func _finish_ending() -> void:
+	playing = "ending_done"
+	battle.hud.show_end(true)
+
+
+func _tug(pivot: Node3D, deg: float) -> void:
+	if pivot == null or playing != "ending":
+		return
+	if _statue_tween and _statue_tween.is_valid():
+		_statue_tween.kill()
+	var t := pivot.create_tween()
+	_statue_tween = t
+	t.tween_property(pivot, "rotation:x", deg_to_rad(deg), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(pivot, "rotation:x", deg_to_rad(deg * 0.7), 0.6).set_trans(Tween.TRANS_SINE)
+	Sfx.play("statue_creak", null, -3.0, randf_range(0.9, 1.1), 0.0)
+	Game.rumble(0.2, 0.3, 0.3)
+	_crowd_heave()
+
+
+func _fall(pivot: Node3D) -> void:
+	if pivot == null or playing != "ending":
+		return
+	Sfx.play("statue_creak", null, 0.0, 0.8, 0.0)
+	if _statue_tween and _statue_tween.is_valid():
+		_statue_tween.kill()
+	var t := pivot.create_tween()
+	_statue_tween = t
+	t.tween_property(pivot, "rotation:x", deg_to_rad(88.0), 1.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(func():
+		var p := Level.STATUE_POS + Vector3(0, 0.5, 6.0)
+		Fx.dust(p, 4.5)
+		Fx.dust(p + Vector3(0, 0, -3), 3.0)
+		Fx.shockwave(p, 10.0, Color(0.9, 0.8, 0.6), 0.8)
+		if Sfx.stream("statue_crash") != null:
+			Sfx.play("statue_crash", null, 2.0, 1.0, 0.0)
+		else:
+			Sfx.play("explosion", null, 2.0, 0.6, 0.0)
+		Sfx.play("crowd_cheer", null, -2.0, 1.0, 0.0)
+		Game.shake(1.0)
+		Game.rumble(1.0, 1.0, 0.8)
+		battle.audio.set_mode("dawn")
+		Sfx.set_loop("crowd_chant_loop", -14.0, 3.0)
+		_crowd_cheer())
+	t.tween_property(pivot, "rotation:x", deg_to_rad(83.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(pivot, "rotation:x", deg_to_rad(84.0), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+# --- the crowd -------------------------------------------------------------------------------------------------
+
+const ROPES := [[-2.6, Vector3(-0.45, 4.3, 0.3)], [0.4, Vector3(0.0, 4.4, 0.35)], [3.4, Vector3(0.45, 4.3, 0.3)]]
+const LEAD_Z := -62.0
+const TAIL_Z := -54.5
+
+
+func _actor(level: Level, model: String, pos: Vector3, look_at: Vector3, anim: String, speed := 1.0) -> Node3D:
+	var n: Node3D = level.scene(model).instantiate()
+	_crowd.add_child(n)
+	n.position = pos
+	var d := (look_at - pos) * Vector3(1, 0, 1)
+	if d.length() > 0.01:
+		n.rotation.y = atan2(d.x, d.z)
+	var ap := n.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.has_animation(anim):
+		ap.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
+		ap.play(anim, 0.2, speed)
+		ap.seek(randf() * ap.get_animation(anim).length, true)
+	n.set_meta("anim", ap)
+	return n
+
+
+func _build_crowd(level: Level) -> void:
+	_crowd = Node3D.new()
+	_crowd.name = "Crowd"
+	add_child(_crowd)
+	var people := ["civilian_a", "civilian_b", "civilian_c", "prisoner_a", "prisoner_b", "civilian_a", "civilian_b"]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.45, 0.33, 0.2)
+	mat.roughness = 1.0
+	var k := 0
+	for rp in ROPES:
+		var x: float = rp[0]
+		var z := LEAD_Z + 0.4
+		var j := 0
+		while z < TAIL_Z:
+			var side := 0.32 if j % 2 == 0 else -0.32
+			var p := Vector3(x + side, 0, z + 0.35)
+			var who: String = people[(k * 3 + j) % people.size()]
+			var a := _actor(level, who, p, Vector3(x + side, 0, -80), "pull", randf_range(0.92, 1.08))
+			a.set_meta("puller", true)
+			z += 1.15
+			j += 1
+			k += 1
+		var straight := MeshInstance3D.new()
+		var ground := MeshInstance3D.new()
+		for m in [straight, ground]:
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.035
+			cm.bottom_radius = 0.035
+			cm.height = 1.0
+			cm.radial_segments = 6
+			cm.rings = 1
+			cm.material = mat
+			m.mesh = cm
+			_crowd.add_child(m)
+		_ropes.append([straight, ground, rp[1], Vector3(x, 1.12, LEAD_Z), Vector3(x, 0.9, TAIL_Z + 1.2)])
+	# onlookers: rebels and citizens cheering them on
+	var spots := [Vector3(-8.5, 0, -64.5), Vector3(-11, 0, -63), Vector3(-7.5, 0, -67.5), Vector3(11.5, 0, -58.5),
+		Vector3(10.5, 0, -62), Vector3(9, 0, -66), Vector3(8.5, 0, -69), Vector3(-13.5, 0, -57.5),
+		Vector3(13.5, 0, -66.5), Vector3(-12, 0, -60.5), Vector3(12.5, 0, -63.5), Vector3(-14.5, 0, -64)]
+	for i in spots.size():
+		var m: String = ["rebel_a", "rebel_b", "civilian_b", "civilian_a", "rebel_a", "civilian_c"][i % 6]
+		var a := _actor(level, m, spots[i], Level.STATUE_POS, "cheer" if m.begins_with("rebel") else "idle",
+				randf_range(0.9, 1.1))
+		a.set_meta("onlooker", true)
+	# the hero, facing the sunrise camera
+	var hero: String = battle.player.model_name
+	var h := _actor(level, hero, Vector3(-5.6, 0, -61.0), Vector3(-11.0, 0, -58.3), "idle")
+	h.set_meta("hero", true)
+
+
+func _crowd_heave() -> void:
+	for n in _crowd.get_children():
+		if n.has_meta("onlooker"):
+			var ap: AnimationPlayer = n.get_meta("anim")
+			if ap and ap.has_animation("cheer") and ap.current_animation != "cheer":
+				ap.play("cheer", 0.3, randf_range(0.9, 1.1))
+
+
+func _crowd_cheer() -> void:
+	for n in _crowd.get_children():
+		if not n.has_meta("anim"):
+			continue
+		var ap: AnimationPlayer = n.get_meta("anim")
+		if ap == null:
+			continue
+		if n.has_meta("hero"):
+			if ap.has_animation("victory"):
+				ap.play("victory", 0.3)
+		elif ap.has_animation("cheer"):
+			get_tree().create_timer(randf() * 0.6, false).timeout.connect(func():
+				if is_instance_valid(ap):
+					ap.play("cheer", 0.3, randf_range(0.9, 1.15)))
+	for r in _ropes:
+		(r[0] as Node3D).visible = false   # the ropes go slack and drop
+		(r[1] as Node3D).position.y = -0.8
+
+
+func _update_ropes() -> void:
+	var pivot := battle.level.statue_pivot as Node3D
+	if pivot == null:
+		return
+	for r in _ropes:
+		var top: Vector3 = pivot.global_transform * (r[2] as Vector3)
+		_place_rope(r[0], top, r[3])
+		_place_rope(r[1], r[3], r[4])
+
+
+func _place_rope(m: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	if not m.visible:
+		return
+	var d := b - a
+	var l := d.length()
+	if l < 0.01:
+		return
+	var y := d / l
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	var z := x.cross(y)
+	m.global_transform = Transform3D(Basis(x, y * l, z), (a + b) * 0.5)

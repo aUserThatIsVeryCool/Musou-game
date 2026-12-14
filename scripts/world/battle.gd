@@ -57,6 +57,14 @@ var _counter: Dictionary = {}
 var apc: ArmoredCar
 var _apc_state := 0           # 0 waiting, 1 rolling, 2 destroyed
 var _ev_tick := 0.0
+var _gate_warned := 0
+# atmosphere and cut-scenes
+var day: DayCycle
+var weather: Weather
+var fires: Fires
+var audio: BattleAudio
+var cine: Cinematics
+var _env: Environment
 
 
 func _ready() -> void:
@@ -72,6 +80,24 @@ func _ready() -> void:
 	add_child(level)
 	Game.level = level
 	level.build()
+	day = DayCycle.new()
+	day.name = "DayCycle"
+	add_child(day)
+	day.setup(_env, _sun, level.lamp_lights)
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(level, day)
+	fires = Fires.new()
+	fires.name = "Fires"
+	add_child(fires)
+	fires.setup(level, [Vector3(-34, 0, 48), Vector3(30, 0, -18), Vector3(22, 0, 62)])
+	audio = BattleAudio.new()
+	audio.battle = self
+	add_child(audio)
+	cine = Cinematics.new()
+	cine.battle = self
+	add_child(cine)
 	units_root = Node3D.new()
 	units_root.name = "Units"
 	add_child(units_root)
@@ -111,28 +137,38 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind(self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	Sfx.play_music("music_battle", -9.0, 2.0)
 	Sfx.play_ambience("ambience_battle", -14.0)
-	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
-	_intro()
-
-
-func _intro() -> void:
+	Sfx.set_loop("city_night_loop", -22.0, 3.0)
 	_set_objective()
-	Game.say("Kaldor, the 14th year of the Directorate.", Game.COL_INFO)
-	await get_tree().create_timer(2.0, false).timeout
-	if player.char_id == "tomas":
-		Game.say("Tomas: \"Twenty years I forged their chains. Tonight we break them! With me, comrades!\"", Game.COL_GOOD)
+	if Game.skip_cutscenes:
+		intro_done()
 	else:
-		Game.say("Mara: \"Today the city takes back its streets. With me, comrades!\"", Game.COL_GOOD)
-	await get_tree().create_timer(3.0, false).timeout
+		cine.intro()
+
+
+## Called when the intro flight is over (or skipped): the uprising begins.
+func intro_done() -> void:
+	audio.set_mode("auto")
+	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
+	if player.char_id == "tomas":
+		Game.talk("player", "Twenty years I forged their chains. Tonight we break them! With me, comrades!")
+	else:
+		Game.talk("player", "Today the city takes back its streets. With me, comrades!")
+	_radio("This is Ilya. The whole city heard that broadcast - now let them hear us.")
+	_radio("Four Directorate outposts hold the districts. Take them and the gate machinery is ours.")
 	Game.say("Liberate the four outposts to break open the Ministry gate.", Game.COL_GOLD)
+
+
+## Ilya on the radio - or Dana, if Ilya has fallen.
+func _radio(text: String) -> void:
+	Game.talk("dana" if _ilya_state == 3 else "ilya", text, "radio")
 
 
 # --- world dressing --------------------------------------------------------------------------------
 
 func _environment() -> void:
 	var env := Environment.new()
+	_env = env
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
 	sm.sky_top_color = Color(0.11, 0.12, 0.22)
@@ -214,6 +250,7 @@ func _burning(p: Vector3) -> void:
 	l.omni_range = 9.0
 	l.position = p + Vector3(0, 2.2, 0)
 	add_child(l)
+	Sfx.loop3d(l, "fire_loop", -9.0, 24.0, 5.0)
 	var t := l.create_tween().set_loops()
 	t.tween_property(l, "light_energy", 1.4, randf_range(0.12, 0.2))
 	t.tween_property(l, "light_energy", 2.3, randf_range(0.15, 0.25))
@@ -297,6 +334,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_instance_valid(player) and _embers:
 		_embers.global_position = player.global_position + Vector3(0, 2, 0)
+	if Game.cinematic:
+		return   # the mission clock stops during cut-scenes
+	_update_day()
 	if phase == Phase.OUTPOSTS or phase == Phase.MINISTRY:
 		_reinforce_t -= delta
 		if _reinforce_t <= 0.0:
@@ -307,6 +347,21 @@ func _physics_process(delta: float) -> void:
 		_boss_intro = true
 		_engage_boss()
 	_events(delta)
+
+
+## Dusk at the start, deep night while the outposts fall, the first light during the fight with Vorn.
+func _update_day() -> void:
+	var t := 0.0
+	match phase:
+		Phase.OUTPOSTS:
+			t = 0.05 + 0.1 * clampf(Game.battle_time / 360.0, 0.0, 1.0) + 0.33 * captured / 4.0
+		Phase.MINISTRY:
+			t = 0.55
+		Phase.BOSS:
+			t = 0.62 + (0.05 * boss.boss_phase if is_instance_valid(boss) else 0.0)
+		_:
+			return
+	day.target = maxf(day.target, t)
 
 
 func _reinforce() -> void:
@@ -349,6 +404,8 @@ func _on_outpost_captured(o: Outpost) -> void:
 		return
 	_set_objective()
 	Game.add_morale(20.0, "The people of Kaldor rise up!")
+	level.liberate_area(o.global_position, 46.0)
+	Sfx.play("crowd_cheer", null, -10.0, 1.0, 0.05)
 	if not _counter.is_empty() and _counter.outpost == o:
 		_counter = {}
 	if o.id == "camp" and _convoy_state == 0:
@@ -365,6 +422,10 @@ func _on_outpost_captured(o: Outpost) -> void:
 	else:
 		Game.say("%d outpost%s left. The people are joining the uprising!" % [4 - captured,
 				"" if 4 - captured == 1 else "s"], Game.COL_INFO)
+		var lines := ["%s is ours! Look - the lights are coming on in the windows." % o.title,
+			"%s has fallen! People are tearing down the posters out there." % o.title,
+			"One more district free. Keep going, %s!" % Game.player_short_name()]
+		_radio(lines[(captured - 1) % lines.size()])
 
 
 func _open_ministry() -> void:
@@ -376,11 +437,15 @@ func _open_ministry() -> void:
 	Sfx.play("alarm", null, -4.0, 0.9, 0.0)
 	Game.say("All outposts have fallen! The workers have seized the gate machinery!", Game.COL_GOLD)
 	level.open_gate()
+	level.silence_speakers(Vector3.ZERO, 999.0)
 	Game.shake(0.5)
+	Game.rumble(0.4, 0.6, 0.6)
 	_counter = {}
 	_gate_timer = 150.0
 	Game.say("The workers can only hold the gate machinery for a short while - get inside, quickly!",
 			Game.COL_GOLD)
+	_radio("The gate is open! Our people can only hold the machinery for a few minutes - move!")
+	_gate_warned = 0
 	# the Ministry's last defenders
 	_spawn_squad(Vector3(-18, 0, -66), 10, [1.0, 0.2, 0.6, 0.15], false)
 	_spawn_squad(Vector3(18, 0, -66), 10, [1.0, 0.2, 0.6, 0.15], false)
@@ -395,10 +460,10 @@ func _open_ministry() -> void:
 	boss = _spawn_named(Enemy.Kind.BOSS, Vector3(0, 0, -85), "Grand Marshal Vorn")
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.died.connect(_on_boss_died)
-	await get_tree().create_timer(2.5, false).timeout
+	await get_tree().create_timer(4.0, false).timeout
 	if ended:
 		return
-	Game.say("Vorn: \"So the rats crawl to my door. Come, then - I will end this myself.\"", Game.COL_BAD)
+	Game.talk("vorn", "Iron Guard, to the Ministry! Nobody passes that gate alive!", "broadcast")
 
 
 func _engage_boss() -> void:
@@ -408,21 +473,27 @@ func _engage_boss() -> void:
 		_gate_timer = -1.0
 		Game.add_morale(10.0, "We are through the Ministry gate!")
 	if is_instance_valid(boss) and not boss.dead:
+		if not Game.skip_cutscenes:
+			await cine.boss_entrance(boss)
+			if ended or not is_instance_valid(boss):
+				return
 		boss.alert()
 		Game.focus_changed.emit(boss)
+	audio.set_mode("boss")
 	Sfx.play("battle_cry", null, -6.0, 0.85, 0.0)
-	Game.say("%s: \"Vorn! Your Directorate ends tonight!\"" % Game.player_short_name(), Game.COL_GOOD)
+	Game.talk("player", "Vorn! Your Directorate ends tonight!")
 
 
 func _on_boss_phase(e: Enemy, p: int) -> void:
 	if ended:
 		return
 	if p == 1:
-		Game.say("Vorn: \"Iron Guard! Crush %s!\"" % ("her" if player.char_id == "mara" else "him"), Game.COL_BAD)
+		Game.talk("vorn", "Iron Guard! Crush %s!" % ("her" if player.char_id == "mara" else "him"))
 		_spawn_squad(e.global_position + Vector3(-8, 0, -6), 8, [0.6, 0.2, 1.0], true)
 		_spawn_squad(e.global_position + Vector3(8, 0, -6), 8, [0.6, 0.2, 1.0], true)
 	else:
-		Game.say("Vorn: \"ENOUGH! I am the ORDER of this city!\"", Game.COL_BAD)
+		Game.talk("vorn", "ENOUGH! I am the ORDER of this city!")
+		_radio("He's wounded! The sky is getting light - finish it!")
 		e.move_speed *= 1.2
 		e.damage *= 1.15
 		_spawn_squad(e.global_position + Vector3(0, 0, -8), 10, [1.0, 0.5, 0.5], true)
@@ -438,6 +509,10 @@ func _on_boss_died(_u: Unit) -> void:
 	Engine.time_scale = 0.3
 	Game.say("Grand Marshal Vorn has fallen!", Game.COL_GOLD)
 	Sfx.stop_music(2.0)
+	hud.letterbox(true, 0.4)
+	if is_instance_valid(cam):
+		cam.punch(18.0, 2.5, 1.4)
+	Game.rumble(0.8, 1.0, 0.8)
 	await get_tree().create_timer(1.6, true, false, true).timeout
 	Engine.time_scale = 1.0
 	for u in Game.units.duplicate():
@@ -449,16 +524,25 @@ func _on_boss_died(_u: Unit) -> void:
 	for u in Game.units:
 		if u is Ally:
 			u.cheer()
-	level.topple_statue()
-	level.liberate_banners()
 	Sfx.play("victory", null, -2.0, 1.0, 0.0)
-	Game.say("The statue of the Supreme Director falls. Kaldor is free!", Game.COL_GOOD)
+	Sfx.play("crowd_cheer", null, -6.0, 1.0, 0.0)
+	_radio("He's down! Vorn is down! Kaldor... Kaldor is free!")
 	await get_tree().create_timer(3.0, false).timeout
 	for u in Game.units.duplicate():
 		if u is Enemy or u is ArmoredCar:
 			u.vanish()
-	await get_tree().create_timer(2.0, false).timeout
-	hud.show_end(true)
+	if Game.skip_cutscenes:
+		day.target = 1.0
+		day.rate = 0.08
+		level.topple_statue()
+		level.liberate_everything()
+		Game.say("Vorn's statue falls. Kaldor is free!", Game.COL_GOOD)
+		await get_tree().create_timer(2.0, false).timeout
+		hud.show_end(true)
+	else:
+		hud.letterbox(false, 0.2)
+		await get_tree().create_timer(1.0, false).timeout
+		cine.ending()
 
 
 func _on_player_died(_u: Unit) -> void:
@@ -592,8 +676,9 @@ func _start_ilya() -> void:
 		e.aggro = true
 		e.leash = 60.0
 	Sfx.play("alarm", null, -10.0, 1.1, 0.0)
-	Game.say("Ilya: \"They found me on %s! %s, I can't hold them for long!\"" % [_ilya_street,
-			Game.player_short_name()], Game.COL_GOLD)
+	Game.talk("ilya", "They found me on %s! %s, I can't hold them for long!" % [_ilya_street,
+			Game.player_short_name()], "radio")
+	Game.say("Rescue Ilya Sorn on %s!" % _ilya_street, Game.COL_GOLD)
 
 
 func _check_ilya() -> void:
@@ -608,7 +693,7 @@ func _check_ilya() -> void:
 	ilya.heal(ilya.max_hp * 0.5)
 	player.add_fury(30.0)
 	Game.add_morale(15.0, "Ilya Sorn is safe!")
-	Game.say("Ilya: \"Thank you, comrade. I'll fight at your side!\"", Game.COL_GOOD)
+	Game.talk("ilya", "Thank you, comrade. I'll fight at your side!")
 
 
 func _on_ilya_died(_u: Unit) -> void:
@@ -616,6 +701,7 @@ func _on_ilya_died(_u: Unit) -> void:
 		return
 	_ilya_state = 3
 	Game.add_morale(-20.0, "Ilya Sorn has been killed!")
+	Game.talk("dana", "Ilya is gone... This is Dana, I have the radio now. Make them pay for him.", "radio")
 
 
 # Prisoner convoy from Labor Camp 7 to the Ministry ----------------------------------------
@@ -650,6 +736,7 @@ func _start_convoy() -> void:
 	_escort.append(_spawn_named(Enemy.Kind.OFFICER, _convoy_pos + Vector3(2, 0, 0), "Warden Kroll"))
 	Sfx.play("alarm", null, -10.0, 0.9, 0.0)
 	Game.say("A prisoner convoy is leaving Labor Camp 7 for the Ministry's cells! Stop it!", Game.COL_GOLD)
+	_radio("A prisoner convoy is leaving Labor Camp 7! If it reaches the Ministry, we'll never see them again.")
 
 
 func _path_point(d: float) -> Vector3:
@@ -710,7 +797,7 @@ func _free_prisoners() -> void:
 			pr.freed = true
 			pr.walking = false
 	Game.add_morale(12.0, "The prisoners are free!")
-	Game.say("Freed prisoner: \"Give us their rifles - we fight with you!\"", Game.COL_GOOD)
+	Game.talk("prisoner", "Give us their rifles - we fight with you!")
 	player.heal(player.max_hp * 0.15)
 	Sfx.play("capture", null, -6.0, 1.1, 0.0)
 	await get_tree().create_timer(2.5, false).timeout
@@ -761,6 +848,7 @@ func _start_counterattack() -> void:
 	_counter_n += 1
 	Sfx.play("alarm", null, -8.0, 1.0, 0.0)
 	Game.say("The Directorate is counterattacking %s! Defend it!" % o.title, Game.COL_BAD)
+	_radio("%s is under attack - %s is leading them. Get back there!" % [o.title, officer.display_name])
 
 
 func _check_counterattack() -> void:
@@ -811,7 +899,12 @@ func _spawn_apc() -> void:
 	_spawn_squad(sp + Vector3(0, 0, 6), 6, [1.0, 0.5, 0.5], true)
 	Sfx.play("alarm", null, -6.0, 0.8, 0.0)
 	Game.say("An armored car of the Iron Guard is rolling into the city!", Game.COL_BAD)
-	Game.say("Strike it with charge attacks and Fury - its machine gun can't track you up close.", Game.COL_INFO)
+	if not Game.skip_cutscenes:
+		await cine.vehicle_entrance(apc)
+		if ended:
+			return
+	audio.set_mode("boss")
+	_radio("That's the Iron Fist! Hit it with charge attacks and Fury - its gun can't track you up close.")
 
 
 func _on_apc_died(_u: Unit) -> void:
@@ -820,6 +913,9 @@ func _on_apc_died(_u: Unit) -> void:
 		return
 	player.add_fury(40.0)
 	Game.add_morale(15.0, "The armored car is burning!")
+	if phase != Phase.BOSS:
+		audio.set_mode("auto")
+	_radio("The Iron Fist is burning! Did you see that?")
 
 
 # The gate machinery: a time limit to get into the Ministry district --------------------------
@@ -829,16 +925,24 @@ func _gate_events(delta: float) -> void:
 		return
 	if _gate_timer > 0.0:
 		_gate_timer -= delta
+		if _gate_timer < 60.0 and _gate_warned < 1:
+			_gate_warned = 1
+			_radio("One minute left on the gate! They're cutting through to the machinery room!")
+		elif _gate_timer < 20.0 and _gate_warned < 2:
+			_gate_warned = 2
+			_radio("Twenty seconds! Run!")
 		if _gate_timer <= 0.0:
 			_gate_timer = -1.0
 			_gate_reopen = 40.0
 			level.close_gate()
 			Sfx.play("alarm", null, -4.0, 0.8, 0.0)
 			Game.add_morale(-15.0, "The Directorate has retaken the gate machinery - the gate is closing!")
+			_radio("They've retaken the machinery! Hold on, the workers are regrouping...")
 	elif _gate_reopen > 0.0:
 		_gate_reopen -= delta
 		if _gate_reopen <= 0.0:
 			_gate_reopen = -1.0
 			_gate_timer = 120.0
+			_gate_warned = 0
 			level.open_gate()
 			Game.say("The workers have forced the gate open again! Go, go!", Game.COL_GOLD)

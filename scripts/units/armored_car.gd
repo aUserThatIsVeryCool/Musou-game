@@ -16,6 +16,8 @@ var _ram_cd := 6.0
 var _ram_t := 0.0
 var _rammed: Dictionary = {}
 var _think := 0.0
+var cine_drive := false     # entrance shot: just roll forwards
+var _engine: AudioStreamPlayer3D
 var _smoke: CPUParticles3D
 var _smoke2: CPUParticles3D
 
@@ -56,10 +58,21 @@ func _ready() -> void:
 	_smoke2.emitting = false
 	_smoke2.position = Vector3(-0.7, 2.1, 1.6)
 	add_child(_smoke2)
+	_engine = Sfx.loop3d(self, "engine_loop", 0.0, 55.0, 10.0)
+
+
+func _process(_delta: float) -> void:
+	if _engine:
+		var sp := (velocity * Vector3(1, 0, 1)).length() / maxf(move_speed, 0.1)
+		_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.8 + 0.45 * clampf(sp, 0.0, 1.6), 0.08)
+		_engine.volume_db = lerpf(_engine.volume_db, -3.0 + 4.0 * clampf(sp, 0.0, 1.0), 0.08)
 
 
 func _tick(delta: float) -> void:
 	move_dir = Vector3.ZERO
+	if cine_drive:
+		move_dir = forward() * 0.75
+		return
 	if passive > 0:
 		_burst = 0
 		extra_vel = Vector3.ZERO
@@ -151,6 +164,8 @@ func _aim_turret(to: Vector3, d: float, delta: float) -> void:
 			and Game.level and Game.level.line_clear(global_position, target.global_position):
 		_burst = 8
 		_fire_cd = randf_range(2.6, 3.8)
+		if Sfx.stream("mg_burst") != null:
+			Sfx.play("mg_burst", global_position + Vector3(0, 2.9, 0), 0.0, 1.0, 0.05, 0.2)
 
 
 func _shoot() -> void:
@@ -168,7 +183,8 @@ func _shoot() -> void:
 	get_parent().add_child(b)
 	b.launch(muzzle, (aim - muzzle).normalized() * 55.0)
 	Fx.muzzle_flash(muzzle)
-	Sfx.play("gunshot", muzzle, -2.0, 1.35, 0.1, 0.05)
+	if Sfx.stream("mg_burst") == null:
+		Sfx.play("gunshot", muzzle, -2.0, 1.35, 0.1, 0.05)
 
 
 func _react(_kind: String, _dir: Vector3, _h: Dictionary) -> void:
@@ -186,6 +202,10 @@ func _on_death(_h: Dictionary) -> void:
 	_burst = 0
 	extra_vel = Vector3.ZERO
 	knock = Vector3.ZERO
+	if _engine:
+		_engine.stop()
+	Sfx.loop3d(self, "fire_loop", -4.0, 35.0)
+	Game.rumble(0.7, 1.0, 0.5)
 	vy = minf(vy, 3.0)
 	Game.add_ko()
 	Fx.explosion(global_position, 1.8)

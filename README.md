@@ -56,6 +56,29 @@ soldiers around it.
 - **Counterattacks:** the Directorate tries to retake liberated outposts. If its officer holds the flag for
   10 seconds, the outpost is lost again.
 
+### A living city
+
+- **The night passes while you fight:** the battle starts at dusk, deep night falls while the outposts fall,
+  the first light appears during the fight with Vorn and the sun rises over the free city.
+- **Liberated districts change:** the windows light up, the regime's banners drop and red banners unroll,
+  propaganda posters are torn down, the loudspeakers fall silent and rebels guard the sandbags. If the
+  Directorate retakes an outpost, the lights go out again.
+- **Fires spread:** burning buildings send up smoke columns you can see across the city, and every so often
+  the fire jumps to a neighbouring building.
+- **Rain (optional):** wet, shiny streets, lightning and thunder.
+- **Sound:** the music shifts between a calm theme, combat music, boss music and a dawn theme for the
+  ending. The loudspeakers blare propaganda until their district is free, the crowd's chants swell with
+  morale, flamethrowers roar, the armored car's engine growls and sniper bullets crack past your head.
+
+### Cut-scenes and dialogue
+
+- **Intro:** the camera flies over Kaldor while Vorn's propaganda broadcast plays.
+- **Entrances:** the armored car and Vorn each get a short camera shot with black bars and a title card.
+- **Ending:** at sunrise the crowd pulls down Vorn's statue with ropes.
+- **Dialogue boxes** with portraits. Ilya speaks to you over the radio; if he falls, Dana takes over.
+
+Cut-scenes can be skipped with Enter, Space, Esc, a mouse click, or A / Start on a gamepad.
+
 ### Morale
 
 The bar under the objective shows who is winning: blue is the uprising, red is the Directorate. Liberated
@@ -83,6 +106,8 @@ to knock them down), the armored car and Grand Marshal Vorn.
 | Lock-on (officers first; press again to release) | Tab / F | LB |
 | Re-center camera | R | R3 |
 | Pause | Esc / P | Start |
+| Hide / show the HUD (Full, Minimal, Hidden) | H | Back |
+| Skip a cut-scene | Enter / Space / Esc / click | A / Start |
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
 Attack, Attack, Charge is a launcher; four attacks then Charge is a spinning whirlwind; and so on (Mara C1 to
@@ -90,13 +115,17 @@ C6, Tomas C1 to C5). You fill the Fury bar by landing hits and taking damage. Th
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
 
+**Fight feel:** defeating an officer triggers a short slow-motion zoom, the camera pulls back during the
+Fury attack, and a gamepad vibrates on hits, explosions and big moments.
+
 **Lock-on:** keeps the camera on one enemy, shows a reticle and its health bar, and makes your attacks turn
 towards it. When the target falls, the lock jumps to the next officer nearby.
 
 ### Settings
 
 Main menu or pause menu: music and effects volume, mouse sensitivity, invert mouse Y, graphics quality
-(Low / Medium / High), fullscreen and damage numbers. Settings, the chosen fighter and the difficulty are
+(Low / Medium / High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden), damage
+numbers and controller vibration. Settings, the chosen fighter and the difficulty are
 saved to `user://settings.cfg`.
 
 ## Project layout
@@ -109,15 +138,18 @@ scripts/
                   audio buses, graphics presets), sfx.gd (audio), fx.gd (particles, damage numbers)
   units/          unit.gd (base), player.gd (both fighters, lock-on), enemy.gd (grunt / rifle / shield /
                   officer / flamethrower / sniper / boss), armored_car.gd, ally.gd, prisoner.gd
-  world/          level.gd (city builder + A* grid), outpost.gd, battle.gd (mission + events), barrel.gd,
-                  pickup.gd
-  ui/             hud.gd, minimap.gd, main_menu.gd (with fighter select), settings_panel.gd
+  world/          level.gd (city builder, A* grid, liberated districts), outpost.gd, battle.gd (mission +
+                  events), cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
+                  battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd
+  ui/             hud.gd, dialogue_box.gd, minimap.gd, main_menu.gd (with fighter select),
+                  settings_panel.gd
   fx/             weapon_trail.gd, projectile.gd
   data/           asset_meta.gd (generated: animation timings, collision boxes)
   combat.gd, camera_rig.gd
 assets/
   models/         .glb models (generated)
   textures/       .png textures (generated)
+  portraits/      dialogue portraits (rendered from the models by tools/portraits.tscn)
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
 tools/            Python asset generators, preview scenes and an automated play-through test
 ```
@@ -129,11 +161,12 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
 - `tools/glb.py`: a small glTF 2.0 (GLB) writer with skinned meshes, a skeleton, baked animations
   (including a two-handed IK for the glaive grip) and emissive materials.
 - `tools/gen_characters.py`: Mara, Tomas, the Directorate soldier, the riot-shield trooper, the
-  flamethrower trooper, the sniper, the officer, Grand Marshal Vorn, two rebel fighters, prisoners and the
-  waving flags, plus all their animations (combos, charge attacks, Fury attacks, dodge, hit reactions,
+  flamethrower trooper, the sniper, the officer, Grand Marshal Vorn, two rebel fighters, prisoners, three
+  citizens of Kaldor and the waving flags, plus all their animations (combos, charge attacks, Fury attacks, dodge, hit reactions,
   knockdown, death, victory and more).
 - `tools/gen_props.py`: buildings, the Ministry of Order, walls and gate, the statue, the fountain,
-  watchtowers, barricades, the armored car (with a separate turret), car wrecks, lamps, tents and more.
+  watchtowers, barricades, loudspeaker poles, the armored car (with a separate turret), car wrecks, lamps,
+  tents and more. Building windows are separate meshes so liberated districts can light them up.
 - `tools/gen_textures.py`: flags, propaganda posters, rebel graffiti, banners, ground textures and UI icons.
 
 Rebuild all assets (needs Python 3 with `numpy` and `Pillow`):
@@ -144,6 +177,12 @@ pip install numpy pillow
 
 ```bash
 python3 tools/build_assets.py
+```
+
+The dialogue portraits are rendered from the models (needs a display, or `xvfb-run`):
+
+```bash
+godot --path . res://tools/portraits.tscn
 ```
 
 `python3 tools/build_assets.py hero` rebuilds just one asset. The script also rewrites
@@ -158,8 +197,9 @@ every outpost and defeats the boss) and saves screenshots:
 godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots tomas
 ```
 
-The last argument picks the fighter (`mara` or `tomas`). The test also exercises lock-on, a flamethrower
-trooper, a tower sniper and every mission event. `tools/menu_shot.tscn` does the same for the main menu,
+The arguments pick the fighter (`mara` or `tomas`), and optionally `cine` (play the cut-scenes instead of
+skipping them) and `rain` or `clear`. The test also exercises lock-on, a flamethrower trooper, a tower
+sniper, every mission event and the liberated districts. `tools/menu_shot.tscn` does the same for the main menu,
 the fighter select and the settings. With `--headless` the play-through runs without
 screenshots and logs the CPU time per frame instead.
 
@@ -169,23 +209,40 @@ screenshots and logs the CPU time per frame instead.
 
 **Music**
 
-- "JRPG Epic Rock Battle Theme #1" by HydroGene, CC0
+- "JRPG Epic Rock Battle Theme #1" by HydroGene, CC0 (battle)
+- "Ruined City Theme" by CleytonKauffman, CC0 (exploring)
+- "Colossal Boss Battle Theme" by Matthew Pablo, CC-BY 3.0, https://opengameart.org/content/colossal-boss-battle-theme (www.matthewpablo.com)
+- "The Enemy Marches" by peastman, CC-BY 3.0, https://opengameart.org/content/the-enemy-marches (intro)
+- "Fantasy Orchestral Theme" by Joth, CC0 (sunrise ending)
 - "Ashbringer (Epic Main Menu Theme)" by William Hector, CC-BY 4.0, https://opengameart.org/content/ashbringer-epic-main-menu-theme
 - "Victory Fanfare Short" by cynicmusic, CC0
 - "Lose Game Short Music Clip" by Robin Lamb, CC0
 
-**Sound effects that need attribution (CC-BY 3.0)**
+**Sound effects that need attribution (CC-BY 3.0 / 4.0)**
 
 - "Battlecry" by spookymodem, https://opengameart.org/content/battlecry
 - "11 male human pain/death sounds" by Michel Baradari, https://opengameart.org/content/11-male-human-paindeath-sounds
 - "Gunshot Sounds" by Tabasco / Vincent Sevedge, https://opengameart.org/content/gunshot-sounds
 - "Big Explosion" (Yo Frankie!) by the Blender Foundation, https://opengameart.org/content/big-explosion
+- "Free Crowd Cheering Sounds" by Gregor Quendel (CC-BY 4.0), https://opengameart.org/content/free-crowd-cheering-sounds
+- "Fire Loop" by qubodup, https://opengameart.org/content/fire-loop
+- "3 Background Crash Explosion Bang Sounds" by qubodup / Iwan Gabovitch, https://opengameart.org/content/3-background-crash-explosion-bang-sounds
+- "WWS Bonfire burning" by Work With Sounds / Werstas, recorded by Kimmo Kestinen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_Bonfireburning.ogg
+- "WWS John Deere Tractor" by Work With Sounds / Werstas, recorded by Sami Laaksonen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_JohnDeereTractor.ogg
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
-Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas and HaelDB, all from https://opengameart.org.
+Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, the Free Firearm Sound Library team (Ben
+Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney), Kresiek The Furry (XeonFolf), WuxiaScrub and Tsorthan
+Grove, all from https://opengameart.org.
 
-The sounds were trimmed, mixed down to mono, normalized and in some cases layered or mixed. The battle
-ambience is our own mix of several of the sounds above. The complete list with source links, licenses and
-the changes we made is in [`assets/sfx/CREDITS.md`](assets/sfx/CREDITS.md).
+**Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by
+Malone, https://archive.org/details/aeneidis_libri_xii_dm_librivox, played through a loudspeaker filter.
+
+Every sound is a real recording or a piece by a human composer; nothing is AI-generated or synthesized.
+The sounds were trimmed, mixed down to mono, normalized and in some cases pitch-shifted, filtered, layered
+or looped. The battle ambience, the bullet whizz, the statue creak and crash and the city night ambience are
+our own mixes of the recordings above. The complete list with source links, licenses and the changes we
+made is in [`assets/sfx/CREDITS.md`](assets/sfx/CREDITS.md).
+
 License texts: https://creativecommons.org/licenses/by/3.0/ and https://creativecommons.org/licenses/by/4.0/

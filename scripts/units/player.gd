@@ -404,7 +404,8 @@ func _start_musou() -> void:
 	Fx.shockwave(global_position, 4.0, Color(1.0, 0.2, 0.1))
 	Fx.flash_light(global_position + Vector3(0, 2, 0), Color(1.0, 0.2, 0.1), 6.0, 12.0, 0.8)
 	if cam:
-		cam.set_zoom(9.5, 70.0)
+		cam.set_zoom(10.5, 80.0)   # pull back so the whole Fury attack is in view
+	Game.rumble(0.5, 0.8, 0.45)
 	Game.say(String(_sheet.musou_name), Color(1.0, 0.3, 0.2))
 
 
@@ -441,6 +442,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 	if is_final_musou:
 		Fx.explosion(global_position, 1.6)
 		Game.hitstop(0.12, 0.05)
+		Game.rumble(0.9, 1.0, 0.5)
 		if cam:
 			cam.set_zoom(7.2, 62.0)
 	elif fx == "wave":
@@ -523,6 +525,7 @@ func _crit_feedback() -> void:
 	Sfx.play("clang", global_position + forward() * 1.5 + Vector3(0, 1.2, 0), -2.0, 1.5, 0.05, 0.1)
 	Sfx.play("hit_heavy", global_position + forward() * 1.5 + Vector3(0, 1.0, 0), 0.0, 1.25, 0.05, 0.1)
 	Game.shake(0.35)
+	Game.rumble(0.25, 0.45, 0.1)
 	if now - _crit_t > 0.35 and attack_name != "musou":
 		_crit_t = now
 		Game.hitstop(0.05, 0.08)
@@ -588,6 +591,8 @@ func _on_damaged(h: Dictionary) -> void:
 	hp_changed.emit(hp, max_hp)
 	Sfx.play("player_hurt", null, -4.0, 1.0, 0.05, 0.4)
 	Game.shake(0.2)
+	var heavy := String(h.get("kind", "light")) != "light"
+	Game.rumble(0.35 if heavy else 0.2, 0.7 if heavy else 0.3, 0.25 if heavy else 0.12)
 
 
 func heal(amount: float) -> void:
@@ -604,6 +609,23 @@ func _on_death(_h: Dictionary) -> void:
 
 func _fade_out() -> void:
 	pass  # the player's body stays
+
+
+var _finisher_t := -100.0
+
+
+## The hero has struck down an officer: a moment of slow motion and a zoom in.
+func officer_finisher(_e: Node3D) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if attack_name == "musou" or now - _finisher_t < 6.0 or dead:
+		return
+	_finisher_t = now
+	Game.slowmo(0.22, 0.95)
+	if cam:
+		cam.punch(16.0, 2.2, 0.5)
+	Game.rumble(0.6, 1.0, 0.35)
+	Sfx.play("slowmo_whoosh", null, -3.0, 1.0, 0.0)
+	Sfx.play("hit_heavy", global_position + Vector3(0, 1, 0), 2.0, 0.7, 0.0)
 
 
 func celebrate() -> void:

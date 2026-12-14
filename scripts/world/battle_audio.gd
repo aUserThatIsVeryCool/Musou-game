@@ -1,0 +1,132 @@
+class_name BattleAudio
+extends Node
+## The battle's soundscape:
+## - dynamic music: calm exploring music, combat music when soldiers close in, boss music for the
+##   armoured car and Vorn, a dawn theme for the ending;
+## - the Directorate's loudspeakers, which crackle out propaganda until their district is liberated;
+## - the crowd's chants, which swell as the uprising's morale rises.
+
+const PROPAGANDA := [
+	"Citizens: remain in your homes. The disturbance is being corrected.",
+	"Order is freedom. Obedience is safety. The Directorate protects.",
+	"Report all agitators to your block warden. Informers will be rewarded with bread.",
+	"The so-called uprising is the work of foreign saboteurs. Do not believe their lies.",
+	"Curfew is in effect. Anyone found in the streets is an enemy of the state.",
+	"Grand Marshal Vorn watches over you. Sleep well, loyal citizens.",
+	"Workers! Return to the foundries. The production quota will not wait.",
+	"Rebellion is a sickness. The Iron Guard is the cure.",
+	"Lower your eyes. Lower your voice. Kaldor is at peace.",
+	"Those who shelter rebels will share their cells.",
+]
+
+var battle: Node
+var mode := "auto"           # auto (explore/combat), intro, boss, dawn, none
+var _combat := false
+var _calm_t := 0.0
+var _scan := 0.0
+var _bc_t := 18.0
+var _line := 0
+var _has_explore := false
+
+
+func _ready() -> void:
+	_has_explore = Sfx.stream("music_explore") != null
+	_line = randi() % PROPAGANDA.size()
+
+
+func set_mode(m: String) -> void:
+	mode = m
+	match m:
+		"intro":
+			if Sfx.stream("music_intro") != null:
+				Sfx.play_music("music_intro", -8.0, 1.0)
+			else:
+				Sfx.play_music("music_explore" if _has_explore else "music_battle", -12.0, 1.0)
+		"boss":
+			if Sfx.stream("music_boss") != null:
+				Sfx.play_music("music_boss", -6.0, 1.2)
+			else:
+				Sfx.play_music("music_battle", -7.0, 1.2)
+		"dawn":
+			if Sfx.stream("music_dawn") != null:
+				Sfx.play_music("music_dawn", -6.0, 2.5)
+			else:
+				Sfx.stop_music(2.0)
+		"none":
+			Sfx.stop_music(1.5)
+		_:
+			_apply_auto(true)
+
+
+func _apply_auto(force := false) -> void:
+	if not _has_explore:
+		if force or Sfx.current_music() != "music_battle":
+			Sfx.play_music("music_battle", -9.0, 2.0)
+		return
+	var want := "music_battle" if _combat else "music_explore"
+	if force or Sfx.current_music() != want:
+		Sfx.play_music(want, -9.0 if _combat else -11.0, 2.5 if _combat else 4.0)
+
+
+func _process(delta: float) -> void:
+	if battle == null or battle.ended or not Game.in_battle:
+		return
+	var pl: Node3D = battle.player
+	if not is_instance_valid(pl):
+		return
+	_scan -= delta
+	if _scan <= 0.0:
+		_scan = 0.5
+		_update_intensity(pl)
+		_update_crowd()
+	if not Game.cinematic:
+		_bc_t -= delta
+		if _bc_t <= 0.0:
+			_bc_t = randf_range(26.0, 42.0)
+			_broadcast(pl.global_position)
+
+
+## Combat music when several soldiers are on the hero (or a named enemy is engaged); back to calm
+## after a few quiet seconds.
+func _update_intensity(pl: Node3D) -> void:
+	var n := 0
+	for u in Game.units_near(pl.global_position, 24.0, Game.TEAM_REGIME):
+		if u is Enemy and (u.aggro or u.state == Unit.State.ATTACK):
+			n += 3 if u.named else 1
+		elif u is ArmoredCar:
+			n += 4
+	if n >= 4:
+		_calm_t = 0.0
+		_combat = true
+	elif n <= 1:
+		_calm_t += 0.5
+		if _calm_t > 9.0:
+			_combat = false
+	if mode == "auto" and not Game.cinematic:
+		_apply_auto()
+
+
+func _update_crowd() -> void:
+	if Game.cinematic:
+		return
+	var m := Game.morale
+	var vol := -60.0 if m < 15.0 else lerpf(-30.0, -12.0, clampf((m - 15.0) / 85.0, 0.0, 1.0))
+	Sfx.set_loop("crowd_chant_loop", vol, 3.0)
+
+
+## The nearest working loudspeaker chimes and plays a propaganda announcement.
+func _broadcast(p: Vector3) -> void:
+	var list: Array = battle.level.active_speakers_near(p, 70.0)
+	if list.is_empty():
+		return
+	var sp: Dictionary = list[0]
+	var top: Vector3 = sp.pos + Vector3(0, 6.0, 0)
+	Sfx.play("pa_chime", top, 6.0, 1.0, 0.0)
+	var delay := 1.6 if Sfx.stream("pa_chime") != null else 0.0
+	get_tree().create_timer(delay, false).timeout.connect(func():
+		if not sp.active:
+			return
+		Sfx.play("broadcast", top, 8.0, 1.0, 0.0)
+		if top.distance_to(p) < 38.0:
+			Game.talk("vorn:Loudspeaker", PROPAGANDA[_line % PROPAGANDA.size()], "broadcast_ambient")
+			_line += 1)

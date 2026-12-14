@@ -13,6 +13,11 @@ var spring: SpringArm3D
 var cam: Camera3D
 var _shake := 0.0
 var _fov_target := 62.0
+var _punch := 0.0          # 0..1 zoom-in punch (officer kills), runs in real time
+var _punch_hold := 0.0
+var _punch_fov := 0.0
+var _punch_dist := 0.0
+var _last_us := 0
 
 
 func _ready() -> void:
@@ -65,8 +70,18 @@ func _process(delta: float) -> void:
 	var goal := target.global_position + Vector3(0, height, 0)
 	global_position = global_position.lerp(goal, 1.0 - exp(-14.0 * delta))
 	rotation = Vector3(pitch, yaw, 0.0)
-	spring.spring_length = lerpf(spring.spring_length, distance, 1.0 - exp(-4.0 * delta))
-	cam.fov = lerpf(cam.fov, _fov_target, 1.0 - exp(-5.0 * delta))
+	# zoom and fov ease in real time, so a slow-motion zoom-in still reads
+	var now := Time.get_ticks_usec()
+	var rdt := clampf((now - _last_us) / 1000000.0, 0.0, 0.1) if _last_us > 0 else delta
+	_last_us = now
+	if _punch_hold > 0.0:
+		_punch_hold -= rdt
+		_punch = move_toward(_punch, 1.0, rdt * 7.0)
+	else:
+		_punch = move_toward(_punch, 0.0, rdt * 2.2)
+	var pe := _punch * _punch * (3.0 - 2.0 * _punch)
+	spring.spring_length = lerpf(spring.spring_length, distance - _punch_dist * pe, 1.0 - exp(-4.0 * rdt))
+	cam.fov = lerpf(cam.fov, _fov_target - _punch_fov * pe, 1.0 - exp(-5.0 * rdt))
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - delta * 2.2)
 		var a := _shake * _shake * 0.35
@@ -88,3 +103,10 @@ func flat_right() -> Vector3:
 func set_zoom(dist: float, fov: float) -> void:
 	distance = dist
 	_fov_target = fov
+
+
+## A short dramatic zoom towards the hero (e.g. when an officer falls).
+func punch(fov_delta: float, dist_delta: float, hold: float) -> void:
+	_punch_fov = fov_delta
+	_punch_dist = dist_delta
+	_punch_hold = hold

@@ -15,10 +15,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-380, -330)
-	box.custom_minimum_size = Vector2(760, 660)
+	box.position = Vector2(-380, -420)
+	box.custom_minimum_size = Vector2(760, 840)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 22)
+	box.add_theme_constant_override("separation", 16)
 	add_child(box)
 	var head := Hud.make_label("SETTINGS", 52, Color(0.95, 0.25, 0.15), 10)
 	head.label_settings.font = Hud.heading_font()
@@ -28,7 +28,7 @@ func _ready() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 16)
+	grid.add_theme_constant_override("v_separation", 9)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(grid)
 
@@ -54,11 +54,22 @@ func _ready() -> void:
 	_toggle(grid, "Fullscreen", Settings.fullscreen, func(on: bool):
 		Settings.fullscreen = on
 		Settings.apply())
+	_choice(grid, "Weather", Settings.WEATHER_NAMES, Settings.weather, func(i: int):
+		Settings.weather = i
+		Settings.apply())
+	_choice(grid, "HUD  (H / Back)", Settings.HUD_NAMES, Settings.hud_mode, func(i: int):
+		Settings.hud_mode = i
+		Settings.apply())
 	_toggle(grid, "Damage numbers", Settings.damage_numbers, func(on: bool):
 		Settings.damage_numbers = on
 		Settings.apply())
+	_toggle(grid, "Controller vibration", Settings.vibration, func(on: bool):
+		Settings.vibration = on
+		Settings.apply()
+		if on:
+			Game.rumble(0.4, 0.6, 0.25))
 
-	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO   -   High: full quality", 14,
+	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO  -  High: full quality.  Weather applies to the next battle.", 14,
 			Color(0.8, 0.75, 0.7, 0.8), 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)

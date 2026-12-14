@@ -357,6 +357,11 @@ func explosion(pos: Vector3, size: float = 1.0) -> void:
 	dust(pos, 2.0 * size)
 	Sfx.play("explosion", pos, 2.0)
 	Game.shake(0.6 * size)
+	var pl := Game.player as Node3D
+	if is_instance_valid(pl):
+		var near := 1.0 - clampf(pl.global_position.distance_to(pos) / 22.0, 0.0, 1.0)
+		if near > 0.0:
+			Game.rumble(0.6 * near, size * near, 0.35)
 
 
 func muzzle_flash(pos: Vector3) -> void:

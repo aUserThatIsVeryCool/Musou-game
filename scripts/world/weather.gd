@@ -1,0 +1,171 @@
+class_name Weather
+extends Node3D
+## Optional rain: streaks and splashes that follow the camera, wet and glossy streets,
+## lightning and thunder. Turned on per battle by Settings.weather (Clear / Rain / Random).
+
+var day: DayCycle
+var level: Level
+var raining := false
+var amount := 0.0            # 0..1, fades in and out
+var _target := 0.0
+var _rain: CPUParticles3D
+var _splash: CPUParticles3D
+var _thunder_t := 30.0
+
+
+func setup(lv: Level, dc: DayCycle) -> void:
+	level = lv
+	day = dc
+	match Settings.weather:
+		0:
+			raining = false
+		1:
+			raining = true
+		_:
+			raining = randf() < 0.5
+	if not raining:
+		return
+	_target = 1.0
+	amount = 0.85
+	_rain = _make_rain()
+	add_child(_rain)
+	_splash = _make_splash()
+	add_child(_splash)
+	_thunder_t = randf_range(12.0, 30.0)
+	_apply()
+
+
+## The ending: the sky has cleared.
+func clear_now() -> void:
+	_target = 0.0
+	amount = 0.0
+	if raining:
+		_rain.emitting = false
+		_splash.emitting = false
+		_apply()
+
+
+## Dawn: the rain eases off.
+func stop() -> void:
+	_target = 0.0
+
+
+func _streak_mesh() -> ArrayMesh:
+	# two crossed quads, so the streak reads from every side without billboarding
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 0.012
+	var h := 0.75
+	for axis in [Vector3(1, 0, 0), Vector3(0, 0, 1)]:
+		var a: Vector3 = -axis * w
+		var b: Vector3 = axis * w
+		var top := Color(0.75, 0.8, 0.9, 0.0)
+		var bot := Color(0.75, 0.8, 0.9, 0.45)
+		for v in [[a, bot], [b, bot], [b + Vector3(0, h, 0), top], [a, bot], [b + Vector3(0, h, 0), top],
+				[a + Vector3(0, h, 0), top]]:
+			st.set_color(v[1])
+			st.add_vertex(v[0])
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1, 1, 1, 0.8)
+	# drops right in front of the lens would show up as big white bars: fade them out up close
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.5
+	m.distance_fade_max_distance = 6.0
+	st.set_material(m)
+	return st.commit()
+
+
+func _make_rain() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 1600
+	p.lifetime = 0.95
+	p.preprocess = 1.0
+	p.mesh = _streak_mesh()
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(24, 3, 24)
+	p.direction = Vector3(0.12, -1, 0.05)
+	p.spread = 2.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 19.0
+	p.initial_velocity_max = 23.0
+	p.visibility_aabb = AABB(Vector3(-30, -30, -30), Vector3(60, 40, 60))
+	p.set_meta("base_amount", p.amount)
+	p.add_to_group("quality_particles")
+	return p
+
+
+func _make_splash() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 260
+	p.lifetime = 0.3
+	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.1)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = Fx.SOFT
+	q.material = m
+	p.mesh = q
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(16, 0, 16)
+	p.direction = Vector3.UP
+	p.spread = 35.0
+	p.gravity = Vector3(0, -9, 0)
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 1.6
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.2
+	p.color = Color(0.8, 0.85, 0.95, 0.45)
+	p.visibility_aabb = AABB(Vector3(-20, -2, -20), Vector3(40, 4, 40))
+	p.set_meta("base_amount", p.amount)
+	p.add_to_group("quality_particles")
+	return p
+
+
+func _process(delta: float) -> void:
+	if not raining:
+		return
+	amount = move_toward(amount, _target, delta * 0.08)
+	var c := get_viewport().get_camera_3d()
+	if c:
+		var f := c.global_position
+		_rain.global_position = Vector3(f.x, f.y + 11.0, f.z) - c.global_basis.z * 8.0
+		var pl := Game.player as Node3D
+		var g := pl.global_position if is_instance_valid(pl) else f
+		_splash.global_position = Vector3(g.x, 0.08, g.z)
+	_rain.emitting = amount > 0.05
+	_splash.emitting = amount > 0.2
+	_apply()
+	if amount > 0.5 and not Game.cinematic:
+		_thunder_t -= delta
+		if _thunder_t <= 0.0:
+			_thunder_t = randf_range(28.0, 60.0)
+			lightning()
+
+
+func lightning() -> void:
+	if day:
+		day.flash(1.0)
+		get_tree().create_timer(0.16, false).timeout.connect(func(): day.flash(0.7))
+	get_tree().create_timer(randf_range(0.5, 1.6), false).timeout.connect(
+			func(): Sfx.play("thunder", null, -4.0, randf_range(0.9, 1.05), 0.0))
+
+
+func _apply() -> void:
+	var w := amount
+	if day:
+		day.rain = w
+	Sfx.set_loop("rain_loop", lerpf(-60.0, -11.0, sqrt(w)), 0.5)
+	for m in level.ground_mats:
+		var dry: Color = m.get_meta("dry_color", Color.WHITE)
+		m.albedo_color = dry.lerp(dry * Color(0.6, 0.62, 0.68), w)
+		m.roughness = lerpf(0.95, 0.32, w)
+		m.metallic_specular = lerpf(0.5, 0.62, w)

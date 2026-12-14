@@ -45,6 +45,15 @@ var _combo_t := 0.0
 var _fury_full := false
 var _pulse := 0.0
 var _outpost_labels: Dictionary = {}
+var dialogue: DialogueBox
+var _elems: Dictionary = {}      # HUD groups that the HUD mode / cut-scenes hide
+var _morale_row: Control
+var _bars: Array[ColorRect] = []  # cinematic letterbox
+var _title: Label
+var _subtitle: Label
+var _title_box: VBoxContainer
+var _fade: ColorRect
+var _hint: Label
 
 
 static func label_settings(size: int, color := Color.WHITE, outline := 6) -> LabelSettings:
@@ -149,6 +158,7 @@ func _ready() -> void:
 	var st := _panel(Vector2(420, 0))
 	st.position = Vector2(24, 20)
 	root.add_child(st)
+	_elems["status"] = st
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	st.add_child(v)
@@ -194,6 +204,7 @@ func _ready() -> void:
 	top.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top)
+	_elems["top"] = top
 	objective_label = make_label("", 21, Color(1, 0.92, 0.75))
 	objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(objective_label)
@@ -202,6 +213,7 @@ func _ready() -> void:
 	top.add_child(timer_label)
 	# morale: blue (uprising) pushes against red (Directorate)
 	var mrow := HBoxContainer.new()
+	_morale_row = mrow
 	mrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	mrow.add_theme_constant_override("separation", 10)
 	top.add_child(mrow)
@@ -239,12 +251,14 @@ func _ready() -> void:
 	minimap.custom_minimum_size = Vector2(230, 230)
 	minimap.size = Vector2(230, 230)
 	root.add_child(minimap)
+	_elems["minimap"] = minimap
 	outpost_box = VBoxContainer.new()
 	outpost_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	outpost_box.position = Vector2(-254, 258)
 	outpost_box.custom_minimum_size = Vector2(230, 0)
 	outpost_box.add_theme_constant_override("separation", 0)
 	root.add_child(outpost_box)
+	_elems["outposts"] = outpost_box
 
 	# --- KO counter (right)
 	var kob := VBoxContainer.new()
@@ -252,6 +266,7 @@ func _ready() -> void:
 	kob.position = Vector2(-250, -10)
 	kob.custom_minimum_size = Vector2(226, 0)
 	root.add_child(kob)
+	_elems["ko"] = kob
 	var kot := make_label("KO", 20, Color(0.9, 0.85, 0.8))
 	kot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	kob.add_child(kot)
@@ -281,6 +296,7 @@ func _ready() -> void:
 	log_box.alignment = BoxContainer.ALIGNMENT_END
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_box)
+	_elems["log"] = log_box
 
 	# --- lock-on reticle (drawn over the locked enemy)
 	reticle = Control.new()
@@ -288,15 +304,58 @@ func _ready() -> void:
 	reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	reticle.draw.connect(_draw_reticle)
 	root.add_child(reticle)
+	_elems["reticle"] = reticle
 
 	# --- controls hint (bottom right)
-	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [Tab/F] Lock-on   [Esc] Pause",
+	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [Tab/F] Lock-on   [H] HUD   [Esc] Pause",
 			14, Color(0.85, 0.8, 0.75, 0.8), 4)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hint.position = Vector2(-760, -34)
-	hint.custom_minimum_size = Vector2(740, 0)
+	hint.position = Vector2(-820, -34)
+	hint.custom_minimum_size = Vector2(800, 0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(hint)
+	_elems["hint"] = hint
+	_hint = hint
+	_elems["combo"] = combo_box
+
+	# --- cinematic layer: letterbox bars, title card, dialogue box, fade
+	for i in 2:
+		var bar := ColorRect.new()
+		bar.color = Color.BLACK
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(bar)
+		bar.anchor_left = 0.0
+		bar.anchor_right = 1.0
+		bar.anchor_top = 0.0 if i == 0 else 1.0
+		bar.anchor_bottom = 0.0 if i == 0 else 1.0
+		bar.offset_left = 0.0
+		bar.offset_right = 0.0
+		bar.offset_top = 0.0
+		bar.offset_bottom = 0.0
+		_bars.append(bar)
+	_title_box = VBoxContainer.new()
+	_title_box.set_anchors_preset(Control.PRESET_CENTER)
+	_title_box.position = Vector2(-600, -170)
+	_title_box.custom_minimum_size = Vector2(1200, 0)
+	_title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_box.modulate.a = 0.0
+	root.add_child(_title_box)
+	_title = make_label("", 66, Color(1.0, 0.92, 0.82), 12)
+	_title.label_settings.font = heading_font()
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_box.add_child(_title)
+	_subtitle = make_label("", 24, Color(1.0, 0.55, 0.45), 6)
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_box.add_child(_subtitle)
+	dialogue = DialogueBox.new()
+	dialogue.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dialogue.position = Vector2(-430, -270)
+	root.add_child(dialogue)
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_fade)
 
 	_build_pause(root)
 	Game.message.connect(_on_message)
@@ -306,6 +365,9 @@ func _ready() -> void:
 	Game.focus_changed.connect(_on_focus)
 	Game.morale_changed.connect(_on_morale)
 	_on_morale(Game.morale)
+	Settings.changed.connect(apply_hud_mode)
+	Game.cinematic_changed.connect(func(_on: bool): apply_hud_mode())
+	apply_hud_mode()
 
 
 func bind(b: Node) -> void:
@@ -334,6 +396,66 @@ func bind(b: Node) -> void:
 		_outpost_labels[o] = [l, bar]
 		o.status_changed.connect(_on_outpost)
 		_on_outpost(o)
+
+
+# --- HUD mode, cut-scenes ----------------------------------------------------------------------------------
+
+## Full / Minimal / Hidden (Settings.hud_mode). During cut-scenes only the dialogue box stays.
+func apply_hud_mode() -> void:
+	var mode := Settings.hud_mode
+	var cine := Game.cinematic
+	var full := mode == 0 and not cine
+	var minimal := mode <= 1 and not cine
+	for k in ["minimap", "outposts", "ko", "hint", "log"]:
+		_elems[k].visible = full
+	for k in ["status", "reticle"]:
+		_elems[k].visible = minimal
+	if not minimal:
+		combo_box.visible = false
+	_elems["top"].visible = minimal
+	objective_label.visible = full
+	timer_label.visible = full
+	_morale_row.visible = full
+	morale_label.visible = full
+
+
+func cycle_hud_mode() -> void:
+	Settings.hud_mode = (Settings.hud_mode + 1) % 3
+	Settings.save_settings()
+	Settings.apply()
+	Game.say("HUD: %s" % Settings.HUD_NAMES[Settings.hud_mode], Game.COL_INFO)
+
+
+func letterbox(on: bool, time: float = 0.6) -> void:
+	var h := 92.0 if on else 0.0
+	for i in _bars.size():
+		var bar := _bars[i]
+		var t := bar.create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if i == 0:
+			t.tween_property(bar, "offset_bottom", h, time)
+		else:
+			t.tween_property(bar, "offset_top", -h, time)
+
+
+## A big centred title, e.g. a boss name. Fades in, holds, fades out.
+func title_card(title: String, subtitle: String = "", hold: float = 2.4) -> void:
+	_title.text = title
+	_subtitle.text = subtitle
+	var t := _title_box.create_tween().set_ignore_time_scale(true)
+	_title_box.modulate.a = 0.0
+	_title_box.scale = Vector2(1.06, 1.06)
+	_title_box.pivot_offset = Vector2(600, 60)
+	t.tween_property(_title_box, "modulate:a", 1.0, 0.45)
+	t.parallel().tween_property(_title_box, "scale", Vector2.ONE, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_interval(hold)
+	t.tween_property(_title_box, "modulate:a", 0.0, 0.6)
+
+
+## Fades the screen to black (alpha 1) or back (alpha 0). Await the returned tween to wait.
+func fade_to(alpha: float, time: float) -> Tween:
+	var t := _fade.create_tween().set_ignore_time_scale(true)
+	t.tween_property(_fade, "color:a", alpha, time)
+	return t
 
 
 # --- updates ----------------------------------------------------------------------------------------------
@@ -386,6 +508,8 @@ func _on_ko(n: int) -> void:
 func _on_combo(n: int) -> void:
 	if n <= 1:
 		return  # a reset (0) lets the counter fade out on its own
+	if Settings.hud_mode >= 2 or Game.cinematic:
+		return
 	combo_box.visible = true
 	combo_box.modulate.a = 1.0
 	_combo_t = 2.2
@@ -447,6 +571,9 @@ func _on_outpost(o: Outpost) -> void:
 
 func _process(delta: float) -> void:
 	_pulse += delta
+	if Input.is_action_just_pressed("toggle_hud") and not get_tree().paused and not Game.cinematic \
+			and Game.in_battle:
+		cycle_hud_mode()
 	if Game.in_battle:
 		var t := int(Game.battle_time)
 		timer_label.text = "%02d:%02d" % [t / 60, t % 60]
@@ -566,6 +693,7 @@ static func controls_text() -> String:
 		"Charge after N attacks = a different finisher (C1 - C6)",
 		"Fury (Musou) attack when the orange bar is full: Q / Middle Mouse / (B)",
 		"Dodge: Space / Shift / (A)      Lock-on (officers first): Tab / F / (LB)      Pause: Esc / P / Start",
+		"Hide / show HUD: H / (Back)      Skip cut-scene: Enter / Space / Esc / Click / (A) / (Start)",
 	])
 
 
@@ -581,6 +709,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	for c in pause_layer.get_parent().get_children():
 		if c is SettingsPanel:
 			return
+	if Game.cinematic:
+		return   # Esc / Start skip the cut-scene instead
 	if event.is_action_pressed("pause"):
 		if pause_layer.visible:
 			_resume()
@@ -594,7 +724,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and pause_layer and not pause_layer.visible \
-			and end_layer == null and Game.in_battle:
+			and end_layer == null and Game.in_battle and not Game.cinematic:
 		_pause()
 
 

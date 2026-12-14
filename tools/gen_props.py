@@ -20,8 +20,9 @@ def collide(name, *boxes):
 
 def windows_on_face(g: Geo, origin, right, up, normal, width, height, floors, cols, rng,
                     wall="concrete", lit_chance=0.18, ground_floor=None, frame="concrete_dark",
-                    win_w=1.1, win_h=1.4, sill=0.9):
-    """Grid of inset windows on a building face."""
+                    win_w=1.1, win_h=1.4, sill=0.9, dark=None):
+    """Grid of inset windows on a building face. Dark panes go into dark[0] / dark[1] (separate mesh
+    nodes "win_a" / "win_b") so the game can light them up when the district is liberated."""
     origin, right, up, normal = v3(origin), v3(right), v3(up), v3(normal)
     fh = height / floors
     cw = width / cols
@@ -34,12 +35,24 @@ def windows_on_face(g: Geo, origin, right, up, normal, width, height, floors, co
             cy = f * fh + sill + win_h / 2
             center = origin + right * cx + up * cy
             g.box(center + normal * 0.02, (win_w + 0.24, win_h + 0.24, 0.12), frame, 0, "stone", rot=R)
-            lit = rng.random() < lit_chance
-            g.box(center + normal * 0.07, (win_w, win_h, 0.06), "glow_window" if lit else "window", 0,
-                  "glow" if lit else "metal", rot=R)
+            lit = rng.random() < lit_chance * 0.45  # curfew: most windows are dark until liberation
+            if lit:
+                g.box(center + normal * 0.07, (win_w, win_h, 0.06), "glow_window", 0, "glow", rot=R)
+            else:
+                tgt = g if dark is None else dark[0 if rng.random() < 0.62 else 1]
+                tgt.box(center + normal * 0.07, (win_w, win_h, 0.06), "window", 0, "metal", rot=R)
             g.box(center + normal * 0.11, (0.08, win_h, 0.03), frame, 0, "stone", rot=R)
             g.box(center + normal * 0.11 + up * (-win_h / 2 - 0.06), (win_w + 0.4, 0.1, 0.2), frame, 0, "stone",
                   rot=R)
+
+
+def with_windows(g, dark):
+    """Main mesh plus the two dark-window groups as separate nodes (skipped when empty)."""
+    parts = [("mesh", g)]
+    for n, geo in zip(("win_a", "win_b"), dark):
+        if geo.mats:
+            parts.append((n, geo))
+    return parts
 
 
 def faces(w, d):
@@ -56,6 +69,7 @@ def building_block(name, w, d, h, floors, wall, trim, seed, roof_items=True, gro
                    lit=0.18):
     rng = random.Random(seed)
     g = Geo()
+    dark = (Geo(), Geo())
     g.box((0, h / 2, 0), (w, h, d), wall, 0, "stone")
     g.box((0, 1.75, 0), (w + 0.3, 3.5, d + 0.3), ground_col, 0, "stone")  # ground floor plinth
     g.box((0, h + 0.4, 0), (w + 0.4, 0.8, d + 0.4), trim, 0, "stone")  # parapet
@@ -65,7 +79,7 @@ def building_block(name, w, d, h, floors, wall, trim, seed, roof_items=True, gro
     for o, r, n, width in faces(w, d):
         cols = max(1, int(width / 2.6))
         windows_on_face(g, o, r, (0, 1, 0), n, width, h, floors, cols, rng, lit_chance=lit, ground_floor=True,
-                        frame=trim)
+                        frame=trim, dark=dark)
         # ground floor: doors / shutters
         o, r, n = v3(o), v3(r), v3(n)
         R = np.column_stack([r, (0, 1, 0), n])
@@ -80,13 +94,14 @@ def building_block(name, w, d, h, floors, wall, trim, seed, roof_items=True, gro
         x, z = rng.uniform(-w / 3, w / 3), rng.uniform(-d / 3, d / 3)
         g.tube((x, h + 0.8, z), (x, h + 3.5, z), 0.04, 0.03, "steel_dark", 0, "metal")  # antenna
         g.tube((x - 0.6, h + 3.0, z), (x + 0.6, h + 3.0, z), 0.02, 0.02, "steel_dark", 0, "metal")
-    write_static(os.path.join(OUT, f"{name}.glb"), g)
+    write_static(os.path.join(OUT, f"{name}.glb"), with_windows(g, dark))
     collide(name, ((0, h / 2, 0), (w + 0.3, h, d + 0.3)))
 
 
 def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2):
     rng = random.Random(seed)
     g = Geo()
+    dark = (Geo(), Geo())
     g.box((0, h / 2, 0), (w, h, d), wall, 0, "stone")
     g.box((0, 0.5, 0), (w + 0.2, 1.0, d + 0.2), "concrete_dark", 0, "stone")
     g.box((0, h + 0.15, 0), (w + 0.5, 0.3, d + 0.5), "plaster_dark", 0, "stone")  # cornice
@@ -102,7 +117,7 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2):
     for o, r, n, width in faces(w, d):
         cols = max(1, int(width / 2.4))
         windows_on_face(g, o, r, (0, 1, 0), n, width, h, floors, cols, rng, lit_chance=lit,
-                        frame="plaster" if wall != "plaster" else "plaster_dark", win_w=1.0, win_h=1.6)
+                        frame="plaster" if wall != "plaster" else "plaster_dark", win_w=1.0, win_h=1.6, dark=dark)
     # door on +z face
     g.box((0, 1.3, d / 2 + 0.06), (1.4, 2.6, 0.14), "wood_dark", 0, "cloth")
     g.box((0, 2.75, d / 2 + 0.15), (2.0, 0.2, 0.4), "plaster_dark", 0, "stone")
@@ -114,17 +129,20 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2):
         y = h / floors * 2 + 0.1
         g.box((-w * 0.15, y, -d / 2 - 0.55), (2.6, 0.15, 1.0), "concrete_dark", 0, "stone")
         g.box((-w * 0.15, y + 0.5, -d / 2 - 1.02), (2.6, 0.9, 0.06), "steel_dark", 0, "metal")
-    write_static(os.path.join(OUT, f"{name}.glb"), g)
+    write_static(os.path.join(OUT, f"{name}.glb"), with_windows(g, dark))
     collide(name, ((0, h / 2, 0), (w + 0.3, h, d + 0.3)))
 
 
 def shop(name, w, d, h, wall, awning, seed):
     rng = random.Random(seed)
     g = Geo()
+    dark = (Geo(), Geo())
     g.box((0, h / 2, 0), (w, h, d), wall, 0, "stone")
     g.box((0, h + 0.2, 0), (w + 0.3, 0.4, d + 0.3), "concrete_dark", 0, "stone")
-    g.box((0, 1.6, d / 2 + 0.05), (w - 2.0, 2.4, 0.1), "glow_window" if rng.random() < 0.5 else "window", 0,
-          "glow")
+    if rng.random() < 0.5:
+        g.box((0, 1.6, d / 2 + 0.05), (w - 2.0, 2.4, 0.1), "glow_window", 0, "glow")
+    else:
+        dark[0].box((0, 1.6, d / 2 + 0.05), (w - 2.0, 2.4, 0.1), "window", 0, "metal")
     for i in range(int(w / 1.5)):  # striped awning
         x = -w / 2 + 0.75 + i * 1.5
         g.box((x, 3.4, d / 2 + 0.9), (1.5, 0.08, 1.8), awning if i % 2 == 0 else "cream", 0, "cloth",
@@ -133,7 +151,7 @@ def shop(name, w, d, h, wall, awning, seed):
     # back and sides: small windows, service door, pipes and clutter so no side reads as a blank wall
     for o, r, n, width in faces(w, d)[1:]:
         windows_on_face(g, o, r, (0, 1, 0), n, width, h, 1, max(1, int(width / 3.2)), rng, lit_chance=0.3,
-                        frame="plaster_dark", win_w=0.9, win_h=1.0, sill=2.3)
+                        frame="plaster_dark", win_w=0.9, win_h=1.0, sill=2.3, dark=dark)
     g.box((w * 0.22, 1.15, -d / 2 - 0.06), (1.2, 2.3, 0.12), "steel_dark", 0, "metal")  # service door
     g.box((w * 0.22, 2.55, -d / 2 - 0.25), (1.6, 0.12, 0.6), "concrete_dark", 0, "stone")  # door canopy
     g.box((w * 0.22, 2.42, -d / 2 - 0.12), (0.18, 0.12, 0.12), "glow_window", 0, "glow")  # door lamp
@@ -144,7 +162,7 @@ def shop(name, w, d, h, wall, awning, seed):
     g.box((-w * 0.2, 1.12, -d / 2 - 0.5), (1.7, 0.06, 0.85), "steel_dark", 0, "metal")
     g.box((w / 2 + 0.3, 3.3, d * 0.15), (0.5, 0.6, 0.9), "grey", 0, "metal")  # wall vent unit
     g.box((0, h + 0.75, -d * 0.2), (1.6, 0.7, 1.2), "concrete_dark", 0, "stone")  # roof vent
-    write_static(os.path.join(OUT, f"{name}.glb"), g)
+    write_static(os.path.join(OUT, f"{name}.glb"), with_windows(g, dark))
     collide(name, ((0, h / 2, 0), (w + 0.3, h, d + 0.3)))
 
 
@@ -323,6 +341,26 @@ def lamp():
     g.box((0, 5.07, 1.0), (0.36, 0.06, 0.42), "glow_window", 0, "glow")
     write_static(os.path.join(OUT, "lamp.glb"), g)
     collide("lamp", ((0, 2.5, 0), (0.3, 5, 0.3)))
+
+
+def loudspeaker():
+    """Propaganda loudspeaker pole: two horn speakers, a junction box and the regime's plate."""
+    g = Geo()
+    g.tube((0, 0, 0), (0, 0.35, 0), 0.2, 0.16, "steel_dark", 0, "metal", sides=8)
+    g.tube((0, 0.35, 0), (0, 6.4, 0), 0.09, 0.07, "steel_dark", 0, "metal", sides=8)
+    g.box((0, 5.9, 0), (0.9, 0.12, 0.12), "steel_dark", 0, "metal")  # cross arm
+    for sx in (-1, 1):
+        x = sx * 0.42
+        g.tube((x, 5.95, -0.15), (x, 5.95, 0.15), 0.08, 0.08, "gunmetal", 0, "metal", sides=8)  # driver
+        g.tube((x, 5.95, 0.15), (x + sx * 0.08, 5.98, 0.95), 0.09, 0.34, "army", 0, "metal", sides=10)  # horn
+        g.tube((x + sx * 0.08, 5.98, 0.94), (x + sx * 0.08, 5.98, 0.97), 0.3, 0.3, "black", 0, "metal", sides=10)
+    g.box((0, 2.2, 0.12), (0.34, 0.46, 0.16), "army", 0, "metal")  # junction box
+    g.box((0, 2.2, 0.205), (0.2, 0.06, 0.01), "black", 0, "metal")
+    g.box((0, 4.6, 0.1), (0.6, 0.6, 0.04), "red", 0, "metal")  # regime plate
+    g.box((0, 4.6, 0.125), (0.36, 0.36, 0.01), "black", 0, "metal")
+    g.tube((0.02, 2.45, 0.12), (0.08, 5.85, 0.05), 0.015, 0.015, "black", 0, "cloth", sides=4)  # cable
+    write_static(os.path.join(OUT, "loudspeaker.glb"), g)
+    collide("loudspeaker", ((0, 3.0, 0), (0.3, 6, 0.3)))
 
 
 def watchtower():
@@ -514,6 +552,7 @@ def build_all(out_dir):
     crate()
     barrel()
     lamp()
+    loudspeaker()
     watchtower()
     booth()
     apc()

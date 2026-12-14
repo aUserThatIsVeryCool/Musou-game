@@ -9,24 +9,26 @@ Tonight the workers of Kaldor rise. At their head march Mara Kade - the Red Bann
 
 Break the four Directorate outposts, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
 
-const CREDITS := """RED BANNER: UPRISING
-A Musou-style action game made with Godot 4.8.
-All 3D models, animations and textures were generated procedurally for this game (tools/ folder).
+const CREDITS := """RED BANNER: UPRISING  -  a Musou-style action game made with Godot 4.8.
+All 3D models, animations, textures and portraits were made procedurally for this game (tools/ folder).
 
 MUSIC
-"JRPG Epic Rock Battle Theme #1" by HydroGene (CC0)
-"Ashbringer (Epic Main Menu Theme)" by William Hector (CC-BY 4.0)
+"JRPG Epic Rock Battle Theme #1" by HydroGene (CC0)  -  "Ruined City Theme" by CleytonKauffman (CC0)
+"Ashbringer (Epic Main Menu Theme)" by William Hector (CC-BY 4.0)  -  "The Enemy Marches" by peastman (CC-BY 3.0)
+"Colossal Boss Battle Theme" by Matthew Pablo (CC-BY 3.0)  -  "Fantasy Orchestral Theme" by Joth (CC0)
 "Victory Fanfare Short" by cynicmusic (CC0)  -  "Lose Game Short Music Clip" by Robin Lamb (CC0)
 
-SOUND EFFECTS (opengameart.org)
-"Battlecry" by spookymodem (CC-BY 3.0)
-"11 male human pain/death sounds" by Michel Baradari (CC-BY 3.0)
-"Gunshot Sounds" by Tabasco / Vincent Sevedge (CC-BY 3.0)
-"Big Explosion" (Yo Frankie!) by the Blender Foundation (CC-BY 3.0)
-CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, Jan Schupke, EmoPreben,
-thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn,
-Fantozzi, Kenney, StarNinjas and HaelDB.
-Sounds were trimmed, normalized and mixed. Full list: assets/sfx/CREDITS.md
+SOUND (real recordings from opengameart.org, Wikimedia Commons and LibriVox)
+"Battlecry" by spookymodem  -  "11 male human pain/death sounds" by Michel Baradari  (CC-BY 3.0)
+"Gunshot Sounds" by Tabasco / Vincent Sevedge  -  "Big Explosion" (Yo Frankie!) by the Blender Foundation  (CC-BY 3.0)
+"Fire Loop" and "3 Background Crash Explosion Bang Sounds" by qubodup (CC-BY 3.0)
+"Free Crowd Cheering Sounds" by Gregor Quendel (CC-BY 4.0)
+"WWS Bonfire burning" and "WWS John Deere Tractor" by Work With Sounds / Werstas (CC BY 4.0)
+Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
+CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team,
+Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
+Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub and Tsorthan Grove.
+Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 
 All characters, places and organizations are fictional."""
@@ -414,6 +416,10 @@ func _show_panel(heading: String, text: String, story: bool) -> void:
 	_panel.visible = true
 	(_panel.get_child(0).get_node("Heading") as Label).text = heading
 	_panel_text.text = text
+	var credits := heading == "CREDITS"   # the credits are long: smaller and wider
+	if _panel_text.label_settings:
+		_panel_text.label_settings.font_size = 15 if credits else 19
+	_panel_text.custom_minimum_size.x = 1240.0 if credits else 960.0
 	for c in _panel_buttons.get_children():
 		c.queue_free()
 	var back := Hud.make_button("Back", _hide_panel)

@@ -37,6 +37,7 @@ var passive := 0   # battle over: 1 = flee in panic, 2 = cheer (the hero has fal
 var _flee_dir := Vector3.ZERO
 var _jet: CPUParticles3D       # flamethrower
 var _jet_light: OmniLight3D
+var _jet_snd: AudioStreamPlayer3D
 var _flame_tick := 0.0
 var _laser: MeshInstance3D     # sniper
 var _laser_mat: StandardMaterial3D
@@ -130,6 +131,7 @@ func _ready() -> void:
 		_jet_light.omni_range = 7.0
 		_jet_light.position = Vector3(0, 1.4, 2.5)
 		add_child(_jet_light)
+		_jet_snd = Sfx.loop3d(self, "flamethrower_loop", 0.0, 40.0, 7.0, false)
 	elif kind == Kind.SNIPER:
 		_laser = MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -462,7 +464,15 @@ func _flame_control(t: float, delta: float) -> void:
 	if target and is_instance_valid(target):
 		face(flat_to(target.global_position), 1.5, delta)  # slow sweep after the target
 	if spraying and not _jet.emitting:
-		Sfx.play("whoosh_super", global_position + Vector3(0, 1.2, 0), -6.0, 0.55, 0.1, 0.2)
+		if Sfx.stream("flame_start") != null:
+			Sfx.play("flame_start", global_position + Vector3(0, 1.2, 0), -2.0, 1.0, 0.08, 0.2)
+		else:
+			Sfx.play("whoosh_super", global_position + Vector3(0, 1.2, 0), -6.0, 0.55, 0.1, 0.2)
+	if _jet_snd:
+		if spraying and not _jet_snd.playing:
+			_jet_snd.play()
+		elif not spraying and _jet_snd.playing:
+			_jet_snd.stop()
 	_jet.emitting = spraying
 	_jet_light.light_energy = randf_range(2.0, 3.2) if spraying else 0.0
 	if not spraying:
@@ -522,7 +532,10 @@ func _snipe() -> void:
 	get_parent().add_child(b)
 	b.launch(muzzle, (_aim_point - muzzle).normalized() * 95.0)
 	Fx.muzzle_flash(muzzle)
-	Sfx.play("gunshot", muzzle, 2.0, 0.7, 0.05, 0.05)
+	if Sfx.stream("sniper_shot") != null:
+		Sfx.play("sniper_shot", muzzle, 4.0, 1.0, 0.04, 0.05)
+	else:
+		Sfx.play("gunshot", muzzle, 2.0, 0.7, 0.05, 0.05)
 	_aim_point = Vector3.ZERO
 
 
@@ -597,6 +610,8 @@ func _stop_weapons() -> void:
 	if _jet:
 		_jet.emitting = false
 		_jet_light.light_energy = 0.0
+		if _jet_snd:
+			_jet_snd.stop()
 	if _laser:
 		_laser.visible = false
 		if _glint:
@@ -675,6 +690,20 @@ func _on_damaged(h: Dictionary) -> void:
 			_roar()
 
 
+## Entrance roar for a cut-scene: the animation and the shock ring, no damage.
+func cinematic_roar() -> void:
+	_interrupt()
+	state = State.ATTACK
+	state_time = 0.0
+	attack_name = "roar"
+	attack_hits = []
+	attack_len = anim_length("roar")
+	_hit_i = 0
+	play("roar", 0.1, 1.0, true)
+	Fx.shockwave(global_position, 8.0, Color(1, 0.2, 0.1), 0.8)
+	Game.shake(0.6)
+
+
 func _roar() -> void:
 	_interrupt()
 	state = State.ATTACK
@@ -709,6 +738,8 @@ func _on_death(h: Dictionary) -> void:
 		pk.kind = "ration" if kind == Kind.OFFICER or randf() < 0.6 else "banner"
 		get_parent().add_child(pk)
 		pk.global_position = Vector3(global_position.x, 0.0, global_position.z)
+	if kind == Kind.OFFICER and src == Game.player and src.has_method("officer_finisher"):
+		src.officer_finisher(self)
 	if named and kind == Kind.OFFICER:
 		Game.say("%s has been defeated!" % display_name, Game.COL_GOOD)
 		Game.add_morale(8.0)
