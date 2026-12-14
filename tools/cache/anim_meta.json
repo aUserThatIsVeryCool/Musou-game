@@ -521,6 +521,16 @@
    "length": 0.9,
    "loop": false
   },
+  "atk7": {
+   "hits": [
+    0.44,
+    0.5,
+    0.56,
+    0.62
+   ],
+   "length": 1.1,
+   "loop": false
+  },
   "charge1": {
    "hits": [
     0.28
@@ -560,6 +570,19 @@
    "length": 1.25,
    "loop": false
   },
+  "charge5": {
+   "hits": [
+    0.22,
+    0.34,
+    0.46,
+    0.58,
+    0.7,
+    0.82,
+    1.14
+   ],
+   "length": 1.6,
+   "loop": false
+  },
   "death": {
    "hits": [],
    "length": 1.5,
@@ -573,6 +596,16 @@
   "getup": {
    "hits": [],
    "length": 0.7,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 1.0,
+   "loop": true
+  },
+  "guard_hit": {
+   "hits": [],
+   "length": 0.35,
    "loop": false
   },
   "hit": {
@@ -1345,6 +1378,14 @@
    "length": 0.95,
    "loop": false
   },
+  "atk6": {
+   "hits": [
+    0.54,
+    0.72
+   ],
+   "length": 1.3,
+   "loop": false
+  },
   "charge1": {
    "hits": [
     0.36
@@ -1387,6 +1428,14 @@
    "length": 1.35,
    "loop": false
   },
+  "charge6": {
+   "hits": [
+    0.9,
+    1.04
+   ],
+   "length": 1.7,
+   "loop": false
+  },
   "death": {
    "hits": [],
    "length": 1.6,
@@ -1400,6 +1449,16 @@
   "getup": {
    "hits": [],
    "length": 0.75,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 1.0,
+   "loop": true
+  },
+  "guard_hit": {
+   "hits": [],
+   "length": 0.35,
    "loop": false
   },
   "hit": {
@@ -1506,6 +1565,17 @@
    "length": 0.9,
    "loop": false
   },
+  "atk8": {
+   "hits": [
+    0.12,
+    0.19,
+    0.26,
+    0.33,
+    0.46
+   ],
+   "length": 1.0,
+   "loop": false
+  },
   "charge1": {
    "hits": [
     0.26
@@ -1557,6 +1627,21 @@
    "length": 0.9,
    "loop": false
   },
+  "charge7": {
+   "hits": [
+    0.27,
+    0.35,
+    0.43,
+    0.51,
+    0.59,
+    0.67,
+    0.75,
+    0.83,
+    0.97
+   ],
+   "length": 1.3,
+   "loop": false
+  },
   "death": {
    "hits": [],
    "length": 1.5,
@@ -1570,6 +1655,16 @@
   "getup": {
    "hits": [],
    "length": 0.7,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 1.0,
+   "loop": true
+  },
+  "guard_hit": {
+   "hits": [],
+   "length": 0.35,
    "loop": false
   },
   "hit": {

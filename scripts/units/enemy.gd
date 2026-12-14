@@ -463,6 +463,10 @@ func _start_melee(to: Vector3) -> void:
 	face_now(to)
 	var a: String = attack_set.pick_random()
 	start_attack(a, 1.15 if kind == Kind.OFFICER or kind == Kind.DUELIST else 1.0)
+	# elites now and then put everything into a blow that no guard stops: a red flash warns of it
+	if target == Game.player:
+		if kind == Kind.DUELIST and a == "attack2" or kind == Kind.OFFICER and a == "attack" and randf() < 0.4:
+			mark_unblockable(0.5)
 	match kind:
 		Kind.OFFICER, Kind.DUELIST:
 			cooldown = randf_range(0.6, 1.5)
@@ -535,10 +539,13 @@ func _boss(d: float, to: Vector3, delta: float) -> void:
 	if d < 4.6:
 		var r := randf()
 		start_attack("attack" if r < 0.45 else ("attack3" if r < 0.75 else "attack2"))
+		if attack_name == "attack2":
+			mark_unblockable(0.55, 6.8, 1.5)
 		face_now(to)
 		cooldown = randf_range(0.8, 1.8) / (1.0 + boss_phase * 0.25)
 	elif d < 11.0 and randf() < 0.5:
 		start_attack("attack2")
+		mark_unblockable(0.55, 6.8, 1.5)
 		face_now(to)
 		_charge_t = 0.7
 		cooldown = randf_range(1.0, 2.0)
@@ -709,9 +716,12 @@ func _on_attack_hit(n: String, _i: int) -> void:
 				_:
 					p = {"radius": 4.4, "arc": 360, "damage": damage * 0.55, "kind": "heavy", "force": 7.0,
 						"radial": true}
-	p["guard_break"] = kind == Kind.BOSS
-	p["spark"] = Color(1.0, 0.85, 0.6)
+	p["guard_break"] = kind == Kind.BOSS or unblockable
+	p["unblockable"] = unblockable
+	p["spark"] = Color(1.0, 0.25, 0.15) if unblockable else Color(1.0, 0.85, 0.6)
 	var landed := Combat.melee(self, p)
+	if unblockable:
+		_near_miss(float(p.get("radius", 3.0)) + float(p.get("offset", 0.0)))
 	Sfx.play("swing_heavy" if kind == Kind.BOSS else "swing", global_position + Vector3(0, 1.2, 0), -6.0)
 	if landed > 0:
 		Sfx.play("hit_heavy" if kind == Kind.BOSS else "hit", global_position + forward() + Vector3(0, 1, 0), -4.0)
@@ -883,9 +893,9 @@ func _on_death(h: Dictionary) -> void:
 	_release()
 	var src = h.get("source")
 	if src == Game.player or kind in [Kind.OFFICER, Kind.BOSS, Kind.DUELIST]:
-		Game.add_ko()
+		Game.add_ko(Progression.ko_xp(kind))
 	elif src is Unit and src.team == Game.TEAM_REBEL:
-		Game.add_ko()
+		Game.add_ko(Progression.ko_xp(kind))
 	if kind == Kind.DOG:
 		Sfx.play("dog_yelp", global_position + Vector3(0, 0.7, 0), -4.0, randf_range(0.9, 1.1), 0.1, 0.1)
 	else:

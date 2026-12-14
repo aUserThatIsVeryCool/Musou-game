@@ -1,40 +1,45 @@
 class_name Player
 extends Unit
-## The playable fighters: Mara Kade "the Red Banner" (fast glaive, six-hit
-## combo), Tomas Varga "the Anvil" (heavy sledgehammer, five-hit combo) or
-## Vesna Dray "the Wildcat" (twin machetes, seven-hit combo, fragile but quick).
+## The playable fighters: Mara Kade "the Red Banner" (fast glaive, up to a
+## seven-hit combo), Tomas Varga "the Anvil" (heavy sledgehammer, up to six) or
+## Vesna Dray "the Wildcat" (twin machetes, up to eight, fragile but quick).
 ## Light combo, charge attacks that branch off any point of the combo, the
-## Fury (musou) super attack, dodge, a lock-on for officers and thrown
-## sub-weapons (Molotov, smoke grenade, dynamite, signal flare).
+## Fury (musou) super attack, dodge, guard and counter, a lock-on for officers
+## and thrown sub-weapons (Molotov, smoke grenade, dynamite, signal flare).
+## The fighter's level (Progression) sets health, attack and how much of the
+## combo and charge list is unlocked.
 
 signal fury_changed(value: float, max_value: float)
 signal hp_changed(value: float, max_value: float)
 signal regen_changed(on: bool)
 signal lock_changed(target: Unit)
 signal sub_changed(selected: String, counts: Dictionary)
+signal xp_changed(level: int, into: int, needed: int)
+signal leveled_up(level: int, unlocks: Array)
 
 const FURY_MAX := 100.0
 const CALM_DELAY := 7.0      # seconds out of combat before wounds start to close
 const REGEN_RATE := 0.02     # share of max HP healed per second once fully recovering
 const CALM_RADIUS := 9.0     # a hostile soldier this close keeps you in combat
 const LOCK_RANGE := 32.0
+const COUNTER_WINDOW := 0.8  # seconds after a block (longer after an evade) in which Attack counters
 
 ## Character sheets (see Game.character).
 const CHARS := {
 	"mara": {"model": "hero", "name": "Mara Kade", "title": "the Red Banner", "hp": 1400.0, "speed": 7.6,
-		"weight": 2.5, "crit": 0.12, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6"],
-		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge3", "charge4"], "power_from": 4,
-		"steer": ["musou", "charge4", "atk6", "charge2"], "trail": [1.15, 1.95],
+		"weight": 2.5, "crit": 0.12, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6", "atk7"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge3", "charge4", "charge5"], "power_from": 4,
+		"steer": ["musou", "charge4", "atk6", "charge2", "atk7", "charge5"], "trail": [1.15, 1.95],
 		"musou_name": "REVOLUTIONARY FURY!", "musou_final": {"radius": 9.5, "damage": 260.0}},
 	"tomas": {"model": "tomas", "name": "Tomas Varga", "title": "the Anvil", "hp": 1750.0, "speed": 6.9,
-		"weight": 3.5, "crit": 0.16, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5"],
-		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5"], "power_from": 99,
+		"weight": 3.5, "crit": 0.16, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6"], "power_from": 99,
 		"steer": ["musou", "charge4", "charge2", "atk5"], "trail": [1.1, 1.6],
 		"musou_name": "FORGE BREAKER!", "musou_final": {"radius": 10.5, "damage": 300.0}},
 	"vesna": {"model": "vesna", "name": "Vesna Dray", "title": "the Wildcat", "hp": 1150.0, "speed": 8.3,
-		"weight": 2.0, "crit": 0.22, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6", "atk7"],
-		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge5"], "power_from": 5,
-		"steer": ["musou", "charge2", "charge4", "charge5", "atk7"], "trail": [0.1, 0.56], "trail_l": true,
+		"weight": 2.0, "crit": 0.22, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6", "atk7", "atk8"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge5", "charge7"],
+		"power_from": 5, "steer": ["musou", "charge2", "charge4", "charge5", "atk7", "charge7"], "trail": [0.1, 0.56], "trail_l": true,
 		"musou_name": "WILDCAT FRENZY!", "musou_final": {"radius": 9.0, "damage": 240.0}},
 }
 
@@ -64,6 +69,16 @@ const ATK_MARA := {
 		{"radius": 3.5, "arc": 360, "damage": 22, "kind": "light", "force": 2.5, "radial": true},
 		{"radius": 4.3, "arc": 360, "damage": 60, "kind": "knockdown", "force": 9.0, "radial": true,
 			"fx": "wave", "stop": true}]},
+	# Banner Breaker: leaping chop, then a shockwave that runs ~9 m forward along the ground
+	"atk7": {"cancel": 0.82, "lunge": 8.0, "lunge_t": 0.4, "hits": [
+		{"radius": 3.0, "arc": 140, "offset": 1.4, "damage": 60, "kind": "knockdown", "force": 7.0, "guard_break": true,
+			"fx": "small_wave"},
+		{"radius": 2.4, "arc": 360, "offset": 3.4, "damage": 45, "kind": "launch", "lift": 8.5, "force": 4.0,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 2.4, "arc": 360, "offset": 5.2, "damage": 45, "kind": "launch", "lift": 8.5, "force": 4.0,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 2.7, "arc": 360, "offset": 7.0, "damage": 65, "kind": "blast", "lift": 8.0, "force": 9.0,
+			"guard_break": true, "fx": "fury_wave", "stop": true}]},
 	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
 		{"radius": 3.4, "arc": 140, "offset": 0.8, "damage": 42, "kind": "launch", "lift": 10.5, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
@@ -86,6 +101,22 @@ const ATK_MARA := {
 		{"radius": 3.7, "arc": 360, "damage": 22, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
 		{"radius": 3.7, "arc": 360, "damage": 22, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
 		{"radius": 4.5, "arc": 360, "damage": 50, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
+	# Banner Storm: a rising spiral of six spinning cuts that carries the crowd up, then a diving slam
+	"charge5": {"cancel": 1.42, "lunge": 2.0, "lunge_t": 0.9, "armor": true, "hits": [
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 5.0, "arc": 360, "damage": 85, "kind": "blast", "lift": 5.0, "force": 12.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
 	"musou": {"cancel": 9.0, "lunge": 2.5, "lunge_t": 2.0, "armor": true, "hits": [
 		{"radius": 5.2, "arc": 360, "damage": 48, "kind": "launch", "lift": 5.0, "force": 2.0, "radial": true,
@@ -118,6 +149,14 @@ const ATK_VESNA := {
 		{"radius": 3.6, "arc": 360, "damage": 18, "kind": "light", "force": 2.0, "radial": true},
 		{"radius": 4.2, "arc": 360, "damage": 52, "kind": "knockdown", "force": 9.0, "radial": true,
 			"fx": "wave", "stop": true}]},
+	# Cross Fang: four scissor cuts with both blades, then a backflip that opens with a rising launcher
+	"atk8": {"cancel": 0.82, "lunge": 5.0, "lunge_t": 0.34, "hits": [
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.8, "arc": 220, "offset": 0.3, "damage": 60, "kind": "launch", "lift": 11.0, "force": 3.0,
+			"guard_break": true, "fx": "slash", "stop": true}]},
 	"charge1": {"cancel": 0.55, "lunge": 4.5, "lunge_t": 0.28, "armor": true, "hits": [
 		{"radius": 3.3, "arc": 140, "offset": 0.8, "damage": 36, "kind": "launch", "lift": 11.0, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
@@ -148,6 +187,18 @@ const ATK_VESNA := {
 			"guard_break": true, "fx": "wave", "stop": true}]},
 	"charge6": {"cancel": 0.6, "lunge": -3.0, "lunge_t": 0.5, "armor": true, "hits": [
 		{"special": "satchel"}]},
+	# Wildcat Buzzsaw: flies ~7 m forward rolling like a saw blade (eight cuts), lands with a wide double slash
+	"charge7": {"cancel": 1.15, "lunge": 8.5, "lunge_t": 0.85, "armor": true, "hits": [
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 4.4, "arc": 360, "damage": 55, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
 	"musou": {"cancel": 9.0, "lunge": 6.0, "lunge_t": 2.2, "armor": true, "hits": [
 		{"radius": 4.6, "arc": 360, "damage": 40, "kind": "launch", "lift": 5.0, "force": 2.0, "radial": true,
 			"guard_break": true, "fx": "fury_dash"}]},
@@ -168,6 +219,12 @@ const ATK_TOMAS := {
 		{"radius": 4.0, "arc": 360, "damage": 40, "kind": "heavy", "force": 5.0, "radial": true},
 		{"radius": 4.4, "arc": 360, "damage": 62, "kind": "knockdown", "force": 9.0, "radial": true, "fx": "wave",
 			"stop": true}]},
+	# Home Run: coiled backswing, a launching golf swing through the front and on round a full turn
+	"atk6": {"cancel": 1.0, "lunge": 2.5, "lunge_t": 0.45, "hits": [
+		{"radius": 4.4, "arc": 200, "offset": 0.6, "damage": 75, "kind": "launch", "lift": 10.0, "force": 9.0,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 4.6, "arc": 360, "damage": 60, "kind": "blast", "lift": 9.0, "force": 13.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
 	"charge1": {"cancel": 0.62, "lunge": 3.5, "lunge_t": 0.35, "armor": true, "hits": [
 		{"radius": 3.8, "arc": 150, "offset": 0.8, "damage": 58, "kind": "launch", "lift": 11.5, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
@@ -192,6 +249,12 @@ const ATK_TOMAS := {
 	"charge5": {"cancel": 1.1, "lunge": 2.0, "lunge_t": 0.3, "armor": true, "hits": [
 		{"radius": 8.5, "arc": 360, "offset": 1.2, "damage": 150, "kind": "blast", "lift": 10.0, "force": 12.0,
 			"radial": true, "guard_break": true, "fx": "quake", "stop": true}]},
+	# Anvil Drop: a high leap and a two-handed slam (quake), then an aftershock that launches a wide ring
+	"charge6": {"cancel": 1.45, "lunge": 4.0, "lunge_t": 0.75, "armor": true, "hits": [
+		{"radius": 7.5, "arc": 360, "offset": 1.4, "damage": 140, "kind": "blast", "lift": 11.0, "force": 13.0,
+			"radial": true, "guard_break": true, "fx": "quake", "stop": true},
+		{"radius": 10.0, "arc": 360, "offset": 1.4, "damage": 55, "kind": "launch", "lift": 9.0, "force": 6.0,
+			"radial": true, "guard_break": true, "fx": "wave"}]},
 	"musou": {"cancel": 9.0, "lunge": 2.0, "lunge_t": 2.4, "armor": true, "hits": [
 		{"radius": 5.8, "arc": 360, "offset": 1.2, "damage": 62, "kind": "launch", "lift": 6.0, "force": 3.0,
 			"radial": true, "guard_break": true, "fx": "fury_wave"},
@@ -219,6 +282,7 @@ var calm_t := 0.0            # time since the last blow given or taken (or a foe
 var regenerating := false
 var _calm_scan := 0.0
 var trail: WeaponTrail
+var marker: MeshInstance3D
 var trail_l: WeaponTrail
 var subs: Dictionary = {}
 var sub_sel := 0
@@ -227,6 +291,13 @@ var _musou_dir := Vector3.ZERO
 var aura: CPUParticles3D
 var _aura_sparks: CPUParticles3D
 var _dodge_dir := Vector3.ZERO
+var level := 1
+var start_level := 1         # level at the start of the stage (results screen)
+var xp_gained := 0           # experience earned in this stage so far
+var atk_mult := 1.0
+var _counter_t := 0.0        # > 0: the next Attack is a guard counter
+var _guard_hit_t := 0.0
+var _evade_until := 0.0
 var _step_t := 0.0
 var _power := 1.0
 var _wish := Vector3.ZERO
@@ -240,7 +311,6 @@ func _init() -> void:
 	model_name = _sheet.model
 	display_name = _sheet.name
 	title = _sheet.title
-	max_hp = _sheet.hp
 	move_speed = _sheet.speed
 	weight = _sheet.weight
 	crit_chance = _sheet.crit
@@ -252,6 +322,51 @@ func _init() -> void:
 	subs = SUB_START.duplicate()
 	if not ResourceLoader.exists("res://assets/models/%s.glb" % model_name):
 		model_name = "hero"   # model not built yet: borrow Mara's
+	level = Campaign.fighter_level(char_id)
+	start_level = level
+	_apply_level()
+
+
+## Health, attack and the moves the fighter's level allows (see Progression).
+func _apply_level() -> void:
+	max_hp = float(_sheet.hp) * Progression.hp_mult(level)
+	atk_mult = Progression.atk_mult(level)
+	var has := func(n): return not Game.anim_meta(model_name, String(n)).is_empty()
+	var lights: Array = (_sheet.combo as Array).filter(has)
+	var charges: Array = (_sheet.charge_for as Array).filter(has)
+	combo_list = lights.slice(0, clampi(Progression.lights(char_id, level), 1, lights.size()))
+	charge_for = charges.slice(0, clampi(Progression.charges(char_id, level), 1, charges.size()))
+
+
+## Experience for a KO, a rescue or the stage bonus. Levels gained apply at once.
+func gain_xp(amount: int) -> void:
+	if amount <= 0:
+		return
+	xp_gained += amount
+	var before := level
+	var now := Campaign.add_xp(char_id, amount)
+	var p := Progression.progress(Campaign.fighter_xp(char_id))
+	if now > before:
+		_level_up(before, now)
+	xp_changed.emit(level, p.x, p.y)
+
+
+func _level_up(from: int, to: int) -> void:
+	level = to
+	var old_max := max_hp
+	_apply_level()
+	if not dead:
+		hp = minf(max_hp, hp + (max_hp - old_max) + max_hp * 0.2)   # a second wind
+	hp_changed.emit(hp, max_hp)
+	var unlocks := Progression.unlocks_between(char_id, from, to)
+	leveled_up.emit(to, unlocks)
+	if is_inside_tree() and not dead:
+		Fx.crit_burst(global_position + Vector3(0, 1.2, 0))
+		Fx.shockwave(global_position, 3.5, Color(1.0, 0.8, 0.3), 0.5)
+		Sfx.play("capture", null, -4.0, 1.25, 0.0)
+	Game.say("LEVEL UP!  Lv %d   (Health and attack up)" % to, Game.COL_GOLD)
+	for u in unlocks:
+		Game.say("NEW MOVE:  %s" % u, Game.COL_GOLD)
 
 
 func _ready() -> void:
@@ -263,6 +378,8 @@ func _ready() -> void:
 	hp_changed.emit(hp, max_hp)
 	fury_changed.emit(fury, FURY_MAX)
 	sub_changed.emit(SUBS[sub_sel], subs)
+	var p := Progression.progress(Campaign.fighter_xp(char_id))
+	xp_changed.emit(level, p.x, p.y)
 
 
 ## "him" / "her" for radio lines about the hero.
@@ -322,6 +439,7 @@ func _setup_marker() -> void:
 	ring.scale = Vector3(1, 0.04, 1)
 	ring.position.y = 0.06
 	add_child(ring)
+	marker = ring
 
 
 func _setup_aura() -> void:
@@ -347,7 +465,14 @@ func _tick(delta: float) -> void:
 	_aura_sparks.emitting = aura.emitting
 	_recover(delta)
 	_update_lock()
+	_counter_t = maxf(_counter_t - delta, 0.0)
 
+	if state == State.GUARD:
+		if Input.is_action_just_pressed("musou") and fury >= FURY_MAX:
+			_start_musou()
+			return
+		_guarding(delta)
+		return
 	var can_act := state in [State.IDLE, State.MOVE]
 	_sub_select()
 	if Input.is_action_just_pressed("subweapon") and (can_act or state == State.ATTACK and
@@ -360,6 +485,12 @@ func _tick(delta: float) -> void:
 			_start_musou()
 			return
 	if can_act:
+		if Input.is_action_just_pressed("attack") and _counter_t > 0.0:
+			_guard_counter()
+			return
+		if Input.is_action_pressed("guard"):
+			_start_guard()
+			return
 		if Input.is_action_just_pressed("attack"):
 			combo_step = 0
 			_light()
@@ -374,6 +505,108 @@ func _tick(delta: float) -> void:
 		_locomotion(delta)
 	elif state == State.ATTACK:
 		_attack_control(delta)
+
+
+# --- guard ------------------------------------------------------------------------------------
+
+## Hold Guard: blows from the front are blocked (heavy ones still cost a little health) and the
+## hero can shuffle slowly. Attacks that flash red go straight through: dodge those instead.
+func _start_guard() -> void:
+	_auto_face()
+	state = State.GUARD
+	state_time = 0.0
+	move_dir = Vector3.ZERO
+	_guard_hit_t = 0.0
+	play("guard" if has_anim("guard") else "idle", 0.08)
+
+
+func _guarding(delta: float) -> void:
+	move_dir = Vector3.ZERO
+	if Input.is_action_just_pressed("dodge"):
+		state = State.IDLE
+		_dodge()
+		return
+	if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("charge"):
+		state = State.IDLE
+		if _counter_t > 0.0 and Input.is_action_just_pressed("attack"):
+			_guard_counter()
+		elif Input.is_action_just_pressed("attack"):
+			combo_step = 0
+			_light()
+		else:
+			combo_step = 0
+			_charge()
+		return
+	if not Input.is_action_pressed("guard"):
+		_to_idle()
+		return
+	if lock_target and is_instance_valid(lock_target) and not lock_target.dead \
+			and flat_to(lock_target.global_position).length() < 14.0:
+		face(flat_to(lock_target.global_position), 10.0, delta)
+	extra_vel = _wish * move_speed * 0.32   # a guarded shuffle; the hero keeps facing the foe
+	if _guard_hit_t > 0.0:
+		_guard_hit_t -= delta
+		if _guard_hit_t <= 0.0:
+			play("guard" if has_anim("guard") else "idle", 0.1)
+
+
+func _try_block(h: Dictionary, dir: Vector3) -> bool:
+	if state != State.GUARD or h.get("unblockable", false):
+		return false
+	var k := String(h.get("kind", "light"))
+	if k == "burn" or k == "blast":
+		return false
+	if forward().dot(-dir) < 0.17:   # only blows from the front
+		return false
+	var heavy: bool = h.get("guard_break", false)
+	var chip := 0.3 if heavy else (0.1 if k != "light" and k != "bullet" else 0.0)
+	if chip > 0.0:
+		hp = maxf(1.0, hp - float(h.get("damage", 10.0)) * chip)
+		hp_changed.emit(hp, max_hp)
+	if heavy:
+		knock += dir * 3.0 / weight
+		Game.shake(0.15)
+	if has_anim("guard_hit"):
+		play("guard_hit", 0.04, 1.0, true)
+		_guard_hit_t = anim_length("guard_hit")
+	_counter_t = COUNTER_WINDOW
+	calm_t = 0.0
+	Game.blocks += 1
+	Game.rumble(0.12, 0.35 if heavy else 0.15, 0.08)
+	return true
+
+
+## Dodging through a blow that flashed red: time slows and the next Attack is a counter.
+func take_hit(h: Dictionary) -> int:
+	if invuln and not dead and h.get("unblockable", false) and state == State.ATTACK and attack_name == "dodge":
+		_evaded()
+	return super.take_hit(h)
+
+
+func _evaded() -> void:
+	if Game.clock() < _evade_until:
+		return
+	_evade_until = Game.clock() + 1.0
+	_counter_t = COUNTER_WINDOW + 0.6
+	Game.evades += 1
+	add_fury(12.0)
+	Fx.afterimage(self, Color(0.45, 0.75, 1.0))
+	Sfx.play("slowmo_whoosh", null, -6.0, 1.2, 0.0)
+	Game.say("Evaded! Strike back!", Game.COL_GOOD)
+	Game.slowmo(0.35, 0.5)
+
+
+## Attack right after a block or an evade: the fighter's first charge attack, harder and faster.
+func _guard_counter() -> void:
+	_counter_t = 0.0
+	combo_step = 0
+	state = State.IDLE
+	_begin(String(charge_for[0]), 1.4)
+	attack_speed = 1.15
+	anim.speed_scale = 1.15
+	Fx.flash_light(global_position + Vector3(0, 1.3, 0), Color(1.0, 0.8, 0.4), 3.0, 5.0, 0.2)
+	Sfx.play("whoosh_super", global_position, -6.0, 1.4, 0.05)
+	Game.say("Counter!", Game.COL_GOLD)
 
 
 func _locomotion(delta: float) -> void:
@@ -466,6 +699,7 @@ func _light() -> void:
 func _charge() -> void:
 	var idx := clampi(combo_step, 0, charge_for.size() - 1)
 	combo_step = 0
+	# charges late in the combo hit harder (a charge that comes back there is its powered-up version)
 	_begin(charge_for[idx], 1.35 if idx >= int(_sheet.power_from) else 1.0)
 
 
@@ -529,7 +763,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 	if is_final_musou:
 		p = {"radius": _sheet.musou_final.radius, "arc": 360, "damage": _sheet.musou_final.damage, "kind": "blast",
 			"lift": 12.0, "force": 15.0, "radial": true, "guard_break": true}
-	p["damage"] = float(p.get("damage", 20)) * _power
+	p["damage"] = float(p.get("damage", 20)) * _power * atk_mult
 	if _power > 1.0:
 		p["radius"] = float(p.get("radius", 3.0)) * 1.15
 	p["spark"] = Color(1.0, 0.3, 0.15) if n == "musou" else Color(1.0, 0.65, 0.3)

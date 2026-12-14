@@ -45,6 +45,11 @@ var attack_speed := 1.0
 var attack_hits: Array = []
 var _hit_i := 0
 var _flash := 0.0
+var unblockable := false         # the current attack can't be guarded and breaks through armour
+var _warn_at := -1.0             # attack time at which the red warning flashes
+var _warn_ring := Vector2.ZERO   # (reach, offset) of a slam's red ground ring
+var _danger := 0.0
+var _danger_mat: StandardMaterial3D
 var _stun := 0.0
 var _hit_alt := false
 var _lod_t := 0.0
@@ -185,7 +190,9 @@ func _physics_process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash -= delta
 		if _flash <= 0.0:
-			_set_overlay(null)
+			_set_overlay(_danger_mat if _danger > 0.0 else null)
+	if _danger > 0.0:
+		_danger_glow(delta)
 	_lod_t -= delta
 	if _lod_t <= 0.0:
 		_lod_t = 0.5
@@ -268,6 +275,8 @@ func _update_state(delta: float) -> void:
 
 
 func _to_idle() -> void:
+	unblockable = false
+	_warn_at = -1.0
 	state = State.IDLE
 	state_time = 0.0
 	play("idle", 0.2)
@@ -328,7 +337,71 @@ func start_attack(n: String, speed: float = 1.0, blend: float = 0.08) -> void:
 	attack_hits = meta.get("hits", []).duplicate()
 	attack_len = float(meta.get("length", 1.0))
 	_hit_i = 0
+	unblockable = false
+	_warn_at = -1.0
 	play(n, blend, speed, true)
+
+
+## Makes the attack just started unblockable (no guard stops it and it breaks through armour). A red
+## flash warns `lead` real seconds before its first blow; ring > 0 also marks a slam's reach.
+func mark_unblockable(lead: float = 0.5, ring: float = 0.0, ring_offset: float = 0.0) -> void:
+	unblockable = true
+	_warn_ring = Vector2(ring, ring_offset)
+	var first := float(attack_hits[0]) if attack_hits.size() > 0 else 0.0
+	_warn_at = maxf(0.0, first - lead * attack_speed)
+	if attack_hits.is_empty():
+		warn_danger(lead)
+
+
+## The red flash itself (also for attacks without hit frames, such as charges and rams).
+func warn_danger(lead: float) -> void:
+	_warn_at = -1.0
+	var h := 1.75 * (model.scale.y if model else 1.0)
+	Fx.danger_flash(self, lead, h, _warn_ring.x, _warn_ring.y)
+	_warn_ring = Vector2.ZERO
+	if Sfx.stream("danger") != null:
+		Sfx.play("danger", global_position + Vector3(0, h, 0), 2.0, 1.0, 0.04, 0.0)
+	else:
+		Sfx.play("clang", global_position + Vector3(0, h, 0), 1.0, 1.9, 0.03, 0.0)
+	if _danger_mat == null:
+		_danger_mat = StandardMaterial3D.new()
+		_danger_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_danger_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_danger_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_danger = maxf(lead, 0.25)
+	_danger_glow(0.0)
+	_set_overlay(_danger_mat)
+
+
+## The body glows red, pulsing, until the blow lands.
+func _danger_glow(delta: float) -> void:
+	_danger -= delta
+	if _danger <= 0.0 or dead:
+		_danger = 0.0
+		if _flash <= 0.0:
+			_set_overlay(null)
+		return
+	var pulse := 0.5 + 0.5 * sin(state_time * 28.0)
+	_danger_mat.albedo_color = Color(1.0, 0.08, 0.04, 0.22 + 0.26 * pulse)
+
+
+## A dodge through, or just out of, a red-flash blow counts as an evade (time slows, counter).
+func _near_miss(reach: float) -> void:
+	var pl := Game.player as Player
+	if pl == null or not is_instance_valid(pl) or pl.dead or pl == self:
+		return
+	if pl.state == State.ATTACK and pl.attack_name == "dodge" and pl.invuln \
+			and flat_to(pl.global_position).length() < reach + 2.0:
+		pl._evaded()
+
+
+func _clear_danger() -> void:
+	unblockable = false
+	_warn_at = -1.0
+	if _danger > 0.0:
+		_danger = 0.0
+		if _flash <= 0.0:
+			_set_overlay(null)
 
 
 func attack_t() -> float:
@@ -339,6 +412,8 @@ func _update_attack() -> void:
 	if state != State.ATTACK:
 		return
 	var t := attack_t()
+	if _warn_at >= 0.0 and t >= _warn_at:
+		warn_danger(maxf((float(attack_hits[0]) - t) / maxf(attack_speed, 0.01), 0.2) if attack_hits.size() > 0 else 0.4)
 	while _hit_i < attack_hits.size() and t >= float(attack_hits[_hit_i]):
 		var i := _hit_i
 		_hit_i += 1
@@ -408,7 +483,7 @@ func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 		if kind == "launch" or kind == "blast":
 			_launch(dir, lift, force)
 		return
-	if super_armor and kind in ["light", "heavy", "bullet"]:
+	if super_armor and kind in ["light", "heavy", "bullet"] and not h.get("unblockable", false):
 		knock += dir * force * 0.15
 		return
 	match kind:
@@ -424,6 +499,7 @@ func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 
 func _interrupt() -> void:
 	extra_vel = Vector3.ZERO
+	_clear_danger()
 
 
 func _stagger(dir: Vector3, force: float, stun: float) -> void:

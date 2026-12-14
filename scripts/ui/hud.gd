@@ -32,6 +32,9 @@ var outpost_box: VBoxContainer
 var pause_layer: Control
 var end_layer: Control
 var name_label: Label
+var level_label: Label
+var xp_bar: ProgressBar
+var _levelup_box: VBoxContainer
 var sub_label: Label
 var morale_bar: ProgressBar
 var morale_label: Label
@@ -175,6 +178,10 @@ func _ready() -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	name_row.add_child(icon)
+	level_label = make_label("Lv 1", 22, C_GOLD, 5)
+	level_label.label_settings.font = heading_font()
+	level_label.custom_minimum_size = Vector2(0, 0)
+	name_row.add_child(level_label)
 	name_label = make_label("", 24, Color(1, 0.95, 0.9))
 	name_label.label_settings.font = heading_font()
 	name_row.add_child(name_label)
@@ -199,6 +206,10 @@ func _ready() -> void:
 	fury_bar = make_bar(C_FURY, Color(0.05, 0.04, 0.04, 0.85), 12)
 	fury_bar.value = 0.0
 	v.add_child(fury_bar)
+	xp_bar = make_bar(C_GOLD.darkened(0.1), Color(0.05, 0.04, 0.04, 0.85), 5)
+	xp_bar.value = 0.0
+	xp_bar.tooltip_text = "Experience"
+	v.add_child(xp_bar)
 	fury_label = make_label("FURY", 15, Color(1, 0.7, 0.5), 4)
 	v.add_child(fury_label)
 	# sub-weapon pouch under the status panel
@@ -318,7 +329,7 @@ func _ready() -> void:
 	_elems["reticle"] = reticle
 
 	# --- controls hint (bottom right)
-	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [E] Item  [1-4/Wheel] Pick   [Tab/F] Lock-on   [H] HUD   [Esc] Pause",
+	var hint := make_label("[LMB/J] Attack   [RMB/K] Charge   [Q] Fury   [Space] Dodge   [Ctrl] Guard   [E] Item  [1-4/Wheel] Pick   [Tab/F] Lock-on   [H] HUD   [Esc] Pause",
 			14, Color(0.85, 0.8, 0.75, 0.8), 4)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	hint.position = Vector2(-1020, -34)
@@ -390,7 +401,11 @@ func bind(b: Node) -> void:
 	p.regen_changed.connect(_on_regen)
 	p.fury_changed.connect(_on_fury)
 	p.lock_changed.connect(func(u: Unit): _lock = u)
+	p.xp_changed.connect(_on_xp)
+	p.leveled_up.connect(_on_level_up)
 	sub_bar.bind(p)
+	var prog := Progression.progress(Campaign.fighter_xp(p.char_id))
+	_on_xp(p.level, prog.x, prog.y)
 	name_label.text = p.display_name.to_upper()
 	sub_label.text = "  " + p.title
 	_on_hp(p.hp, p.max_hp)
@@ -515,6 +530,46 @@ func _on_regen(on: bool) -> void:
 	var p := Game.player as Unit
 	if p:
 		_on_hp(p.hp, p.max_hp)
+
+
+func _on_xp(level: int, into: int, needed: int) -> void:
+	level_label.text = "Lv %d " % level
+	xp_bar.value = float(into) / float(needed) if needed > 0 else 1.0
+
+
+## Big "LEVEL UP" in the middle of the screen, with the moves it unlocked.
+func _on_level_up(level: int, unlocks: Array) -> void:
+	if end_layer != null:
+		return   # the results screen lists it
+	if _levelup_box and is_instance_valid(_levelup_box):
+		_levelup_box.queue_free()
+	_levelup_box = VBoxContainer.new()
+	_levelup_box.set_anchors_preset(Control.PRESET_CENTER)
+	_levelup_box.position = Vector2(-400, -190)
+	_levelup_box.custom_minimum_size = Vector2(800, 0)
+	_levelup_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_layer.get_parent().add_child(_levelup_box)
+	var t := make_label("LEVEL UP!   Lv %d" % level, 58, C_GOLD, 12)
+	t.label_settings.font = heading_font()
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_levelup_box.add_child(t)
+	var sub := make_label("Health and attack up", 22, Color(1, 0.95, 0.85), 6)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_levelup_box.add_child(sub)
+	for u in unlocks:
+		var ul := make_label("NEW MOVE:  " + String(u), 26, Color(0.55, 1.0, 0.6), 7)
+		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_levelup_box.add_child(ul)
+	_levelup_box.pivot_offset = Vector2(400, 40)
+	_levelup_box.scale = Vector2(1.6, 1.6)
+	_levelup_box.modulate.a = 0.0
+	var box := _levelup_box
+	var tw := box.create_tween()
+	tw.tween_property(box, "modulate:a", 1.0, 0.12)
+	tw.parallel().tween_property(box, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.2 + 0.8 * unlocks.size())
+	tw.tween_property(box, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(box.queue_free)
 
 
 func _on_fury(v: float, m: float) -> void:
@@ -745,7 +800,8 @@ func _build_pause(root: Control) -> void:
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(c)
 	for b in [make_button("Resume", _resume), make_button("Settings", _open_settings),
-			make_button("Restart Stage", _restart), make_button("Quit to Main Menu", _to_menu)]:
+			make_button("Photo Mode", _photo_mode), make_button("Restart Stage", _restart),
+			make_button("Quit to Main Menu", _to_menu)]:
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(b)
 
@@ -757,10 +813,24 @@ static func controls_text() -> String:
 		"Charge after N attacks = a different finisher (C1 - C6)",
 		"Fury (Musou) attack when the orange bar is full: Q / Middle Mouse / (B)",
 		"Dodge: Space / Shift / (A)      Lock-on (officers first): Tab / F / (LB)      Pause: Esc / P / Start",
+		"Guard (hold): Ctrl / U / Mouse side button / (LT) - blocks blows from the front; Attack right after = Counter",
+		"A RED FLASH means the blow can't be guarded and breaks through armour: dodge it (a last-moment dodge slows time)",
 		"Throw item: E / (RB)      Pick item: 1-4 / Mouse wheel / X, C / (D-pad left, right)",
-		"Hide / show HUD: H / (Back)      Skip cut-scene: Enter / Space / Esc / Click / (A) / (Start)",
+		"Hide / show HUD: H / (Back)      Photo mode: V or Pause menu      Skip cut-scene: Enter / Space / Esc / Click / (A) / (Start)",
 		"Touch: drag on the left to move, on the right to turn the camera; tap to skip a cut-scene",
 	])
+
+
+## Photo mode from the pause menu (or V in battle): the battle stays frozen behind a free camera.
+func _photo_mode() -> void:
+	if PhotoMode.active:
+		return
+	pause_layer.visible = false
+	var pm := PhotoMode.open(battle)
+	pm.closed.connect(func():
+		pause_layer.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		(pause_layer.get_child(0).get_child(4) as Button).grab_focus())
 
 
 func _open_settings() -> void:
@@ -775,8 +845,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	for c in pause_layer.get_parent().get_children():
 		if c is SettingsPanel:
 			return
-	if Game.cinematic:
-		return   # Esc / Start skip the cut-scene instead
+	if Game.cinematic or PhotoMode.active:
+		return   # Esc / Start skip the cut-scene instead (or leave photo mode)
+	if event.is_action_pressed("photo_mode") and not pause_layer.visible and Game.in_battle:
+		_pause()
+		_photo_mode()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("pause"):
 		if pause_layer.visible:
 			_resume()
@@ -808,12 +883,14 @@ func _resume() -> void:
 
 
 func _restart() -> void:
+	Campaign.flush()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().reload_current_scene()
 
 
 func _to_menu() -> void:
+	Campaign.flush()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	Sfx.stop_music(0.5)
@@ -835,8 +912,16 @@ func show_end(victory: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var res: Dictionary = battle.results(victory) if battle and battle.has_method("results") else {}
 	var info := {"new_best": false, "unlocked": ""}
+	var bonus_xp := {"rank": 0, "first_clear": 0, "total": 0}
 	if victory and not res.is_empty():
+		bonus_xp = Campaign.stage_bonus(String(res.get("rank", "C")))   # before the record is written
 		info = Campaign.complete(res)
+	var pl := Game.player as Player
+	var ko_xp := 0
+	if pl and is_instance_valid(pl):
+		ko_xp = pl.xp_gained
+		pl.gain_xp(int(bonus_xp.total))
+	Campaign.flush()
 	end_layer = ColorRect.new()
 	(end_layer as ColorRect).color = Color(0.02, 0.02, 0.03, 0.0)
 	end_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -923,6 +1008,8 @@ func show_end(victory: bool) -> void:
 				C_GOLD if info.new_best else Color(0.8, 0.75, 0.7), 4)
 		best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rbox.add_child(best)
+	if pl and is_instance_valid(pl):
+		_results_xp(box, pl, ko_xp, bonus_xp)
 	if String(info.unlocked) != "":
 		var ul := make_label("Unlocked:  %s" % info.unlocked, 22, Color(0.55, 1.0, 0.6), 5)
 		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -962,6 +1049,38 @@ func show_end(victory: bool) -> void:
 	t3.tween_callback(func(): Sfx.play("hit_heavy", null, -2.0, 0.8, 0.0))
 	t3.tween_property(big, "modulate:a", 1.0, 0.08)
 	t3.parallel().tween_property(big, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Experience on the results screen: what it came from, the level reached and the moves unlocked.
+func _results_xp(box: VBoxContainer, pl: Player, ko_xp: int, bonus: Dictionary) -> void:
+	var parts := ["KOs  +%d" % ko_xp]
+	if int(bonus.rank) > 0:
+		parts.append("Rank  +%d" % int(bonus.rank))
+	if int(bonus.first_clear) > 0:
+		parts.append("First clear  +%d" % int(bonus.first_clear))
+	var lv := "Lv %d" % pl.level if pl.level == pl.start_level else "Lv %d  >  Lv %d" % [pl.start_level, pl.level]
+	var head := make_label("EXPERIENCE  +%d      %s   %s" % [ko_xp + int(bonus.total), pl.display_name, lv], 22,
+			C_GOLD, 5)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var src := make_label("   ".join(parts), 18, Color(0.9, 0.85, 0.8), 4)
+	src.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(src)
+	var prog := Progression.progress(Campaign.fighter_xp(pl.char_id))
+	var bar := make_bar(C_GOLD.darkened(0.1), Color(0.05, 0.04, 0.04, 0.85), 8)
+	bar.custom_minimum_size = Vector2(420, 8)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bar.value = float(prog.x) / float(prog.y) if prog.y > 0 else 1.0
+	box.add_child(bar)
+	for u in Progression.unlocks_between(pl.char_id, pl.start_level, pl.level):
+		var ul := make_label("NEW MOVE:  %s" % u, 20, Color(0.55, 1.0, 0.6), 5)
+		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(ul)
+	var nxt := Progression.next_unlock(pl.char_id, pl.level)
+	if not nxt.is_empty():
+		var nl := make_label("Next at Lv %d:  %s" % nxt, 17, Color(0.8, 0.75, 0.7), 4)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(nl)
 
 
 func _to_stage_select() -> void:

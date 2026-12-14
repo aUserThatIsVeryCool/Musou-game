@@ -37,6 +37,7 @@ func _ready() -> void:
 		{"id": "attack", "action": "attack", "label": "ATTACK", "off": Vector2(-200, -205), "r": 92.0},
 		{"id": "charge", "action": "charge", "label": "CHARGE", "off": Vector2(-385, -140), "r": 66.0},
 		{"id": "dodge", "action": "dodge", "label": "DODGE", "off": Vector2(-150, -400), "r": 62.0},
+		{"id": "guard", "action": "guard", "label": "GUARD", "off": Vector2(-55, -300), "r": 50.0},
 		{"id": "musou", "action": "musou", "label": "FURY", "off": Vector2(-350, -330), "r": 62.0},
 		{"id": "lock", "action": "lock_on", "label": "LOCK", "off": Vector2(-530, -66), "r": 48.0},
 		{"id": "sub", "action": "subweapon", "label": "ITEM", "off": Vector2(-545, -235), "r": 52.0},

@@ -70,6 +70,34 @@ time), KOs, damage taken and comrades saved. Each stage also has **three bonus o
 the overall rank **S, A, B or C** and the score. The screen shows your best result and what you unlocked, with
 buttons for the next stage, a retry, the stage select and the main menu.
 
+### Fighter levels
+
+Every fighter grows stronger from stage to stage. **Every KO gives experience** (2 for a soldier, 4 for
+shield and riot troopers, flamers and snipers, 30 for officers and duelists, 150 for an armoured car and 400
+for a boss; KOs by your rebels count too), and a cleared stage adds a **rank bonus** (S 2500, A 1800, B 1200,
+C 700) plus 1000 the first time a fighter clears it. Experience from a lost or abandoned stage is kept.
+
+A level up happens on the spot, in the middle of the fight: a golden burst, a big "LEVEL UP" and a second wind
+(the extra health plus 20 %). **Each level adds 3.5 % health and 3 % attack** (up to level 30, about double
+health). Levels also **unlock moves**: every fighter starts with a shorter combo and three charge attacks, and
+earns the rest on the way:
+
+| Level | Mara | Tomas | Vesna |
+|---|---|---|---|
+| 1 | 4-hit combo, C1 to C3 | 3-hit combo, C1 to C3 | 5-hit combo, C1 to C3 |
+| 3 | C4 Red Whirlwind | C4 Iron Cyclone | C4 Ghost Dash |
+| 5 | 5-hit combo | 4-hit combo | C5 Blade Spiral |
+| 7 | C5 Crimson Crash+ | C5 Earthshaker | 6-hit combo, C6 Satchel Toss |
+| 9 | 6-hit combo | 5-hit combo | 7-hit combo |
+| 11 | C6 Red Whirlwind+ | | C7 Blade Spiral+ |
+| 14 | 7-hit combo: **Overhead Cleave** (new) | 6-hit combo: **Great Swing** (new) | 8-hit combo: **Cross Flurry** (new) |
+| 20 | **Banner Storm** (new charge) | **Anvil Drop** (new charge) | **Blade Tornado** (new charge) |
+
+The HUD shows the level next to the name and a thin gold experience bar under the Fury bar; the results
+screen lists the experience gained (KOs, rank, first clear), the levels reached, new moves and the next
+unlock; the fighter select shows each fighter's level, bonuses and next unlock. Levels are saved with the
+campaign progress. Saves from before levels existed start with experience for every stage already cleared.
+
 ### Sub-weapons
 
 A pouch of four throwables, refilled by green supply crates that fallen officers sometimes drop:
@@ -200,16 +228,18 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 |---|---|---|
 | Move | WASD / arrow keys | Left stick |
 | Camera | Mouse | Right stick |
-| Attack (combo of up to 6 hits) | Left mouse / J | X |
+| Attack (combo of 3 to 8 hits, longer with levels) | Left mouse / J | X |
 | Charge attack | Right mouse / K | Y |
 | Fury attack (Musou), when the orange bar is full | Q / middle mouse / L | B |
 | Dodge | Space / Shift | A / RT |
+| Guard (hold) | Ctrl / U / mouse side button | LT |
 | Lock-on (officers first; press again to release) | Tab / F | LB |
 | Throw the sub-weapon | E | RB |
 | Choose the sub-weapon | 1-4, mouse wheel, C / X | D-pad left / right |
 | Re-center camera | R | R3 |
 | Pause | Esc / P | Start |
 | Hide / show the HUD (Full, Minimal, Hidden) | H | Back |
+| Photo mode (also in the pause menu) | V | Pause menu |
 | Skip a cut-scene | Enter / Space / Esc / click | A / Start |
 
 **Touch controls (phones and tablets):** they appear automatically on a touchscreen; you can also turn them
@@ -219,7 +249,7 @@ on or off in the settings.
 |---|---|
 | Move | Put a finger down anywhere on the left side and drag (a floating stick) |
 | Camera | Drag anywhere on the right side |
-| Attack, Charge, Dodge, Fury, Lock-on | Buttons on the right; the Fury button fills up with the gauge and glows when it is ready |
+| Attack, Charge, Dodge, Guard, Fury, Lock-on | Buttons on the right (hold GUARD); the Fury button fills up with the gauge and glows when it is ready |
 | Sub-weapon | The ITEM button throws it (it shows the chosen item and how many are left); ">" picks the next |
 | Pause | The "II" button at the top |
 | Skip a cut-scene | Tap the screen |
@@ -228,16 +258,41 @@ For a phone or tablet build, install Godot's export templates and add an Android
 (Project > Export). The game runs in landscape.
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
-Attack, Attack, Charge is a launcher; four attacks then Charge is a spinning whirlwind; and so on (Mara C1 to
-C6, Tomas C1 to C5, Vesna C1 to C6). You fill the Fury bar by landing hits and taking damage. The Fury attack makes you
+Attack, Attack, Charge is a launcher; four attacks then Charge is a spinning whirlwind; and so on (at full
+strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8; see *Fighter levels*). You fill the Fury bar by landing hits and taking damage. The Fury attack makes you
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
 
 **Fight feel:** defeating an officer triggers a short slow-motion zoom, the camera pulls back during the
 Fury attack, and a gamepad vibrates on hits, explosions and big moments.
 
+**Guard and counter:** hold Guard to block blows from the front: normal blows do nothing, heavy ones and a
+boss's blows still cost a little health and push you back. The hero can shuffle slowly while guarding. Press
+Attack right after a block for a **counter**: the fighter's first charge attack, faster and harder.
+
+**Red flash = dodge!** Some blows can't be guarded and break through the armour of your charge attacks. A
+**red star flares** at the attacker's head about half a second before the blow, the attacker glows red and a
+blade rings out; wide slams also draw their reach on the ground as a red ring that fills up until the blow
+lands. Officers sometimes put everything into a heavy swing, duelists into their thrust, and the bosses
+into their signature attacks (Brask's bull rush and launching slam, Marr's ambush from the smoke, Kreutz's
+lightning lunges, Vorn's leaping slam); armoured cars flash before they ram. Dodge it: **a dodge through the
+blow at the last moment slows time** ("Evaded!", some Fury) and the next Attack is a counter.
+
 **Lock-on:** keeps the camera on one enemy, shows a reticle and its health bar, and makes your attacks turn
 towards it. When the target falls, the lock jumps to the next officer nearby.
+
+### Photo mode
+
+Press **V** in battle or choose **Photo Mode** in the pause menu. The battle freezes and a free camera flies
+around the hero (up to 45 m away): hold the right mouse button (or drag) to look, **WASD** to fly, **Q / E**
+down and up, **Shift** faster, the **mouse wheel** zooms, **Z / X** roll and **R** levels the horizon. A gamepad
+flies with the sticks, triggers and bumpers. The panel sets field of view, roll, focus distance and background
+blur (depth of field), exposure, contrast, saturation and brightness, a **film look** (Noir, War photo, Cold
+dawn, Poster, Faded film) with its strength, vignette, film grain and letterbox bars, and can hide the hero
+for scenery shots. **Face the hero** frames a portrait. **F12 / Enter** (or (A) with the panel hidden) takes the
+photo without the panel and saves it as a PNG to `user://screenshots` (the path is shown);
+**Tab** hides the panel, **Esc** returns to the pause menu. The HUD, damage numbers and the ring under the
+hero are left out of the photos.
 
 ### Settings
 
@@ -265,10 +320,11 @@ scripts/
                   battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd
   ui/             hud.gd (with the results screen), sub_bar.gd, dialogue_box.gd, minimap.gd,
                   touch_controls.gd, main_menu.gd (with stage and fighter select),
-                  settings_panel.gd
+                  settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots)
   fx/             fx_assets.gd (shared particle materials and shaders), weapon_trail.gd, projectile.gd,
                   thrown.gd (sub-weapons), effects.gd (fire, smoke, gas)
-  data/           asset_meta.gd (generated: animation timings, collision boxes)
+  data/           asset_meta.gd (generated: animation timings, collision boxes), progression.gd (fighter
+                  levels: experience curve, stat growth, move unlocks)
   combat.gd, camera_rig.gd
 assets/
   models/         .glb models (generated)
@@ -364,9 +420,9 @@ The arguments pick the fighter (`mara`, `tomas` or `vesna`), the stage (`stage=f
 `stage=radio`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes instead of
 skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
 `rain` or `clear`. Three short modes test single features: `allytest` (the camp's rebels against waves of
-shield troopers), `towertest` (the hero brings down a watchtower) and `touch` (simulated fingers on the touch
-controls). The test also exercises lock-on, a flamethrower trooper, a tower sniper, every mission
-event and the liberated districts. `tools/menu_shot.tscn` does the same for the main menu, the fighter select
+shield troopers), `towertest` (the hero brings down a watchtower), `touch` (simulated fingers on the touch
+controls) and `phototest` (opens photo mode in a fight and saves five photos with different looks). The test also exercises lock-on, a flamethrower trooper, a tower sniper, every mission
+event, the liberated districts, a level up, the guard, a red-flash blow and an evade with counter. `tools/menu_shot.tscn` does the same for the main menu, the fighter select
 and the settings. With `--headless` the play-through runs without
 screenshots and logs the CPU time per frame instead.
 

@@ -50,7 +50,7 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		var h := {
 			"damage": dmg, "kind": p.get("kind", "light"), "dir": dir,
 			"force": p.get("force", 3.0), "lift": p.get("lift", 7.0), "source": attacker,
-			"guard_break": p.get("guard_break", false),
+			"guard_break": p.get("guard_break", false), "unblockable": p.get("unblockable", false),
 		}
 		var res: int = u.take_hit(h)
 		var at: Vector3 = u.global_position + Vector3(0, 1.1, 0)

@@ -20,6 +20,8 @@ var intro_only := false
 var ally_test := false
 var tower_test := false
 var touch_test := false
+var photo_test := false
+var danger_test := false
 var stage := "kaldor"
 var _t_load := 0
 # performance over the play-through (sampled once a second by _monitor)
@@ -38,6 +40,8 @@ func _ready() -> void:
 	ally_test = "allytest" in args
 	tower_test = "towertest" in args
 	touch_test = "touch" in args
+	photo_test = "phototest" in args
+	danger_test = "dangertest" in args
 	if touch_test:
 		Settings.touch_controls = 1
 	cine = "cine" in args or cine_only or intro_only
@@ -282,6 +286,12 @@ func _run() -> void:
 	if touch_test:
 		await _run_touch_test()
 		return
+	if photo_test:
+		await _run_photo_test()
+		return
+	if danger_test:
+		await _run_danger_test()
+		return
 	if stage != "kaldor":
 		await _run_stage()
 		return
@@ -291,6 +301,7 @@ func _run() -> void:
 	log_line("world: buildings=%d speakers=%d fires=%d raining=%s day=%.2f music=%s" % [Game.level.buildings.size(),
 		Game.level.speakers.size(), battle.fires.burning.size(), battle.weather.raining, battle.day.t,
 		Sfx.current_music()])
+	await _test_progression()
 	await wait(2.0)
 	await shot("start_camp")
 	# walk north up the avenue
@@ -356,6 +367,7 @@ func _run() -> void:
 			events_tested = true
 			await _test_counterattack()
 			await _test_refill_and_regen()
+			await _test_guard_and_danger()
 			await _test_convoy()
 			await _test_apc()
 	for o in battle.outposts:  # anything lost to a counterattack is taken back
@@ -422,7 +434,17 @@ func _run() -> void:
 		battle.fires.burning.size(), lit_count(), Game.level.buildings.size(),
 		Game.level.active_speakers_near(Vector3.ZERO, 999.0).size(), Game.level.regime_banners.size(),
 		Sfx.current_music()])
+	var hero := Game.player as Player
+	log_line("xp: %s Lv %d -> %d, gained %d (KOs and bonus), total %d, saved %d" % [hero.char_id, hero.start_level,
+		hero.level, hero.xp_gained, Campaign.fighter_xp(hero.char_id), _saved_xp(hero.char_id)])
 	get_tree().quit()
+
+
+func _saved_xp(fighter: String) -> int:
+	var cf := ConfigFile.new()
+	if cf.load(Campaign.PATH) != OK:
+		return -1
+	return int((cf.get_value("fighters", "xp", {}) as Dictionary).get(fighter, -1))
 
 
 func _test_sniper(o: Outpost) -> void:
@@ -566,6 +588,93 @@ func _test_refill_and_regen() -> void:
 	await wait(2.0)
 	log_line("regen with a foe 3 m away: regenerating=%s hp change=%.0f" % [pl.regenerating, pl.hp - h1])
 	kill(e)
+
+
+## Fighter levels: stats and unlocked moves now, then two levels' worth of XP at once.
+func _test_progression() -> void:
+	var pl := Game.player as Player
+	var desc := func() -> String:
+		return "Lv %d xp=%d hp=%.0f atk x%.2f combo=%d %s charges=%d %s" % [pl.level, Campaign.fighter_xp(pl.char_id),
+			pl.max_hp, pl.atk_mult, pl.combo_list.size(), pl.combo_list, pl.charge_for.size(), pl.charge_for]
+	log_line("progression start: " + desc.call())
+	var ups := []
+	pl.leveled_up.connect(func(l: int, u: Array): ups.append([l, u]))
+	var target := mini(pl.level + 2, Progression.MAX_LEVEL)
+	pl.gain_xp(Progression.xp_at(target) - Campaign.fighter_xp(pl.char_id))
+	log_line("progression after +2 levels: %s | level-ups=%s | next=%s" % [desc.call(), ups,
+		Progression.next_unlock(pl.char_id, pl.level)])
+	await wait(0.5)
+
+
+## Guard blocks a normal blow; a red-flash blow goes through the guard; a last-moment dodge through
+## one slows time (evade); Attack right after is a counter.
+func _test_guard_and_danger() -> void:
+	var pl := Game.player as Player
+	for e in Game.units_near(Game.level.player_start, 40.0, Game.TEAM_REGIME):
+		kill(e)
+	teleport(Game.level.player_start, 0.0)
+	pl.hp = pl.max_hp
+	await wait(0.6)
+	var off := Enemy.new().configure(Enemy.Kind.OFFICER)
+	off.position = pl.global_position + pl.forward() * 2.3
+	battle.units_root.add_child(off)
+	off.max_hp = 99999.0
+	off.hp = off.max_hp
+	await wait(0.2)
+	off.cooldown = 99.0
+	for u in Game.units_near(pl.global_position, 25.0, Game.TEAM_REBEL):
+		if u != pl and u is Unit and not u.dead:
+			u.global_position += (u.global_position - pl.global_position).normalized() * 20.0   # keep allies out of it
+	var hit_wait := func() -> float:
+		return float(off.attack_hits[0]) / off.attack_speed if off.attack_hits.size() > 0 else 0.5
+	# 1) a normal blow against the guard
+	Input.action_press("guard")
+	await wait(0.25)
+	var guarding: bool = pl.state == Unit.State.GUARD
+	off.face_now(off.flat_to(pl.global_position))
+	pl.face_now(pl.flat_to(off.global_position))
+	var hp0 := pl.hp
+	off.target = pl
+	off.start_attack("attack")
+	await wait(hit_wait.call() + 0.15)
+	log_line("guard: guarding=%s blocks=%d hp change=%.0f state=%d" % [guarding, Game.blocks, pl.hp - hp0, pl.state])
+	await wait(0.6)
+	# 2) a red-flash blow breaks through the guard
+	off.face_now(off.flat_to(pl.global_position))
+	pl.face_now(pl.flat_to(off.global_position))
+	hp0 = pl.hp
+	off.target = pl
+	off.start_attack("attack")
+	off.mark_unblockable(0.5)
+	await wait(maxf(hit_wait.call() - 0.35, 0.05))
+	var marks := Fx.get_children().filter(func(c): return c.has_meta("fx_temp") and "ring_r" in c).size()
+	await shot("danger_flash")
+	await wait(0.6)
+	log_line("unblockable: warning marks=%d blocks=%d hp change=%.0f state=%d (guard=%d)" % [marks, Game.blocks,
+		pl.hp - hp0, pl.state, Unit.State.GUARD])
+	Input.action_release("guard")
+	await wait(2.5)
+	# 3) dodge sideways through a red-flash blow at the last moment, then counter
+	teleport(off.global_position + off.forward() * 2.3, 0.0)
+	off.face_now(off.flat_to(pl.global_position))
+	pl.face_now(pl.flat_to(off.global_position))
+	await wait(0.2)
+	off.target = pl
+	off.start_attack("attack")
+	off.mark_unblockable(0.5)
+	await wait(maxf(hit_wait.call() - 0.07, 0.05))
+	Input.action_press("move_left")
+	await press("dodge")
+	Input.action_release("move_left")
+	await wait(0.5)
+	var ev := Game.evades
+	await wait(0.1)
+	await press("attack")
+	await wait(0.1)
+	log_line("evade: evades=%d counter attack=%s (expected %s) hp=%.0f/%.0f" % [ev, pl.attack_name,
+		pl.charge_for[0], pl.hp, pl.max_hp])
+	await wait(1.2)
+	kill(off)
 
 
 func _test_convoy() -> void:
@@ -817,6 +926,113 @@ func _run_tower_test() -> void:
 	var path: PackedVector2Array = lv.astar.get_point_path(lv.world_to_cell(from), lv.world_to_cell(to))
 	log_line("towertest: nav path through the old footprint: %d points" % path.size())
 	log_line("towertest done")
+	get_tree().quit()
+
+
+## Screenshots of the red warning (an officer's swing, a slam with its ground ring), the guard and a level up.
+func _run_danger_test() -> void:
+	var pl := Game.player as Player
+	teleport(Vector3(0, 0, 60), 0.0)
+	await wait(1.0)
+	for e in Game.units_near(pl.global_position, 30.0, Game.TEAM_REGIME):
+		kill(e)
+	var spawn := func(k: int, at: Vector3) -> Enemy:
+		var e := Enemy.new().configure(k)
+		e.position = at
+		battle.units_root.add_child(e)
+		e.max_hp = 99999.0
+		e.hp = e.max_hp
+		return e
+	var off: Enemy = spawn.call(Enemy.Kind.OFFICER, pl.global_position + Vector3(-0.8, 0, -2.6))
+	var duel: Enemy = spawn.call(Enemy.Kind.DUELIST, pl.global_position + Vector3(3.5, 0, -2.5))
+	for i in 6:
+		spawn.call(Enemy.Kind.GRUNT, pl.global_position + Vector3(randf_range(-7, 7), 0, randf_range(-9, -4)))
+	await wait(0.4)
+	for e in [off, duel]:
+		e.cooldown = 99.0
+		e.target = pl
+	battle.cam.yaw = 0.0
+	pl.face_now(pl.flat_to(off.global_position))
+	await wait(0.6)
+	Input.action_press("guard")
+	await wait(0.4)
+	await shot("guard")
+	off.face_now(off.flat_to(pl.global_position))
+	off.start_attack("attack")
+	off.mark_unblockable(0.6, 3.6, 0.7)
+	duel.face_now(duel.flat_to(pl.global_position))
+	duel.start_attack("attack2")
+	duel.mark_unblockable(0.6)
+	var lead := float(off.attack_hits[0]) / off.attack_speed - 0.6
+	await wait(maxf(lead, 0.0) + 0.12)
+	await shot("red_flash")
+	await wait(0.2)
+	await shot("red_flash_late")
+	Input.action_release("guard")
+	await wait(2.0)
+	pl.gain_xp(Progression.xp_at(pl.level + 1) - Campaign.fighter_xp(pl.char_id))
+	await wait(0.35)
+	await shot("level_up")
+	get_tree().quit()
+
+
+## Photo mode: pause in a fight, open it from the pause menu, shoot a few looks, close it again.
+func _run_photo_test() -> void:
+	var rwait := func(t: float) -> void:
+		await get_tree().create_timer(t, true, false, true).timeout
+	teleport(Vector3(0, 0, 30), 0.0)
+	await wait(1.5)
+	for i in 3:
+		face_nearest_enemy()
+		await combo(i + 3, true)
+	var hud: Hud = battle.hud
+	hud._pause()
+	await rwait.call(0.3)
+	var cam0 := get_viewport().get_camera_3d()
+	hud._photo_mode()
+	await rwait.call(0.5)
+	var pm: PhotoMode = null
+	for c in get_tree().root.get_children():
+		if c is PhotoMode:
+			pm = c
+	log_line("photo mode open=%s paused=%s camera switched=%s hud hidden=%s" % [pm != null, get_tree().paused,
+		get_viewport().get_camera_3d() != cam0, not hud.visible])
+	if pm == null:
+		get_tree().quit()
+		return
+	var looks := [
+		["plain", {}],
+		["portrait_blur", {"face": true}],
+		["war_photo", {"filter": 2, "vignette": 0.55, "grain": 0.07, "bars": 0.1, "back": 9.0}],
+		["poster_noir", {"filter": 4, "vignette": 0.3, "fov": 75.0, "up": 5.0}],
+		["noir", {"filter": 1, "grain": 0.1, "fov": 30.0, "roll": 12.0}],
+	]
+	for l in looks:
+		var o: Dictionary = l[1]
+		if o.get("face", false):
+			pm._face_hero()
+		if o.has("back"):
+			pm._pos -= Basis.from_euler(Vector3(pm._pitch, pm._yaw, 0)).z * -float(o.back)
+		if o.has("up"):
+			pm._pos.y += float(o.up)
+			pm._pitch -= 0.35
+		for k in ["fov", "vignette", "grain", "bars", "roll"]:
+			if o.has(k):
+				pm._set_slider(k, float(o[k]))
+		pm._overlay_mat.set_shader_parameter("mode", int(o.get("filter", 0)))
+		await rwait.call(0.3)
+		var path: String = await pm.take_photo()
+		log_line("photo %s -> %s exists=%s" % [l[0], path, FileAccess.file_exists(path)])
+		if path != "" and DisplayServer.get_name() != "headless":
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(path), "%s/photo_%s.png" % [out, l[0]])
+	pm.close()
+	await rwait.call(0.3)
+	log_line("photo mode closed: active=%s camera restored=%s pause menu=%s hud=%s env contrast=%.2f" % [
+		PhotoMode.active, get_viewport().get_camera_3d() == cam0, hud.pause_layer.visible, hud.visible,
+		(get_tree().get_first_node_in_group("world_env") as WorldEnvironment).environment.adjustment_contrast])
+	hud._resume()
+	await wait(1.0)
+	await shot("after_photo")
 	get_tree().quit()
 
 
@@ -1165,4 +1381,7 @@ func _boss_steps() -> void:
 	log_line("results: rank=%s score=%d grades=%s bonus=%s" % [r.rank, r.score,
 		r.grades.map(func(g): return "%s:%s" % [g[0], g[2]]), r.bonus])
 	log_line("campaign: unlocked=%d record=%s" % [Campaign.unlocked, Campaign.record(stage, Game.character)])
+	var hero := Game.player as Player
+	log_line("xp: %s Lv %d -> %d, gained %d (KOs and bonus), total %d, saved %d" % [hero.char_id, hero.start_level,
+		hero.level, hero.xp_gained, Campaign.fighter_xp(hero.char_id), _saved_xp(hero.char_id)])
 	get_tree().quit()
