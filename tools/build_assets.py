@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import gen_characters as C  # noqa: E402
 import gen_characters_extra as X  # noqa: E402
+import gen_roster as V  # noqa: E402
 import gen_textures as T  # noqa: E402
 from glb import write_character  # noqa: E402
 
@@ -53,6 +54,10 @@ def characters():
         "duelist": (X.build_duelist, X.duelist_anims),
         "worker_a": (lambda: X.build_worker(0), C.civilian_anims),
         "worker_b": (lambda: X.build_worker(1), C.civilian_anims),
+        "vesna": (V.build_vesna, V.vesna_anims),
+        "brask": (V.build_brask, V.brask_anims),
+        "warden": (V.build_warden, V.warden_anims),
+        "kreutz": (V.build_kreutz, V.kreutz_anims),
     }
 
 

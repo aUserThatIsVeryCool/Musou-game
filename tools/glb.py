@@ -679,6 +679,7 @@ class Skeleton:
         self.names = []
         self.parent = {}
         self.gpos = {}
+        self.static = set()  # bones no animation keys (the game may scale them, e.g. to drop a shield)
 
     def add(self, name, parent, gpos):
         self.names.append(name)
@@ -821,7 +822,8 @@ def align(a, b):
     return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * (K @ K)
 
 
-SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole")
+SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim")
+# "scale:<bone>" tracks (value (s, -, -)) key a uniform scale on that bone, e.g. to show an item in a hand.
 
 
 def evaluate_pose(skel, tracks, overlays, t):
@@ -854,6 +856,11 @@ def evaluate_pose(skel, tracks, overlays, t):
         y, x, z = eul["weapon@aim"]
         want = G[skel.names[0]] @ euler_deg(x, y, z)  # aim is relative to the hips
         local["weapon"] = G[skel.parent["weapon"]].T @ want
+        G, P = globals_()
+    if "weaponL@aim" in eul and "weapon_L" in skel.parent:  # second (left-hand) weapon, same convention
+        y, x, z = eul["weaponL@aim"]
+        want = G[skel.names[0]] @ euler_deg(x, y, z)
+        local["weapon_L"] = G[skel.parent["weapon_L"]].T @ want
         G, P = globals_()
     if "ikL" in eul and eul["ikL"][0] > 0.01 and "hand_L" in skel.parent:
         w, dist, out = eul["ikL"]
@@ -912,12 +919,19 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
     for an in anims:
         tracks = an.resolved(list(skel.names) + [s for s in SPECIAL_TRACKS
                                                  if s in an.base or any(s in k[1] for k in an.keys)])
+        scaled = sorted({k for k in list(an.base) + [k for key in an.keys for k in key[1]]
+                         if k.startswith("scale:") and k[6:] in skel.parent})
+        if scaled:
+            tracks.update(an.resolved(scaled))
         n = max(2, int(round(an.length * fps)) + 1)
         times = np.linspace(0, an.length, n).astype(np.float32)
         t_acc = g.accessor(times, FLOAT, "SCALAR", minmax=True)
         quats = {b: [] for b in skel.names}
         trans = []
+        scales = {k: [] for k in scaled}
         for t in times:
+            for k in scaled:
+                scales[k].append([float(Anim.sample(tracks[k], float(t))[0])] * 3)
             local, off = evaluate_pose(skel, tracks, an.overlays, float(t))
             for b in skel.names:
                 q = mat_to_quat(local[b])
@@ -927,10 +941,17 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
             trans.append(skel.local(hips) + off)
         samplers, channels = [], []
         for b in skel.names:
+            if b in skel.static:
+                continue
             out = g.accessor(np.array(quats[b], np.float32), FLOAT, "VEC4")
             samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1,
                              "target": {"node": joint_nodes[b], "path": "rotation"}})
+        for k in scaled:
+            out = g.accessor(np.array(scales[k], np.float32), FLOAT, "VEC3")
+            samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1,
+                             "target": {"node": joint_nodes[k[6:]], "path": "scale"}})
         out = g.accessor(np.array(trans, np.float32), FLOAT, "VEC3")
         samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
         channels.append({"sampler": len(samplers) - 1,
