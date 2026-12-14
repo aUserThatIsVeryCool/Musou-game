@@ -20,7 +20,10 @@ const CONTEST_STEP := 0.4
 const QUIET_DELAY := 10.0       # seconds without a threat before fallen men are replaced
 const REGIME_REFILL := 5.0      # seconds per Directorate soldier
 const REBEL_REFILL := 12.0      # seconds per rebel sentry
-const GARRISON_IDLE := 9        # soldiers standing about a quiet Directorate outpost
+const GARRISON_IDLE := 12       # soldiers standing about a quiet Directorate outpost
+const STRENGTH := 50            # soldiers to defeat before the commander steps out (x difficulty)
+const ALIVE_MAX := 26           # most of its soldiers on the field at once while it is under attack
+const SQUAD := Vector2i(4, 7)   # soldiers per squad that marches out of the barracks door
 const THREAT_RADIUS := 16.0     # foes this close count as an attack (just outside the contest ring)
 
 var id := ""
@@ -58,7 +61,7 @@ func setup(data: Dictionary, root: Node3D) -> Outpost:
 	kind = data.kind
 	position = data.pos
 	units_root = root
-	strength_max = int(round(30 * Game.difficulty))
+	strength_max = int(round(float(data.get("strength", STRENGTH)) * Game.difficulty))
 	strength = strength_max
 	return self
 
@@ -71,7 +74,7 @@ func _ready() -> void:
 	_beacon.omni_range = 14.0
 	_beacon.position = Vector3(0, 7.5, 0)
 	add_child(_beacon)
-	for i in 9:
+	for i in GARRISON_IDLE:
 		_spawn_one(_pick_kind(), global_position + _ring(4.0, 11.0), false)
 	# snipers on the outpost's watchtowers
 	for t in Game.level.tower_spots:
@@ -133,17 +136,25 @@ func _physics_process(delta: float) -> void:
 	_spawn_t -= delta
 	if _spawn_t > 0.0:
 		return
-	_spawn_t = randf_range(3.0, 4.5)
+	_spawn_t = randf_range(2.6, 3.8)
 	var alive := garrison.size()
 	var budget := strength - alive
-	if alive >= 16 or budget <= 0:
+	if alive >= ALIVE_MAX or budget <= 0:
 		return
-	# a squad marches out of the barracks door, opposite side from the street
+	var room: int = Game.battle.enemy_room() if Game.battle and Game.battle.has_method("enemy_room") else 99
+	if room <= 0:
+		return
+	# a squad marches out of the barracks door, opposite side from the street (the door further from
+	# the hero, so they don't appear at his elbow)
 	var side := -1.0 if global_position.x < 0.0 else 1.0
-	var door := global_position + Vector3(side * 9.0, 0, (-1.0 if _squad % 2 == 0 else 1.0) * 6.0)
+	var door := global_position + Vector3(side * 10.0, 0, (-1.0 if _squad % 2 == 0 else 1.0) * 7.0)
+	var other := global_position + Vector3(side * 10.0, 0, (1.0 if _squad % 2 == 0 else -1.0) * 7.0)
+	if door.distance_to(Game.player.global_position) < other.distance_to(Game.player.global_position):
+		door = other
 	_squad += 1
-	for i in mini(budget, randi_range(3, 5)):
-		_spawn_one(_pick_kind(), door + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), true)
+	for i in mini(mini(budget, room), randi_range(SQUAD.x, SQUAD.y)):
+		var p := door + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+		_spawn_one(_pick_kind(), p if Game.level.is_open(p) else door, true)
 
 
 # --- replacing fallen men --------------------------------------------------------------------

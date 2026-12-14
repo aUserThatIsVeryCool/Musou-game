@@ -27,6 +27,10 @@ var touch_test := false
 var photo_test := false
 var danger_test := false
 var stage := "kaldor"
+var _t_load := 0
+# performance over the play-through (sampled once a second by _monitor)
+var _perf := {"min_fps": 100000, "fps_sum": 0.0, "n": 0, "max_phys": 0.0, "phys_sum": 0.0, "max_regime": 0,
+	"max_units": 0, "slow": 0}
 
 
 func _ready() -> void:
@@ -67,6 +71,7 @@ func _ready() -> void:
 	stress_calm = "calm" in args
 	DirAccess.make_dir_recursive_absolute(out)
 	Campaign.current = maxi(0, Campaign.index_of(stage))
+	_t_load = Time.get_ticks_msec()
 	battle = load(String(Campaign.stage().scene)).instantiate()
 	get_tree().root.add_child.call_deferred(battle)
 	_run.call_deferred()
@@ -187,8 +192,96 @@ func _keep_alive() -> void:
 		await get_tree().create_timer(0.25, false).timeout
 
 
+## Samples frame rate, physics time and the number of soldiers once a second (after the first seconds).
+func _monitor() -> void:
+	await get_tree().create_timer(4.0, false).timeout
+	while is_inside_tree():
+		var fps := Engine.get_frames_per_second()
+		var ph := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		_perf.min_fps = mini(_perf.min_fps, fps)
+		_perf.fps_sum += fps
+		_perf.n += 1
+		_perf.max_phys = maxf(_perf.max_phys, ph)
+		_perf.phys_sum += ph
+		if ph > 16.7:
+			_perf.slow += 1
+		_perf.max_regime = maxi(_perf.max_regime, Game.count_team(Game.TEAM_REGIME))
+		_perf.max_units = maxi(_perf.max_units, Game.units.size())
+		await get_tree().create_timer(1.0, false).timeout
+
+
+func log_perf() -> void:
+	var n := maxi(1, _perf.n)
+	log_line("perf: fps min=%d avg=%.0f  physics max=%.1fms avg=%.1fms (%d s over 16.7 ms)  regime max=%d (battle max_alive=%d) units max=%d  time=%.0f s" % [
+		_perf.min_fps, _perf.fps_sum / n, _perf.max_phys, _perf.phys_sum / n, _perf.slow, _perf.max_regime,
+		battle.max_alive, _perf.max_units, Game.battle_time])
+
+
+## An open spot near `p` (the hero is teleported there instead of walking).
+func open_near(p: Vector3, r := 3.0) -> Vector3:
+	p.y = 0.0
+	if Game.level.is_open(p):
+		return p
+	for ring in range(1, 6):
+		for k in 12:
+			var a := TAU * k / 12.0
+			var q := p + Vector3(cos(a), 0, sin(a)) * r * ring
+			if Game.level.is_open(q):
+				return q
+	return p
+
+
+## The scripted hero fights round `center` for up to `limit` seconds or until `done` returns true: it goes
+## for the thickest knot of soldiers within `radius` of `center` (teleporting stands in for walking there),
+## strings combos and lets its Fury go whenever the gauge is full. The KOs this earns are what a player
+## sweeping the district would earn.
+func brawl(center: Vector3, limit: float, done := Callable(), radius := 45.0) -> void:
+	var pl: Player = Game.player
+	var t0 := Game.battle_time
+	while Game.battle_time - t0 < limit and not (done.is_valid() and done.call()):
+		if Game.units_near(pl.global_position, 7.0, Game.TEAM_REGIME).size() < 3:
+			# head for the thickest knot of soldiers round the objective
+			var e := _crowd(center, radius)
+			if e == null:
+				e = Game.nearest_unit(pl.global_position, 10.0, Game.TEAM_REGIME) as Unit
+			if e == null:
+				await wait(1.0)
+				continue
+			var to := pl.flat_to(e.global_position)
+			if to.length() > 4.0:
+				var at := open_near(e.global_position - to.normalized() * 2.5)
+				teleport(at, atan2(-to.x, -to.z))
+				await wait(0.3)
+		face_nearest_enemy()
+		if pl.fury >= Player.FURY_MAX:
+			await press("musou")
+			await wait(3.2)
+		else:
+			await combo(4, true)
+
+
+## The soldier (within r of center) with the most comrades round him.
+func _crowd(center: Vector3, r: float) -> Unit:
+	var best: Unit = null
+	var most := 0
+	var cand: Array = Game.units_near(center, r, Game.TEAM_REGIME)
+	cand.shuffle()
+	for u in cand.slice(0, 30):
+		if u.dead or (u as Unit).ground_y > 1.0:
+			continue
+		var n: int = Game.units_near(u.global_position, 6.0, Game.TEAM_REGIME).size()
+		if n > most:
+			most = n
+			best = u
+	return best
+
+
 func _run() -> void:
+	log_line("load: %s built in %d ms (nav %dx%d cells, %d buildings, %d units)" % [stage,
+		Time.get_ticks_msec() - _t_load, Game.level.nav_w, Game.level.nav_h, Game.level.buildings.size(),
+		Game.units.size()])
 	_keep_alive()
+	_monitor()
 	await wait(0.5)
 	if cine:
 		await wait_cine("intro", 900.0, [2.0, 9.0, 16.0, 21.0, 23.5, 25.0])
@@ -271,12 +364,13 @@ func _run() -> void:
 	await wait(0.6)
 	# outposts (+ the events they trigger)
 	for o in battle.outposts:
-		teleport(o.global_position + Vector3(-sign(o.global_position.x) * 18.0, 0, 0),
-				-PI / 2.0 if o.global_position.x < 0 else PI / 2.0)
+		var side := -1.0 if o.global_position.x > 0.0 else 1.0
+		teleport(open_near(o.global_position + Vector3(side * 16.0, 0, 0)), PI / 2.0 if side > 0 else -PI / 2.0)
 		await wait(2.0)
-		for i in 2:
-			face_nearest_enemy()
-			await combo(4, true)
+		var ko0: int = Game.ko_count
+		await brawl(o.global_position, 50.0, func(): return o.team != Game.TEAM_REGIME or o.strength <= 0)
+		log_line("brawl at %s: %d KOs, strength %d/%d, regime alive=%d" % [o.title, Game.ko_count - ko0,
+			o.strength, o.strength_max, Game.count_team(Game.TEAM_REGIME)])
 		if o == battle.outposts[0]:
 			await shot("outpost_fight")
 			await _test_sniper(o)
@@ -351,6 +445,7 @@ func _run() -> void:
 	await shot("victory")
 	await wait(5.5)
 	await shot("end_screen")
+	log_perf()
 	log_line("done: KO=%d max_combo=%d phase=%d morale=%.1f events: ilya=%d convoy=%d apc=%d counter_repelled=%d" % [
 		Game.ko_count, Game.max_combo, battle.phase, Game.morale, battle._ilya_state, battle._convoy_state,
 		battle._apc_state, battle.counter_repelled])
@@ -705,7 +800,7 @@ func _run_cine_only() -> void:
 ## Rebels against shield troopers, without the hero: how long the shields hold, how many rebels fall.
 func _run_ally_test() -> void:
 	var pl: Player = Game.player
-	teleport(Level.PLAYER_START + Vector3(0, 0, 40))
+	teleport(Level.PLAYER_START + Vector3(0, 0, -40))
 	pl.invuln = true
 	var allies: Array = Game.units.filter(func(u): return u is Ally)
 	for a in allies:
@@ -1085,8 +1180,13 @@ func _capture_all() -> void:
 	for attempt in 3:   # anything a counterattack takes back meanwhile is taken again
 		for o in battle.outposts:
 			if o.team == Game.TEAM_REGIME and battle.phase == 0:
-				teleport(o.global_position + Vector3(0, 0, 14), 0.0)
+				teleport(open_near(o.global_position + Vector3(0, 0, 14)), 0.0)
 				await wait(1.0)
+				if attempt == 0:   # fight the garrison down first, as a player would
+					var ko0: int = Game.ko_count
+					await brawl(o.global_position, 45.0, func(): return o.team != Game.TEAM_REGIME or o.strength <= 0)
+					log_line("brawl at %s: %d KOs, strength %d/%d, regime alive=%d" % [o.title, Game.ko_count - ko0,
+						o.strength, o.strength_max, Game.count_team(Game.TEAM_REGIME)])
 				await force_capture(o)
 				log_line("outpost %s team=%d captured=%d allies=%d" % [o.title, o.team, battle.captured,
 					Game.count_team(Game.TEAM_REBEL)])
@@ -1139,6 +1239,11 @@ func _foundry() -> void:
 		if c == battle.charges[0]:
 			await shot("defuse")
 	log_line("defused=%d furnace_lost=%s phase=%d" % [battle._defused, battle._furnace_lost, battle.phase])
+	# the relief columns of the second front reach the furnace yard
+	var ko0: int = Game.ko_count
+	await brawl(FoundryLevel.FURNACE + Vector3(0, 0, 20), 30.0)
+	log_line("second front: %d KOs at the furnace, regime alive=%d" % [Game.ko_count - ko0,
+		Game.count_team(Game.TEAM_REGIME)])
 
 
 func _prison() -> void:
@@ -1169,14 +1274,45 @@ func _prison() -> void:
 		var d: Destructible = battle.doors[i]
 		teleport(d.global_position + Vector3(0, 0, 4), 0.0)
 		await wait(1.0)
-		face_nearest_enemy()
-		await combo(4, true)
+		await brawl(d.global_position, 15.0)
+		teleport(d.global_position + Vector3(0, 0, 4), 0.0)
 		d.damage(9999.0, Vector3(0, 0, -1), true)
 		await wait(2.0)
 		if i == 0 or i == 2:
 			await shot("cell_block_%d" % i)
-	log_line("blocks=%d ilya=%d phase=%d civilians=%d" % [battle._blocks_open, battle._ilya_state, battle.phase,
-		battle.civilians.people.size()])
+	log_line("blocks=%d ilya=%d phase=%d civilians=%d KO=%d" % [battle._blocks_open, battle._ilya_state, battle.phase,
+		battle.civilians.people.size(), Game.ko_count])
+	# the breakout: through the work gate and down the quarry road, roadblock by roadblock
+	await wait(3.0)
+	log_line("breakout: phase=%d roadblocks=%d north_gate_open=%s" % [battle.phase, battle.roadblocks.size(),
+		lvl.north_body == null])
+	teleport(PrisonLevel.NORTH_GATE + Vector3(0, 0, -8), 0.0)
+	await wait(1.0)
+	await shot("breakout")
+	for i in PrisonLevel.ROADBLOCKS.size():
+		var rb: Vector3 = PrisonLevel.ROADBLOCKS[i]
+		teleport(open_near(rb + Vector3(0, 0, 14)), 0.0)
+		await wait(1.0)
+		var ko0: int = Game.ko_count
+		# beat the roadblock's defenders until its officer comes forward, then bring him down - without
+		# running on to the next roadblock
+		var broken := func() -> bool:
+			return battle._blocks_cleared > i
+		await brawl(rb, 120.0, broken, 24.0)
+		var off = battle.roadblocks[i]
+		if battle._blocks_cleared <= i and not is_instance_valid(off):
+			log_line("roadblock %d: officer never came forward (%d defenders left)" % [i, battle._block_left])
+			battle._block_left = 0
+			battle._officer_forward(i)
+			await wait(1.0)
+			off = battle.roadblocks[i]
+		if battle._blocks_cleared <= i and is_instance_valid(off) and not off.dead:
+			kill(off)
+		await wait(1.5)
+		log_line("roadblock %d: %d KOs, cleared=%d phase=%d regime alive=%d" % [i, Game.ko_count - ko0,
+			battle._blocks_cleared, battle.phase, Game.count_team(Game.TEAM_REGIME)])
+		if i == 1:
+			await shot("quarry_road")
 
 
 func _radio() -> void:
@@ -1194,13 +1330,18 @@ func _radio() -> void:
 	await wait(4.0)
 	log_line("hold: phase=%d dana=%d" % [battle.phase, battle._dana_state])
 	teleport(RadioLevel.TRANSMIT + Vector3(0, 0, 6), 0.0)
-	for i in 30:
-		for u in Game.units_near(RadioLevel.TRANSMIT, 14.0, Game.TEAM_REGIME):
+	# hold the plaza: fight the columns round the transmitter, clearing its surroundings now and then
+	var ko0: int = Game.ko_count
+	for i in 20:
+		await brawl(RadioLevel.TRANSMIT, 4.0)
+		for u in Game.units_near(RadioLevel.TRANSMIT, battle.HOLD_R + 2.0, Game.TEAM_REGIME):
 			kill(u)
 		pl.hp = pl.max_hp
-		await wait(0.5)
-		if i == 12:
+		if i == 6:
 			await shot("broadcast")
+		if battle.phase != 1:
+			break
+	log_line("hold: %d KOs during the broadcast, waves=%d" % [Game.ko_count - ko0, battle._wave])
 	log_line("broadcast=%.1f blocked=%s wave=%d" % [battle.broadcast, battle._blocked, battle._wave])
 	battle.broadcast = battle.HOLD_TIME - 2.0
 	for i in 12:
@@ -1254,6 +1395,7 @@ func _boss_steps() -> void:
 		t1 += 0.5
 	await wait(4.5)
 	await shot("results")
+	log_perf()
 	var r: Dictionary = battle.results(true)
 	log_line("results: rank=%s score=%d grades=%s bonus=%s" % [r.rank, r.score,
 		r.grades.map(func(g): return "%s:%s" % [g[0], g[2]]), r.bonus])
