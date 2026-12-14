@@ -15,10 +15,43 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from glb import GLTF, Geo, euler_deg, normalize, v3, write_static
+import glb
+from glb import GLTF, Geo, basis_from_axis, euler_deg, normalize, round_sides, v3, write_static
 
 META = {}
 UP = (0, 1, 0)
+
+
+def tessellation(edge, max_sides=None):
+    """Decorator: round parts of this model are tessellated for a target edge length of `edge` metres
+    (glb.DETAIL). Buildings, seen from the street and placed by the hundred, use coarser circles than
+    the props the camera gets close to."""
+    def deco(fn):
+        def wrapped(*a, **k):
+            old = dict(glb.DETAIL)
+            glb.DETAIL["edge"] = edge
+            if max_sides:
+                glb.DETAIL["max_sides"] = max_sides
+            try:
+                return fn(*a, **k)
+            finally:
+                glb.DETAIL.update(old)
+        wrapped.__name__ = fn.__name__
+        wrapped.__doc__ = fn.__doc__
+        return wrapped
+    return deco
+
+
+@contextmanager
+def polygonal():
+    """Round parts made inside keep exactly the number of sides asked for (octagonal kiosks, hexagonal
+    nuts): no automatic re-tessellation."""
+    old = glb.DETAIL["max_sides"]
+    glb.DETAIL["max_sides"] = 0
+    try:
+        yield
+    finally:
+        glb.DETAIL["max_sides"] = old
 
 
 def collide(name, *boxes):
@@ -98,8 +131,9 @@ def quad(g, pts, color, mat="stone", double=False):
         g.poly([v3(p) for p in reversed(pts)], color, 0, mat)
 
 
-def beam(g, p0, p1, w, t, color, mat="cloth", up=UP, bevel=0.0, faces=None):
-    """Square timber / steel bar from p0 to p1, cross-section w (along `side`) x t."""
+def beam(g, p0, p1, w, t, color, mat="cloth", up=UP, bevel=None, faces=None):
+    """Square timber / steel bar from p0 to p1, cross-section w (along `side`) x t. Timber (mat "cloth")
+    gets softly rounded long edges by default (bevel=None); bevel=0 keeps a hard box."""
     p0, p1 = v3(p0), v3(p1)
     a = p1 - p0
     L = float(np.linalg.norm(a))
@@ -111,10 +145,34 @@ def beam(g, p0, p1, w, t, color, mat="cloth", up=UP, bevel=0.0, faces=None):
     top = np.cross(a, side)
     R = np.column_stack([side, a, top])  # local y runs along the beam
     c = (p0 + p1) / 2
+    if bevel is None:
+        bevel = min(0.025, max(0.006, 0.2 * min(w, t))) if (mat == "cloth" and faces is None and min(w, t) >= 0.03) \
+            else 0.0
     if bevel > 0:
-        g.rbox(c, (w, L, t), color, 0, mat, bevel=bevel, rot=R)
+        bar(g, p0, p1, w, t, color, mat, side, top, bevel)
     else:
         qbox(g, c, (w, L, t), color, mat, faces or "xXzZyY", rot=R)
+
+
+def bar(g, p0, p1, w, t, color, mat, side, top, bevel, caps=True):
+    """Bar with rounded long edges: an octagonal section (chamfers shaded as fillets) and flat ends."""
+    p0, p1 = v3(p0), v3(p1)
+    hw, ht = w / 2, t / 2
+    b = min(bevel, hw * 0.45, ht * 0.45)
+    sec = [(hw, -ht + b), (hw, ht - b), (hw - b, ht), (-hw + b, ht), (-hw, ht - b), (-hw, -ht + b), (-hw + b, -ht),
+           (hw - b, -ht)]
+    fn = [(1, 0), (1, 0), (0, 1), (0, 1), (-1, 0), (-1, 0), (0, -1), (0, -1)]  # face each point lies on
+    P = lambda e, k: e + side * sec[k][0] + top * sec[k][1]
+    N = lambda k: side * fn[k][0] + top * fn[k][1]
+    for k in range(8):
+        j = (k + 1) % 8
+        quadp = [P(p0, k), P(p0, j), P(p1, j), P(p1, k)]
+        mid = side * (sec[k][0] + sec[j][0]) + top * (sec[k][1] + sec[j][1])
+        g._oriented(quadp, mid, color, 0, mat, normals=[N(k), N(j), N(j), N(k)])
+    if caps:
+        d = normalize(p1 - p0)
+        g._oriented([P(p0, k) for k in range(8)], -d, color, 0, mat)
+        g._oriented([P(p1, k) for k in range(8)], d, color, 0, mat)
 
 
 def rot_between(a, b):
@@ -129,11 +187,12 @@ def rot_between(a, b):
 
 
 def loft(g, rings, color, mat="cloth", smooth=True, close=True, cap0=False, cap1=False, colors=None,
-         flip=False, inward=False, center=None):
+         flip=False, inward=False, center=None, crease=None):
     """Skin a sequence of rings (lists of equal length of 3D points). Closed rings face away from their
     centre (towards it with inward=True); open strips keep their winding (reversed with flip=True).
     Smooth normals are the average of the adjacent face normals. colors: one per ring gap.
-    center: reference point for the orientation of closed shapes with flat ends (pillows)."""
+    center: reference point for the orientation of closed shapes with flat ends (pillows).
+    crease: with smooth shading, edges sharper than this many degrees stay hard (armour plates, stones)."""
     rings = [[v3(p) for p in r] for r in rings]
     nr, n = len(rings), len(rings[0])
     span = n if close else n - 1
@@ -159,15 +218,24 @@ def loft(g, rings, color, mat="cloth", smooth=True, close=True, cap0=False, cap1
                 f = -f
             fn[(i, j)] = f
     vn = {}
+    cos_c = math.cos(math.radians(crease)) if crease is not None else -2.0
     if smooth:
         for i in range(nr):
             for j in range(n):
-                acc = v3(0, 0, 0)
+                adj = []
                 for di in (i - 1, i):
                     for dj in ((j - 1) % n if close else j - 1, j):
-                        if (di, dj) in fn:
-                            acc = acc + fn[(di, dj)]
-                vn[(i, j)] = normalize(acc)
+                        if (di, dj) in fn and np.linalg.norm(fn[(di, dj)]) > 1e-9:
+                            adj.append(fn[(di, dj)])
+                vn[(i, j)] = adj
+
+    def corner_n(key, face):
+        acc = v3(0, 0, 0)
+        for f in vn[key]:
+            if np.dot(f, face) >= cos_c:
+                acc = acc + f
+        return normalize(acc) if np.linalg.norm(acc) > 1e-9 else face
+
     for i in range(nr - 1):
         col = colors[i] if colors else color
         for j in range(span):
@@ -178,7 +246,7 @@ def loft(g, rings, color, mat="cloth", smooth=True, close=True, cap0=False, cap1
             if np.linalg.norm(out) < 1e-9:
                 continue
             if smooth:
-                g._oriented(pts, out, col, 0, mat, normals=[vn[x] for x in idx])
+                g._oriented(pts, out, col, 0, mat, normals=[corner_n(x, out) for x in idx])
             else:
                 g._oriented(pts, out, col, 0, mat)
     if cap0:
@@ -229,12 +297,51 @@ def rock(g, c, r, color, rng, mat="stone", flat=0.6, segs=6, rings=3):
                 g._oriented([quadp[0], quadp[2], quadp[3]], cen - c, color, 0, mat)
 
 
-def curve_tube(g, pts, r, color, mat="metal", sides=6, r_end=None, smooth=True):
-    """Tube along a polyline (bent bars, ropes, branches)."""
+def spline_path(pts, step=None, max_turn=12.0):
+    """Catmull-Rom resampling of a polyline: spans next to a bend get extra points (about one per
+    `max_turn` degrees of turning), straight spans stay single segments."""
     pts = [v3(p) for p in pts]
-    r_end = r if r_end is None else r_end
-    rings = []
     n = len(pts)
+    if n < 3:
+        return pts
+    def ang(a, b):
+        la, lb = float(np.linalg.norm(a)), float(np.linalg.norm(b))
+        if la < 1e-9 or lb < 1e-9:
+            return 0.0
+        return math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(a, b)) / (la * lb)))))
+
+    out = []
+    for i in range(n - 1):
+        p0 = pts[i - 1] if i > 0 else pts[0] - (pts[1] - pts[0])
+        p1, p2 = pts[i], pts[i + 1]
+        p3 = pts[i + 2] if i + 2 < n else pts[-1] + (pts[-1] - pts[-2])
+        # how much the curve turns over this span: chord against the spline tangents at both ends
+        turn = ang(p2 - p0, p3 - p1)
+        m = max(1, min(8, int(math.ceil(turn / max_turn))))
+        for k in range(m):
+            t = k / m
+            t2, t3 = t * t, t * t * t
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+                              (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    out.append(pts[-1])
+    return out
+
+
+def curve_tube(g, pts, r, color, mat="metal", sides=6, r_end=None, smooth=True, caps=True, max_turn=15.0):
+    """Tube along a polyline (bent bars, ropes, branches). Smooth tubes follow a spline through the
+    points and get enough sides to look round; smooth=False keeps the faceted polyline (wire)."""
+    r_end = r if r_end is None else r_end
+    if smooth:
+        pts = spline_path(pts, max_turn=max_turn)
+        sides = round_sides(max(sides, 6), max(r, r_end))
+    pts = [v3(p) for p in pts]
+    rings, nrms = [], []
+    n = len(pts)
+    cum = [0.0]
+    for i in range(1, n):
+        cum.append(cum[-1] + float(np.linalg.norm(pts[i] - pts[i - 1])))
+    total = cum[-1] or 1.0
+    u = None
     for i, p in enumerate(pts):
         if i == 0:
             t = pts[1] - pts[0]
@@ -244,15 +351,61 @@ def curve_tube(g, pts, r, color, mat="metal", sides=6, r_end=None, smooth=True):
             t = normalize(pts[i + 1] - pts[i]) + normalize(pts[i] - pts[i - 1])
         t = normalize(t)
         helper = v3(0, 1, 0) if abs(t[1]) < 0.9 else v3(1, 0, 0)
-        if i == 0:
+        if u is None:
             u = normalize(np.cross(helper, t))
         else:  # parallel transport of the previous u
             u = normalize(u - t * np.dot(u, t))
         w = np.cross(t, u)
-        rr = r + (r_end - r) * i / (n - 1)
-        rings.append([p + (u * math.cos(2 * math.pi * j / sides) + w * math.sin(2 * math.pi * j / sides)) * rr
-                      for j in range(sides)])
-    loft(g, rings, color, mat, smooth=smooth, cap0=True, cap1=True)
+        rr = r + (r_end - r) * cum[i] / total
+        dirs = [u * math.cos(2 * math.pi * j / sides) + w * math.sin(2 * math.pi * j / sides) for j in range(sides)]
+        rings.append([p + d * rr for d in dirs])
+        nrms.append(dirs)
+    if not smooth:
+        loft(g, rings, color, mat, smooth=False, cap0=caps, cap1=caps)
+        return
+    for i in range(n - 1):
+        for j in range(sides):
+            k = (j + 1) % sides
+            pq = [rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]]
+            nq = [nrms[i][j], nrms[i][k], nrms[i + 1][k], nrms[i + 1][j]]
+            g._oriented(pq, nq[0] + nq[1] + nq[2] + nq[3], color, 0, mat, normals=nq)
+    if caps:
+        g._oriented(rings[0], pts[0] - pts[1], color, 0, mat)
+        g._oriented(rings[-1], pts[-1] - pts[-2], color, 0, mat)
+
+
+def fillet_poly(pts, radii, n=2, closed=True):
+    """Round the corners of a polygon / polyline (2D or 3D points): corner i becomes n + 1 points of a
+    quadratic Bezier between the points radii[i] back along both edges (at most 45 % of an edge).
+    Every corner yields the same number of points, so rings filleted alike can still be lofted."""
+    P = [np.asarray(p, dtype=float) for p in pts]
+    m = len(P)
+    if not hasattr(radii, "__len__"):
+        radii = [radii] * m
+    out = []
+    for i in range(m):
+        if not closed and (i == 0 or i == m - 1):
+            out.append(P[i])
+            continue
+        a, b = P[i - 1], P[(i + 1) % m]
+        ea, eb = a - P[i], b - P[i]
+        la, lb = float(np.linalg.norm(ea)), float(np.linalg.norm(eb))
+        if radii[i] <= 0 or la < 1e-9 or lb < 1e-9:
+            out += [P[i]] * (n + 1)
+            continue
+        d = min(radii[i], 0.45 * la, 0.45 * lb)
+        s, e = P[i] + ea / la * d, P[i] + eb / lb * d
+        for k in range(n + 1):
+            t = k / n
+            out.append((1 - t) ** 2 * s + 2 * t * (1 - t) * P[i] + t * t * e)
+    return out
+
+
+def fillet_sections(rings, radii, n=2):
+    """Round a stack of equal-length rings lengthwise: each point column is filleted as an open
+    polyline with radii[i] at ring i (the end rings stay as they are)."""
+    cols = [fillet_poly([r[j] for r in rings], radii, n, closed=False) for j in range(len(rings[0]))]
+    return [[cols[j][i] for j in range(len(cols))] for i in range(len(cols[0]))]
 
 
 def rivets(g, pts, normal, color="steel_dark", r=0.025, mat="metal"):
@@ -263,9 +416,370 @@ def rivets(g, pts, normal, color="steel_dark", r=0.025, mat="metal"):
         g.cone(p, p + nrm * r * 0.8, r, color, 0, mat, sides=4)
 
 
+# --- mouldings: a 2D profile swept along a path (cornices, string courses, architraves, sills) ---
+
+def sweep(g, path, profile, color, mat="stone", axis=UP, closed=False, crease=40.0, colors=None, caps=True,
+          bend=30.0):
+    """Sweeps profile [(out, h), ...] along `path` (3D points in a plane perpendicular to `axis`).
+    `out` runs along cross(tangent, axis) (away from the opening / the wall), `h` along `axis`.
+    The profile is listed counter-clockwise in the (out, h) plane like a lathe profile: from the wall
+    at the bottom outwards, up the face and back to the wall at the top. Corners are mitred; curved
+    parts of the profile shade smooth (edges sharper than `crease` degrees stay crisp); gentle bends of
+    the path (less than `bend` degrees per corner: arches, curves) shade smooth along the path too."""
+    path = [v3(p) for p in path]
+    ax = normalize(v3(axis))
+    n = len(path)
+    segs = n if closed else n - 1
+    seg_out = []
+    for i in range(segs):
+        t = normalize(path[(i + 1) % n] - path[i])
+        seg_out.append(normalize(np.cross(t, ax)))
+    mit = []
+    for i in range(n):
+        if closed:
+            a, b = seg_out[i - 1], seg_out[i % segs]
+        else:
+            a = seg_out[max(i - 1, 0)]
+            b = seg_out[min(i, segs - 1)]
+        m = normalize(a + b)
+        mit.append(m / max(float(np.dot(m, a)), 0.2))
+    np_ = len(profile)
+    pn = []
+    for i in range(np_ - 1):
+        do = profile[i + 1][0] - profile[i][0]
+        dh = profile[i + 1][1] - profile[i][1]
+        ln = math.hypot(do, dh) or 1.0
+        pn.append((dh / ln, -do / ln))
+    cos_c = math.cos(math.radians(crease))
+
+    def vn(i, seg):
+        own = pn[seg]
+        other = seg - 1 if i == seg else seg + 1
+        if 0 <= other < len(pn):
+            o = pn[other]
+            if own[0] * o[0] + own[1] * o[1] >= cos_c:
+                m = (own[0] + o[0], own[1] + o[1])
+                ln = math.hypot(*m) or 1.0
+                return (m[0] / ln, m[1] / ln)
+        return own
+
+    P = lambda i, k: path[i % n] + mit[i % n] * profile[k][0] + ax * profile[k][1]
+    cos_b = math.cos(math.radians(bend))
+
+    def vdir(i, s_):  # outward direction used for the normals at path vertex i of segment s_
+        so = seg_out[s_]
+        if not closed and (i == 0 or i == n - 1):
+            return so
+        a, b = seg_out[(i - 1) % segs], seg_out[i % segs]
+        return normalize(a + b) if float(np.dot(a, b)) >= cos_b else so
+
+    for s_ in range(segs):
+        i0, i1 = s_, s_ + 1
+        so = seg_out[s_]
+        d0, d1 = vdir(i0 % n, s_), vdir(i1 % n, s_)
+        for k in range(np_ - 1):
+            col = colors[k] if colors else color
+            n0, n1 = vn(k, k), vn(k + 1, k)
+            pts = [P(i0, k), P(i1, k), P(i1, k + 1), P(i0, k + 1)]
+            nr = [d0 * n0[0] + ax * n0[1], d1 * n0[0] + ax * n0[1], d1 * n1[0] + ax * n1[1], d0 * n1[0] + ax * n1[1]]
+            outward = so * pn[k][0] + ax * pn[k][1]
+            g._oriented(pts, outward, col, 0, mat, normals=nr)
+    if caps and not closed:
+        lo = min(p_[0] for p_ in profile)
+        hm = (min(p_[1] for p_ in profile) + max(p_[1] for p_ in profile)) / 2
+        for i, sgn in ((0, -1), (n - 1, 1)):
+            t = normalize(path[min(i + 1, n - 1)] - path[max(i - 1, 0)]) * sgn
+            c = path[i] + mit[i] * lo + ax * hm
+            ring = [P(i, k) for k in range(np_)]
+            for k in range(np_ - 1):
+                g._oriented([c, ring[k], ring[k + 1]], t, colors[k] if colors else color, 0, mat)
+
+
+def ring_moulding(g, w, d, y, profile, color, mat="stone", cx=0.0, cz=0.0, colors=None, crease=40.0):
+    """A moulding round a w x d footprint at height y (string course, cornice, plinth cap)."""
+    path = [v3(cx - w / 2, y, cz + d / 2), v3(cx + w / 2, y, cz + d / 2), v3(cx + w / 2, y, cz - d / 2),
+            v3(cx - w / 2, y, cz - d / 2)]
+    sweep(g, path, profile, color, mat, axis=UP, closed=True, colors=colors, crease=crease)
+
+
+def arc_pts(c, r, a0, a1, n):
+    """n+1 points of a 2D arc (degrees), as (x, y) tuples."""
+    return [(c[0] + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)),
+             c[1] + r * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+
+
+def prof_cornice(out, hgt, steps=4):
+    """Crowning cornice: a fillet, a hollow cove up to the soffit, the corona with rounded arrises and
+    a convex ovolo running back to the wall on top. Fits in [0, out] x [0, hgt]."""
+    o, H = out, hgt
+    o1, h1 = 0.08 * o, 0.08 * H
+    r1 = min(0.35 * o, 0.28 * H)
+    hs = h1 + r1
+    r2 = min(0.1 * o, 0.08 * H)
+    hc = hs + 0.3 * H
+    p = [(0.0, 0.0), (o1, 0.0), (o1, h1)]
+    p += arc_pts((o1 + r1, h1), r1, 180, 90, steps)[1:]          # cove (centre in the air: hollow)
+    p += arc_pts((o - r2, hs + r2), r2, -90, 0, 2)                # rounded nosing of the corona
+    p += arc_pts((o - r2, hc - r2), r2, 0, 90, 2)
+    o2 = 0.78 * o
+    r3 = min(H - hc, o2 * 0.8)
+    p += arc_pts((o2 - r3, hc), r3, 0, 90, steps)                 # ovolo (centre in the stone: convex)
+    if H - (hc + r3) > 1e-3:
+        p.append((o2 - r3, H))
+    p.append((0.0, max(H, hc + r3)))
+    return p
+
+
+def prof_base(out, hgt, steps=3):
+    """Base moulding (plinth to wall): a torus on the plinth, a small fillet and a hollow cove running
+    up into the wall face. Fits in [0, out] x [0, hgt]."""
+    rt = min(0.32 * out, 0.36 * hgt)
+    p = [(out * 0.96, 0.0)] + arc_pts((out - rt, rt), rt, -75, 90, steps + 1)[1:]
+    x1, y1 = (out - rt) * 0.72, 2 * rt
+    p.append((x1, y1))
+    for k in range(1, steps + 2):
+        a = math.radians(90.0 * k / (steps + 1))
+        p.append((x1 * (1 - math.sin(a)), hgt - (hgt - y1) * math.cos(a)))
+    return p
+
+
+def prof_cove(out, hgt, n=4):
+    """Cavetto under a cornice: a hollow quarter rising steeply from the wall and flattening out at the
+    top. Fits in [0, out] x [0, hgt]."""
+    o0 = out * 0.06
+    p = [(0.0, 0.0)]
+    for k in range(n + 1):
+        t = math.radians(90.0 * k / n)
+        p.append((o0 + (out - o0) * (1 - math.cos(t)), hgt * math.sin(t)))
+    p.append((0.0, hgt))
+    return p
+
+
+def prof_hood(out, hgt):
+    """Window hood: a small cornice (fillet, cove, a corona with a rounded nose, a weathered top)."""
+    r1 = min(out * 0.4, hgt * 0.35)
+    p = [(0.0, 0.0), (out * 0.15, 0.0)] + arc_pts((out * 0.15 + r1, 0.0), r1, 180, 90, 2)[1:]
+    r2 = min(out * 0.15, hgt * 0.2)
+    p += arc_pts((out - r2, r1 + r2), r2, -90, 90, 2)
+    p.append((0.0, hgt))
+    return p
+
+
+def prof_band(out, hgt, r=None):
+    """String course / floor band: a flat band with rounded upper and lower arrises and a sloped top."""
+    r = min(out * 0.45, hgt * 0.3) if r is None else r
+    p = [(0.0, 0.0)]
+    p += arc_pts((out - r, r), r, -90, 0, 3)
+    p += arc_pts((out - r, hgt - r), r, 0, 70, 2)
+    p.append((0.0, hgt + out * 0.25))
+    return p
+
+
+def prof_course(o0, out, hgt):
+    """String course resting on a projecting plinth (starts at o0 on the plinth top): a band with
+    rounded arrises and a convex ovolo running back up to the wall."""
+    r = min((out - o0) * 0.45, hgt * 0.22)
+    hb = hgt * 0.5
+    p = [(o0, 0.0)] + arc_pts((out - r, r), r, -90, 0, 2) + arc_pts((out - r, hb - r), r, 0, 90, 2)
+    r3 = min(out - r, hgt - hb)
+    p += arc_pts((out - r - r3, hb), r3, 0, 90, 3)[1:]
+    if out - r - r3 > 1e-3:
+        p.append((0.0, hb + r3))
+    return p
+
+
+def prof_architrave(width, depth):
+    """Window / door surround: outer quarter-round, a flat fascia, a small step and the inner reveal.
+    Fits in [0, width] x [0, depth] (0 = the opening edge)."""
+    r = min(depth * 0.45, width * 0.3)
+    p = [(width, 0.0), (width, depth - r)]
+    p += arc_pts((width - r, depth - r), r, 0, 90, 2)[1:]
+    p += [(width * 0.25, depth), (0.0, 0.0)]
+    return p
+
+
+def prof_sill(out, hgt):
+    """Window sill: underside with a drip, a rounded nose and a top sloping down away from the wall."""
+    r = min(hgt * 0.45, out * 0.25)
+    r2 = r * 0.6
+    p = [(0.0, -hgt)]
+    p += arc_pts((out - r, -hgt + r), r, -90, 0, 2)
+    p += arc_pts((out - r2, -r2), r2, 0, 90, 1)
+    p.append((0.0, hgt * 0.22))
+    return p
+
+
+def bbox(g, c, size, color, mat="stone", bevel=0.03, faces="xXyYzZ", rot=None, colors=None, rounded=True):
+    """Bevelled box that only emits the listed faces (like qbox): edges between two listed faces get a
+    rounded bevel, edges against a skipped face stay square so the box still meets the wall cleanly."""
+    c = v3(c)
+    h = v3(size) / 2
+    bv = min(bevel, *(h * 0.45))
+    if bv <= 1e-5:
+        qbox(g, c, size, color, mat, faces, rot, colors)
+        return
+    R = np.eye(3) if rot is None else np.array(rot)
+    have = {(ax, sg) for f in faces for ax, sg in [_QF[f]]}
+    key = {v: k for k, v in _QF.items()}
+
+    def ext(ax, sg):  # how far a face spans along axis `ax` towards side sg
+        return h[ax] - (bv if (ax, sg) in have else 0.0)
+
+    def pt(ax, sg, a1, s1, a2, s2, inset=True):
+        p = [0.0, 0.0, 0.0]
+        p[ax] = sg * h[ax]
+        p[a1] = s1 * (ext(a1, s1) if inset else h[a1])
+        p[a2] = s2 * (ext(a2, s2) if inset else h[a2])
+        return R @ v3(p) + c
+
+    fnorm = lambda ax, sg: R @ v3([sg if i == ax else 0 for i in range(3)])
+    for ax, sg in have:
+        o = [i for i in range(3) if i != ax]
+        pts = [pt(ax, sg, o[0], s1, o[1], s2) for s1, s2 in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        g._oriented(pts, fnorm(ax, sg), (colors or {}).get(key[(ax, sg)], color), 0, mat)
+    # edges between two emitted faces
+    for a in range(3):
+        for b in range(a + 1, 3):
+            cax = 3 - a - b
+            for sa in (-1, 1):
+                for sb in (-1, 1):
+                    if (a, sa) not in have or (b, sb) not in have:
+                        continue
+                    pts, nrm = [], []
+                    for sc in (-1, 1):
+                        # point on face a (inset along b) and on face b (inset along a)
+                        pa = [0.0, 0.0, 0.0]
+                        pa[a] = sa * h[a]
+                        pa[b] = sb * (h[b] - bv)
+                        pa[cax] = sc * ext(cax, sc)
+                        pb = [0.0, 0.0, 0.0]
+                        pb[b] = sb * h[b]
+                        pb[a] = sa * (h[a] - bv)
+                        pb[cax] = sc * ext(cax, sc)
+                        pts += [R @ v3(pa) + c, R @ v3(pb) + c]
+                        nrm += [fnorm(a, sa), fnorm(b, sb)]
+                    q = [pts[0], pts[1], pts[3], pts[2]]
+                    qn = [nrm[0], nrm[1], nrm[3], nrm[2]]
+                    out = fnorm(a, sa) + fnorm(b, sb)
+                    g._oriented(q, out, color, 0, mat, normals=qn if rounded else None)
+    # corners
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                sg = (sx, sy, sz)
+                if not all((i, sg[i]) in have for i in range(3)):
+                    continue
+                pts, nrm = [], []
+                for i in range(3):
+                    p = [sg[j] * (h[j] - bv) for j in range(3)]
+                    p[i] = sg[i] * h[i]
+                    pts.append(R @ v3(p) + c)
+                    nrm.append(fnorm(i, sg[i]))
+                g._oriented(pts, R @ v3(sg), color, 0, mat, normals=nrm if rounded else None)
+
+
+def sbox(g, c, size, color, mat="stone", faces="xXyYzZ", rot=None, colors=None, bevel=None):
+    """qbox with softened arrises: masonry blocks, plinths, copings. The bevel scales with the block
+    (at most 5 cm); thin slabs and single faces stay plain quads."""
+    m = min(size)
+    if bevel is None:
+        bevel = min(0.05, 0.15 * m)
+    if len(faces) < 2 or m < 0.04 or bevel < 0.006:
+        qbox(g, c, size, color, mat, faces, rot, colors)
+    else:
+        bbox(g, c, size, color, mat, bevel, faces, rot, colors)
+
+
+def stone(g, c, r, color, rng, mat="stone", flat=0.6, segs=9, rings=5, crease=38.0, rough=0.16):
+    """Smooth field stone / chunk of concrete: a lumpy flattened sphere with low-frequency bumps,
+    shaded smooth except for a few sharper fracture edges."""
+    c = v3(c)
+    lobes = [(v3(rng.uniform(-1, 1), rng.uniform(-0.6, 0.6), rng.uniform(-1, 1)), rng.uniform(-rough, rough))
+             for _ in range(4)]
+    rows = []
+    for i in range(rings + 1):
+        phi = math.pi * i / rings
+        row = []
+        for j in range(segs):
+            th = 2 * math.pi * (j + 0.5 * (i % 2)) / segs
+            d = v3(math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th))
+            k = 1.0 + sum(a * float(np.dot(d, normalize(l))) ** 2 * (1 if a > 0 else 1) for l, a in lobes)
+            k *= rng.uniform(0.96, 1.04) if 0 < i < rings else 1.0
+            y = math.cos(phi) * flat
+            if i == rings:
+                y *= 0.55  # flat-ish underside resting on the ground
+            row.append(c + v3(d[0] * r * k, y * r * k, d[2] * r * k))
+        rows.append(row)
+    rows[0] = [sum(rows[0], v3(0, 0, 0)) / segs] * segs
+    rows[-1] = [sum(rows[-1], v3(0, 0, 0)) / segs] * segs
+    loft(g, rows, color, mat, smooth=True, center=c, crease=crease)
+
+
+def rock_smooth(g, c, r, color, rng, mat="stone", flat=0.6, segs=6, rings=3, crease=38.0):
+    """Drop-in for rock(): a smooth, lumpy stone() that draws exactly as many numbers from `rng` as
+    rock() would, so the layout of everything placed after it stays the same."""
+    sub = random.Random(rng.random())
+    for _ in range(segs * (rings - 1) - 1):
+        rng.random()
+    stone(g, c, r, color, sub, mat, flat=flat, segs=max(segs, 8), rings=max(rings, 4), crease=crease)
+
+
 # ---------------------------------------------------------------------------
 # Buildings
 # ---------------------------------------------------------------------------
+
+_HOLES = None  # openings of the facade being built (see facade_holes / holed_wall)
+
+
+@contextmanager
+def facade_holes():
+    """While active, windows are set back into the wall: each registers its opening here and gets
+    reveals; the caller then builds the wall face around the openings with holed_wall()."""
+    global _HOLES
+    prev, _HOLES = _HOLES, []
+    try:
+        yield _HOLES
+    finally:
+        _HOLES = prev
+
+
+def holed_wall(g, x0, x1, y0, y1, holes, color, mat="stone", z=0.0):
+    """Flat wall face (wall frame, facing +z) over x0..x1, y0..y1 with rectangular holes
+    [(hx0, hy0, hx1, hy1), ...]: horizontal bands split around the holes, merged where they repeat."""
+    hs = [(max(a, x0), max(b, y0), min(c, x1), min(d, y1)) for a, b, c, d in holes
+          if c > x0 and a < x1 and d > y0 and b < y1]
+    ys = sorted({y0, y1} | {b for _, b, _, _ in hs} | {d for _, _, _, d in hs})
+    merged = []
+    for ya, yb in zip(ys[:-1], ys[1:]):
+        if yb - ya < 1e-6:
+            continue
+        ym = (ya + yb) / 2
+        xs, cur = [], x0
+        for a, c in sorted((a, c) for a, b, c, d in hs if b < ym < d):
+            if a > cur + 1e-6:
+                xs.append((cur, a))
+            cur = max(cur, c)
+        if x1 > cur + 1e-6:
+            xs.append((cur, x1))
+        if merged and merged[-1][2] == xs and abs(merged[-1][1] - ya) < 1e-6:
+            merged[-1] = (merged[-1][0], yb, xs)
+        else:
+            merged.append((ya, yb, xs))
+    for ya, yb, xs in merged:
+        for a, c in xs:
+            g._oriented([v3(a, ya, z), v3(c, ya, z), v3(c, yb, z), v3(a, yb, z)], v3(0, 0, 1), color, 0, mat)
+
+
+def round_corners(g, W, D, y0, y1, b, color, mat="stone", cx=0.0, cz=0.0):
+    """Rounded vertical arrises for a W x D block whose four faces were built inset by b at each end
+    (holed_wall from b to width - b): one fillet-shaded strip per corner."""
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            A = lambda y: v3(cx + sx * W / 2, y, cz + sz * (D / 2 - b))
+            B = lambda y: v3(cx + sx * (W / 2 - b), y, cz + sz * D / 2)
+            na, nb = v3(sx, 0, 0), v3(0, 0, sz)
+            g._oriented([A(y0), B(y0), B(y1), A(y1)], na + nb, color, 0, mat, normals=[na, nb, nb, na])
+
 
 def pane_target(g, dark, rng, lit_chance):
     """Lit-at-start windows are glow geometry in the main mesh; the dark ones go to win_a (~62%, lit
@@ -277,53 +791,97 @@ def pane_target(g, dark, rng, lit_chance):
     return (dark[0] if rng.random() < 0.62 else dark[1]), "window", "metal"
 
 
+def opening(x, yb, w, h, arch=0.0, n=8, z=0.0):
+    """Outline of a window / door opening in a wall frame, counter-clockwise from the bottom right.
+    arch: rise of a segmental head (w / 2 gives a round head)."""
+    pts = [v3(x + w / 2, yb, z)]
+    if arch > 1e-3:
+        ys = yb + h - arch
+        R = (arch ** 2 + (w / 2) ** 2) / (2 * arch)
+        cy = ys + arch - R
+        a0 = math.atan2(ys - cy, w / 2)
+        for k in range(n + 1):
+            a = a0 + (math.pi - 2 * a0) * k / n
+            pts.append(v3(x + R * math.cos(a), cy + R * math.sin(a), z))
+    else:
+        pts += [v3(x + w / 2, yb + h, z), v3(x - w / 2, yb + h, z)]
+    pts.append(v3(x - w / 2, yb, z))
+    return pts
+
+
+def console(g, x, ytop, depth, col, mat="stone", hgt=0.34, wid=0.1):
+    """Small bracket under a hood or a balcony (wall frame): a block with a swelling quarter-round front."""
+    prof = [(0.0, -hgt)]
+    for k in range(4):
+        a = math.radians(-90 + 90 * k / 3)
+        prof.append((depth * 0.4 + depth * 0.6 * math.cos(a), -hgt * 0.3 + hgt * 0.7 * math.sin(a)))
+    prof += [(depth, 0.0), (0.0, 0.0)]
+    sweep(g, [v3(x - wid / 2, ytop, 0), v3(x + wid / 2, ytop, 0)], prof, col, mat, axis=(0, 1, 0), crease=50)
+
+
 def window(g, dark, rng, x, yb, w, h, lit, sur=0.13, sur_col="concrete_dark", sur_d=0.1, sash="white",
-           sill=True, hood=False, transom=0.7, curtains=0.3, shutters=None, mullion=True, keystone=False):
+           sill=True, hood=False, transom=0.7, curtains=0.3, shutters=None, mullion=True, keystone=False,
+           arch=0.0, recess=0.2):
     """Framed window in a wall frame (x right, y up, z out of the wall surface at z=0).
-    x: centre, yb: bottom of the opening. Surround (lintel, jambs), sill, sash with mullion and transom,
-    one glass pane (lit / dark node), optional hood moulding, keystone, curtains and shutters."""
+    x: centre, yb: bottom of the opening. Moulded architrave, a sill with a rounded nose, a mitred sash
+    with mullion and transom, one glass pane (lit / dark node), optional hood cornice on consoles,
+    keystone, curtains and shutters. arch: rise of a segmental / round head."""
     tgt, col, mat = pane_target(g, dark, rng, lit)
-    z = 0.012
-    tgt.poly([v3(x - w / 2, yb, z), v3(x + w / 2, yb, z), v3(x + w / 2, yb + h, z), v3(x - w / 2, yb + h, z)],
-             col, 0, mat)
-    # sash: outer frame strips, mullion, transom
+    rev = recess if (_HOLES is not None and not arch) else 0.0
+    if rev:  # set back into the wall: register the hole, line it with reveals
+        _HOLES.append((x - w / 2, yb, x + w / 2, yb + h))
+        sweep(g, opening(x, yb, w, h), [(0.0, 0.0), (0.0, -rev)], sur_col if sur > 0 else "concrete_dark", "stone",
+              axis=(0, 0, 1), closed=True, caps=False)
+    z = 0.012 - rev
+    outline = opening(x, yb, w, h, arch, z=z)
+    tgt.poly(outline, col, 0, mat)
+    g.push(None, (0, 0, -rev))
+    # sash: a mitred frame inside the opening (swept clockwise so the profile points inwards), bars
     s = 0.06
     sd = 0.035
-    qbox(g, (x - w / 2 + s / 2, yb + h / 2, sd / 2), (s, h, sd), sash, "cloth", "ZX")
-    qbox(g, (x + w / 2 - s / 2, yb + h / 2, sd / 2), (s, h, sd), sash, "cloth", "Zx")
-    qbox(g, (x, yb + h - s / 2, sd / 2), (w - 2 * s, s, sd), sash, "cloth", "Zy")
-    qbox(g, (x, yb + s / 2, sd / 2), (w - 2 * s, s, sd), sash, "cloth", "ZY")
+    if arch > 1e-3:
+        sweep(g, list(reversed(opening(x, yb, w, h, arch))), [(s, 0.0), (s, sd), (0.0, sd)], sash, "cloth",
+              axis=(0, 0, 1), closed=True, crease=50)
+    else:
+        qbox(g, (x - w / 2 + s / 2, yb + h / 2, sd / 2), (s, h, sd), sash, "cloth", "ZX")
+        qbox(g, (x + w / 2 - s / 2, yb + h / 2, sd / 2), (s, h, sd), sash, "cloth", "Zx")
+        qbox(g, (x, yb + h - s / 2, sd / 2), (w - 2 * s, s, sd), sash, "cloth", "Zy")
+        qbox(g, (x, yb + s / 2, sd / 2), (w - 2 * s, s, sd), sash, "cloth", "ZY")
+    top = yb + h - (arch if arch > 1e-3 else 0.0)
     if transom:
-        ty = yb + h * transom
+        ty = yb + h * transom if not arch else top
         qbox(g, (x, ty, sd / 2), (w - 2 * s, s * 0.9, sd), sash, "cloth", "ZyY")
         if mullion:
             qbox(g, (x, yb + (ty - yb) / 2, sd / 2), (s * 0.8, ty - yb - s / 2, sd), sash, "cloth", "ZxX")
     elif mullion:
-        qbox(g, (x, yb + h / 2, sd / 2), (s * 0.8, h - 2 * s, sd), sash, "cloth", "ZxX")
+        qbox(g, (x, yb + (top - yb) / 2, sd / 2), (s * 0.8, top - yb - s, sd), sash, "cloth", "ZxX")
     if curtains and rng.random() < curtains:
         cw = w * rng.uniform(0.22, 0.4)
         cx = x - w / 2 + s + cw / 2 if rng.random() < 0.5 else x + w / 2 - s - cw / 2
         ccol = rng.choice(["cream", "plaster", "white", "khaki", "grey_light", "brown"])
-        quad(g, [(cx - cw / 2, yb + s, 0.02), (cx + cw / 2, yb + s, 0.02), (cx + cw / 2, yb + h - s, 0.02),
-                 (cx - cw / 2, yb + h - s, 0.02)], ccol, "cloth")
+        quad(g, [(cx - cw / 2, yb + s, 0.02), (cx + cw / 2, yb + s, 0.02), (cx + cw / 2, top - s, 0.02),
+                 (cx - cw / 2, top - s, 0.02)], ccol, "cloth")
+    g.pop()
     if sur > 0:
-        qbox(g, (x, yb + h + sur / 2, sur_d / 2), (w + 2 * sur, sur, sur_d), sur_col, "stone", "ZyYxX")
-        qbox(g, (x - w / 2 - sur / 2, yb + h / 2, sur_d / 2), (sur, h, sur_d), sur_col, "stone", "ZxX")
-        qbox(g, (x + w / 2 + sur / 2, yb + h / 2, sur_d / 2), (sur, h, sur_d), sur_col, "stone", "ZxX")
+        sweep(g, opening(x, yb, w, h, arch), prof_architrave(sur, sur_d), sur_col, "stone", axis=(0, 0, 1),
+              closed=not sill, caps=False)
     if sill:
-        qbox(g, (x, yb - 0.05, 0.09), (w + 2 * sur + 0.14, 0.1, 0.18), sur_col, "stone", "ZyYxX")
-    if hood:
+        sx0 = w / 2 + sur + 0.07
+        sweep(g, [v3(x - sx0, yb, 0), v3(x + sx0, yb, 0)], prof_sill(0.18, 0.1), sur_col, "stone", axis=(0, 1, 0))
+    if hood and not arch:
         hy = yb + h + sur
-        qbox(g, (x, hy + 0.05, 0.08), (w + 2 * sur + 0.1, 0.1, 0.16), sur_col, "stone", "ZyxX")
-        g.box((x, hy + 0.16, 0.1), (w + 2 * sur + 0.3, 0.12, 0.2), sur_col, 0, "stone", taper=(1.0, 0.6))
+        hx = w / 2 + sur + 0.15
+        sweep(g, [v3(x - hx, hy, 0), v3(x + hx, hy, 0)], prof_hood(0.2, 0.24), sur_col, "stone", axis=(0, 1, 0))
+        for sx in (-1, 1):
+            console(g, x + sx * (w / 2 + sur + 0.06), hy, 0.15, sur_col)
     if keystone:
-        qbox(g, (x, yb + h + sur * 0.5, sur_d / 2 + 0.03), (0.22, sur * 1.6, sur_d + 0.06), sur_col, "stone",
-             "ZyYxX", rot=None)
+        bbox(g, (x, yb + h + sur * 0.5, sur_d / 2 + 0.03), (0.22, sur * 1.6, sur_d + 0.06), sur_col, "stone", 0.02,
+             "ZyYxX")
     if shutters:
         sw = w / 2
         for sx in (-1, 1):
             cx = x + sx * (w / 2 + sur + sw / 2 + 0.02)
-            qbox(g, (cx, yb + h / 2, 0.03), (sw, h, 0.05), shutters, "cloth", "ZxX")
+            bbox(g, (cx, yb + h / 2, 0.03), (sw, h, 0.05), shutters, "cloth", 0.015, "ZxX")
             for k in (1, 2):
                 qbox(g, (cx, yb + h * k / 3, 0.056), (sw * 0.86, 0.035, 0.012), "black" if shutters != "black"
                      else "charcoal", "cloth", "Z")
@@ -331,41 +889,46 @@ def window(g, dark, rng, x, yb, w, h, lit, sur=0.13, sur_col="concrete_dark", su
 
 def door(g, x, w, h, col="wood_dark", sur=0.16, sur_col="concrete_dark", glass="window", double=True,
          transom_h=0.0, frame_d=0.12, panels=True):
-    """Framed entrance door (wall frame, wall surface at z=0, door at y=0)."""
+    """Framed entrance door (wall frame, wall surface at z=0, door at y=0): leaves with bevelled
+    raised panels, round knobs and a moulded architrave."""
     leaves = 2 if double else 1
     lw = w / leaves
     for i in range(leaves):
         cx = x - w / 2 + lw * (i + 0.5)
-        qbox(g, (cx, h / 2, 0.02), (lw - 0.02, h, 0.04), col, "cloth", "ZxXy" + ("Y" if not transom_h else ""))
+        bbox(g, (cx, h / 2, 0.02), (lw - 0.02, h, 0.04), col, "cloth", 0.012, "ZxXy" + ("Y" if not transom_h else ""))
         # upper glazing and a raised lower panel
         if glass:
             quad(g, [(cx - lw * 0.32, h * 0.52, 0.042), (cx + lw * 0.32, h * 0.52, 0.042),
                      (cx + lw * 0.32, h * 0.9, 0.042), (cx - lw * 0.32, h * 0.9, 0.042)], glass, "metal")
+            sweep(g, list(reversed(opening(cx, h * 0.52, lw * 0.64, h * 0.38, z=0.04))),
+                  [(0.035, 0.0), (0.025, 0.018), (0.0, 0.018)], col, "cloth", axis=(0, 0, 1), closed=True)
         if panels:
-            qbox(g, (cx, h * 0.25, 0.05), (lw * 0.64, h * 0.3, 0.02), col, "cloth", "ZyYxX")
+            bbox(g, (cx, h * 0.25, 0.05), (lw * 0.64, h * 0.3, 0.02), col, "cloth", 0.012, "ZyYxX")
         hx = cx + (lw * 0.36 if (i == 0 and leaves == 2) else -lw * 0.36) * (1 if leaves == 2 else -1)
-        qbox(g, (hx, h * 0.48, 0.07), (0.03, 0.14, 0.04), "steel", "metal", "ZxXyY")
+        g.rbox((hx, h * 0.48, 0.055), (0.035, 0.16, 0.02), "steel", 0, "metal", bevel=0.008)
+        g.sphere((hx, h * 0.48, 0.085), 0.03, "steel", 0, "metal", rings=3, segs=6)
     if transom_h:
         quad(g, [(x - w / 2, h + 0.06, 0.02), (x + w / 2, h + 0.06, 0.02), (x + w / 2, h + transom_h, 0.02),
                  (x - w / 2, h + transom_h, 0.02)], glass or "window", "metal")
-        qbox(g, (x, h + 0.03, 0.04), (w, 0.06, 0.06), col, "cloth", "ZyY")
+        bbox(g, (x, h + 0.03, 0.04), (w, 0.06, 0.06), col, "cloth", 0.015, "ZyY")
         for k in (-1, 1):
             qbox(g, (x + k * w / 6, h + transom_h / 2, 0.03), (0.04, transom_h, 0.04), col, "cloth", "ZxX")
     th = h + transom_h
     if sur > 0:
-        qbox(g, (x, th + sur / 2, frame_d / 2), (w + 2 * sur, sur, frame_d), sur_col, "stone", "ZyYxX")
-        for sx in (-1, 1):
-            qbox(g, (x + sx * (w / 2 + sur / 2), th / 2, frame_d / 2), (sur, th, frame_d), sur_col, "stone", "ZxXY")
+        sweep(g, opening(x, 0.0, w, th), prof_architrave(sur, frame_d), sur_col, "stone", axis=(0, 0, 1),
+              caps=False)
 
 
+@tessellation(0.05, 10)
 def drainpipe(g, x, z, y0, y1, col="steel_dark"):
     """Round downpipe with a hopper head, a shoe and brackets (world/frame coords; pipe along y)."""
     g.tube((x, y0 + 0.15, z), (x, y1 - 0.25, z), 0.065, 0.065, col, 0, "metal", sides=6, caps=False, smooth=True)
-    g.box((x, y1 - 0.12, z), (0.18, 0.25, 0.18), col, 0, "metal", taper=(1.35, 1.35))
+    g.lathe((x, y1 - 0.25, z), (0, 1, 0), [(0.07, 0.0), (0.12, 0.16), (0.13, 0.25)], col, 0, "metal",
+            sides=8, caps=False, crease=40)  # hopper head
     g.tube((x, y0 + 0.15, z), (x, y0 + 0.02, z + 0.12), 0.065, 0.07, col, 0, "metal", sides=6, smooth=True)
     for k in range(1, 4):
         y = y0 + (y1 - y0) * k / 4
-        g.box((x, y, z), (0.16, 0.05, 0.16), "black", 0, "metal")
+        g.tube((x, y - 0.025, z), (x, y + 0.025, z), 0.08, 0.08, "black", 0, "metal", sides=8, caps=False)  # clips
 
 
 def antenna(g, x, y, z, rng, h=None):
@@ -387,12 +950,13 @@ def antenna(g, x, y, z, rng, h=None):
 
 
 def chimney(g, x, y, z, w=0.7, d=0.5, hh=1.3, col="brick_dark", pots=2):
-    qbox(g, (x, y + hh / 2, z), (w, hh, d), col, "stone", "xXzZ")
-    qbox(g, (x, y + hh + 0.06, z), (w + 0.14, 0.12, d + 0.14), "concrete_dark", "stone", "xXzZY")
+    """Brick stack with rounded arrises, a corbelled band, a moulded cap and round clay pots."""
+    bbox(g, (x, y + hh / 2, z), (w, hh, d), col, "stone", 0.03, "xXzZ")
+    ring_moulding(g, w, d, y + hh - 0.02, prof_hood(0.08, 0.14), "concrete_dark", cx=x, cz=z)
     for i in range(pots):
         px = x + (i - (pots - 1) / 2) * (w / max(pots, 1)) * 0.9
-        g.lathe((px, y + hh + 0.12, z), (0, 1, 0), [(0.09, 0), (0.08, 0.28), (0.1, 0.3), (0.1, 0.36)], "brick", 0,
-                "stone", sides=5, caps=False)
+        g.lathe((px, y + hh + 0.1, z), (0, 1, 0), [(0.1, 0), (0.08, 0.28), (0.1, 0.31), (0.1, 0.36), (0.07, 0.36)],
+                "brick", 0, "stone", sides=8, caps=False, crease=60)
 
 
 def water_tank(g, x, y, z):
@@ -411,8 +975,8 @@ def water_tank(g, x, y, z):
 
 def roof_box(g, x, z, y, w, d, h, col, rng, with_door=True):
     """Stair / lift housing on a flat roof: a small block with a steel door and a slab roof."""
-    qbox(g, (x, y + h / 2, z), (w, h, d), col, "stone", "xXzZ")
-    g.rbox((x, y + h + 0.08, z), (w + 0.3, 0.16, d + 0.3), "concrete_dark", 0, "stone", bevel=0.03)
+    bbox(g, (x, y + h / 2, z), (w, h, d), col, "stone", 0.04, "xXzZ")
+    g.rbox((x, y + h + 0.08, z), (w + 0.3, 0.16, d + 0.3), "concrete_dark", 0, "stone", bevel=0.05)
     if not with_door:
         return
     with frame(g, (x, y, z + d / 2), (1, 0, 0), (0, 0, 1)):
@@ -422,7 +986,9 @@ def roof_box(g, x, z, y, w, d, h, col, rng, with_door=True):
 
 def balcony(g, x, y, w, depth, rail="steel_dark", panel=None, slab="concrete_dark", rng=None, laundry=False):
     """Cantilevered balcony in a wall frame: slab, steel railing (or a solid parapet panel)."""
-    g.rbox((x, y - 0.09, depth / 2), (w, 0.18, depth), slab, 0, "stone", bevel=0.03)
+    g.rbox((x, y - 0.09, depth / 2), (w, 0.18, depth), slab, 0, "stone", bevel=0.05)
+    for sx in (-1, 1):  # consoles carrying the slab
+        console(g, x + sx * (w / 2 - 0.2), y - 0.18, depth * 0.75, slab, hgt=0.32, wid=0.12)
     hr = 1.0
     if panel:
         qbox(g, (x, y + hr / 2, depth - 0.04), (w, hr, 0.08), panel, "stone", "zZyYxX")
@@ -431,12 +997,16 @@ def balcony(g, x, y, w, depth, rail="steel_dark", panel=None, slab="concrete_dar
                  "xXY")
         g.rbox((x, y + hr + 0.03, depth - 0.04), (w + 0.04, 0.06, 0.14), "concrete", 0, "stone", bevel=0.02)
     else:
-        # rails
-        for yy in (0.1, hr):
-            qbox(g, (x, y + yy, depth - 0.03), (w, 0.05, 0.05), rail, "metal", "zZyYxX")
-            for sx in (-1, 1):
-                qbox(g, (x + sx * (w / 2 - 0.025), y + yy, depth / 2), (0.05, 0.05, depth - 0.06), rail, "metal",
-                     "xXyY")
+        # bottom rail and a round handrail bent round the corners
+        qbox(g, (x, y + 0.1, depth - 0.03), (w, 0.05, 0.05), rail, "metal", "zZyYxX")
+        for sx in (-1, 1):
+            qbox(g, (x + sx * (w / 2 - 0.025), y + 0.1, depth / 2), (0.05, 0.05, depth - 0.06), rail, "metal",
+                 "xXyY")
+        hx, hz = w / 2 - 0.025, depth - 0.03
+        curve_tube(g, [(x - hx, y + hr, 0.0), (x - hx, y + hr, hz - 0.1), (x - hx + 0.03, y + hr, hz - 0.02),
+                       (x - hx + 0.1, y + hr, hz), (x + hx - 0.1, y + hr, hz), (x + hx - 0.03, y + hr, hz - 0.02),
+                       (x + hx, y + hr, hz - 0.1), (x + hx, y + hr, 0.0)], 0.028, rail, "metal", caps=False,
+                   max_turn=45.0)
         n = max(4, int(w / 0.3))
         for i in range(n + 1):
             bx = x - w / 2 + 0.025 + (w - 0.05) * i / n
@@ -530,6 +1100,7 @@ def sign_text(g, rng, x, y, z, width, height, col, n):
                  (lw * (x1 - x0), height * (y1 - y0), 0.012), col, "cloth", "Z")
 
 
+@tessellation(0.06, 24)
 def building_block(name, w, d, h, floors, wall, trim, seed, style, ground_col="concrete_dark", lit=0.18,
                    sash="white"):
     """Apartment block. style: dict with the facade options (balconies, lesenes, hoods, water tank ...)."""
@@ -539,31 +1110,29 @@ def building_block(name, w, d, h, floors, wall, trim, seed, style, ground_col="c
     gf = 3.5  # ground floor (plinth) height
     fh = h / floors
     # --- volume
-    qbox(g, (0, h / 2, 0), (w, h, d), wall, "stone", "xXzZ")
-    qbox(g, (0, gf / 2, 0), (w + 0.3, gf, d + 0.3), ground_col, "stone", "xXzZY")  # ground floor plinth
-    qbox(g, (0, 0.25, 0), (w + 0.44, 0.5, d + 0.44), "concrete_dark", "stone", "xXzZY")  # socle
-    for k in range(1, 6):  # rustication grooves of the ground floor
-        y = 0.5 + k * (gf - 0.5) / 6
-        qbox(g, (0, y, 0), (w + 0.33, 0.045, d + 0.33), "black" if ground_col != "concrete_dark" else "charcoal",
-             "stone", "xXzZ")
-    # string course above the ground floor (two-step profile)
-    qbox(g, (0, gf + 0.06, 0), (w + 0.4, 0.12, d + 0.4), trim, "stone", "xXzZyY")
-    g.box((0, gf + 0.12, 0), (w + 0.4, 0.14, d + 0.4), trim, 0, "stone",
-          taper=((w + 0.08) / (w + 0.4), (d + 0.08) / (d + 0.4)))
+    # (the wall faces are built per facade around the window openings, see below)
+    # rusticated ground floor: courses of stone with rounded arrises (the V-joints catch the light)
+    ch = (gf - 0.5) / 6
+    joint = "black" if ground_col != "concrete_dark" else "charcoal"
+    qbox(g, (0, (gf + 0.5) / 2, 0), (w + 0.24, gf - 0.5, d + 0.24), joint, "stone", "xXzZ")  # joint shadow
+    for k in range(6):
+        bbox(g, (0, 0.5 + (k + 0.5) * ch, 0), (w + 0.3, ch - 0.012, d + 0.3), ground_col, "stone", 0.035,
+             "xXzZyY")
+    bbox(g, (0, 0.25, 0), (w + 0.44, 0.5, d + 0.44), "concrete_dark", "stone", 0.05, "xXzZY")  # socle
+    # string course above the ground floor: rounded band and an ovolo back to the wall
+    ring_moulding(g, w, d, gf, prof_course(0.13, 0.2, 0.2), trim)
     # floor bands
     for i in range(2, floors):
         if style.get("bands", True):
-            qbox(g, (0, i * fh, 0), (w + 0.1, 0.14, d + 0.1), trim, "stone", "xXzZyY")
+            ring_moulding(g, w, d, i * fh - 0.07, prof_band(0.05, 0.14), trim)
     # corner lesenes
     for sx in (-1, 1):
         for sz in (-1, 1):
-            qbox(g, (sx * (w / 2 - 0.24), gf + (h - gf) / 2, sz * (d / 2 - 0.24)), (0.64, h - gf, 0.64), trim,
-                 "stone", "xXzZ")
-    # --- roof line: frieze, bed moulding, corona, parapet ring with coping
+            bbox(g, (sx * (w / 2 - 0.24), gf + (h - gf) / 2, sz * (d / 2 - 0.24)), (0.64, h - gf, 0.64), trim,
+                 "stone", 0.05, "xXzZ")
+    # --- roof line: frieze, then a moulded cornice (cove, corona, ovolo), parapet ring with coping
     qbox(g, (0, h - 0.3, 0), (w + 0.12, 0.6, d + 0.12), trim, "stone", "xXzZy")
-    g.box((0, h + 0.07, 0), (w + 0.12, 0.14, d + 0.12), trim, 0, "stone",
-          taper=((w + 0.8) / (w + 0.12), (d + 0.8) / (d + 0.12)))
-    qbox(g, (0, h + 0.24, 0), (w + 0.8, 0.2, d + 0.8), trim, "stone", "xXzZyY")
+    ring_moulding(g, w + 0.12, d + 0.12, h, prof_cornice(0.34, 0.36), trim)
     pt = 0.28
     for o, r, n, width in faces(w, d):
         o, r, n = v3(o), v3(r), v3(n)
@@ -579,7 +1148,7 @@ def building_block(name, w, d, h, floors, wall, trim, seed, style, ground_col="c
         cols = max(1, int(width / 2.6))
         cw = width / cols
         bal = style.get("balconies", {}) if fi == 0 else ({} if fi > 1 else style.get("back_balconies", {}))
-        with frame([g, dark[0], dark[1]], o, r, n):
+        with frame([g, dark[0], dark[1]], o, r, n), facade_holes() as holes:
             for f in range(1, floors):
                 for c in range(cols):
                     cx = (c + 0.5) * cw
@@ -601,7 +1170,9 @@ def building_block(name, w, d, h, floors, wall, trim, seed, style, ground_col="c
                     pass
             if style.get("lesenes") and fi < 2:
                 for c in range(1, cols):
-                    qbox(g, (c * cw, gf + (h - gf) / 2 - 0.1, 0.05), (0.36, h - gf - 0.2, 0.1), trim, "stone", "ZxX")
+                    bbox(g, (c * cw, gf + (h - gf) / 2 - 0.1, 0.05), (0.36, h - gf - 0.2, 0.1), trim, "stone", 0.03,
+                         "ZxX")
+            holed_wall(g, 0, width, gf - 0.1, h, holes, wall)
         # ground floor in the plinth's frame
         with frame([g, dark[0], dark[1]], o + n * 0.15 - r * 0.15, r, n):
             W = width + 0.3
@@ -711,15 +1282,16 @@ def pitched_roof(g, w, d, y0, rh, roof, wall, eave=0.45, verge=0.3, courses=9):
     return yz
 
 
+@tessellation(0.06, 24)
 def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2, quoin="plaster", trim="plaster_dark", sash="white",
               shutters=None, dormer=True):
     rng = random.Random(seed)
     g = Geo()
     dark = (Geo(), Geo())
     fh = h / floors
-    qbox(g, (0, h / 2, 0), (w, h, d), wall, "stone", "xXzZ")
-    qbox(g, (0, 0.45, 0), (w + 0.2, 0.9, d + 0.2), "concrete_dark", "stone", "xXzZ")  # socle
-    g.box((0, 0.95, 0), (w + 0.2, 0.1, d + 0.2), "concrete_dark", 0, "stone", taper=(w / (w + 0.2), d / (d + 0.2)))
+    # (the wall faces are built per facade around the window openings, see below)
+    bbox(g, (0, 0.45, 0), (w + 0.2, 0.9, d + 0.2), "concrete_dark", "stone", 0.04, "xXzZ")  # socle
+    ring_moulding(g, w, d, 0.9, prof_course(0.1, 0.12, 0.14), "concrete_dark")
     # quoins: alternating long and short stones on the corners
     k = 0
     y = 1.0
@@ -733,14 +1305,14 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2, quoin="plaster",
                 else:
                     sz_ = (0.45, 0.52, ln)
                     c = (sx * (w / 2 - 0.45 / 2 + 0.03), y + 0.26, sz * (d / 2 - ln / 2 + 0.03))
-                qbox(g, c, sz_, quoin, "stone", "xXzZ")
+                # only the faces that stand proud of the wall, with rounded arrises between them
+                bbox(g, c, sz_, quoin, "stone", 0.035, ("X" if sx > 0 else "x") + ("Z" if sz > 0 else "z") + "yY")
         y += 0.6
         k += 1
     # floor band above the ground floor and the eaves cornice
-    qbox(g, (0, fh + 0.0, 0), (w + 0.12, 0.16, d + 0.12), trim, "stone", "xXzZyY")
+    ring_moulding(g, w, d, fh - 0.08, prof_band(0.06, 0.16), trim)
     qbox(g, (0, h - 0.2, 0), (w + 0.1, 0.4, d + 0.1), trim, "stone", "xXzZ")
-    g.box((0, h + 0.08, 0), (w + 0.1, 0.16, d + 0.1), trim, 0, "stone", taper=((w + 0.6) / (w + 0.1), (d + 0.6) / (d + 0.1)))
-    qbox(g, (0, h + 0.22, 0), (w + 0.62, 0.12, d + 0.62), trim, "stone", "xXzZyY")
+    ring_moulding(g, w + 0.1, d + 0.1, h, prof_cornice(0.26, 0.28), trim)
     # pitched roof, chimney, dormer
     rh = 2.6
     y0 = h + 0.28
@@ -776,7 +1348,7 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2, quoin="plaster",
         o, r, n = v3(o), v3(r), v3(n)
         cols = max(1, int(width / 2.4))
         cw = width / cols
-        with frame([g, dark[0], dark[1]], o, r, n):
+        with frame([g, dark[0], dark[1]], o, r, n), facade_holes() as holes:
             for f in range(floors):
                 for c in range(cols):
                     cx = (c + 0.5) * cw
@@ -795,39 +1367,62 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2, quoin="plaster",
             if fi == 0:  # front door with steps and a hood on brackets
                 door(g, width / 2, 1.15, 2.3, col=rng.choice(["wood_dark", "brown", "dark_green"]), double=False,
                      sur=0.16, sur_col=trim, transom_h=0.4)
-                qbox(g, (width / 2, 0.075, 0.2), (1.9, 0.15, 0.4), "concrete", "stone", "ZYxX")
-                qbox(g, (width / 2, 3.1, 0.3), (1.9, 0.12, 0.6), trim, "stone", "ZyYxX")
+                bbox(g, (width / 2, 0.075, 0.2), (1.9, 0.15, 0.4), "concrete", "stone", 0.03, "ZYxX")
+                sweep(g, [v3(width / 2 - 0.95, 3.04, 0), v3(width / 2 + 0.95, 3.04, 0)], prof_cornice(0.6, 0.2, 2),
+                      trim, "stone", axis=(0, 1, 0))
                 for sx in (-1, 1):
-                    g.box((width / 2 + sx * 0.8, 2.92, 0.2), (0.1, 0.24, 0.4), trim, 0, "stone", taper=(1, 0.3))
+                    console(g, width / 2 + sx * 0.8, 3.04, 0.45, trim, hgt=0.4, wid=0.1)
                 g.box((width / 2 + 0.95, 2.3, 0.1), (0.12, 0.18, 0.12), "glow_window" if rng.random() < 0.5 else "grey",
                       0, "glow", taper=(0.7, 0.7))
                 qbox(g, (width / 2 - 0.95, 2.2, 0.02), (0.26, 0.18, 0.04), "white", "cloth", "ZxXyY")
             if fi == 1:  # back door
                 door(g, width * 0.7, 1.0, 2.2, col="wood_dark", double=False, sur=0.12, sur_col=trim, glass=None)
-                qbox(g, (width * 0.7, 0.075, 0.15), (1.4, 0.15, 0.3), "concrete", "stone", "ZYxX")
+                bbox(g, (width * 0.7, 0.075, 0.15), (1.4, 0.15, 0.3), "concrete", "stone", 0.03, "ZYxX")
             if fi == 1:
                 drainpipe(g, 0.35, 0.12, 0, y0)
             if fi == 0:
                 drainpipe(g, width - 0.35, 0.12, 0, y0)
             if fi == 2:  # utility box
-                qbox(g, (width * 0.3, 1.4, 0.1), (0.5, 0.7, 0.2), "grey", "metal", "ZxXyY")
+                bbox(g, (width * 0.3, 1.4, 0.1), (0.5, 0.7, 0.2), "grey", "metal", 0.03, "ZxXyY")
+            holed_wall(g, 0, width, 0.85, h, holes, wall)
     write_static(os.path.join(OUT, f"{name}.glb"), with_windows(g, dark))
     collide(name, ((0, h / 2, 0), (w + 0.3, h, d + 0.3)))
 
 
+def canvas_awning(g, x0, x1, top_y, out, drop, col_a, col_b="cream", n=4, valance=0.3, z0=0.05):
+    """Striped canvas awning in a wall frame: a curved roll-out canopy (flat at the wall, curling down
+    at the front) and a scalloped valance, both double-sided."""
+    sw = (x1 - x0) / n
+    K = 6
+    curve = [(z0 + (out - z0) * k / K, top_y - drop * (1 - math.cos(math.pi / 2 * k / K))) for k in range(K + 1)]
+    ze, ye = curve[-1]
+    for i in range(n):
+        xa, xb = x0 + i * sw, x0 + (i + 1) * sw
+        col = col_a if i % 2 == 0 else col_b
+        rows = [[v3(xa, y, z), v3(xb, y, z)] for z, y in curve]
+        loft(g, rows, col, "cloth", smooth=True, close=False)
+        loft(g, rows, col, "cloth", smooth=True, close=False, flip=True)
+        pts = [v3(xa, ye, ze), v3(xb, ye, ze)]
+        for k in range(5):
+            xx = xb - sw * k / 4
+            pts.append(v3(xx, ye - valance * 0.7 - valance * 0.3 * math.sin(math.pi * k / 4), ze + 0.015))
+        quad(g, pts, col, "cloth", double=True)
+
+
+@tessellation(0.06, 24)
 def shop(name, w, d, h, wall, awning, seed):
     rng = random.Random(seed)
     g = Geo()
     dark = (Geo(), Geo())
-    qbox(g, (0, h / 2, 0), (w, h, d), wall, "stone", "xXzZ")
-    qbox(g, (0, 0.2, 0), (w + 0.16, 0.4, d + 0.16), "concrete_dark", "stone", "xXzZY")
-    # flat roof: cornice, parapet with coping
-    qbox(g, (0, h + 0.1, 0), (w + 0.3, 0.2, d + 0.3), "concrete_dark", "stone", "xXzZyY")
+    qbox(g, (0, h / 2, 0), (w, h, d), wall, "stone", "Z")  # front; the other walls are built round their windows
+    bbox(g, (0, 0.2, 0), (w + 0.16, 0.4, d + 0.16), "concrete_dark", "stone", 0.04, "xXzZY")
+    # flat roof: moulded cornice, parapet with coping
+    ring_moulding(g, w, d, h - 0.1, prof_cornice(0.15, 0.3), "concrete_dark")
     qbox(g, (0, h + 0.45, 0), (w + 0.1, 0.5, d + 0.1), wall, "stone", "xXzZ")
     for o, r, n, width in faces(w, d):
         o, r, n = v3(o), v3(r), v3(n)
         with frame(g, o + r * width / 2 + n * 0.05, r, n):
-            qbox(g, (0, h + 0.74, -0.1), (width + 0.3, 0.08, 0.36), "concrete", "stone", "ZYxX")
+            bbox(g, (0, h + 0.74, -0.1), (width + 0.3, 0.08, 0.36), "concrete", "stone", 0.025, "ZYxX")
     quad(g, [(-w / 2, h + 0.5, d / 2), (w / 2, h + 0.5, d / 2), (w / 2, h + 0.5, -d / 2), (-w / 2, h + 0.5, -d / 2)],
          "roof_dark", "stone")
     for o, r, n, width in faces(w - 0.4, d - 0.4):  # inner face of the parapet
@@ -838,9 +1433,11 @@ def shop(name, w, d, h, wall, awning, seed):
     with frame([g, dark[0], dark[1]], (-w / 2, 0, d / 2), (1, 0, 0), (0, 0, 1)):
         lit_display = rng.random() < 0.5
         for sx in (-1, 1):
-            qbox(g, (w / 2 + sx * (w / 2 - 0.3), 1.9, 0.08), (0.5, 3.8, 0.16), "concrete_dark", "stone", "ZxX")
+            bbox(g, (w / 2 + sx * (w / 2 - 0.3), 1.9, 0.08), (0.5, 3.8, 0.16), "concrete_dark", "stone", 0.04, "ZxX")
+            sweep(g, [v3(w / 2 + sx * (w / 2 - 0.3) - 0.3, 3.8, 0.0), v3(w / 2 + sx * (w / 2 - 0.3) + 0.3, 3.8, 0.0)],
+                  prof_hood(0.22, 0.2), "concrete_dark", "stone", axis=(0, 1, 0))  # pilaster capital
         for cx in (w * 0.25, w * 0.75):
-            qbox(g, (cx, 0.3, 0.05), (w * 0.4 - 0.4, 0.6, 0.1), "concrete_dark", "stone", "ZYxX")
+            bbox(g, (cx, 0.3, 0.05), (w * 0.4 - 0.4, 0.6, 0.1), "concrete_dark", "stone", 0.03, "ZYxX")
             pts = [v3(cx - w * 0.2 + 0.2, 0.6, 0.02), v3(cx + w * 0.2 - 0.2, 0.6, 0.02),
                    v3(cx + w * 0.2 - 0.2, 3.0, 0.02), v3(cx - w * 0.2 + 0.2, 3.0, 0.02)]
             if lit_display:
@@ -853,7 +1450,7 @@ def shop(name, w, d, h, wall, awning, seed):
             qbox(g, (cx, 2.45, 0.05), (w * 0.4 - 0.4, 0.05, 0.06), "steel_dark", "metal", "ZyY")
             qbox(g, (cx, 1.55, 0.05), (0.05, 1.85, 0.06), "steel_dark", "metal", "ZxX")
         door(g, w / 2, 1.1, 2.4, col="steel_dark", sur=0.1, sur_col="steel_dark", double=False, transom_h=0.5)
-        qbox(g, (w / 2, 0.06, 0.2), (1.6, 0.12, 0.4), "concrete", "stone", "ZYxX")
+        bbox(g, (w / 2, 0.06, 0.2), (1.6, 0.12, 0.4), "concrete", "stone", 0.03, "ZYxX")
         # fascia sign board with raised letters
         g.rbox((w / 2, h - 0.8, 0.12), (w * 0.72, 0.75, 0.2), "black", 0, "cloth", bevel=0.03)
         qbox(g, (w / 2, h - 0.8, 0.2), (w * 0.68, 0.6, 0.04), "red_dark", "cloth", "ZyYxX")
@@ -861,30 +1458,23 @@ def shop(name, w, d, h, wall, awning, seed):
         # awning: striped canvas on two steel arms with a scalloped valance
         top_y, out = 3.55, 1.8
         drop = out * math.tan(math.radians(18))
-        n = int(w / 0.75)
-        sw = (w - 0.4) / n
-        for i in range(n):
-            x0 = 0.2 + i * sw
-            col = awning if i % 2 == 0 else "cream"
-            quad(g, [(x0, top_y, 0.05), (x0, top_y - drop, out), (x0 + sw, top_y - drop, out), (x0 + sw, top_y, 0.05)],
-                 col, "cloth", double=True)
-            quad(g, [(x0, top_y - drop, out), (x0, top_y - drop - 0.3, out + 0.02), (x0 + sw, top_y - drop - 0.3, out + 0.02),
-                     (x0 + sw, top_y - drop, out)], col, "cloth", double=True)
+        canvas_awning(g, 0.2, w - 0.2, top_y, out, drop, awning, n=int(w / 0.75))
         g.tube((0.2, top_y + 0.02, 0.1), (w - 0.2, top_y + 0.02, 0.1), 0.07, 0.07, "steel_dark", 0, "metal", sides=6,
                smooth=True)
         for xx in (0.25, w - 0.25):
-            g.tube((xx, top_y - drop, out), (xx, 2.6, 0.05), 0.025, 0.025, "steel_dark", 0, "metal", sides=4)
+            g.tube((xx, top_y - drop, out), (xx, 2.6, 0.05), 0.025, 0.025, "steel_dark", 0, "metal", sides=6)
     # back and sides: small windows, service door, pipes and clutter so no side reads as a blank wall
     for o, r, n, width in faces(w, d)[1:]:
         o, r, n = v3(o), v3(r), v3(n)
         cols = max(1, int(width / 3.2))
-        with frame([g, dark[0], dark[1]], o, r, n):
+        with frame([g, dark[0], dark[1]], o, r, n), facade_holes() as holes:
             for c in range(cols):
                 cx = (c + 0.5) * width / cols
                 if n[2] < -0.5 and abs(cx - (width / 2 - w * 0.22)) < 1.2:
                     continue
                 window(g, dark, rng, cx, 2.3, 0.9, 1.0, 0.3, sur=0.1, sur_col="plaster_dark", sash="white",
                        transom=0, curtains=0.2)
+            holed_wall(g, 0, width, 0.35, h, holes, wall)
     with frame(g, (w / 2, 0, -d / 2), (-1, 0, 0), (0, 0, -1)):
         x = w / 2 - w * 0.22
         door(g, x, 1.1, 2.2, col="steel_dark", sur=0.1, sur_col="concrete_dark", glass=None, double=False,
@@ -895,16 +1485,17 @@ def shop(name, w, d, h, wall, awning, seed):
             drainpipe(g, px, 0.12, 0, h + 0.2)
         # dumpster with lid and castors
         dx = w / 2 + w * 0.2
-        g.box((dx, 0.62, 0.55), (1.6, 1.0, 0.85), "army", 0, "metal", taper=(1.06, 1.1))
-        qbox(g, (dx, 1.16, 0.55), (1.75, 0.07, 0.98), "steel_dark", "metal", "xXyYzZ", rot=euler_deg(-6, 0, 0))
+        g.rbox((dx, 0.62, 0.55), (1.6, 1.0, 0.85), "army", 0, "metal", bevel=0.05, taper=(1.06, 1.1))
+        g.rbox((dx, 1.16, 0.55), (1.75, 0.07, 0.98), "steel_dark", 0, "metal", bevel=0.025, rot=euler_deg(-6, 0, 0))
         for sx in (-1, 1):
             for sz in (-1, 1):
-                qbox(g, (dx + sx * 0.6, 0.06, 0.55 + sz * 0.3), (0.06, 0.12, 0.12), "black", "metal", "xXzZ")
+                g.tube((dx + sx * 0.6 - 0.03, 0.06, 0.55 + sz * 0.3), (dx + sx * 0.6 + 0.03, 0.06, 0.55 + sz * 0.3),
+                       0.06, 0.06, "black", 0, "metal", sides=10)
     with frame(g, (w / 2, 0, d / 2), (0, 0, -1), (1, 0, 0)):
-        qbox(g, (d * 0.35, 3.3, 0.25), (0.9, 0.6, 0.5), "grey", "metal", "ZyYxX")  # wall vent unit
+        bbox(g, (d * 0.35, 3.3, 0.25), (0.9, 0.6, 0.5), "grey", "metal", 0.04, "ZyYxX")  # wall vent unit
         for k in range(4):
             qbox(g, (d * 0.35, 3.12 + k * 0.12, 0.505), (0.8, 0.03, 0.01), "charcoal", "metal", "Z")
-        qbox(g, (d * 0.7, 1.3, 0.1), (0.5, 0.7, 0.2), "grey", "metal", "ZxXyY")
+        bbox(g, (d * 0.7, 1.3, 0.1), (0.5, 0.7, 0.2), "grey", "metal", 0.03, "ZxXyY")
     roof_box(g, 0, -d * 0.2, h + 0.5, 1.6, 1.2, 0.7, "concrete_dark", rng, with_door=False)
     chimney(g, w * 0.3, h + 0.5, d * 0.25, w=0.6, d=0.5, hh=1.1, pots=1)
     write_static(os.path.join(OUT, f"{name}.glb"), with_windows(g, dark))
@@ -931,7 +1522,7 @@ def fluted_shaft(g, base, height, r0, r1, color, flutes=16, mat="stone"):
 
 def column(g, x, y0, y1, z, r, color="marble", base_col="concrete", flutes=16):
     """Classical column: square plinth, Attic base (torus-scotia-torus), fluted shaft, Doric capital."""
-    qbox(g, (x, y0 + 0.15, z), (r * 2.5, 0.3, r * 2.5), base_col, "stone", "xXzZY")
+    sbox(g, (x, y0 + 0.15, z), (r * 2.5, 0.3, r * 2.5), base_col, "stone", "xXzZY")
     g.lathe((x, y0 + 0.3, z), (0, 1, 0), [(r * 1.18, 0), (r * 1.22, 0.08), (r * 1.15, 0.16), (r * 1.02, 0.2),
                                           (r * 1.0, 0.26), (r * 1.08, 0.31), (r * 1.0, 0.37)],
             base_col, 0, "stone", sides=12, caps=False, crease=60)
@@ -941,7 +1532,7 @@ def column(g, x, y0, y1, z, r, color="marble", base_col="concrete", flutes=16):
     g.lathe((x, yc, z), (0, 1, 0), [(r * 0.88, 0), (r * 0.92, 0.06), (r * 0.88, 0.12), (r * 0.9, 0.3),
                                     (r * 1.15, 0.55), (r * 1.2, 0.6)], color, 0, "stone", sides=12, caps=False,
             crease=60)
-    qbox(g, (x, y1 - 0.125, z), (r * 2.6, 0.25, r * 2.6), color, "stone", "xXzZyY")
+    sbox(g, (x, y1 - 0.125, z), (r * 2.6, 0.25, r * 2.6), color, "stone", "xXzZyY")
 
 
 def emblem(g, center, scale, depth_dir=(0, 0, 1), lit=True):
@@ -974,33 +1565,33 @@ def emblem(g, center, scale, depth_dir=(0, 0, 1), lit=True):
                 "stone", sides=10, caps=True)
 
 
+@tessellation(0.06, 16)
 def ministry():
     """The Directorate's Ministry of Order: final objective building."""
     g = Geo()
     w, d, h = 40, 18, 18
     fh = 3.6
     rng = random.Random(77)
-    qbox(g, (0, h / 2, 0), (w, h, d), "concrete_light", "stone", "xXzZ")
+    sbox(g, (0, h / 2, 0), (w, h, d), "concrete_light", "stone", "xXzZ")
     # rusticated ground floor and socle
-    qbox(g, (0, fh / 2, 0), (w + 0.3, fh, d + 0.3), "concrete", "stone", "xXzZY")
-    qbox(g, (0, 0.35, 0), (w + 0.5, 0.7, d + 0.5), "concrete_dark", "stone", "xXzZY")
+    sbox(g, (0, fh / 2, 0), (w + 0.3, fh, d + 0.3), "concrete", "stone", "xXzZY")
+    sbox(g, (0, 0.35, 0), (w + 0.5, 0.7, d + 0.5), "concrete_dark", "stone", "xXzZY")
     for k in range(1, 6):
-        qbox(g, (0, 0.7 + k * (fh - 0.7) / 6, 0), (w + 0.34, 0.05, d + 0.34), "concrete_dark", "stone", "xXzZ")
-    qbox(g, (0, fh + 0.1, 0), (w + 0.5, 0.2, d + 0.5), "concrete", "stone", "xXzZyY")
+        sbox(g, (0, 0.7 + k * (fh - 0.7) / 6, 0), (w + 0.34, 0.05, d + 0.34), "concrete_dark", "stone", "xXzZ")
+    sbox(g, (0, fh + 0.1, 0), (w + 0.5, 0.2, d + 0.5), "concrete", "stone", "xXzZyY")
     g.box((0, fh + 0.28, 0), (w + 0.5, 0.16, d + 0.5), "concrete", 0, "stone", taper=((w + 0.1) / (w + 0.5),
                                                                                     (d + 0.1) / (d + 0.5)))
-    qbox(g, (0, 4 * fh - 0.1, 0), (w + 0.16, 0.2, d + 0.16), "concrete", "stone", "xXzZyY")  # attic band
+    sbox(g, (0, 4 * fh - 0.1, 0), (w + 0.16, 0.2, d + 0.16), "concrete", "stone", "xXzZyY")  # attic band
     # crowning entablature: architrave, frieze, dentils, corona, attic with coping
-    qbox(g, (0, h - 0.35, 0), (w + 0.2, 0.7, d + 0.2), "concrete", "stone", "xXzZy")
-    g.box((0, h + 0.1, 0), (w + 0.2, 0.2, d + 0.2), "concrete", 0, "stone", taper=((w + 1.2) / (w + 0.2),
-                                                                                (d + 1.2) / (d + 0.2)))
-    qbox(g, (0, h + 0.4, 0), (w + 1.4, 0.4, d + 1.4), "concrete", "stone", "xXzZyY")
+    sbox(g, (0, h - 0.35, 0), (w + 0.2, 0.7, d + 0.2), "concrete", "stone", "xXzZy")
+    ring_moulding(g, w + 0.2, d + 0.2, h, prof_cove(0.5, 0.2), "concrete")
+    sbox(g, (0, h + 0.4, 0), (w + 1.4, 0.4, d + 1.4), "concrete", "stone", "xXzZyY")
     for i in range(int((w + 0.8) / 0.55)):
         x = -(w + 0.8) / 2 + 0.3 + i * 0.55
         for zs in (1, -1):
             qbox(g, (x, h + 0.08, zs * (d / 2 + 0.38)), (0.26, 0.2, 0.3), "concrete", "stone", "yxX" + ("Z" if zs > 0 else "z"))
-    qbox(g, (0, h + 1.2, 0), (w + 0.4, 1.2, d + 0.4), "concrete_light", "stone", "xXzZY")
-    qbox(g, (0, h + 1.86, 0), (w + 0.7, 0.12, d + 0.7), "concrete", "stone", "xXzZyY")
+    sbox(g, (0, h + 1.2, 0), (w + 0.4, 1.2, d + 0.4), "concrete_light", "stone", "xXzZY")
+    sbox(g, (0, h + 1.86, 0), (w + 0.7, 0.12, d + 0.7), "concrete", "stone", "xXzZyY")
     # giant pilasters and windows in bays
     for fi, (o, r, n, width) in enumerate(faces(w, d)):
         o, r, n = v3(o), v3(r), v3(n)
@@ -1013,8 +1604,8 @@ def ministry():
                     px = 0.5 if b == 0 else width - 0.5
                 qbox(g, (px, fh + 0.4 + (h - 0.7 - fh - 0.4) / 2, 0.14), (0.8, h - 0.7 - fh - 0.4, 0.28), "concrete",
                      "stone", "ZxX")
-                qbox(g, (px, fh + 0.5, 0.2), (1.0, 0.3, 0.4), "concrete", "stone", "ZYxX")
-                qbox(g, (px, h - 0.85, 0.2), (1.0, 0.3, 0.4), "concrete", "stone", "ZyYxX")
+                sbox(g, (px, fh + 0.5, 0.2), (1.0, 0.3, 0.4), "concrete", "stone", "ZYxX")
+                sbox(g, (px, h - 0.85, 0.2), (1.0, 0.3, 0.4), "concrete", "stone", "ZyYxX")
             for b in range(bays):
                 cx = (b + 0.5) * bw
                 for f in range(5):
@@ -1030,10 +1621,10 @@ def ministry():
                         window(g, None, rng, cx, f * fh + 0.75, 1.4, 2.3, 0.35, sur=0.16, sur_col="concrete",
                                sash="charcoal", hood=(f == 1), curtains=0.35)
                         if f == 1:  # panel under the piano nobile windows
-                            qbox(g, (cx, f * fh + 0.35, 0.04), (1.6, 0.55, 0.08), "concrete", "stone", "ZyYxX")
+                            sbox(g, (cx, f * fh + 0.35, 0.04), (1.6, 0.55, 0.08), "concrete", "stone", "ZyYxX")
     # the great door
     with frame(g, (0, 0, d / 2 + 0.15), (1, 0, 0), (0, 0, 1)):
-        qbox(g, (0, 2.6, -0.1), (5.4, 5.2, 0.2), "black", "stone", "Z")
+        sbox(g, (0, 2.6, -0.1), (5.4, 5.2, 0.2), "black", "stone", "Z")
         for sx in (-1, 1):
             cx = sx * 1.25
             qbox(g, (cx, 2.3, 0.04), (2.44, 4.6, 0.08), "bronze_dark", "metal", "ZxXY")
@@ -1044,47 +1635,47 @@ def ministry():
         for k in range(-3, 4):
             qbox(g, (k * 0.7, 4.92, 0.05), (0.06, 0.55, 0.06), "bronze_dark", "metal", "ZxX")
         for sx in (-1, 1):
-            qbox(g, (sx * 2.85, 2.8, 0.15), (0.5, 5.6, 0.3), "marble", "stone", "ZxXY")
+            sbox(g, (sx * 2.85, 2.8, 0.15), (0.5, 5.6, 0.3), "marble", "stone", "ZxXY")
             g.box((sx * 3.6, 3.4, 0.25), (0.3, 0.5, 0.3), "black", 0, "metal", taper=(1.3, 1.3))  # lanterns
             g.box((sx * 3.6, 3.75, 0.25), (0.32, 0.25, 0.32), "glow_window", 0, "glow")
             g.cone((sx * 3.6, 3.88, 0.25), (sx * 3.6, 4.15, 0.25), 0.24, "black", 0, "metal", sides=4)
-        qbox(g, (0, 5.75, 0.2), (6.3, 0.5, 0.4), "marble", "stone", "ZyYxX")
+        sbox(g, (0, 5.75, 0.2), (6.3, 0.5, 0.4), "marble", "stone", "ZyYxX")
         g.box((0, 6.15, 0.25), (6.7, 0.3, 0.5), "marble", 0, "stone", taper=(0.92, 0.5))
     # portico: ten fluted columns on the top step, entablature with dentils
     zc = d / 2 + 3.2
     for i in range(10):
         column(g, -13.5 + i * 3, 1.6, h - 2.2, zc, 0.72)
-    qbox(g, (0, h - 1.85, zc), (31.4, 0.7, 2.6), "concrete_light", "stone", "xXzZyY")  # architrave
-    qbox(g, (0, h - 1.5 + 0.02, zc + 0.02), (31.5, 0.05, 2.62), "concrete", "stone", "xXzZ")
-    qbox(g, (0, h - 1.15, zc), (31.4, 0.7, 2.6), "concrete_light", "stone", "xXzZ")  # frieze
+    sbox(g, (0, h - 1.85, zc), (31.4, 0.7, 2.6), "concrete_light", "stone", "xXzZyY")  # architrave
+    sbox(g, (0, h - 1.5 + 0.02, zc + 0.02), (31.5, 0.05, 2.62), "concrete", "stone", "xXzZ")
+    sbox(g, (0, h - 1.15, zc), (31.4, 0.7, 2.6), "concrete_light", "stone", "xXzZ")  # frieze
     for i in range(18):
         x = -15.3 + i * 1.8
-        qbox(g, (x, h - 1.15, zc + 1.32), (0.55, 0.62, 0.06), "concrete", "stone", "ZxXyY")  # triglyphs
-    qbox(g, (0, h - 1.15, zc + 1.32), (7.0, 0.5, 0.06), "black", "stone", "ZxXyY")  # inscription panel
+        sbox(g, (x, h - 1.15, zc + 1.32), (0.55, 0.62, 0.06), "concrete", "stone", "ZxXyY")  # triglyphs
+    sbox(g, (0, h - 1.15, zc + 1.32), (7.0, 0.5, 0.06), "black", "stone", "ZxXyY")  # inscription panel
     sign_text(g, rng, 0, h - 1.15, zc + 1.36, 6.2, 0.32, "gold", 9)
     g.box((0, h - 0.7, zc), (31.4, 0.2, 2.6), "concrete", 0, "stone", taper=(32.6 / 31.4, 3.8 / 2.6))
     for i in range(54):
         x = -16.0 + 0.6 * i + 0.3
         qbox(g, (x, h - 0.7, zc + 1.6), (0.28, 0.2, 0.3), "concrete", "stone", "yxXZ")
-    qbox(g, (0, h - 0.35, zc), (33, 0.5, 3.8), "concrete", "stone", "xXzZyY")
+    sbox(g, (0, h - 0.35, zc), (33, 0.5, 3.8), "concrete", "stone", "xXzZyY")
     g.box((0, h - 0.05, zc - 0.2), (33, 0.15, 3.4), "concrete_light", 0, "stone", taper=(1, 0.6))
     for i in range(4):  # steps (Level.step_lift relies on them: do not change)
         g.box((0, 0.2 + i * 0.4, d / 2 + 3.9 + (3 - i) * 0.8 - 0.8), (34 - i * 0.6, 0.4, 1.6 + (3 - i) * 1.6),
               "concrete", 0, "stone")
     # central tower with the emblem
     ty = h + 1.5
-    qbox(g, (0, ty + 2.0, -2), (14, 4, 10), "concrete_light", "stone", "xXzZ")
+    sbox(g, (0, ty + 2.0, -2), (14, 4, 10), "concrete_light", "stone", "xXzZ")
     for sx in (-1, 1):
         for sz in (-1, 1):
-            qbox(g, (sx * 6.7, ty + 2.0, -2 + sz * 4.7), (0.9, 4, 0.9), "concrete", "stone", "xXzZ")
+            sbox(g, (sx * 6.7, ty + 2.0, -2 + sz * 4.7), (0.9, 4, 0.9), "concrete", "stone", "xXzZ")
     for sx in (-1, 1):  # tall slit windows on the tower sides
         with frame(g, (sx * 7, ty, -2), (0, 0, -sx), (sx, 0, 0)):
             for k in (-2.5, 0, 2.5):
                 window(g, None, rng, k, 0.8, 0.7, 2.4, 0.5, sur=0.12, sur_col="concrete", sash="charcoal", transom=0,
                        curtains=0)
-    qbox(g, (0, ty + 4.1, -2), (14.4, 0.2, 10.4), "concrete", "stone", "xXzZy")
-    g.box((0, ty + 4.3, -2), (14.4, 0.2, 10.4), "concrete", 0, "stone", taper=(15.2 / 14.4, 11.2 / 10.4))
-    qbox(g, (0, ty + 4.6, -2), (15.2, 0.4, 11.2), "concrete", "stone", "xXzZyY")
+    sbox(g, (0, ty + 4.1, -2), (14.4, 0.2, 10.4), "concrete", "stone", "xXzZy")
+    ring_moulding(g, 14.4, 10.4, ty + 4.2, prof_cove(0.4, 0.2), "concrete", cz=-2)
+    sbox(g, (0, ty + 4.6, -2), (15.2, 0.4, 11.2), "concrete", "stone", "xXzZyY")
     for sx in (-1, 1):  # radio masts
         g.tube((sx * 4.5, ty + 4.8, -5), (sx * 4.5, ty + 10.5, -5), 0.09, 0.05, "steel_dark", 0, "metal", sides=5)
         for k in range(3):
@@ -1102,13 +1693,13 @@ def wall_segment():
     Y-outriggers with barbed wire strands and a concertina coil."""
     g = Geo()
     rng = random.Random(21)
-    qbox(g, (0, 0.25, 0), (10, 0.5, 1.3), "concrete_dark", "stone", "zZY")
+    sbox(g, (0, 0.25, 0), (10, 0.5, 1.3), "concrete_dark", "stone", "zZY")
     g.box((0, 0.55, 0), (10, 0.1, 1.3), "concrete_dark", 0, "stone", taper=(1, 1.0 / 1.3))
-    qbox(g, (0, 2.8, 0), (10, 4.5, 0.9), "concrete", "stone", "zZ")
+    sbox(g, (0, 2.8, 0), (10, 4.5, 0.9), "concrete", "stone", "zZ")
     for i in range(6):
         x = -5 + i * 2
-        qbox(g, (x, 2.75, 0), (0.42, 4.5, 1.12), "concrete_light", "stone", "xXzZ")
-        qbox(g, (x, 0.75, 0), (0.52, 0.3, 1.22), "concrete_dark", "stone", "xXzZY")
+        sbox(g, (x, 2.75, 0), (0.42, 4.5, 1.12), "concrete_light", "stone", "xXzZ")
+        sbox(g, (x, 0.75, 0), (0.52, 0.3, 1.22), "concrete_dark", "stone", "xXzZY")
     for i in range(5):  # panel joints and rain streaks under the coping
         x = -4 + i * 2
         for zs in (1, -1):
@@ -1174,9 +1765,9 @@ def gate():
     rng = random.Random(31)
     for sx in (-1, 1):
         x = sx * 7
-        qbox(tw, (x, 5, 0), (3.9, 10, 3.9), "concrete_dark", "stone", "xXzZ")  # core (joints)
+        sbox(tw, (x, 5, 0), (3.9, 10, 3.9), "concrete_dark", "stone", "xXzZ")  # core (joints)
         g0 = tw
-        qbox(g0, (x, 0.4, 0), (4.4, 0.8, 4.4), "concrete_dark", "stone", "xXzZY")  # battered plinth
+        sbox(g0, (x, 0.4, 0), (4.4, 0.8, 4.4), "concrete_dark", "stone", "xXzZY")  # battered plinth
         g0.box((x, 0.95, 0), (4.4, 0.3, 4.4), "concrete_dark", 0, "stone", taper=(4.0 / 4.4, 4.0 / 4.4))
         for o, r, n, width in faces(4.0, 4.0):
             o, r, n = v3(o) + v3(x, 0, 0), v3(r), v3(n)
@@ -1186,20 +1777,20 @@ def gate():
                 ashlar(tw, width, 1.1, y1, 0.75, rng, "concrete")
                 if not inner and abs(n[2]) > 0.5:  # embrasures
                     for yy in (4.2, 7.0):
-                        qbox(tw, (2.0, yy, 0.01), (0.22, 1.0, 0.02), "black", "stone", "Z")
-                        qbox(tw, (2.0, yy - 0.58, 0.08), (0.5, 0.12, 0.16), "concrete_dark", "stone", "ZYxX")
+                        sbox(tw, (2.0, yy, 0.01), (0.22, 1.0, 0.02), "black", "stone", "Z")
+                        sbox(tw, (2.0, yy - 0.58, 0.08), (0.5, 0.12, 0.16), "concrete_dark", "stone", "ZYxX")
         # corbels, parapet band and merlons
         for o, r, n, width in faces(4.0, 4.0):
             o, r, n = v3(o) + v3(x, 0, 0), v3(r), v3(n)
             with frame(tw, o, r, n):
                 for i in range(5):
                     tw.box((0.4 + i * 0.8, 9.85, 0.15), (0.3, 0.3, 0.3), "concrete_dark", 0, "stone", taper=(1, 1.8))
-        qbox(tw, (x, 10.4, 0), (4.6, 0.8, 4.6), "concrete", "stone", "xXzZyY")
+        sbox(tw, (x, 10.4, 0), (4.6, 0.8, 4.6), "concrete", "stone", "xXzZyY")
         for o, r, n, width in faces(4.6, 4.6):
             o, r, n = v3(o) + v3(x, 0, 0), v3(r), v3(n)
             with frame(tw, o, r, n):
                 for i in range(4):
-                    qbox(tw, (0.45 + i * 1.23, 11.2, -0.2), (0.7, 0.8, 0.4), "concrete", "stone", "xXyzZ")
+                    sbox(tw, (0.45 + i * 1.23, 11.2, -0.2), (0.7, 0.8, 0.4), "concrete", "stone", "xXyzZ")
                     tw.rbox((0.45 + i * 1.23, 11.64, -0.2), (0.8, 0.08, 0.5), "concrete_dark", 0, "stone", bevel=0.02)
         # warning lamp and a floodlight on the roof
         tw.rbox((x, 7.5, 2.1), (1.3, 0.5, 0.2), "black", 0, "metal", bevel=0.04)
@@ -1212,19 +1803,19 @@ def gate():
         # guard door on the inner (Ministry) side, set in a projecting concrete portal over the plinth
         lx = 2.0 - sx * 0.9
         with frame(tw, (x + 2.0, 0, -2.0), (-1, 0, 0), (0, 0, -1)):
-            qbox(tw, (lx, 1.4, 0.13), (1.7, 2.8, 0.26), "concrete_dark", "stone", "ZxXy")
-            qbox(tw, (lx, 0.08, 0.36), (1.4, 0.16, 0.2), "concrete", "stone", "ZxXy")
+            sbox(tw, (lx, 1.4, 0.13), (1.7, 2.8, 0.26), "concrete_dark", "stone", "ZxXy")
+            sbox(tw, (lx, 0.08, 0.36), (1.4, 0.16, 0.2), "concrete", "stone", "ZxXy")
         with frame(tw, (x + 2.0, 0, -2.26), (-1, 0, 0), (0, 0, -1)):
             door(tw, lx, 1.0, 2.1, col="steel_dark", sur=0.1, sur_col="steel_dark", glass=None,
                  double=False, panels=False, frame_d=0.06)
             qbox(tw, (lx, 2.45, 0.1), (0.3, 0.14, 0.2), "black", "metal", "ZxXyY")
             qbox(tw, (lx, 2.37, 0.12), (0.22, 0.04, 0.14), "glow_window", "glow", "y")
     # lintel: ashlar front and back, soffit, emblem
-    qbox(tw, (0, 9, 0), (10, 2, 2.9), "concrete_dark", "stone", "yY")
+    sbox(tw, (0, 9, 0), (10, 2, 2.9), "concrete_dark", "stone", "yY")
     for zs in (1, -1):
         with frame(tw, (-5 * zs, 8, zs * 1.5), (zs, 0, 0), (0, 0, zs)):
             ashlar(tw, 10, 0, 2.0, 1.0, rng, "concrete", start=1)
-    qbox(tw, (0, 10.1, 0), (10.4, 0.2, 3.2), "concrete", "stone", "xXzZyY")
+    sbox(tw, (0, 10.1, 0), (10.4, 0.2, 3.2), "concrete", "stone", "xXzZyY")
     tw.rbox((0, 9, 1.6), (4.2, 1.7, 0.12), "white", 0, "stone", bevel=0.03)
     emblem(tw, (0, 9, 1.62), 0.78)
     dl, dr = Geo(), Geo()
@@ -1278,10 +1869,10 @@ def statue():
     base = Geo()
     base.rbox((0, 0.15, 0), (6.4, 0.3, 6.4), "concrete", 0, "stone", bevel=0.04)
     base.rbox((0, 0.45, 0), (5.9, 0.3, 5.9), "concrete", 0, "stone", bevel=0.04)
-    qbox(base, (0, 0.72, 0), (5.2, 0.24, 5.2), "marble", "stone", "xXzZY")
-    base.box((0, 0.92, 0), (5.2, 0.16, 5.2), "marble", 0, "stone", taper=(4.8 / 5.2, 4.8 / 5.2))
-    qbox(base, (0, 1.85, 0), (4.8, 1.9, 4.8), "marble", "stone", "xXzZ")
-    base.box((0, 2.9, 0), (4.8, 0.2, 4.8), "marble", 0, "stone", taper=(5.5 / 4.8, 5.5 / 4.8))
+    bbox(base, (0, 0.72, 0), (5.2, 0.24, 5.2), "marble", "stone", 0.04, "xXzZY")
+    ring_moulding(base, 4.8, 4.8, 0.84, prof_base(0.2, 0.2), "marble")
+    bbox(base, (0, 1.85, 0), (4.8, 1.9, 4.8), "marble", "stone", 0.05, "xXzZ")
+    ring_moulding(base, 4.8, 4.8, 2.8, prof_cornice(0.35, 0.2, 3), "marble")
     base.rbox((0, 3.12, 0), (5.6, 0.26, 5.6), "concrete", 0, "stone", bevel=0.04)
     for zs in (1, -1):  # dedication plaque and a bronze emblem
         with frame(base, (0, 0, zs * 2.4), (zs, 0, 0), (0, 0, zs)):
@@ -1310,13 +1901,13 @@ def statue():
                 (1.0, 0.172, 0.118, 0.0, 2.3), (1.17, 0.19, 0.125, 0.01, 2.4), (1.31, 0.215, 0.12, 0.005, 2.8),
                 (1.41, 0.225, 0.105, -0.01, 3.2), (1.465, 0.15, 0.085, -0.01, 2.6), (1.5, 0.07, 0.065, 0.0, 2.0)]
         for y, rx, rz, cz, p in spec:
-            rings.append(sring((0, y, cz), rx, rz, 16, p))
+            rings.append(sring((0, y, cz), rx, rz, 24, p))
         loft(fig, rings, B, "metal", smooth=True, cap0=True, colors=[B] * 8)
-        fig._oriented(sring((0, 0.381, 0), 0.268, 0.208, 16), v3(0, -1, 0), D, 0, "metal")
+        fig._oriented(sring((0, 0.381, 0), 0.268, 0.208, 24), v3(0, -1, 0), D, 0, "metal")
         # coat skirt split at the front and the hem seam
         quad(fig, [(-0.012, 0.38, 0.212), (0.012, 0.38, 0.212), (0.012, 0.98, 0.122), (-0.012, 0.98, 0.122)], D, "metal")
         # belt with buckle, cross strap
-        loft(fig, [sring((0, 0.975, 0.0), 0.178, 0.124, 16, 2.3), sring((0, 1.03, 0.0), 0.18, 0.126, 16, 2.3)], D,
+        loft(fig, [sring((0, 0.975, 0.0), 0.178, 0.124, 24, 2.3), sring((0, 1.03, 0.0), 0.18, 0.126, 24, 2.3)], D,
              "metal", smooth=True)
         fig.rbox((0, 1.0, 0.128), (0.06, 0.05, 0.02), B, 0, "metal", bevel=0.006)
         curve_tube(fig, [(-0.17, 1.0, 0.06), (-0.1, 1.15, 0.12), (0.0, 1.3, 0.128), (0.12, 1.42, 0.1)], 0.008, D,
@@ -1336,14 +1927,14 @@ def statue():
             fig.lathe((0.08 + k * 0.035, 1.25 - k * 0.005, 0.124), (0, 0.1, 1), [(0.014, 0), (0.014, 0.01)], "gold", 0,
                       "metal", sides=6)
         # turned-down collar
-        loft(fig, [sring((0, 1.46, -0.005), 0.1, 0.085, 12), sring((0, 1.535, -0.005), 0.078, 0.07, 12),
-                   sring((0, 1.5, -0.01), 0.11, 0.09, 12)], D, "metal", smooth=False)
+        loft(fig, [sring((0, 1.46, -0.005), 0.1, 0.085, 16), sring((0, 1.535, -0.005), 0.078, 0.07, 16),
+                   sring((0, 1.5, -0.01), 0.11, 0.09, 16)], D, "metal", smooth=True, crease=60)
         # neck and head
         fig.capsule((0, 1.5, 0.0), (0, 1.6, 0.01), 0.05, 0.05, B, 0, "metal", sides=8, rings=1)
         fig.sphere((0, 1.68, 0.012), (0.092, 0.112, 0.103), B, 0, "metal", rings=7, segs=10, smooth=True)
         fig.sphere((0, 1.62, 0.035), (0.075, 0.06, 0.078), B, 0, "metal", rings=4, segs=8, smooth=True)  # jaw
-        fig.box((0, 1.672, 0.112), (0.032, 0.06, 0.035), B, 0, "metal", taper=(0.6, 0.3))  # nose
-        fig.box((0, 1.712, 0.095), (0.12, 0.022, 0.03), D, 0, "metal")  # brow
+        fig.rbox((0, 1.672, 0.112), (0.032, 0.06, 0.035), B, 0, "metal", bevel=0.008, taper=(0.6, 0.3))  # nose
+        fig.rbox((0, 1.712, 0.095), (0.12, 0.022, 0.03), D, 0, "metal", bevel=0.008)  # brow
         for sx in (-1, 1):
             fig.sphere((sx * 0.094, 1.68, 0.0), (0.016, 0.032, 0.022), B, 0, "metal", rings=3, segs=6, smooth=True)
         # peaked cap: band, raised crown, visor, badge
@@ -1389,33 +1980,35 @@ def statue():
 # Fortifications and street furniture
 # ---------------------------------------------------------------------------
 
-def pillow(g, c, size, color, rot=None, mat="cloth", segs=8, rings=5, e=0.35, sag=0.0):
-    """Filled sack: a superellipsoid (rounded box) with smooth normals. size = full extents."""
-    c = v3(c)
-    hx, hy, hz = [s / 2 for s in size]
-    R = np.eye(3) if rot is None else np.array(rot)
-    f = lambda v, p: math.copysign(abs(v) ** p, v)
-    rings_pts = []
-    for i in range(rings + 1):
-        phi = -math.pi / 2 + math.pi * i / rings
-        row = []
-        for j in range(segs):
-            th = 2 * math.pi * j / segs
-            x = hx * f(math.cos(phi), e) * f(math.cos(th), e)
-            z = hz * f(math.cos(phi), e) * f(math.sin(th), e)
-            y = hy * f(math.sin(phi), e)
-            if sag and y > 0:  # the top settles in the middle
-                y -= sag * (1 - (x / hx) ** 2)
-            row.append(R @ v3(x, y, z) + c)
-        rings_pts.append(row)
-    # merge the pole rings into single points so the ends close
-    rings_pts[0] = [sum(rings_pts[0], v3(0, 0, 0)) / segs] * segs
-    rings_pts[-1] = [sum(rings_pts[-1], v3(0, 0, 0)) / segs] * segs
-    loft(g, rings_pts, color, mat, smooth=True, center=c)
+def sack(g, c, length, hgt, dep, color, rng, rot=None, mat="cloth", sides=8, tied=1):
+    """Filled sandbag lying along local x: a lofted pillow, flattened top and bottom (pressed by the
+    course above), bellied in the middle, sewn flat at one end and gathered and tied at the other
+    (tied = +1 / -1 picks the end). A gentle random sag along its length."""
+    L = length / 2
+    sag = rng.uniform(0.0, 0.025)
+    bul = rng.uniform(0.96, 1.05)
+    t = tied
+    secs = [
+        ((-L * t * 1.0, 0.01, 0.0), hgt * 0.22, dep * 0.22, 2.0),
+        ((-L * t * 0.93, 0.005, 0.0), hgt * 0.42, dep * 0.4, 2.2),
+        ((-L * t * 0.8, 0.0, 0.0), hgt * 0.47, dep * 0.47 * bul, 2.9),
+        ((0.0, -sag, 0.0), hgt * 0.5, dep * 0.5 * bul, 3.4),
+        ((L * t * 0.8, 0.0, 0.0), hgt * 0.46, dep * 0.48, 3.0),
+        ((L * t * 0.96, 0.0, 0.0), hgt * 0.36, dep * 0.44, 2.6),
+        ((L * t * 1.0, 0.0, 0.0), hgt * 0.12, dep * 0.3, 2.0),
+    ]
+    g.push(np.eye(3) if rot is None else np.array(rot), c)
+    g.loft([(v3(p_), rx, rz, pw) for p_, rx, rz, pw in secs], color, 0, mat, sides=sides, caps="flat",
+           side=(0, 1, 0), subdiv=0)
+    # the tie: a twisted tuft of sacking past the gathered end
+    e = v3(-L * t * 1.0, 0.01, 0.0)
+    g.cone(e, e + v3(-0.07 * t, 0.015, 0.0), hgt * 0.16, color, 0, mat, sides=6)
+    g.pop()
 
 
+@tessellation(0.09, 8)
 def sandbags():
-    """Curved sandbag emplacement: four courses of individual filled bags in running bond."""
+    """Curved sandbag emplacement: four courses of individual filled sacks in running bond."""
     g = Geo()
     rng = random.Random(3)
     r = 3.0
@@ -1427,12 +2020,9 @@ def sandbags():
             x, z = math.sin(a) * r, math.cos(a) * r - r
             col = "sandbag" if rng.random() < 0.6 else "sandbag_dark"
             yaw = math.degrees(a) + rng.uniform(-4, 4)
-            pillow(g, (x + rng.uniform(-0.02, 0.02), 0.13 + row * 0.245, z + rng.uniform(-0.03, 0.03)),
-                   (0.82, 0.27, 0.5), col, rot=euler_deg(rng.uniform(-3, 3), yaw, rng.uniform(-3, 3)), sag=0.03)
-            # tied end flap
-            R = euler_deg(0, yaw, 0)
-            end = v3(x, 0.13 + row * 0.245, z) + R @ v3(0.42 * (1 if i % 2 else -1), 0.02, 0)
-            g.box(end, (0.06, 0.08, 0.16), col, 0, "cloth", rot=R, taper=(0.5, 0.7))
+            R = euler_deg(rng.uniform(-3, 3), yaw, rng.uniform(-3, 3))
+            sack(g, (x + rng.uniform(-0.02, 0.02), 0.13 + row * 0.245, z + rng.uniform(-0.03, 0.03)),
+                 0.84, 0.28, 0.5, col, rng, rot=R, tied=1 if i % 2 else -1)
     write_static(os.path.join(OUT, "sandbags.glb"), g)
     collide("sandbags", ((0, 0.5, -0.4), (3.4, 1.0, 1.2)))
 
@@ -1466,22 +2056,25 @@ def barricade():
     g.rbox((-0.6, 0.55, -0.18), (1.2, 0.9, 0.05), "wood_dark", 0, "cloth", bevel=0.015, rot=euler_deg(-8, 0, 0))
     for sx in (-1, 1):
         for sy in (0.2, 0.92):
-            g.tube((-0.6 + sx * 0.5, sy, -0.2), (-0.6 + sx * 0.5, sy + 0.03, -0.75), 0.03, 0.025, "wood", 0, "cloth",
-                   sides=4)
+            beam(g, (-0.6 + sx * 0.5, sy, -0.2), (-0.6 + sx * 0.5, sy + 0.03, -0.75), 0.055, 0.055, "wood", "cloth",
+                 up=(0, 1, 0))
     # an old panelled door leaning against the planks
     R = euler_deg(14, 8, 0)
     g.rbox(v3(0.9, 0.95, 0.3), (0.8, 1.9, 0.05), "dark_green", 0, "cloth", bevel=0.015, rot=R)
     for py in (0.55, 1.35):
-        g.box(v3(0.9, 0.0, 0.3) + R @ v3(0, py, 0.03), (0.55, 0.55, 0.02), "olive_dark", 0, "cloth", rot=R)
-    g.box(v3(0.9, 0.0, 0.3) + R @ v3(0.3, 0.95, 0.04), (0.04, 0.12, 0.04), "steel", 0, "metal", rot=R)
+        g.rbox(v3(0.9, 0.0, 0.3) + R @ v3(0, py, 0.03), (0.55, 0.55, 0.02), "olive_dark", 0, "cloth", bevel=0.008,
+               rot=R)
+    g.rbox(v3(0.9, 0.0, 0.3) + R @ v3(0.3, 0.95, 0.04), (0.04, 0.12, 0.04), "steel", 0, "metal", bevel=0.01, rot=R)
     # a chair on top, a tyre at the foot
     Rc = euler_deg(0, 25, 70)
     cpos = v3(-1.05, 1.32, -0.05)
-    g.box(cpos, (0.42, 0.04, 0.42), "wood", 0, "cloth", rot=Rc)
+    g.rbox(cpos, (0.42, 0.04, 0.42), "wood", 0, "cloth", bevel=0.012, rot=Rc)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            g.box(cpos + Rc @ v3(sx * 0.18, -0.22, sz * 0.18), (0.035, 0.44, 0.035), "wood_dark", 0, "cloth", rot=Rc)
-    g.box(cpos + Rc @ v3(0, 0.25, -0.19), (0.4, 0.5, 0.03), "wood", 0, "cloth", rot=Rc)
+            p = cpos + Rc @ v3(sx * 0.18, 0.0, sz * 0.18)
+            beam(g, p, p + Rc @ v3(sx * 0.015, -0.44, sz * 0.015), 0.035, 0.035, "wood_dark", "cloth",
+                 up=Rc @ v3(0, 0, 1))
+    g.rbox(cpos + Rc @ v3(0, 0.25, -0.19), (0.4, 0.5, 0.03), "wood", 0, "cloth", bevel=0.01, rot=Rc)
     g.lathe((1.45, 0.12, -0.25), (0.15, 1, 0.1), [(0.2, -0.1), (0.3, -0.12), (0.34, -0.05), (0.34, 0.05), (0.3, 0.12),
                                                  (0.2, 0.1)], "tire", 0, "cloth", sides=10, caps=False, crease=70)
     # barbed wire draped along the top
@@ -1547,17 +2140,18 @@ def crate():
         with frame(g, o + n * -0.02, r, n):
             for k in range(4):  # vertical planks with gaps
                 col = "wood" if rng.random() < 0.7 else "wood_dark"
-                qbox(g, (0.125 + k * 0.25, h, 0.01), (0.235, 0.98, 0.02), col, "cloth", "ZxX")
+                bbox(g, (0.125 + k * 0.25, h, 0.01), (0.235, 0.98, 0.02), col, "cloth", 0.008, "ZxX")
             for y in (0.07, 0.93):  # battens
                 g.rbox((0.5, y, 0.04), (0.98, 0.12, 0.04), "wood_dark", 0, "cloth", bevel=0.008)
             beam(g, (0.12, 0.13, 0.035), (0.88, 0.87, 0.035), 0.1, 0.03, "wood_dark", "cloth", up=(0, 0, 1),
-                 faces="xXzZ")
+                 bevel=0.01)
             if n[2] > 0.5:  # stencil plate on the front
                 qbox(g, (0.5, 0.5, 0.054), (0.42, 0.18, 0.005), "black", "cloth", "Z")
                 sign_text(g, rng, 0.5, 0.5, 0.056, 0.36, 0.1, "cream", 4)
     # lid planks
     for k in range(4):
-        qbox(g, (-0.375 + k * 0.25, s + 0.01, 0), (0.235, 0.02, 0.98), "wood" if k % 2 else "wood_dark", "cloth", "YxX")
+        bbox(g, (-0.375 + k * 0.25, s + 0.01, 0), (0.235, 0.02, 0.98), "wood" if k % 2 else "wood_dark", "cloth", 0.008,
+             "YxX")
     for z in (-0.43, 0.43):
         g.rbox((0, s + 0.035, z), (1.0, 0.03, 0.12), "wood_dark", 0, "cloth", bevel=0.008)
     # steel corner brackets (L-plates on the battens)
@@ -1565,10 +2159,10 @@ def crate():
         for sy in (-1, 1):
             for sz in (-1, 1):
                 cy = 0.5 + sy * 0.5 - sy * 0.075
-                qbox(g, (sx * 0.547, cy, sz * 0.47), (0.012, 0.15, 0.15), "steel_dark", "metal", "xXyYzZ")
-                qbox(g, (sx * 0.47, cy, sz * 0.547), (0.15, 0.15, 0.012), "steel_dark", "metal", "xXyYzZ")
+                g.rbox((sx * 0.547, cy, sz * 0.47), (0.012, 0.15, 0.15), "steel_dark", 0, "metal", bevel=0.005)
+                g.rbox((sx * 0.47, cy, sz * 0.547), (0.15, 0.15, 0.012), "steel_dark", 0, "metal", bevel=0.005)
                 if sy > 0:
-                    qbox(g, (sx * 0.47, 1.056, sz * 0.47), (0.15, 0.012, 0.15), "steel_dark", "metal", "xXyYzZ")
+                    g.rbox((sx * 0.47, 1.056, sz * 0.47), (0.15, 0.012, 0.15), "steel_dark", 0, "metal", bevel=0.005)
     write_static(os.path.join(OUT, "crate.glb"), g)
     collide("crate", ((0, 0.5, 0), (1, 1, 1)))
 
@@ -1761,7 +2355,7 @@ def watchtower():
     for i in range(n):
         x = -1.8 + 3.6 * (i + 0.5) / n
         col = "wood" if rng.random() < 0.7 else "wood_dark"
-        qbox(t, (x, 7.15, 0), (3.6 / n - 0.03, 0.15, 3.6), col, "cloth", "YyxXzZ")
+        bbox(t, (x, 7.15, 0), (3.6 / n - 0.03, 0.15, 3.6), col, "cloth", 0.02, "YyxXzZ")
     qbox(t, (0, 7.12, 0), (3.6, 0.12, 3.6), "brown_dark", "cloth", "y")
     qbox(t, (0, 7.228, -0.85), (0.8, 0.01, 0.7), "wood_dark", "cloth", "Y")  # hatch
     # parapet: posts, rails and horizontal boards (low, so the sniper stays visible)
@@ -1769,10 +2363,10 @@ def watchtower():
         o, r, nn = v3(o), v3(r), v3(nn)
         with frame(t, o + v3(0, 7.225, 0), r, nn):
             for k in range(3):
-                qbox(t, (1.8, 0.12 + k * 0.2, -0.04), (3.6, 0.17, 0.05), "wood_dark" if k % 2 else "wood", "cloth",
-                     "zZyYxX")
-            qbox(t, (1.8, 0.7, -0.03), (3.7, 0.08, 0.14), "wood", "cloth", "zZyYxX")
-            qbox(t, (1.2, 0.3, 0.0), (0.12, 0.6, 0.03), "wood_dark", "cloth", "ZxX")
+                beam(t, (0.0, 0.12 + k * 0.2, -0.04), (3.6, 0.12 + k * 0.2, -0.04), 0.05, 0.17,
+                     "wood_dark" if k % 2 else "wood", up=(0, 0, 1))
+            beam(t, (-0.05, 0.7, -0.03), (3.65, 0.7, -0.03), 0.14, 0.08, "wood", up=(0, 1, 0))
+            bbox(t, (1.2, 0.3, 0.0), (0.12, 0.6, 0.03), "wood_dark", "cloth", 0.01, "ZxX")
     for sx in (-1, 1):
         for sz in (-1, 1):
             beam(t, (sx * 1.72, 7.0, sz * 1.72), (sx * 1.72, 9.75, sz * 1.72), 0.13, 0.13, "wood_dark", "cloth")
@@ -1826,23 +2420,27 @@ def booth():
     drip edge and a lamp; striped boom on a post with counterweight and a fork rest."""
     g = Geo()
     rng = random.Random(15)
-    qbox(g, (0, 0.1, 0), (2.4, 0.2, 2.4), "concrete_dark", "stone", "xXzZY")
-    qbox(g, (0, 1.4, 0), (2.2, 2.4, 2.2), "white", "stone", "xXzZ")
+    sbox(g, (0, 0.1, 0), (2.4, 0.2, 2.4), "concrete_dark", "stone", "xXzZY")
+    round_corners(g, 2.2, 2.2, 0.2, 2.6, 0.05, "white")
     for y in (0.65, 1.0):
-        qbox(g, (0, y, 0), (2.24, 0.18, 2.24), "red", "stone", "xXzZyY")
+        sbox(g, (0, y, 0), (2.24, 0.18, 2.24), "red", "stone", "xXzZyY")
     for i, (o, r, n, width) in enumerate(faces(2.2, 2.2)):
         o, r, n = v3(o), v3(r), v3(n)
-        with frame(g, o, r, n):
+        with frame(g, o, r, n), facade_holes() as holes:
             if i == 1:
                 door(g, 1.1, 0.8, 2.0, col="steel_dark", sur=0.06, sur_col="black", double=False, glass="window",
                      panels=False, frame_d=0.06)
-                continue
-            window(g, None, rng, 1.1, 1.35, 1.5, 0.85, 0.5, sur=0.06, sur_col="black", sash="black", sill=True,
-                   transom=0, curtains=0)
+            else:
+                window(g, None, rng, 1.1, 1.35, 1.5, 0.85, 0.5, sur=0.06, sur_col="black", sash="black", sill=True,
+                       transom=0, curtains=0, recess=0.12)
+            holed_wall(g, 0.05, width - 0.05, 0.2, 2.6, holes, "white")
     g.rbox((0, 2.68, 0), (2.9, 0.16, 2.9), "black", 0, "stone", bevel=0.03)
-    qbox(g, (0, 2.79, 0), (2.5, 0.08, 2.5), "charcoal", "stone", "xXzZY")
-    g.box((0.9, 2.45, 1.32), (0.2, 0.12, 0.2), "glow_window", 0, "glow", taper=(0.7, 0.7))
-    g.box((0.9, 2.53, 1.25), (0.26, 0.06, 0.34), "black", 0, "metal")
+    sbox(g, (0, 2.79, 0), (2.5, 0.08, 2.5), "charcoal", "stone", "xXzZY")
+    g.lathe((0.9, 2.39, 1.32), (0, 1, 0), [(0.0, 0.0), (0.07, 0.01), (0.1, 0.12)], "glow_window", 0, "glow", sides=10,
+            caps=False)
+    g.lathe((0.9, 2.5, 1.32), (0, 1, 0), [(0.16, 0.0), (0.15, 0.03), (0.06, 0.08), (0.0, 0.09)], "black", 0, "metal",
+            sides=10, caps=False, crease=50)
+    g.tube((0.9, 2.55, 1.15), (0.9, 2.56, 1.32), 0.02, 0.02, "black", 0, "metal", sides=6)
     # boom barrier
     g.rbox((1.4, 0.55, 1.5), (0.3, 1.1, 0.3), "black", 0, "metal", bevel=0.03)
     g.tube((1.4, 1.0, 1.32), (1.4, 1.0, 1.68), 0.07, 0.07, "steel_dark", 0, "metal", sides=8)
@@ -1851,9 +2449,9 @@ def booth():
         x0 = 1.55 + i * 0.68
         g.tube((x0, 1.0, 1.5), (x0 + 0.68, 1.0, 1.5), 0.06, 0.055, "red" if i % 2 == 0 else "white", 0, "cloth",
                sides=8, smooth=True, caps=(i == 5))
-    beam(g, (5.6, 0.0, 1.5), (5.6, 0.88, 1.5), 0.08, 0.08, "black", "metal")
+    beam(g, (5.6, 0.0, 1.5), (5.6, 0.88, 1.5), 0.08, 0.08, "black", "metal", bevel=0.015)
     for sz in (-1, 1):
-        beam(g, (5.6, 0.86, 1.5 + sz * 0.06), (5.6, 1.06, 1.5 + sz * 0.1), 0.03, 0.03, "black", "metal")
+        g.tube((5.6, 0.86, 1.5 + sz * 0.06), (5.6, 1.06, 1.5 + sz * 0.1), 0.016, 0.016, "black", 0, "metal", sides=6)
     write_static(os.path.join(OUT, "booth.glb"), g)
     collide("booth", ((0, 1.3, 0), (2.3, 2.6, 2.3)))
 
@@ -1869,18 +2467,53 @@ def hull_ring(z, yb, xb, y1, x1, yf, xf, yt, xt):
     return [v3(x, y, z) for x, y in pts]
 
 
-def wheel(g, c, side, r=0.55, w=0.36, tyre="tire", hub="army", rim_r=0.33, sides=10, flat=False):
-    """Tyre (lathe round the axle) with a stepped hub; `side` = +1 / -1 is the outward x direction."""
+def wheel(g, c, side, r=0.55, w=0.36, tyre="tire", hub="army", rim_r=0.33, sides=10, flat=False, tread=None,
+          nuts=None):
+    """Tyre round the axle with bulging sidewalls and rounded shoulders, a dished rim with a hub boss and
+    wheel nuts; `side` = +1 / -1 is the outward x direction. tread "lug": staggered off-road lugs
+    (default for big wheels), "rib": grooved road tyre."""
     ax = v3(side, 0, 0)
     c = v3(c)
     k = 0.92 if flat else 1.0
-    prof = [(rim_r, -w / 2 + 0.01), (r * 0.9, -w / 2), (r * k, -w * 0.28), (r * k, w * 0.28), (r * 0.9, w / 2),
-            (rim_r, w / 2 - 0.01)]
+    tread = tread or ("lug" if r >= 0.45 else "rib")
+    depth = min(0.035, r * 0.07) if tread == "lug" else 0.0
+    ro = r * k - depth  # carcass radius under the lugs
+    hw = w / 2
+    side_r = rim_r + (ro - rim_r) * 0.55
+    prof = [(rim_r, -hw + 0.01), (side_r, -hw - 0.005), (ro * 0.95, -hw * 0.9), (ro, -hw * 0.68)]
+    if tread == "rib":  # two circumferential grooves
+        gd = min(0.012, r * 0.04)
+        for y0 in (-0.2, 0.2):
+            prof += [(ro, (y0 - 0.06) * w), (ro - gd, (y0 - 0.04) * w), (ro - gd, (y0 + 0.04) * w),
+                     (ro, (y0 + 0.06) * w)]
+    prof += [(ro, hw * 0.68), (ro * 0.95, hw * 0.9), (side_r, hw + 0.005), (rim_r, hw - 0.01)]
     g.lathe(c, ax, prof, tyre, 0, "cloth", sides=sides, caps=False, crease=55)
-    g.lathe(c, ax, [(rim_r, w / 2 - 0.01), (rim_r * 0.45, w / 2 + 0.03), (0.0, w / 2 + 0.07)], hub, 0, "metal",
-            sides=sides, caps=False, crease=30)
+    if tread == "lug":
+        u, wv, a = basis_from_axis(ax)
+        n = max(12, int(round(2 * math.pi * r / 0.2)))
+        lw, lh = hw * 0.82, depth + 0.012
+        for row in (-1, 1):
+            for i in range(n):
+                th = 2 * math.pi * (i + (0.5 if row > 0 else 0.0)) / n
+                rad = u * math.cos(th) + wv * math.sin(th)
+                tan = np.cross(a, rad)
+                R = np.column_stack([a, rad, tan]) @ euler_deg(0, row * 18, 0)
+                cen = c + a * (row * lw * 0.52) + rad * (ro + lh / 2 - 0.012)
+                qbox(g, cen, (lw, lh, 2 * math.pi * ro / n * 0.5), tyre, "cloth", "xXYzZ", rot=R)
+    # rim: lip, dish, hub boss with a cap; a dark disc closes the inner side
+    rp = [(rim_r, hw - 0.01), (rim_r * 0.92, hw + 0.016), (rim_r * 0.8, hw - 0.02), (rim_r * 0.46, hw - 0.012),
+          (rim_r * 0.34, hw + 0.05), (0.0, hw + 0.07)]
+    g.lathe(c, ax, rp, hub, 0, "metal", sides=sides, caps=False, crease=40)
+    g.lathe(c, ax, [(rim_r, -hw + 0.01), (0.0, -hw + 0.03)], "black", 0, "metal", sides=sides, caps=False)
+    nuts = (8 if r >= 0.45 else 5) if nuts is None else nuts
+    u, wv, a = basis_from_axis(ax)
+    for i in range(nuts):
+        th = 2 * math.pi * i / nuts
+        p = c + (u * math.cos(th) + wv * math.sin(th)) * rim_r * 0.62 + a * (hw - 0.016)
+        g.tube(p, p + a * 0.035, rim_r * 0.06, rim_r * 0.05, "steel_dark", 0, "metal", sides=6, smooth=False)
 
 
+@tessellation(0.05, 24)
 def apc():
     """Eight-wheeled armoured car of the Directorate (cover / wreck / the "Iron Fist" mid-boss):
     sloped and chamfered armour plates, vision blocks, hatches, headlights, tools, exhaust, jerry cans.
@@ -1894,7 +2527,11 @@ def apc():
         hull_ring(2.25, 0.56, 0.85, 0.98, 1.13, 1.32, 1.38, 1.76, 1.04),
         hull_ring(2.92, 0.98, 0.78, 1.1, 1.02, 1.3, 1.2, 1.46, 0.92),
     ]
-    loft(g, secs, A, "metal", smooth=False, cap0=True, cap1=True)
+    # rounded armour: every plate edge gets a small fillet across the hull and a broader one along it
+    rad = [0.05, 0.09, 0.03, 0.03, 0.06, 0.05]
+    secs = [fillet_poly(s, rad + rad[::-1], 2) for s in secs]
+    secs = fillet_sections(secs, [0.0, 0.14, 0.3, 0.18, 0.0], 3)
+    loft(g, secs, A, "metal", smooth=True, crease=35, cap0=True, cap1=True)
     # wheels
     for sx in (-1, 1):
         for z in (-2.05, -0.95, 0.75, 1.85):
@@ -1945,8 +2582,9 @@ def apc():
     g.tube((-0.7, 2.0, -2.5), (-0.7, 3.8, -2.55), 0.015, 0.01, "steel_dark", 0, "metal", sides=4)
     # turret: separate node centred on x = z = 0
     t = Geo()
-    t.lathe((0, 2.28, 0), (0, 1, 0), [(0.86, 0.0), (0.86, 0.06), (0.8, 0.1), (0.62, 0.6), (0.52, 0.7), (0.0, 0.72)],
-            A, 0, "metal", sides=12, smooth=False, caps=False)
+    tp = fillet_poly([(0.86, 0.0), (0.86, 0.06), (0.8, 0.1), (0.62, 0.6), (0.52, 0.7), (0.0, 0.72)],
+                     [0, 0.02, 0.03, 0.08, 0.12, 0], 2, closed=False)
+    t.lathe((0, 2.28, 0), (0, 1, 0), [tuple(p) for p in tp], A, 0, "metal", sides=12, caps=False, crease=35)
     t.lathe((0.15, 2.96, -0.25), (0, 1, 0), [(0.36, 0), (0.36, 0.13), (0.32, 0.16), (0.3, 0.2), (0.0, 0.21)],
             "steel_dark", 0, "metal", sides=10, caps=False, crease=45)  # commander's cupola and hatch
     t.box((0.15, 3.2, -0.55), (0.1, 0.12, 0.08), "steel_dark", 0, "metal")
@@ -1986,6 +2624,7 @@ def car_ring(z, yb, xs, ysh, xsh, yt, xt):
     return [v3(x, y, z) for x, y in pts]
 
 
+@tessellation(0.045, 20)
 def car_wreck():
     """Burnt-out 1950s saloon: pontoon body with rounded wings, a glassless greenhouse with pillars,
     chrome bumpers and grille, round headlights, a missing wheel (it lists to one side)."""
@@ -2002,14 +2641,16 @@ def car_wreck():
         car_ring(1.98, 0.38, 0.86, 0.86, 0.82, 0.9, 0.58),
         car_ring(2.14, 0.45, 0.76, 0.78, 0.7, 0.8, 0.45),
     ]
-    loft(g, rings, body, "metal", smooth=True, cap0=True, cap1=True,
+    rad = [0.0, 0.04, 0.05, 0.0, 0.03, 0.09]
+    rings = [fillet_poly(r, rad + [0.0] + rad[:0:-1], 2) for r in rings]
+    loft(g, rings, body, "metal", smooth=True, cap0=True, cap1=True, crease=50,
          colors=[body, body, "brown_dark", body, body, body])
     # greenhouse: dark void (the glass is gone), roof panel and pillars in body colour
     cab = []
     for z, yb, ytop, wb, wt in ((-1.2, 0.99, 1.0, 0.8, 0.8), (-0.75, 0.99, 1.47, 0.8, 0.64),
                                 (0.3, 0.99, 1.47, 0.8, 0.64), (0.82, 0.99, 1.0, 0.8, 0.8)):
         cab.append([v3(wb, yb, z), v3(wt, ytop - 0.03, z), v3(0, ytop, z), v3(-wt, ytop - 0.03, z), v3(-wb, yb, z)])
-    loft(g, cab, "black", "metal", smooth=False, close=False)
+    loft(g, cab, "black", "metal", smooth=True, close=False, crease=40)
     roof = []
     for z, y in ((-0.82, 1.475), (-0.7, 1.5), (0.25, 1.5), (0.38, 1.475)):
         roof.append([v3(0.67, y - 0.04, z), v3(0.4, y, z), v3(0, y + 0.01, z), v3(-0.4, y, z), v3(-0.67, y - 0.04, z)])
@@ -2017,7 +2658,8 @@ def car_wreck():
     for sx in (-1, 1):  # pillars
         for a, b in (((0.8, 0.99, 0.82), (0.64, 1.45, 0.32)), ((0.8, 0.99, -0.2), (0.65, 1.47, -0.2)),
                      ((0.8, 0.99, -1.2), (0.64, 1.45, -0.74))):
-            beam(g, (sx * a[0], a[1], a[2]), (sx * b[0], b[1], b[2]), 0.09, 0.06, body, "metal", up=(sx, 0.3, 0))
+            beam(g, (sx * a[0], a[1], a[2]), (sx * b[0], b[1], b[2]), 0.09, 0.06, body, "metal", up=(sx, 0.3, 0),
+                 bevel=0.02)
     # wheel arches (dark), wheels (front left one missing, hub on the ground)
     for sx in (-1, 1):
         for z in (-1.32, 1.3):
@@ -2049,7 +2691,7 @@ def car_wreck():
         g.lathe((sx * 0.6, 0.74, 2.12), (0, 0, 1), [(0.1, 0.0), (0.0, 0.0)], "black", 0, "metal", sides=10, caps=False)
         g.rbox((sx * 0.65, 0.72, -2.14), (0.14, 0.2, 0.06), "red_dark", 0, "metal", bevel=0.02)
     # bonnet sprung open a little
-    g.box((0, 1.04, 1.35), (1.2, 0.03, 1.1), "brown_dark", 0, "metal", rot=euler_deg(-6, 0, 2))
+    g.rbox((0, 1.04, 1.35), (1.2, 0.03, 1.1), "brown_dark", 0, "metal", bevel=0.012, rot=euler_deg(-6, 0, 2))
     g.pop()
     write_static(os.path.join(OUT, "car_wreck.glb"), g)
     collide("car_wreck", ((0, 0.8, 0), (1.9, 1.6, 4.3)))
@@ -2072,7 +2714,7 @@ def rubble():
             k = rng.uniform(0.85, 1.12) if i else 1.0
             ring.append(v3(math.cos(a) * rx * k, y + (rng.uniform(-0.04, 0.05) if i else 0), math.sin(a) * rz * k))
         rings.append(ring)
-    loft(g, rings, "concrete_dark", "stone", smooth=False, cap1=True,
+    loft(g, rings, "concrete_dark", "stone", smooth=True, crease=50, cap1=True,
          colors=["concrete_dark", "asbestos_dark", "concrete_dark"])
     # broken slabs with rebar sticking out
     for k in range(3):
@@ -2093,8 +2735,9 @@ def rubble():
         rr = rng.uniform(0.2, 1.4)
         x, z = math.cos(a) * rr, math.sin(a) * rr * 0.8
         h = 0.6 * (1 - rr / 1.6)
-        rock(g, (x, h + 0.05, z), rng.uniform(0.14, 0.32), rng.choice(["concrete", "concrete_dark", "asbestos",
-                                                                       "plaster_dark"]), rng, flat=0.65)
+        rock_smooth(g, (x, h + 0.05, z), rng.uniform(0.14, 0.32), rng.choice(["concrete", "concrete_dark", "asbestos",
+                                                                              "plaster_dark"]), rng, flat=0.65,
+                    crease=32)
     # loose bricks, some still mortared in pairs
     for _ in range(16):
         a = rng.uniform(0, 2 * math.pi)
@@ -2103,9 +2746,9 @@ def rubble():
         h = max(0.04, 0.52 * (1 - rr / 1.6))
         R = euler_deg(rng.uniform(-30, 30), rng.uniform(0, 180), rng.uniform(-30, 30))
         col = rng.choice(["brick", "brick", "brick_dark"])
-        qbox(g, (x, h + 0.03, z), (0.25, 0.065, 0.12), col, "stone", rot=R)
+        bbox(g, (x, h + 0.03, z), (0.25, 0.065, 0.12), col, "stone", 0.012, rot=R)
         if rng.random() < 0.3:
-            qbox(g, v3(x, h + 0.03, z) + R @ v3(0, 0.075, 0.0), (0.25, 0.065, 0.12), col, "stone", rot=R)
+            bbox(g, v3(x, h + 0.03, z) + R @ v3(0, 0.075, 0.0), (0.25, 0.065, 0.12), col, "stone", 0.012, rot=R)
     # a twisted steel window frame
     curve_tube(g, [(-1.2, 0.05, 0.6), (-0.8, 0.3, 0.5), (-0.5, 0.32, 0.1), (-0.6, 0.6, -0.2)], 0.018, "steel_dark",
                sides=4, smooth=False)
@@ -2119,17 +2762,20 @@ def tent():
     g = Geo()
     w, d, h = 3.2, 4.0, 2.2
     wall_h = 0.55
-    zs = [-d / 2, -d / 4, 0.0, d / 4, d / 2]
-    sag = [0.0, 0.06, 0.08, 0.06, 0.0]
+    zs = [-d / 2 + d * k / 8 for k in range(9)]
     outer, inner = [], []
-    for z, s in zip(zs, sag):
-        ring = [v3(-w / 2, 0.0, z), v3(-w / 2 - 0.02, wall_h - s * 0.5, z), v3(-w / 4, (wall_h + h) / 2 - s * 1.4, z),
-                v3(0, h - s, z), v3(w / 4, (wall_h + h) / 2 - s * 1.4, z), v3(w / 2 + 0.02, wall_h - s * 0.5, z),
-                v3(w / 2, 0.0, z)]
+    for z in zs:
+        s = 0.08 * math.sin(math.pi * (z / d + 0.5)) ** 0.7  # canvas sags between the poles
+        drape = 0.015 + s * 0.6  # and between eave and ridge
+        half = [v3(-w / 2, 0.0, z), v3(-w / 2 - 0.035, wall_h * 0.5, z), v3(-w / 2 - 0.02, wall_h - s * 0.5, z)]
+        for u in (0.25, 0.5, 0.75):
+            half.append(v3(-w / 2 * (1 - u), wall_h + (h - wall_h) * u - s * (0.5 + 0.9 * u) - drape * math.sin(
+                math.pi * u), z))
+        ring = half + [v3(0, h - s, z)] + [v3(-p[0], p[1], p[2]) for p in reversed(half)]
         outer.append(ring)
-    loft(g, outer, "olive", "cloth", smooth=False, close=False, flip=True,
-         colors=["olive", "olive_dark", "olive", "olive_dark"])
-    loft(g, outer, "olive_dark", "cloth", smooth=False, close=False)
+    loft(g, outer, "olive", "cloth", smooth=True, close=False, flip=True,
+         colors=["olive", "olive", "olive_dark", "olive_dark"] * 2)
+    loft(g, outer, "olive_dark", "cloth", smooth=True, close=False)
     # back wall (both sides) and the front gable around the door opening
     back = outer[0]
     for side in (1, -1):
@@ -2137,16 +2783,15 @@ def tent():
     fr = outer[-1]
     for sx in (-1, 1):
         door_x = 0.35
-        pts = [v3(sx * w / 2, 0, d / 2), v3(sx * w / 2 + sx * 0.02, wall_h, d / 2), v3(sx * w / 4, (wall_h + h) / 2,
-                                                                                      d / 2),
-               v3(sx * door_x, h - 0.35, d / 2), v3(sx * door_x, 0, d / 2)]
+        pts = [p for p in (fr if sx < 0 else fr[::-1]) if p[0] * sx > door_x + 0.02]
+        pts += [v3(sx * door_x, h - 0.35, d / 2), v3(sx * door_x, 0, d / 2)]
         g._oriented(pts, v3(0, 0, 1), "olive", 0, "cloth")
         g._oriented(pts, v3(0, 0, -1), "olive_dark", 0, "cloth")
         # rolled flap tied at the door side
         g.capsule((sx * (door_x + 0.08), 0.15, d / 2 + 0.06), (sx * (door_x + 0.03), h - 0.4, d / 2 + 0.06), 0.07,
                   0.05, "olive_dark", 0, "cloth", sides=6, rings=1)
         g.tube((sx * (door_x + 0.04), 1.2, d / 2 + 0.12), (sx * (door_x + 0.12), 1.2, d / 2 + 0.12), 0.015, 0.015,
-               "rope", 0, "cloth", sides=3)
+               "rope", 0, "cloth", sides=6)
     g._oriented([v3(-door_x, h - 0.35, d / 2), v3(door_x, h - 0.35, d / 2), v3(0, h, d / 2)], v3(0, 0, 1), "olive", 0,
                 "cloth")
     g._oriented([v3(-door_x, h - 0.35, d / 2), v3(door_x, h - 0.35, d / 2), v3(0, h, d / 2)], v3(0, 0, -1),
@@ -2158,7 +2803,7 @@ def tent():
     for z in (-d / 2 - 0.04, d / 2 + 0.04):
         g.tube((0, 0, z), (0, h + 0.28, z), 0.04, 0.035, "wood_dark", 0, "cloth", sides=6)
         g.sphere((0, h + 0.3, z), 0.05, "wood_dark", 0, "cloth", rings=3, segs=6)
-    g.tube((0, h + 0.03, -d / 2 - 0.1), (0, h + 0.03, d / 2 + 0.1), 0.035, 0.035, "wood_dark", 0, "cloth", sides=5)
+    g.tube((0, h + 0.03, -d / 2 - 0.1), (0, h + 0.03, d / 2 + 0.1), 0.035, 0.035, "wood_dark", 0, "cloth", sides=6)
     # guy ropes and pegs
     ropes = [((0, h + 0.25, d / 2 + 0.04), (0.0, 0, d / 2 + 1.5)), ((0, h + 0.25, -d / 2 - 0.04), (0, 0, -d / 2 - 1.5))]
     for z in (-d / 2 + 0.2, 0.0, d / 2 - 0.2):
@@ -2167,7 +2812,8 @@ def tent():
     for a, b in ropes:
         a, b = v3(a), v3(b)
         g.tube(a, b + v3(0, 0.08, 0), 0.01, 0.01, "rope", 0, "cloth", sides=3, caps=False)
-        g.box(b + v3(0, 0.08, 0), (0.04, 0.2, 0.04), "wood", 0, "cloth", rot=rot_between((0, 1, 0), a - b))
+        g.rbox(b + v3(0, 0.08, 0), (0.04, 0.2, 0.04), "wood", 0, "cloth", bevel=0.008,
+               rot=rot_between((0, 1, 0), a - b))
     write_static(os.path.join(OUT, "tent.glb"), g)
     collide("tent", ((0, 1.0, 0), (w, 2.0, d)))
 
@@ -2180,8 +2826,8 @@ def campfire():
     for i in range(11):
         a = 2 * math.pi * i / 11 + rng.uniform(-0.1, 0.1)
         rr = 0.55 + rng.uniform(-0.03, 0.05)
-        rock(g, (math.cos(a) * rr, 0.07, math.sin(a) * rr), rng.uniform(0.11, 0.16),
-             rng.choice(["concrete_dark", "grey", "concrete", "charcoal"]), rng, flat=0.7)
+        rock_smooth(g, (math.cos(a) * rr, 0.07, math.sin(a) * rr), rng.uniform(0.11, 0.16),
+                    rng.choice(["concrete_dark", "grey", "concrete", "charcoal"]), rng, flat=0.7)
     g.lathe((0, 0.0, 0), (0, 1, 0), [(0.48, 0.0), (0.4, 0.03), (0.2, 0.05), (0.0, 0.055)], "charcoal", 0, "stone",
             sides=10, caps=False, colors=["charcoal", "black", "black"])
     for _ in range(7):  # embers
@@ -2208,7 +2854,7 @@ def campfire():
     for i in range(3):
         a = 2 * math.pi * i / 3 + 0.5
         foot = v3(math.cos(a) * 0.62, 0.0, math.sin(a) * 0.62)
-        g.tube(foot, top + (top - foot) * 0.08, 0.025, 0.02, "wood_dark", 0, "cloth", sides=5)
+        g.tube(foot, top + (top - foot) * 0.08, 0.025, 0.02, "wood_dark", 0, "cloth", sides=6)
     g.tube(top, top - v3(0, 0.45, 0), 0.006, 0.006, "iron", 0, "metal", sides=3)
     g.lathe(top - v3(0, 0.75, 0), (0, 1, 0), [(0.0, 0.0), (0.12, 0.01), (0.16, 0.08), (0.16, 0.22), (0.17, 0.23),
                                               (0.14, 0.23), (0.14, 0.12)], "iron", 0, "metal", sides=10, caps=False,
@@ -2221,17 +2867,18 @@ def campfire():
     collide("campfire", ((0, 0.2, 0), (1.3, 0.4, 1.3)))
 
 
+@tessellation(0.1, 12)
 def tree_dead():
     """Dead tree: flared trunk with roots and recursively forking, tapering branches."""
     g = Geo()
     rng = random.Random(8)
-    col = "wood_dark"
+    col = "brown_dark"  # weathered bark (rough, not metallic)
     # roots
     for i in range(5):
         a = 2 * math.pi * i / 5 + rng.uniform(-0.3, 0.3)
         L = rng.uniform(0.5, 0.8)
         curve_tube(g, [(math.cos(a) * 0.1, 0.35, math.sin(a) * 0.1), (math.cos(a) * L * 0.5, 0.12, math.sin(a) * L * 0.5),
-                       (math.cos(a) * L, -0.03, math.sin(a) * L)], 0.11, col, sides=5, r_end=0.03)
+                       (math.cos(a) * L, -0.03, math.sin(a) * L)], 0.11, col, "cloth", sides=6, r_end=0.03)
 
     def branch(p0, d, L, r, depth):
         d = normalize(d)
@@ -2242,7 +2889,7 @@ def tree_dead():
             p = p + d * L / 3
             pts.append(p)
         r_end = r * 0.62
-        curve_tube(g, pts, r, col, sides=6 if depth < 2 else 4, r_end=r_end)
+        curve_tube(g, pts, r, col, "cloth", sides=6, r_end=r_end if depth < 3 else r * 0.2, max_turn=20.0)
         if depth >= 3:
             return
         n = 2 if depth > 0 else 3
@@ -2258,10 +2905,18 @@ def tree_dead():
             branch(start, nd, L * rng.uniform(0.55, 0.75), r_end * rng.uniform(0.75, 0.95), depth + 1)
 
     branch((0, 0, 0), (0.05, 1, 0.0), 3.0, 0.22, 0)
+    # flared, buttressed foot of the trunk
+    foot = []
+    for y, r in ((-0.04, 0.34), (0.12, 0.29), (0.3, 0.245), (0.5, 0.225)):
+        foot.append([v3(math.cos(a) * r * (1 + 0.16 * math.cos(5 * a + 0.4) * (0.5 - y) * 2), y,
+                        math.sin(a) * r * (1 + 0.16 * math.cos(5 * a + 0.4) * (0.5 - y) * 2))
+                     for a in (2 * math.pi * i / 15 for i in range(15))])
+    loft(g, foot, col, "cloth", smooth=True)
     write_static(os.path.join(OUT, "tree_dead.glb"), g)
     collide("tree_dead", ((0, 1.5, 0), (0.5, 3, 0.5)))
 
 
+@tessellation(0.09, 32)
 def fountain():
     """Plaza fountain: a moulded round basin with stagnant water, a baluster pedestal carrying a fluted
     upper bowl and a bronze finial."""
@@ -2269,24 +2924,32 @@ def fountain():
     # outer basin: plinth, wall, rolled coping, inner wall down to the water
     g.lathe((0, 0, 0), (0, 1, 0), [(5.05, 0.0), (5.05, 0.1), (4.95, 0.16), (4.95, 0.58), (5.12, 0.64), (5.14, 0.74),
                                    (5.04, 0.82), (4.62, 0.84), (4.52, 0.78), (4.5, 0.55)], "concrete", 0, "stone",
-            sides=28, caps=False, crease=40,
+            sides=64, caps=False, crease=40,
             colors=["concrete_dark", "concrete_dark", "concrete", "concrete", "concrete_light", "concrete_light",
                     "concrete_light", "concrete", "dark_green"])
-    g.lathe((0, 0, 0), (0, 1, 0), [(4.5, 0.55), (0.0, 0.55)], "dark_green", 0, "metal", sides=28, caps=False)
+    g.lathe((0, 0, 0), (0, 1, 0), [(4.5, 0.55), (0.0, 0.55)], "dark_green", 0, "metal", sides=64, caps=False)
     # pedestal
-    g.lathe((0, 0.55, 0), (0, 1, 0), [(0.75, 0.0), (0.75, 0.22), (0.55, 0.3), (0.45, 0.65), (0.58, 1.0), (0.42, 1.38),
-                                      (0.5, 1.5), (0.36, 1.65)], "concrete", 0, "stone", sides=14, caps=False,
+    ped = fillet_poly([(0.75, 0.0), (0.75, 0.22), (0.55, 0.3), (0.45, 0.65), (0.58, 1.0), (0.42, 1.38), (0.5, 1.5),
+                       (0.36, 1.65)], [0, 0.04, 0.05, 0.25, 0.25, 0.1, 0.04, 0], 2, closed=False)
+    g.lathe((0, 0.55, 0), (0, 1, 0), [tuple(p) for p in ped], "concrete", 0, "stone", sides=32, caps=False,
             crease=45)
     # upper bowl (underside with flutes suggested by facets, rim, inner wall, water)
-    g.lathe((0, 2.2, 0), (0, 1, 0), [(0.36, 0.0), (1.1, 0.08), (1.7, 0.28), (1.86, 0.38), (1.84, 0.46), (1.7, 0.47),
-                                     (1.62, 0.42), (1.6, 0.34)], "concrete_light", 0, "stone", sides=18, caps=False,
-            smooth=False)
-    g.lathe((0, 2.54, 0), (0, 1, 0), [(1.6, 0.0), (0.0, 0.0)], "dark_green", 0, "metal", sides=18, caps=False)
+    bowl = fillet_poly([(0.36, 0.0), (1.1, 0.08), (1.7, 0.28), (1.86, 0.38), (1.84, 0.46), (1.7, 0.47), (1.62, 0.42),
+                        (1.6, 0.34)], [0, 0.3, 0.2, 0.05, 0.04, 0.04, 0.03, 0], 2, closed=False)
+    g.lathe((0, 2.2, 0), (0, 1, 0), [tuple(p) for p in bowl], "concrete_light", 0, "stone", sides=48, caps=False,
+            crease=50)
+    g.lathe((0, 2.12, 0), (0, 1, 0), [(0.36, 0.0), (0.46, 0.02), (0.48, 0.07), (0.42, 0.12), (0.36, 0.12)],
+            "concrete", 0, "stone", sides=32, caps=False, crease=60)  # astragal under the bowl
+    g.lathe((0, 2.54, 0), (0, 1, 0), [(1.6, 0.0), (0.0, 0.0)], "dark_green", 0, "metal", sides=48, caps=False)
     # finial: small bowl and a bronze pine cone spout
     g.lathe((0, 2.54, 0), (0, 1, 0), [(0.2, 0.0), (0.16, 0.3), (0.42, 0.42), (0.46, 0.48), (0.38, 0.5), (0.2, 0.46),
                                       (0.0, 0.46)], "concrete", 0, "stone", sides=12, caps=False, crease=40)
-    g.lathe((0, 3.0, 0), (0, 1, 0), [(0.12, 0.0), (0.16, 0.12), (0.14, 0.3), (0.06, 0.48), (0.0, 0.55)],
-            "bronze_dark", 0, "metal", sides=8, caps=False, smooth=False)
+    cone = [(0.12, 0.0), (0.155, 0.07)]  # pine cone: tiers of overlapping scales
+    for k, r in enumerate((0.165, 0.16, 0.14, 0.11, 0.075)):
+        y = 0.1 + k * 0.085
+        cone += [(r, y), (r * 0.8, y + 0.02)]
+    cone += [(0.0, 0.55)]
+    g.lathe((0, 3.0, 0), (0, 1, 0), cone, "bronze_dark", 0, "metal", sides=12, caps=False, crease=40)
     # small spouts round the pedestal
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
@@ -2297,29 +2960,32 @@ def fountain():
     collide("fountain", ((0, 0.7, 0), (9.0, 1.4, 9.0)))
 
 
+@tessellation(0.04, 12)
 def bench():
     """Park bench: cast-iron side frames with scrolled arms, slatted seat and back."""
     g = Geo()
     C = "black"
     for sx in (-0.78, 0.78):
-        beam(g, (sx, 0.0, 0.22), (sx, 0.42, 0.2), 0.05, 0.05, C, "metal", up=(0, 0, 1))  # front leg
-        curve_tube(g, [(sx, 0.0, -0.3), (sx, 0.25, -0.24), (sx, 0.42, -0.2), (sx, 0.62, -0.27), (sx, 0.88, -0.34)],
-                   0.025, C, sides=4, smooth=False)  # rear leg and back support
-        beam(g, (sx, 0.4, 0.24), (sx, 0.4, -0.22), 0.05, 0.04, C, "metal", up=(0, 1, 0))  # seat rail
+        curve_tube(g, [(sx, 0.02, 0.25), (sx, 0.2, 0.21), (sx, 0.42, 0.2)], 0.026, C, sides=6,
+                   r_end=0.022)  # cabriole front leg
+        curve_tube(g, [(sx, 0.02, -0.31), (sx, 0.25, -0.24), (sx, 0.42, -0.2), (sx, 0.62, -0.27), (sx, 0.88, -0.34)],
+                   0.025, C, sides=6, r_end=0.02)  # rear leg and back support
+        bbox(g, (sx, 0.4, 0.01), (0.04, 0.05, 0.47), C, "metal", 0.012)  # seat rail
         curve_tube(g, [(sx, 0.4, 0.2), (sx, 0.62, 0.22), (sx, 0.66, 0.1), (sx, 0.64, -0.12), (sx, 0.62, -0.26)], 0.02,
-                   C, sides=4, smooth=False)  # arm rest
-        curve_tube(g, [(sx, 0.62, 0.22), (sx, 0.58, 0.28), (sx, 0.53, 0.24), (sx, 0.56, 0.2)], 0.015, C, sides=4,
-                   smooth=False)  # scroll
-        g.rbox((sx, 0.015, 0.22), (0.1, 0.03, 0.12), C, 0, "metal", bevel=0.01)
-        g.rbox((sx, 0.015, -0.3), (0.1, 0.03, 0.12), C, 0, "metal", bevel=0.01)
-    beam(g, (-0.78, 0.15, 0.0), (0.78, 0.15, 0.0), 0.03, 0.03, C, "metal", up=(0, 1, 0))  # stretcher
+                   C, sides=6)  # arm rest
+        curve_tube(g, [(sx, 0.62, 0.22), (sx, 0.58, 0.28), (sx, 0.53, 0.24), (sx, 0.56, 0.2)], 0.015, C, sides=6,
+                   max_turn=25.0)  # scroll
+        for z in (0.25, -0.31):  # round feet
+            g.lathe((sx, 0.0, z), (0, 1, 0), [(0.05, 0.0), (0.05, 0.015), (0.03, 0.035), (0.0, 0.04)], C, 0, "metal",
+                    sides=8, caps=False, crease=60)
+    curve_tube(g, [(-0.78, 0.15, 0.0), (0.78, 0.15, 0.0)], 0.015, C, sides=6)  # stretcher
     for k in range(4):  # seat slats
         z = 0.2 - k * 0.13
-        g.rbox((0, 0.44, z), (1.8, 0.035, 0.1), "wood", 0, "cloth", bevel=0.01)
+        g.rbox((0, 0.44, z), (1.8, 0.035, 0.1), "wood", 0, "cloth", bevel=0.014)
     for k in range(3):  # back slats
         y = 0.56 + k * 0.12
         z = -0.24 - (y - 0.5) * 0.3
-        g.rbox((0, y, z), (1.8, 0.1, 0.03), "wood", 0, "cloth", bevel=0.01, rot=euler_deg(-17, 0, 0))
+        g.rbox((0, y, z), (1.8, 0.1, 0.03), "wood", 0, "cloth", bevel=0.012, rot=euler_deg(-17, 0, 0))
     write_static(os.path.join(OUT, "bench.glb"), g)
     collide("bench", ((0, 0.4, 0), (1.8, 0.8, 0.6)))
 
@@ -2468,13 +3134,36 @@ def ring_railing(g, c, r, h=1.05, col="yellow", posts=16):
 def grime(g, rng, x0, x1, y0, y1, n, cols=("brick_dark",), z=0.006, w=(0.4, 1.5), h=(0.6, 2.4), top=False,
           mat="stone"):
     """Tapered streaks / patches of darker colours on a wall frame (x right, y up, surface at z=0)."""
+    draw_grime(g, grime_items(rng, x0, x1, y0, y1, n, cols, w, h, top), z, mat)
+
+
+def grime_items(rng, x0, x1, y0, y1, n, cols=("brick_dark",), w=(0.4, 1.5), h=(0.6, 2.4), top=False):
+    """The random streaks of grime(), drawn later with draw_grime() (after the windows cut their holes)."""
+    out = []
     for _ in range(n):
         ww, hh = rng.uniform(*w), rng.uniform(*h)
         x = rng.uniform(x0 + ww / 2, x1 - ww / 2)
         y = y1 - hh if top else rng.uniform(y0, max(y0, y1 - hh))
         k = rng.uniform(0.15, 0.6) if top else rng.uniform(0.7, 1.0)
+        out.append((x, y, ww, hh, k, rng.choice(cols), top))
+    return out
+
+
+def draw_grime(g, items, z=0.006, mat="stone"):
+    for x, y, ww, hh, k, col, top in items:
+        if _HOLES:  # recessed windows: a streak stops above the opening it runs into, a patch is left out
+            hit = [hy1 for hx0, hy0, hx1, hy1 in _HOLES if hx0 < x + ww / 2 and hx1 > x - ww / 2 and
+                   hy0 < y + hh and hy1 > y]
+            if hit and not top:
+                continue
+            if hit:
+                yn = max(hit) + 0.03
+                if y + hh - yn < 0.12:
+                    continue
+                k = k + (1 - k) * (yn - y) / hh
+                hh, y = y + hh - yn, yn
         quad(g, [(x - ww * k / 2, y, z), (x + ww * k / 2, y, z), (x + ww / 2, y + hh, z), (x - ww / 2, y + hh, z)],
-             rng.choice(cols), mat)
+             col, mat)
 
 
 def steel_window(g, dark, rng, x, yb, w, h, lit, bar="steel_dark", sill_col="concrete_dark", pane=0.6, broken=0.06,
@@ -2516,11 +3205,12 @@ def steel_window(g, dark, rng, x, yb, w, h, lit, bar="steel_dark", sill_col="con
         quad(g, [(x0, y1, 0.035), (x1, y1, 0.035), (x1, y1 - k * math.cos(a), 0.035 + k * math.sin(a)),
                  (x0, y1 - k * math.cos(a), 0.035 + k * math.sin(a))], "window", "metal", double=True)
         quad(g, [(x0, y1 - k, 0.013), (x1, y1 - k, 0.013), (x1, y1, 0.013), (x0, y1, 0.013)], "black", "stone")
-    qbox(g, (x, yb - 0.07, 0.09), (w + 0.34, 0.12, 0.18), sill_col, "stone", "ZYyxX")
+    sbox(g, (x, yb - 0.07, 0.09), (w + 0.34, 0.12, 0.18), sill_col, "stone", "ZYyxX")
     if lintel:
-        qbox(g, (x, yb + h + 0.14, 0.04), (w + 0.5, 0.24, 0.08), sill_col, "stone", "ZYyxX")
+        sbox(g, (x, yb + h + 0.14, 0.04), (w + 0.5, 0.24, 0.08), sill_col, "stone", "ZYyxX")
 
 
+@tessellation(0.035, 12)
 def wall_lamp(g, x, y, reach=0.55, shade="dark_green", lit=True):
     """Enamelled industrial lamp on a gooseneck arm, in a wall frame (surface at z=0)."""
     curve_tube(g, [(x, y - 0.3, 0.03), (x, y - 0.02, 0.05), (x, y + 0.1, reach * 0.45), (x, y + 0.02, reach)], 0.022,
@@ -2603,6 +3293,7 @@ def sheet_rows(g, p0, p1, p2, rows, cols_cycle, rng, lift=0.035, patch_cols=(), 
 # Foundry district
 # ---------------------------------------------------------------------------
 
+@tessellation(0.06, 16)
 def factory_hall():
     """Foundry hall, 30 x 18 m: brick infill in an exposed steel frame on a concrete plinth, industrial steel
     windows in a low row and a high band, a big two-leaf sliding door on a top track at the front, a sawtooth
@@ -2829,15 +3520,15 @@ def smokestack():
         with frame(g, o + v3(0, 0.6, 0), r, n):
             g.push(R, (0, 0, 0))
             for y0, y1 in ((0.2, 0.3), (3.65, 3.75)):
-                qbox(g, (width / 2, (y0 + y1) / 2, 0.03), (width - 0.6, y1 - y0, 0.06), "brick", "stone", "ZyY")
+                sbox(g, (width / 2, (y0 + y1) / 2, 0.03), (width - 0.6, y1 - y0, 0.06), "brick", "stone", "ZyY")
             for xx in (0.3, width - 0.3):
-                qbox(g, (xx, 1.98, 0.03), (0.1, 3.55, 0.06), "brick", "stone", "ZxX")
+                sbox(g, (xx, 1.98, 0.03), (0.1, 3.55, 0.06), "brick", "stone", "ZxX")
             g.pop()
-    qbox(g, (0, 4.72, 0), (3.3, 0.24, 3.3), "brick", "stone", "xXzZy")
+    sbox(g, (0, 4.72, 0), (3.3, 0.24, 3.3), "brick", "stone", "xXzZy")
     g.box((0, 4.94, 0), (3.3, 0.2, 3.3), "brick", 0, "stone", taper=(2.75 / 3.3, 2.75 / 3.3))
     # cleaning door in an arched recess
     with frame(g, (0, 0, 1.58), (1, 0, 0), (0, 0, 1)):
-        qbox(g, (0, 1.45, 0.02), (1.3, 1.7, 0.04), "concrete", "stone", "ZxXY")
+        sbox(g, (0, 1.45, 0.02), (1.3, 1.7, 0.04), "concrete", "stone", "ZxXY")
         g.rbox((0, 1.35, 0.08), (0.9, 1.3, 0.08), "rust", 0, "metal", bevel=0.02)
         for yy in (0.95, 1.75):
             qbox(g, (0.0, yy, 0.13), (0.8, 0.08, 0.03), "iron", "metal")
@@ -3327,6 +4018,7 @@ def deck_ring(g, c, r0, r1, t, a0=0.0, a1=360.0, segs=28, col="steel_dark", gaps
     return runs
 
 
+@tessellation(0.08, 20)
 def blast_furnace():
     """The foundry's blast furnace (~26 m to the bleeder stack, within 14 x 14 m): a riveted round shell
     (hearth with cooling hoops, bosh, mantle ring on columns, tapering stack, top cone), a bustle pipe with
@@ -3342,7 +4034,7 @@ def blast_furnace():
     # --- cast floor: round base and the front platform (sand on top), ladder up the right side
     g.lathe((0, 0, 0), (0, 1, 0), [(4.8, 0.0), (4.8, yc), (3.0, yc)], "concrete", 0, "stone", sides=24, caps=False,
             colors=["concrete", "sandbag_dark"])
-    qbox(g, (0, yc / 2, 2.5), (10.4, yc, 5.0), "concrete", "stone", "xXZ")
+    sbox(g, (0, yc / 2, 2.5), (10.4, yc, 5.0), "concrete", "stone", "xXZ")
     quad(g, [(-5.2, yc + 0.005, 5.0), (5.2, yc + 0.005, 5.0), (5.2, yc + 0.005, 0.0), (-5.2, yc + 0.005, 0.0)],
          "sandbag_dark", "stone")
     for k in range(4):  # damp / burnt patches in the sand
@@ -3494,7 +4186,7 @@ def blast_furnace():
         a = math.radians(45 + 90 * k)
         p = DC + v3(math.cos(a) * 1.55, 0, math.sin(a) * 1.55)
         ibeam(g, p, p + v3(0, 7.15, 0), 0.26, 0.24, 0.02, 0.012, "gunmetal", v3(math.cos(a), 0, math.sin(a)))
-        qbox(g, p + v3(0, 0.15, 0), (0.6, 0.3, 0.6), "concrete", "stone", "YxXzZ")
+        sbox(g, p + v3(0, 0.15, 0), (0.6, 0.3, 0.6), "concrete", "stone", "YxXzZ")
     g.box(DC + v3(0, 3.35, 0), (0.6, 0.5, 0.6), "black", 0, "metal")
     handwheel(g, DC + v3(0.45, 3.35, 0), (1, 0, 0), 0.22, "red_dark")
     pipe_run(g, [DC + v3(0, 9.6, 1.45), DC + v3(0, 9.6, 2.0), DC + v3(0, 0.5, 2.0)], 0.38, "iron", bend=0.8,
@@ -3533,7 +4225,7 @@ def blast_furnace():
         top = Pm + s * sg * hw + nb * 1.0
         foot = v3(top[0], 0.0, top[2]) + nb * v3(1, 0, 1) * 0.6
         ibeam(g, foot, top, 0.24, 0.22, 0.02, 0.012, "gunmetal", s)
-        qbox(g, foot + v3(0, 0.15, 0), (0.6, 0.3, 0.6), "concrete", "stone", "YxXzZ")
+        sbox(g, foot + v3(0, 0.15, 0), (0.6, 0.3, 0.6), "concrete", "stone", "YxXzZ")
     f0 = v3(Pm[0], 0, Pm[2]) + nb * v3(1, 0, 1) * 0.6
     for y0, y1 in ((0.6, 4.5), (4.5, 8.4)):
         for sg in (-1, 1):
@@ -3566,7 +4258,7 @@ def blast_furnace():
     for sx in (-1, 1):
         ibeam(g, (sx * 5.2, yc, 3.8), (sx * 5.2, 7.05, 3.8), 0.26, 0.24, 0.02, 0.012, "gunmetal", (1, 0, 0))
         ibeam(g, (sx * 5.2, 0.0, 6.65), (sx * 5.2, 6.0, 6.65), 0.26, 0.24, 0.02, 0.012, "gunmetal", (1, 0, 0))
-        qbox(g, (sx * 5.2, 0.15, 6.65), (0.6, 0.3, 0.6), "concrete", "stone", "YxXzZ")
+        sbox(g, (sx * 5.2, 0.15, 6.65), (0.6, 0.3, 0.6), "concrete", "stone", "YxXzZ")
         g._oriented([v3(sx * 5.33, 4.4, 3.6), v3(sx * 5.33, 4.4, 6.8), v3(sx * 5.33, 5.95, 6.8), v3(sx * 5.33, 7.0, 3.6)],
                     v3(sx, 0, 0), "iron", 0, "metal")
         g._oriented([v3(sx * 5.32, 4.4, 3.6), v3(sx * 5.32, 4.4, 6.8), v3(sx * 5.32, 5.95, 6.8), v3(sx * 5.32, 7.0, 3.6)],
@@ -3590,7 +4282,7 @@ def blast_furnace():
     qbox(g, (0, 3.0, 3.12), (1.0, 1.0, 0.3), "black", "metal", "ZxXyY")
     qbox(g, (0, 3.0, 3.28), (0.42, 0.42, 0.04), "charcoal", "metal", "ZxXyY")
     for sx in (-1, 1):
-        qbox(g, (sx * 0.32, yc + 0.08, 4.1), (0.16, 0.16, 1.9), "brick_dark", "stone", "YxXZ")
+        sbox(g, (sx * 0.32, yc + 0.08, 4.1), (0.16, 0.16, 1.9), "brick_dark", "stone", "YxXZ")
     beam(g, (0, yc + 0.02, 4.95), (0, yc - 0.18, 5.5), 0.6, 0.12, "iron", "metal", up=(0, 1, 0))
     for sx in (-1, 1):
         beam(g, (sx * 0.3, yc + 0.1, 4.95), (sx * 0.3, yc - 0.1, 5.5), 0.06, 0.18, "iron", "metal", up=(0, 1, 0))
@@ -3601,7 +4293,7 @@ def blast_furnace():
     for sx in (-1, 1):
         g.tube(LC + v3(sx * 0.95, 1.45, 0), LC + v3(sx * 1.2, 1.45, 0), 0.12, 0.12, "black", 0, "metal", sides=8)
     for dz in (-0.55, 0.55):
-        qbox(g, LC + v3(0, 0.13, dz), (1.6, 0.26, 0.35), "concrete_dark", "stone", "YxXzZ")
+        sbox(g, LC + v3(0, 0.13, dz), (1.6, 0.26, 0.35), "concrete_dark", "stone", "YxXzZ")
     a = math.radians(55)
     ns = v3(math.cos(a), 0, math.sin(a))
     qbox(g, ns * 3.1 + v3(0, 3.0, 0), (0.6, 0.6, 0.6), "black", "metal", rot=euler_deg(0, -55 + 90, 0))
@@ -3678,18 +4370,27 @@ def barred_window(g, dark, rng, x, yb, w, h, lit=0.0, bars=None, sur_col="concre
     lit) set back behind vertical bars and a flat cross bar, a deep concrete surround, a sill and maybe a
     rust streak running down from the bars."""
     tgt, col, mat = pane_target(g, dark, rng, lit)
-    tgt.poly([v3(x - w / 2, yb, 0.008), v3(x + w / 2, yb, 0.008), v3(x + w / 2, yb + h, 0.008),
-              v3(x - w / 2, yb + h, 0.008)], col, 0, mat)
+    rev = 0.2 if _HOLES is not None else 0.0
+    if rev:  # set back into the wall (see facade_holes): register the hole, line it with reveals
+        _HOLES.append((x - w / 2, yb, x + w / 2, yb + h))
+        sweep(g, opening(x, yb, w, h), [(0.0, 0.0), (0.0, -rev)], sur_col, "stone", axis=(0, 0, 1), closed=True,
+              caps=False)
+    tgt.poly([v3(x - w / 2, yb, 0.008 - rev), v3(x + w / 2, yb, 0.008 - rev), v3(x + w / 2, yb + h, 0.008 - rev),
+              v3(x - w / 2, yb + h, 0.008 - rev)], col, 0, mat)
     nb = bars or max(2, int(round(w / 0.15)) - 1)
     for i in range(nb):
         bx = x - w / 2 + w * (i + 1) / (nb + 1)
-        qbox(g, (bx, yb + h / 2, depth * 0.45), (0.032, h, 0.032), bar_col, "metal", "ZxX")
+        g.tube((bx, yb, depth * 0.45), (bx, yb + h, depth * 0.45), 0.017, 0.017, bar_col, 0, "metal", sides=6,
+               caps=False)
     qbox(g, (x, yb + h * 0.55, depth * 0.45 + 0.025), (w, 0.045, 0.014), bar_col, "metal", "ZyY")
-    qbox(g, (x, yb + h + sur / 2, depth / 2), (w + 2 * sur, sur, depth), sur_col, "stone", "ZyYxX")
-    for sx in (-1, 1):
-        qbox(g, (x + sx * (w / 2 + sur / 2), yb + h / 2, depth / 2), (sur, h, depth), sur_col, "stone", "ZxX")
+    b = min(0.03, sur * 0.3)  # deep surround with a rounded outer arris, swept round the opening
+    sweep(g, opening(x, yb, w, h), [(sur, 0.0), (sur, depth - b), (sur - b * 0.3, depth - b * 0.3), (sur - b, depth),
+                                    (0.0, depth), (0.0, 0.0)], sur_col, "stone", axis=(0, 0, 1), closed=not sill,
+          caps=False)
     if sill:
-        qbox(g, (x, yb - 0.05, depth / 2 + 0.04), (w + 2 * sur + 0.1, 0.1, depth + 0.08), sur_col, "stone", "ZYyxX")
+        sx0 = w / 2 + sur + 0.05
+        sweep(g, [v3(x - sx0, yb, 0), v3(x + sx0, yb, 0)], prof_sill(depth + 0.08, 0.1), sur_col, "stone",
+              axis=(0, 1, 0))
     if rng.random() < rust:
         k = rng.uniform(0.4, 1.3)
         quad(g, [(x - w * 0.08, yb - 0.1 - k, 0.004), (x + w * 0.02, yb - 0.1 - k, 0.004), (x + w * 0.18, yb - 0.1, 0.004),
@@ -3705,23 +4406,23 @@ def prison_wall():
     rng = random.Random(121)
     L, T, Hb = 10.0, 0.8, 6.6
     hl = L / 2
-    qbox(g, (0, 0.15, 0), (L, 0.3, T + 0.24), "concrete_dark", "stone", "xXzZY")
-    qbox(g, (0, Hb / 2, 0), (L, Hb, T), "concrete", "stone", "xXzZ")
+    sbox(g, (0, 0.15, 0), (L, 0.3, T + 0.24), "concrete_dark", "stone", "xXzZY")
+    sbox(g, (0, Hb / 2, 0), (L, Hb, T), "concrete", "stone", "xXzZ")
     g.tube((-hl, Hb, 0), (hl, Hb, 0), 0.44, 0.44, "concrete", 0, "stone", sides=12, smooth=True)
     for zs in (1, -1):
         with frame(g, (-hl * zs, 0, zs * T / 2), (zs, 0, 0), (0, 0, zs)):
             for y in (1.2, 2.4, 3.6, 4.8, 6.0):  # formwork lift lines
-                qbox(g, (L / 2, y, 0.003), (L, 0.035, 0.006), "concrete_dark", "stone", "Z")
+                sbox(g, (L / 2, y, 0.003), (L, 0.035, 0.006), "concrete_dark", "stone", "Z")
             for x in (0.03, 5.0, L - 0.03):  # joints
-                qbox(g, (x, Hb / 2 + 0.15, 0.003), (0.05, Hb - 0.3, 0.006), "concrete_dark", "stone", "Z")
+                sbox(g, (x, Hb / 2 + 0.15, 0.003), (0.05, Hb - 0.3, 0.006), "concrete_dark", "stone", "Z")
             for i in range(12):  # tie holes
                 for y in (0.6, 1.8, 3.0, 4.2, 5.4):
-                    qbox(g, (0.42 + i * 0.83, y, 0.003), (0.05, 0.05, 0.006), "charcoal", "stone", "Z")
+                    sbox(g, (0.42 + i * 0.83, y, 0.003), (0.05, 0.05, 0.006), "charcoal", "stone", "Z")
             grime(g, rng, 0.2, L - 0.2, 0.3, Hb - 0.2, 12, cols=("concrete_dark",), z=0.005, w=(0.12, 0.5),
                   h=(1.0, 3.8), top=True)
             grime(g, rng, 0.0, L, 0.3, 0.9, 4, cols=("concrete_dark",), z=0.005, w=(1.5, 3.0), h=(0.2, 0.45))
             x, y = rng.uniform(1.0, L - 1.0), rng.uniform(0.8, 4.5)  # a repair patch
-            qbox(g, (x, y, 0.008), (rng.uniform(0.5, 1.1), rng.uniform(0.3, 0.7), 0.016), "concrete_dark", "stone",
+            sbox(g, (x, y, 0.008), (rng.uniform(0.5, 1.1), rng.uniform(0.3, 0.7), 0.016), "concrete_dark", "stone",
                  "ZxXyY")
     # buttresses on the inner face
     out = [(-0.4, 0.3), (-0.4, 5.4), (-0.5, 5.05), (-0.85, 0.3)]
@@ -3729,7 +4430,7 @@ def prison_wall():
         extrude_x(g, out, bx - 0.3, bx + 0.3, "concrete", "stone")
         for x, sg in ((bx - 0.3, -1), (bx + 0.3, 1)):
             g._oriented([v3(x, y, z) for z, y in out], v3(sg, 0, 0), "concrete", 0, "stone")
-        qbox(g, (bx, 0.15, -0.68), (0.8, 0.3, 0.42), "concrete_dark", "stone", "xXzY")
+        sbox(g, (bx, 0.15, -0.68), (0.8, 0.3, 0.42), "concrete_dark", "stone", "xXzY")
     # Y brackets, strands and the concertina
     for bx in (-3.75, -1.25, 1.25, 3.75):
         g.rbox((bx, Hb + 0.44, 0), (0.12, 0.05, 0.3), "rust", 0, "metal", bevel=0.01)
@@ -3807,20 +4508,20 @@ def prison_gate():
     rng = random.Random(122)
     for sx in (-1, 1):
         cx = sx * 5.5
-        qbox(g, (cx, 0.6, 0), (5.24, 1.2, 6.24), "concrete_dark", "stone", "xXzZ")
+        sbox(g, (cx, 0.6, 0), (5.24, 1.2, 6.24), "concrete_dark", "stone", "xXzZ")
         g.box((cx, 1.3, 0), (5.24, 0.2, 6.24), "concrete", 0, "stone", taper=(5.0 / 5.24, 6.0 / 6.24))
-        qbox(g, (cx, 4.8, 0), (5.0, 7.2, 6.0), "brick_dark", "stone", "xXzZ")
+        sbox(g, (cx, 4.8, 0), (5.0, 7.2, 6.0), "brick_dark", "stone", "xXzZ")
         for y in (0.4, 0.8):  # rustication grooves in the plinth
             for o, r, n, width in faces(5.24, 6.24):
                 with frame(g, v3(o) + v3(cx, 0, 0), r, n):
-                    qbox(g, (width / 2, y, 0.003), (width, 0.04, 0.006), "charcoal", "stone", "Z")
+                    sbox(g, (width / 2, y, 0.003), (width, 0.04, 0.006), "charcoal", "stone", "Z")
         for ex in (-2.5, 2.5):  # corner pilasters
             for ez in (-3.0, 3.0):
-                qbox(g, (cx + ex, 4.8, ez), (0.56, 7.2, 0.56), "concrete", "stone", "xXzZ")
-        qbox(g, (cx, 6.12, 0), (5.16, 0.26, 6.16), "concrete", "stone", "xXzZyY")  # string course
+                sbox(g, (cx + ex, 4.8, ez), (0.56, 7.2, 0.56), "concrete", "stone", "xXzZ")
+        sbox(g, (cx, 6.12, 0), (5.16, 0.26, 6.16), "concrete", "stone", "xXzZyY")  # string course
         g.rbox((cx, 8.55, 0), (5.36, 0.3, 6.36), "concrete", 0, "stone", bevel=0.04)  # cornice
-        qbox(g, (cx, 8.32, 0), (5.1, 0.16, 6.1), "concrete_dark", "stone", "xXzZy")
-        qbox(g, (cx, 8.8, 0), (5.0, 0.2, 6.0), "concrete", "stone", "xXzZ")  # parapet
+        sbox(g, (cx, 8.32, 0), (5.1, 0.16, 6.1), "concrete_dark", "stone", "xXzZy")
+        sbox(g, (cx, 8.8, 0), (5.0, 0.2, 6.0), "concrete", "stone", "xXzZ")  # parapet
         g.rbox((cx, 8.95, 0), (5.1, 0.1, 6.1), "concrete_light", 0, "stone", bevel=0.02)
         for o, r, n, width in faces(5.0, 6.0):
             o, r, n = v3(o) + v3(cx, 0, 0), v3(r), v3(n)
@@ -3839,7 +4540,7 @@ def prison_gate():
                 elif n[2] < -0.5:  # back: wicket door and a window over it
                     door(g, width / 2, 1.0, 2.1, col="steel_dark", sur=0.14, sur_col="concrete", glass=None,
                          double=False, panels=False, frame_d=0.1)
-                    qbox(g, (width / 2, 0.1, 0.4), (1.6, 0.2, 0.8), "concrete", "stone", "ZxXY")
+                    sbox(g, (width / 2, 0.1, 0.4), (1.6, 0.2, 0.8), "concrete", "stone", "ZxXY")
                     barred_window(g, dark, rng, width / 2, 4.2, 0.9, 1.1, lit=0.2)
                     wall_lamp(g, width / 2, 3.0, reach=0.5, shade="black", lit=False)
                 elif outer:
@@ -3868,10 +4569,10 @@ def prison_gate():
                 "metal", sides=10, caps=False, crease=50)
         g.lathe(c - ld * 0.2, ld, [(0.19, 0.32), (0.0, 0.31)], "glow_white", 0, "glow", sides=10, caps=False)
     # gate bridge
-    qbox(g, (0, 7.35, 0), (6.0, 2.7, 4.4), "concrete", "stone", "zZy")
-    qbox(g, (0, 8.75, 0), (6.0, 0.1, 4.4), "roof_dark", "stone", "Y")
+    sbox(g, (0, 7.35, 0), (6.0, 2.7, 4.4), "concrete", "stone", "zZy")
+    sbox(g, (0, 8.75, 0), (6.0, 0.1, 4.4), "roof_dark", "stone", "Y")
     for zs in (1, -1):
-        qbox(g, (0, 8.85, zs * 2.05), (6.0, 0.3, 0.3), "concrete", "stone", "zZY")
+        sbox(g, (0, 8.85, zs * 2.05), (6.0, 0.3, 0.3), "concrete", "stone", "zZY")
         g.rbox((0, 8.55, zs * 2.2), (6.0, 0.3, 0.3), "concrete", 0, "stone", bevel=0.04)
         # voussoir arch band
         nv = 11
@@ -3885,7 +4586,7 @@ def prison_gate():
                    "stone", bevel=0.02, rot=euler_deg(0, 0, -math.degrees(a)))
     g.rbox((0, 7.65, 2.26), (3.4, 1.3, 0.08), "white", 0, "stone", bevel=0.03)
     emblem(g, (0, 7.65, 2.3), 0.52)
-    qbox(g, (0, 7.15, 2.21), (5.6, 0.001, 0.02), "concrete", "stone", "Z")
+    sbox(g, (0, 7.15, 2.21), (5.6, 0.001, 0.02), "concrete", "stone", "Z")
     qbox(g, (0, 6.55, 2.22), (3.0, 0.32, 0.04), "black", "metal", "ZxXyY")
     sign_text(g, rng, 0, 6.55, 0.0 + 2.24, 2.6, 0.2, "white", 10)
     with frame(g, (-3.0, 0, 2.2), (1, 0, 0), (0, 0, 1)):
@@ -3893,8 +4594,8 @@ def prison_gate():
         wall_lamp(g, 3.0 - 1.9, 6.75, reach=0.65, shade="black", lit=True)
     concertina(g, -3.0, 3.0, 9.22, 2.05, r=0.22, loops=9)
     # sill with the door slot, apron
-    qbox(g, (0, 0.015, 0), (6.0, 0.03, 6.0), "concrete", "stone", "Y")
-    qbox(g, (0, 0.035, 0.6), (6.0, 0.01, 0.36), "black", "stone", "Y")
+    sbox(g, (0, 0.015, 0), (6.0, 0.03, 6.0), "concrete", "stone", "Y")
+    sbox(g, (0, 0.035, 0.6), (6.0, 0.01, 0.36), "black", "stone", "Y")
     for zz in (0.4, 0.8):
         qbox(g, (0, 0.035, zz), (6.0, 0.012, 0.05), "steel", "metal", "Y")
     for k in range(4):  # oil and tyre stains on the apron
@@ -3921,6 +4622,7 @@ def prison_gate():
     collide("prison_gate", ((-5.5, 4.5, 0), (5, 9, 6)), ((5.5, 4.5, 0), (5, 9, 6)))
 
 
+@tessellation(0.06, 16)
 def cell_block():
     """Three-storey cell block, 24 x 10 x 11 m: concrete frame (corner and bay pilasters, floor bands, top beam)
     with dark brick infill on a concrete plinth; rows of small barred cell windows (dark panes in win_a /
@@ -3933,25 +4635,24 @@ def cell_block():
     rng = random.Random(123)
     W, D, Hr = 24.0, 10.0, 10.45
     FL = (0.0, 3.6, 7.2)
-    qbox(g, (0, Hr / 2, 0), (W, Hr, D), "brick_dark", "stone", "xXzZ")
-    qbox(g, (0, Hr - 0.01, 0), (W - 0.5, 0.02, D - 0.5), "roof_dark", "stone", "Y")
+    sbox(g, (0, Hr - 0.01, 0), (W - 0.5, 0.02, D - 0.5), "roof_dark", "stone", "Y")
     # plinth skins (split round the doorway)
     for x0, x1 in ((-W / 2 - 0.08, -1.56), (1.56, W / 2 + 0.08)):
-        qbox(g, ((x0 + x1) / 2, 0.35, D / 2 + 0.04), (x1 - x0, 0.7, 0.08), "concrete_dark", "stone", "ZYxX")
-    qbox(g, (0, 0.35, -D / 2 - 0.04), (W + 0.16, 0.7, 0.08), "concrete_dark", "stone", "zYxX")
+        sbox(g, ((x0 + x1) / 2, 0.35, D / 2 + 0.04), (x1 - x0, 0.7, 0.08), "concrete_dark", "stone", "ZYxX")
+    sbox(g, (0, 0.35, -D / 2 - 0.04), (W + 0.16, 0.7, 0.08), "concrete_dark", "stone", "zYxX")
     for sx in (-1, 1):
-        qbox(g, (sx * (W / 2 + 0.04), 0.35, 0), (0.08, 0.7, D), "concrete_dark", "stone", "xXY")
+        sbox(g, (sx * (W / 2 + 0.04), 0.35, 0), (0.08, 0.7, D), "concrete_dark", "stone", "xXY")
     for fi, (o, r, n, width) in enumerate(faces(W, D)):
         o, r, n = v3(o), v3(r), v3(n)
         long_side = fi < 2
         bays = [0.0, 4.8, 9.6, 14.4, 19.2, 24.0] if long_side else [0.0, 5.0, 10.0]
-        with frame([g] + list(dark), o, r, n):
+        with frame([g] + list(dark), o, r, n), facade_holes() as holes:
             for i, x in enumerate(bays):  # pilasters
                 xx = min(max(x, 0.25), width - 0.25)
-                qbox(g, (xx, (Hr + 0.7) / 2, 0.06), (0.5, Hr - 0.7, 0.12), "concrete", "stone", "ZxX")
+                sbox(g, (xx, (Hr + 0.7) / 2, 0.06), (0.5, Hr - 0.7, 0.12), "concrete", "stone", "ZxX")
             for y in (FL[1], FL[2]):
-                qbox(g, (width / 2, y, 0.08), (width, 0.4, 0.16), "concrete", "stone", "ZyYxX")
-            qbox(g, (width / 2, Hr - 0.18, 0.08), (width, 0.36, 0.16), "concrete", "stone", "ZyxX")
+                sbox(g, (width / 2, y, 0.08), (width, 0.4, 0.16), "concrete", "stone", "ZyYxX")
+            sbox(g, (width / 2, Hr - 0.18, 0.08), (width, 0.36, 0.16), "concrete", "stone", "ZyxX")
             for b in range(len(bays) - 1):
                 bc = (bays[b] + bays[b + 1]) / 2
                 for f in range(3):
@@ -3962,6 +4663,7 @@ def cell_block():
                     xs = (bc - 1.15, bc + 1.15) if long_side else (bc,)
                     for x in xs:
                         barred_window(g, dark, rng, x, FL[f] + 1.75, 0.8, 1.0, lit=0.08, bars=4, rust=0.25)
+            holed_wall(g, 0.0, width, 0.0, Hr, holes, "brick_dark")
             grime(g, rng, 0.5, width - 0.5, 0.8, Hr - 0.4, 14 if long_side else 6, cols=("charcoal", "brown_dark"),
                   z=0.005, w=(0.12, 0.5), h=(1.5, 4.5), top=True)
             grime(g, rng, 0.0, width, 0.7, 1.3, 4 if long_side else 2, cols=("concrete_dark",), z=0.13,
@@ -3989,9 +4691,9 @@ def cell_block():
     quad(g, [(-1.2, 0.0, zf + 0.004), (1.2, 0.0, zf + 0.004), (1.2, 3.2, zf + 0.004), (-1.2, 3.2, zf + 0.004)], "black",
          "stone")
     for sx in (-1, 1):
-        qbox(g, (sx * 1.38, 1.75, zf + 0.15), (0.36, 3.5, 0.3), "concrete", "stone", "ZxX")
-    qbox(g, (0, 3.35, zf + 0.15), (3.12, 0.3, 0.3), "concrete", "stone", "ZyY")
-    qbox(g, (0, 0.03, zf + 0.12), (2.4, 0.06, 0.24), "concrete_dark", "stone", "ZY")
+        sbox(g, (sx * 1.38, 1.75, zf + 0.15), (0.36, 3.5, 0.3), "concrete", "stone", "ZxX")
+    sbox(g, (0, 3.35, zf + 0.15), (3.12, 0.3, 0.3), "concrete", "stone", "ZyY")
+    sbox(g, (0, 0.03, zf + 0.12), (2.4, 0.06, 0.24), "concrete_dark", "stone", "ZY")
     g.rbox((0, 3.75, zf + 0.75), (3.8, 0.2, 1.5), "concrete", 0, "stone", bevel=0.03)
     qbox(g, (0, 3.75, zf + 1.505), (3.3, 0.16, 0.01), "black", "metal", "Z")
     sign_text(g, rng, 0, 3.75, zf + 1.51, 3.0, 0.11, "white", 14)
@@ -4142,24 +4844,24 @@ def guard_house():
     dark = (Geo(), Geo())
     rng = random.Random(125)
     W, D = 5.0, 4.0
-    qbox(g, (0, 0.2, 0), (W + 0.1, 0.4, D + 0.1), "concrete_dark", "stone", "xXzZY")
-    qbox(g, (0, 1.6, 0), (W, 3.2, D), "brick", "stone", "xXzZ")
-    qbox(g, (0, 3.31, 0), (W + 0.04, 0.22, D + 0.04), "concrete", "stone", "xXzZ")
+    sbox(g, (0, 0.2, 0), (W + 0.1, 0.4, D + 0.1), "concrete_dark", "stone", "xXzZY")
+    round_corners(g, W, D, 0.0, 3.2, 0.05, "brick")
+    sbox(g, (0, 3.31, 0), (W + 0.04, 0.22, D + 0.04), "concrete", "stone", "xXzZ")
     g.rbox((0, 3.5, 0), (W + 0.36, 0.16, D + 0.36), "concrete", 0, "stone", bevel=0.02)
-    qbox(g, (0, 3.585, 0), (W + 0.2, 0.01, D + 0.2), "roof_dark", "stone", "Y")
+    sbox(g, (0, 3.585, 0), (W + 0.2, 0.01, D + 0.2), "roof_dark", "stone", "Y")
     for o, r, n, width in faces(W + 0.3, D + 0.3):  # drip edge upstand
         o, r, n = v3(o), v3(r), v3(n)
         qbox(g, o + r * width / 2 - n * 0.02 + v3(0, 3.6, 0), np.abs(r * width + n * 0.04) + v3(0, 0.04, 0),
              "steel_dark", "metal", "xXzZY")
     for fi, (o, r, n, width) in enumerate(faces(W, D)):
         o, r, n = v3(o), v3(r), v3(n)
-        with frame([g] + list(dark), o, r, n):
-            grime(g, rng, 0.2, width - 0.2, 0.4, 3.2, 4, cols=("brick_dark", "charcoal"), z=0.004, w=(0.2, 0.7),
-                  h=(0.6, 1.8), top=True)
+        with frame([g] + list(dark), o, r, n), facade_holes() as holes:
+            streaks = grime_items(rng, 0.2, width - 0.2, 0.4, 3.2, 4, cols=("brick_dark", "charcoal"), w=(0.2, 0.7),
+                                  h=(0.6, 1.8), top=True)
             if fi == 0:
                 door(g, 1.2, 0.9, 2.1, col="steel_dark", sur=0.14, sur_col="concrete", glass=None, double=False,
                      panels=True, frame_d=0.1)
-                qbox(g, (1.2, 0.08, 0.3), (1.3, 0.16, 0.6), "concrete", "stone", "ZxXY")
+                sbox(g, (1.2, 0.08, 0.3), (1.3, 0.16, 0.6), "concrete", "stone", "ZxXY")
                 wall_lamp(g, 1.2, 2.85, reach=0.45, shade="black", lit=True)
                 barred_window(g, dark, rng, 3.45, 1.1, 1.3, 1.0, lit=0.35, bars=6)
                 qbox(g, (3.45, 1.02, 0.17), (1.5, 0.05, 0.3), "wood_dark", "cloth", "ZYyxX")
@@ -4179,6 +4881,8 @@ def guard_house():
                         "metal", sides=8, caps=False)
                 g.tube((3.47, 1.32, 0.16), (3.6, 1.53, 0.04), 0.008, 0.008, "steel_dark", 0, "metal", sides=3)
                 g.tube((3.73, 1.32, 0.16), (3.6, 1.53, 0.04), 0.008, 0.008, "steel_dark", 0, "metal", sides=3)
+            holed_wall(g, 0.05, width - 0.05, 0.0, 3.2, holes, "brick")
+            draw_grime(g, streaks, z=0.004)
     # stove pipe through the roof
     sp = v3(1.7, 3.59, -1.3)
     g.lathe(sp, (0, 1, 0), [(0.16, 0.0), (0.1, 0.08), (0.08, 0.1)], "black", 0, "metal", sides=8, caps=False)
@@ -4200,8 +4904,8 @@ def kennel():
     rng = random.Random(126)
     W, D, H = 6.0, 4.0, 2.0
     hw, hd = W / 2 - 0.05, D / 2 - 0.05
-    qbox(g, (0, 0.06, 0), (W + 0.2, 0.12, D + 0.2), "concrete", "stone", "xXzZY")
-    qbox(g, (0, 0.122, 1.35), (W - 0.4, 0.004, 0.12), "concrete_dark", "stone", "Y")
+    sbox(g, (0, 0.06, 0), (W + 0.2, 0.12, D + 0.2), "concrete", "stone", "xXzZY")
+    sbox(g, (0, 0.122, 1.35), (W - 0.4, 0.004, 0.12), "concrete_dark", "stone", "Y")
     for k in range(4):
         x, z = rng.uniform(-2.4, 2.4), rng.uniform(-1.6, 1.6)
         quad(g, [(x, 0.123, z + 0.5), (x + 0.8, 0.123, z + 0.4), (x + 0.7, 0.123, z), (x + 0.1, 0.123, z - 0.1)],
@@ -4303,7 +5007,7 @@ def band_window(g, dark, rng, x, y0, y1, w, floors, lit, spandrel="bronze_dark",
     tgt.poly([v3(x - w / 2, y0, 0.01), v3(x + w / 2, y0, 0.01), v3(x + w / 2, y1, 0.01), v3(x - w / 2, y1, 0.01)],
              col, 0, mat)
     for sx in (-1, 1):  # jambs
-        qbox(g, (x + sx * (w / 2 + 0.07), (y0 + y1) / 2, depth / 2), (0.14, y1 - y0 + 0.02, depth), sur_col, "stone",
+        sbox(g, (x + sx * (w / 2 + 0.07), (y0 + y1) / 2, depth / 2), (0.14, y1 - y0 + 0.02, depth), sur_col, "stone",
              "ZxX")
     qbox(g, (x, y1 + 0.08, depth / 2), (w + 0.28, 0.16, depth), sur_col, "stone", "ZyYxX")
     qbox(g, (x, y0 - 0.06, depth / 2 + 0.03), (w + 0.36, 0.12, depth + 0.06), sur_col, "stone", "ZYyxX")
@@ -4319,6 +5023,7 @@ def band_window(g, dark, rng, x, y0, y1, w, floors, lit, spandrel="bronze_dark",
         yy += 1.15
 
 
+@tessellation(0.06, 16)
 def radio_house():
     """Radio Kaldor broadcasting house, 1930s monumental: 36 x 20 x 16 m main block (granite plinth, light
     stucco, vertical window bands with bronze spandrels, crisp frieze and cornice), a projecting centre with a
@@ -4334,29 +5039,29 @@ def radio_house():
     FLOORS = (4.0, 7.6, 11.1)
     # body: wings, centre block behind the loggia, portal piers, entablature
     for sx in (-1, 1):
-        qbox(g, (sx * 12.5, H / 2, (zw - 10) / 2), (11.0, H, zw + 10), "plaster", "stone", "xXzZ")
-        qbox(g, (sx * 6.0, H / 2, (zc + zl) / 2), (2.0, H, zc - zl), "plaster", "stone", "xXZ")
-    qbox(g, (0, H / 2, (zl - 10) / 2), (14.0, H, zl + 10), "plaster", "stone", "zZ")
-    qbox(g, (0, (H + 7.5) / 2, (zc + zl) / 2), (10.0, H - 7.5, zc - zl), "plaster", "stone", "Zy")
-    qbox(g, (0, H - 0.01, 0), (35.6, 0.02, 19.6), "roof_dark", "stone", "Y")
+        sbox(g, (sx * 12.5, H / 2, (zw - 10) / 2), (11.0, H, zw + 10), "plaster", "stone", "xXzZ")
+        sbox(g, (sx * 6.0, H / 2, (zc + zl) / 2), (2.0, H, zc - zl), "plaster", "stone", "xXZ")
+    sbox(g, (0, H / 2, (zl - 10) / 2), (14.0, H, zl + 10), "plaster", "stone", "zZ")
+    sbox(g, (0, (H + 7.5) / 2, (zc + zl) / 2), (10.0, H - 7.5, zc - zl), "plaster", "stone", "Zy")
+    sbox(g, (0, H - 0.01, 0), (35.6, 0.02, 19.6), "roof_dark", "stone", "Y")
     # plinth: granite skins along every face (split at the loggia)
     for o, r, n, width in faces(36.0, 20.0):
         o, r, n = v3(o), v3(r), v3(n)
         if n[2] > 0.5:
             continue
         mid = o + r * width / 2 + n * 0.05
-        qbox(g, mid + v3(0, 0.6, 0), np.abs(r * (width + 0.1) + n * 0.1) + v3(0, 1.2, 0), "concrete_dark", "stone",
+        sbox(g, mid + v3(0, 0.6, 0), np.abs(r * (width + 0.1) + n * 0.1) + v3(0, 1.2, 0), "concrete_dark", "stone",
              "xXzZY")
     for x0, x1, z in ((-18.05, -7.0, zw), (7.0, 18.05, zw), (-7.05, -5.0, zc), (5.0, 7.05, zc)):
-        qbox(g, ((x0 + x1) / 2, 0.6, z + 0.05), (x1 - x0, 1.2, 0.1), "concrete_dark", "stone", "ZYxX")
+        sbox(g, ((x0 + x1) / 2, 0.6, z + 0.05), (x1 - x0, 1.2, 0.1), "concrete_dark", "stone", "ZYxX")
     for sx in (-1, 1):
-        qbox(g, (sx * 7.0, 0.6, (zw + zc) / 2 + 0.05), (0.1, 1.2, zc - zw), "concrete_dark", "stone", "xXY")
+        sbox(g, (sx * 7.0, 0.6, (zw + zc) / 2 + 0.05), (0.1, 1.2, zc - zw), "concrete_dark", "stone", "xXY")
     # frieze and cornice
     for o, r, n, width in faces(36.0, 20.0):
         o, r, n = v3(o), v3(r), v3(n)
         if n[2] > 0.5:
             for x0, x1, z in ((-18.0, -7.0, zw), (7.0, 18.0, zw), (-7.0, 7.0, zc)):
-                qbox(g, ((x0 + x1) / 2, 15.0, z + 0.04), (x1 - x0, 0.5, 0.08), "concrete_light", "stone", "ZyYxX")
+                sbox(g, ((x0 + x1) / 2, 15.0, z + 0.04), (x1 - x0, 0.5, 0.08), "concrete_light", "stone", "ZyYxX")
                 g.rbox(((x0 + x1) / 2, 15.75, z + 0.15), (x1 - x0 + 0.3, 0.3, 0.6), "concrete_light", 0, "stone",
                        bevel=0.03)
             continue
@@ -4378,7 +5083,7 @@ def radio_house():
                 band_window(g, dark, rng, x, 4.3, 14.4, 1.3, FLOORS[1:], 0.06)
                 band_window(g, dark, rng, x, 1.6, 3.3, 1.2, (), 0.1)
                 if k < cnt - 1:  # pilaster fin between the bands
-                    qbox(g, (x + step / 2, 8.9, 0.08), (0.36, 11.6, 0.16), "concrete_light", "stone", "ZxXY")
+                    sbox(g, (x + step / 2, 8.9, 0.08), (0.36, 11.6, 0.16), "concrete_light", "stone", "ZxXY")
             grime(g, rng, 0.3, x1 - 0.3, 1.3, 14.6, int(x1 - x0) // 3, cols=("plaster_dark", "concrete"), z=0.004,
                   w=(0.15, 0.5), h=(1.5, 5.0), top=True)
     bands((-18.0, 0, zw), (1, 0, 0), (0, 0, 1), 0.0, 11.0, 2.4)
@@ -4389,16 +5094,16 @@ def radio_house():
     # portal piers: lanterns, name panels; columns; loggia
     with frame([g] + list(dark), (-7.0, 0, zc), (1, 0, 0), (0, 0, 1)):
         for x in (1.0, 13.0):
-            qbox(g, (x, 8.9, 0.05), (1.2, 11.6, 0.1), "concrete_light", "stone", "ZxX")
+            sbox(g, (x, 8.9, 0.05), (1.2, 11.6, 0.1), "concrete_light", "stone", "ZxX")
             band_window(g, dark, rng, x, 4.3, 14.4, 0.6, FLOORS[1:], 0.1)
     for x in (-3.75, -1.25, 1.25, 3.75):
         column(g, x, 0.12, 7.5, zc - 0.7, 0.4, color="marble", base_col="concrete_light", flutes=12)
-    qbox(g, (0, 0.06, (zc + zl) / 2), (10.0, 0.12, zc - zl), "marble", "stone", "YZ")
+    sbox(g, (0, 0.06, (zc + zl) / 2), (10.0, 0.12, zc - zl), "marble", "stone", "YZ")
     for k in range(5):  # floor slabs
-        qbox(g, (-5.0 + k * 2.5, 0.125, (zc + zl) / 2), (0.03, 0.01, zc - zl), "concrete_light", "stone", "Y")
+        sbox(g, (-5.0 + k * 2.5, 0.125, (zc + zl) / 2), (0.03, 0.01, zc - zl), "concrete_light", "stone", "Y")
     for x in (-2.5, 0.0, 2.5):  # coffers
-        qbox(g, (x, 7.38, (zc + zl) / 2), (0.25, 0.25, zc - zl), "concrete_light", "stone", "yxX")
-    qbox(g, (0, 7.38, (zc + zl) / 2), (10.0, 0.25, 0.25), "concrete_light", "stone", "yzZ")
+        sbox(g, (x, 7.38, (zc + zl) / 2), (0.25, 0.25, zc - zl), "concrete_light", "stone", "yxX")
+    sbox(g, (0, 7.38, (zc + zl) / 2), (10.0, 0.25, 0.25), "concrete_light", "stone", "yzZ")
     with frame([g] + list(dark), (-5.0, 0, zl), (1, 0, 0), (0, 0, 1)):
         for x in (2.2, 5.0, 7.8):
             door(g, x, 1.8, 3.6, col="bronze_dark", sur=0.2, sur_col="marble", glass="window", double=True,
@@ -4415,34 +5120,34 @@ def radio_house():
         g.box(c, (0.26, 0.4, 0.26), "glow_window", 0, "glow")
         g.box(c - v3(0, 0.23, 0), (0.3, 0.06, 0.3), "bronze_dark", 0, "metal")
     # entablature: station name, relief band
-    qbox(g, (0, 8.75, zc + 0.03), (8.6, 1.3, 0.06), "concrete_light", "stone", "ZyYxX")
+    sbox(g, (0, 8.75, zc + 0.03), (8.6, 1.3, 0.06), "concrete_light", "stone", "ZyYxX")
     sign_text(g, rng, 0, 8.75, zc + 0.06, 7.6, 0.8, "bronze", 12)
     for k in range(9):
-        qbox(g, (-4.0 + k, 10.1, zc + 0.05), (0.5, 0.5, 0.1), "concrete_light", "stone", "ZyYxX")
+        sbox(g, (-4.0 + k, 10.1, zc + 0.05), (0.5, 0.5, 0.1), "concrete_light", "stone", "ZyYxX")
     # tower
     TW, TZ0, TZ1, TH = 11.0, 1.0, zc, 25.0
-    qbox(g, (0, (H + TH) / 2, (TZ0 + TZ1) / 2), (TW, TH - H, TZ1 - TZ0), "plaster", "stone", "xXzZ")
+    sbox(g, (0, (H + TH) / 2, (TZ0 + TZ1) / 2), (TW, TH - H, TZ1 - TZ0), "plaster", "stone", "xXzZ")
     tcz = (TZ0 + TZ1) / 2
     for o, r, n, width in faces(TW, TZ1 - TZ0):
         o, r, n = v3(o) + v3(0, 0, tcz), v3(r), v3(n)
         with frame([g] + list(dark), o, r, n):
             for x in (0.35, width - 0.35):
-                qbox(g, (x, (H + TH) / 2, 0.06), (0.7, TH - H, 0.12), "concrete_light", "stone", "ZxX")
+                sbox(g, (x, (H + TH) / 2, 0.06), (0.7, TH - H, 0.12), "concrete_light", "stone", "ZxX")
             if n[2] > 0.5:
                 for x in (1.7, width - 1.7):
                     band_window(g, dark, rng, x, 16.8, 24.0, 0.7, (), 0.15)
                 g.rbox((width / 2, 20.6, 0.06), (5.2, 5.2, 0.12), "concrete_light", 0, "stone", bevel=0.05)
                 emblem(g, (width / 2, 20.6, 0.12), 2.2)
                 for k in range(2):
-                    qbox(g, (width / 2, 17.4 - k * 0.0, 0.08), (4.4, 0.24, 0.16), "concrete_light", "stone", "ZyYxX")
+                    sbox(g, (width / 2, 17.4 - k * 0.0, 0.08), (4.4, 0.24, 0.16), "concrete_light", "stone", "ZyYxX")
             else:
                 for x in np.arange(2.0, width - 1.5, 1.8):
                     band_window(g, dark, rng, x, 16.8, 24.0, 0.8, (20.4,), 0.12)
-            qbox(g, (width / 2, 24.4, 0.05), (width, 0.6, 0.1), "concrete_light", "stone", "ZyYxX")
+            sbox(g, (width / 2, 24.4, 0.05), (width, 0.6, 0.1), "concrete_light", "stone", "ZyYxX")
             grime(g, rng, 0.8, width - 0.8, 16.2, 24.0, 4, cols=("plaster_dark",), z=0.004, w=(0.15, 0.5),
                   h=(1.5, 4.0), top=True)
     g.rbox((0, 25.15, tcz), (TW + 0.4, 0.3, TZ1 - TZ0 + 0.4), "concrete_light", 0, "stone", bevel=0.03)
-    qbox(g, (0, 25.5, tcz), (7.0, 0.6, 5.6), "concrete_light", "stone", "xXzZY")
+    sbox(g, (0, 25.5, tcz), (7.0, 0.6, 5.6), "concrete_light", "stone", "xXzZY")
     g.rbox((0, 25.85, tcz), (5.0, 0.1, 3.6), "concrete", 0, "stone", bevel=0.02)
     # antenna with a red lamp
     a0 = v3(0, 25.9, tcz)
@@ -4562,24 +5267,24 @@ def relay_station():
     dark = (Geo(), Geo())
     rng = random.Random(133)
     W, D, Hh = 6.0, 5.0, 3.7
-    qbox(g, (0, 0.2, 0), (W + 0.1, 0.4, D + 0.1), "concrete_dark", "stone", "xXzZY")
-    qbox(g, (0, Hh / 2, 0), (W, Hh, D), "concrete", "stone", "xXzZ")
+    sbox(g, (0, 0.2, 0), (W + 0.1, 0.4, D + 0.1), "concrete_dark", "stone", "xXzZY")
+    round_corners(g, W, D, 0.0, Hh, 0.06, "concrete")
     g.rbox((0, Hh + 0.12, 0), (W + 0.3, 0.24, D + 0.3), "concrete", 0, "stone", bevel=0.02)
-    qbox(g, (0, Hh + 0.245, 0), (W + 0.2, 0.01, D + 0.2), "roof_dark", "stone", "Y")
+    sbox(g, (0, Hh + 0.245, 0), (W + 0.2, 0.01, D + 0.2), "roof_dark", "stone", "Y")
     for fi, (o, r, n, width) in enumerate(faces(W, D)):
         o, r, n = v3(o), v3(r), v3(n)
-        with frame([g] + list(dark), o, r, n):
+        with frame([g] + list(dark), o, r, n), facade_holes() as holes:
             for y in (1.2, 2.4):
-                qbox(g, (width / 2, y, 0.003), (width, 0.03, 0.006), "concrete_dark", "stone", "Z")
-            grime(g, rng, 0.2, width - 0.2, 0.4, Hh, 5, cols=("concrete_dark",), z=0.005, w=(0.15, 0.6),
-                  h=(0.8, 2.6), top=True)
+                sbox(g, (width / 2, y, 0.003), (width - 0.12, 0.03, 0.006), "concrete_dark", "stone", "Z")
+            streaks = grime_items(rng, 0.2, width - 0.2, 0.4, Hh, 5, cols=("concrete_dark",), w=(0.15, 0.6),
+                                  h=(0.8, 2.6), top=True)
             if fi == 0:
                 door(g, 1.5, 1.0, 2.15, col="steel_dark", sur=0.12, sur_col="concrete_dark", glass=None,
                      double=False, panels=True, frame_d=0.08)
                 wall_lamp(g, 1.5, 2.85, reach=0.4, shade="dark_green", lit=True)
                 qbox(g, (1.5, 1.6, 0.06), (0.32, 0.24, 0.01), "yellow", "metal", "Z")
                 sign_text(g, rng, 1.5, 1.6, 0.065, 0.26, 0.1, "black", 3)
-                qbox(g, (1.5, 0.08, 0.3), (1.3, 0.16, 0.6), "concrete_dark", "stone", "ZxXY")
+                sbox(g, (1.5, 0.08, 0.3), (1.3, 0.16, 0.6), "concrete_dark", "stone", "ZxXY")
                 g.rbox((4.2, 1.5, 0.18), (1.0, 1.3, 0.36), "army", 0, "metal", bevel=0.03)  # switch cabinet
                 for sx in (-1, 1):
                     qbox(g, (4.2 + sx * 0.245, 1.5, 0.365), (0.47, 1.2, 0.01), "army", "metal", "Z")
@@ -4608,6 +5313,8 @@ def relay_station():
                     g.tube((3.52 + k * 0.08, 3.75, 0.14), (3.52 + k * 0.08, 0.8, 0.14), 0.02, 0.02, "black", 0,
                            "metal", sides=4, caps=False)
                 g.rbox((3.6, 0.65, 0.12), (0.4, 0.3, 0.24), "steel_dark", 0, "metal", bevel=0.02)
+            holed_wall(g, 0.06, width - 0.06, 0.0, Hh, holes, "concrete")
+            draw_grime(g, streaks, z=0.005)
     # lattice antenna on the roof (three legs)
     base = v3(1.2, Hh + 0.25, -0.8)
     Ha, ra0, ra1 = 3.8, 0.4, 0.18
@@ -4884,17 +5591,22 @@ def kiosk():
     ap = 1.2
     ph = math.pi / 8
     R = ap / math.cos(ph)
-    g.lathe((0, 0, 0), (0, 1, 0), [(R * 1.06, 0.0), (R * 1.06, 0.25), (R, 0.27)], "concrete_dark", 0, "stone",
-            sides=8, phase=ph, smooth=False, caps=False)
-    g.lathe((0, 0, 0), (0, 1, 0), [(R, 0.25), (R, 2.25)], "dark_green", 0, "metal", sides=8, phase=ph, smooth=False,
-            caps=False)
-    g.lathe((0, 0, 0), (0, 1, 0), [(R * 1.03, 2.22), (R * 1.03, 2.55), (R * 0.9, 2.57)], "cream", 0, "metal", sides=8,
-            phase=ph, smooth=False, caps=False)
-    Re = 1.62 / math.cos(ph)
-    g.lathe((0, 0, 0), (0, 1, 0), [(R * 0.9, 2.55), (Re, 2.55), (Re, 2.62), (Re * 0.95, 2.66), (0.42, 2.9),
-                                   (0.3, 2.92), (0.3, 2.96), (0.0, 2.97)], "dark_green", 0, "metal", sides=8, phase=ph,
-            smooth=False, caps=False, colors=["roof_dark", "steel_dark", "dark_green", "dark_green", "steel_dark",
-                                              "steel_dark", "steel_dark"])
+    with polygonal():  # an octagon, faces flush with the panels and poster frames
+        g.lathe((0, 0, 0), (0, 1, 0), [(R * 1.06, 0.0), (R * 1.06, 0.25), (R, 0.27)], "concrete_dark", 0, "stone",
+                sides=8, phase=ph, smooth=False, caps=False)
+        g.lathe((0, 0, 0), (0, 1, 0), [(R, 0.25), (R, 2.25)], "dark_green", 0, "metal", sides=8, phase=ph, smooth=False,
+                caps=False)
+        g.lathe((0, 0, 0), (0, 1, 0), [(R * 1.03, 2.22), (R * 1.03, 2.55), (R * 0.9, 2.57)], "cream", 0, "metal", sides=8,
+                phase=ph, smooth=False, caps=False)
+        Re = 1.62 / math.cos(ph)
+        g.lathe((0, 0, 0), (0, 1, 0), [(R * 0.9, 2.55), (Re, 2.55), (Re, 2.62), (Re * 0.95, 2.66), (0.42, 2.9),
+                                       (0.3, 2.92), (0.3, 2.96), (0.0, 2.97)], "dark_green", 0, "metal", sides=8, phase=ph,
+                smooth=False, caps=False, colors=["roof_dark", "steel_dark", "dark_green", "dark_green", "steel_dark",
+                                                  "steel_dark", "steel_dark"])
+    for k in range(8):  # rounded corner posts soften the octagon's arrises
+        th = ph + k * math.pi / 4
+        p = v3(math.cos(th) * R, 0, math.sin(th) * R)
+        g.tube(p + v3(0, 0.27, 0), p + v3(0, 2.22, 0), 0.045, 0.045, "dark_green", 0, "metal", sides=8, caps=False)
     g.sphere((0, 3.0, 0), (0.06, 0.06, 0.06), "gold_dark", 0, "metal", rings=3, segs=6)
     w = 2 * ap * math.tan(ph)
     for k in range(8):
