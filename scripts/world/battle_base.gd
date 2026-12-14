@@ -581,9 +581,11 @@ func _start_counterattack() -> void:
 	var names := counter_officers()
 	var officer := _spawn_named(Enemy.Kind.OFFICER, from, names[(counter_repelled + outposts_lost) % names.size()])
 	officer.home = o.global_position
+	officer.wakeful = true
 	var squad := _spawn_squad(from + Vector3(0, 0, 3), 7, reinforce_mix(), false)
 	for e in squad:
 		e.home = o.global_position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+		e.wakeful = true
 	_counter = {"outpost": o, "officer": officer}
 	Sfx.play("alarm", null, -8.0, 1.0, 0.0)
 	Game.say("The Directorate is counterattacking %s! Defend it!" % o.title, Game.COL_BAD)

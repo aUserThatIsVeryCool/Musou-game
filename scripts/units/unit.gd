@@ -51,6 +51,7 @@ var _lod_t := 0.0
 var anim_rate := 1.0             # per-unit tempo of idle loops, so a crowd never breathes in step
 var _lean := Vector2.ZERO        # procedural lean of the model: (forward, sideways)
 var lean_scale := 1.0            # how strongly the body leans into acceleration and turns
+var wakeful := false             # keeps acting even far from the hero (e.g. a counterattack on the march)
 var _prev_hv := Vector3.ZERO
 var _prev_yaw := 0.0
 var dormant := false
@@ -237,7 +238,7 @@ func _update_lod() -> void:
 	if Game.player == null or not is_instance_valid(Game.player) or self == Game.player:
 		return
 	var d := global_position.distance_to(Game.player.global_position)
-	var should_sleep := d > 95.0 and state in [State.IDLE, State.MOVE]
+	var should_sleep := d > 95.0 and not wakeful and state in [State.IDLE, State.MOVE]
 	if should_sleep != dormant:
 		dormant = should_sleep
 		if anim:

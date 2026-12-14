@@ -319,9 +319,9 @@ func _run() -> void:
 	await shot("victory")
 	await wait(5.5)
 	await shot("end_screen")
-	log_line("done: KO=%d max_combo=%d phase=%d morale=%.1f events: ilya=%d convoy=%d apc=%d counter=%d" % [
+	log_line("done: KO=%d max_combo=%d phase=%d morale=%.1f events: ilya=%d convoy=%d apc=%d counter_repelled=%d" % [
 		Game.ko_count, Game.max_combo, battle.phase, Game.morale, battle._ilya_state, battle._convoy_state,
-		battle._apc_state, battle._counter_n])
+		battle._apc_state, battle.counter_repelled])
 	log_line("world: day=%.2f fires=%d lit=%d/%d speakers=%d banners_left=%d music=%s" % [battle.day.t,
 		battle.fires.burning.size(), lit_count(), Game.level.buildings.size(),
 		Game.level.active_speakers_near(Vector3.ZERO, 999.0).size(), Game.level.regime_banners.size(),
@@ -407,6 +407,8 @@ func _test_counterattack() -> void:
 	var mid := -1.0
 	while o.team == Game.TEAM_REBEL and Game.battle_time - t0 < 40.0:
 		await wait(1.0)
+		if int(Game.battle_time - t0) % 5 == 0:
+			log_line("counterattack: control=%.0f contested=%s attackers=%d" % [o.control, o.contested, o.attackers])
 		if mid < 0.0 and o.control < 60.0:
 			mid = Game.battle_time - t0
 			await shot("outpost_retaken_hud")

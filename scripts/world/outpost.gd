@@ -228,7 +228,7 @@ func _hold(delta: float) -> void:
 	var friends := 0.0
 	var n_foes := 0
 	for u in Game.units_near(global_position, CONTEST_RADIUS):
-		if not is_instance_valid(u) or u.dead or u.dormant:
+		if not is_instance_valid(u) or u.dead:   # far-off (dormant) troops count too
 			continue
 		if u.team == Game.TEAM_REGIME and u is Enemy:
 			var e := u as Enemy
