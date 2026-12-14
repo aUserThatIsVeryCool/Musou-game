@@ -324,7 +324,8 @@ func take_hit(h: Dictionary) -> int:
 	var dmg: float = h.get("damage", 10.0)
 	hp -= dmg
 	last_attacker = h.get("source")
-	_flash_hit()
+	if h.get("kind", "light") != "burn":
+		_flash_hit()   # fire and gas tick constantly: a flash on every tick would make crowds flicker white
 	_on_damaged(h)
 	if hp <= 0.0:
 		hp = 0.0
