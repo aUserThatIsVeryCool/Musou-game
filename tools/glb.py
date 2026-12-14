@@ -181,27 +181,45 @@ class Geo:
         return R @ v3(p) + t
 
     # -- core -------------------------------------------------------------
-    def tri(self, a, b, c, color, joint=0, mat="cloth", uvs=None):
+    def tri(self, a, b, c, color, joint=0, mat="cloth", uvs=None, normals=None):
+        """normals: optional per-vertex normals (smooth shading); default is the face normal."""
         a, b, c = self._xf(a), self._xf(b), self._xf(c)
         n = np.cross(b - a, c - a)
         if np.linalg.norm(n) < 1e-12:
             return
         n = normalize(n)
+        if normals is None:
+            nrms = (n, n, n)
+        else:
+            R = self.xf_stack[-1][0]
+            nrms = tuple(normalize(R @ v3(x)) for x in normals)
         m = self.mats[mat]
         if uvs is None:
             uv = pal_uv(color)
             uvs = (uv, uv, uv)
         joints = joint if isinstance(joint, (list, tuple)) else (joint, joint, joint)
-        for p, uv, jt in zip((a, b, c), uvs, joints):
+        for p, nn, uv, jt in zip((a, b, c), nrms, uvs, joints):
             m["pos"].append(p)
-            m["nrm"].append(n)
+            m["nrm"].append(nn)
             m["uv"].append(uv)
             m["jnt"].append(jt(p) if callable(jt) else jt)
 
-    def poly(self, pts, color, joint=0, mat="cloth", uvs=None):
+    def poly(self, pts, color, joint=0, mat="cloth", uvs=None, normals=None):
         for i in range(1, len(pts) - 1):
             self.tri(pts[0], pts[i], pts[i + 1], color, joint, mat,
-                     None if uvs is None else (uvs[0], uvs[i], uvs[i + 1]))
+                     None if uvs is None else (uvs[0], uvs[i], uvs[i + 1]),
+                     None if normals is None else (normals[0], normals[i], normals[i + 1]))
+
+    def _oriented(self, pts, outward, color, joint, mat, normals=None):
+        """Emits a convex polygon, flipping its winding so it faces `outward`."""
+        pts = [v3(p) for p in pts]
+        n = v3(0, 0, 0)
+        for i in range(1, len(pts) - 1):
+            n = n + np.cross(pts[i] - pts[0], pts[i + 1] - pts[0])
+        if np.dot(n, v3(outward)) < 0:
+            pts = list(reversed(pts))
+            normals = None if normals is None else list(reversed(normals))
+        self.poly(pts, color, joint, mat, normals=normals)
 
     # -- primitives -------------------------------------------------------
     def box(self, center, size, color, joint=0, mat="cloth", rot=None, taper=(1.0, 1.0),
@@ -226,27 +244,35 @@ class Geo:
         self.poly([b[0], b[3], t[3], t[0]], col("-x"), joint, mat)
 
     def tube(self, p0, p1, r0, r1, color, joint=0, mat="cloth", sides=6, caps=True,
-             phase=0.0, scale_u=1.0):
-        """Prism from p0 to p1 with radii r0, r1 (scale_u stretches one axis)."""
+             phase=0.0, scale_u=1.0, smooth=False):
+        """Prism from p0 to p1 with radii r0, r1 (scale_u stretches one axis).
+        smooth=True shades the sides round (caps stay flat)."""
         p0, p1 = v3(p0), v3(p1)
         u, w, a = basis_from_axis(p1 - p0)
-        ring0, ring1 = [], []
+        L = float(np.linalg.norm(p1 - p0))
+        ring0, ring1, nrm = [], [], []
         for i in range(sides):
             ang = phase + 2 * math.pi * i / sides
             d = u * math.cos(ang) * scale_u + w * math.sin(ang)
             ring0.append(p0 + d * r0)
             ring1.append(p1 + d * r1)
+            dn = normalize(u * math.cos(ang) / max(scale_u, 1e-6) + w * math.sin(ang))
+            nrm.append(normalize(dn * L - a * (r1 - r0)))
         for i in range(sides):
             j = (i + 1) % sides
-            self.poly([ring0[i], ring0[j], ring1[j], ring1[i]], color, joint, mat)
+            self.poly([ring0[i], ring0[j], ring1[j], ring1[i]], color, joint, mat,
+                      normals=[nrm[i], nrm[j], nrm[j], nrm[i]] if smooth else None)
         if caps:
             self.poly(list(reversed(ring0)), color, joint, mat)
             self.poly(ring1, color, joint, mat)
 
     def sphere(self, center, radii, color, joint=0, mat="cloth", rings=4, segs=8,
-               colors_fn=None):
+               colors_fn=None, smooth=False):
         c = v3(center)
         rx, ry, rz = radii if hasattr(radii, "__len__") else (radii, radii, radii)
+        if smooth:
+            self._sphere_smooth(c, (rx, ry, rz), color, joint, mat, rings, segs, colors_fn)
+            return
         pts = []
         for i in range(rings + 1):
             phi = math.pi * i / rings
@@ -304,6 +330,167 @@ class Geo:
             self.poly([pts_base[i], pts_base[j], pts_sh[j], pts_sh[i]], color, joint, mat)
             self.tri(pts_sh[i], pts_sh[j], p1, color, joint, mat)
         self.poly(list(reversed(pts_base)), color, joint, mat)
+
+    def _sphere_smooth(self, c, radii, color, joint, mat, rings, segs, colors_fn):
+        rx, ry, rz = radii
+        pts, nrm = [], []
+        for i in range(rings + 1):
+            phi = math.pi * i / rings
+            row, nrow = [], []
+            for j in range(segs):
+                th = 2 * math.pi * j / segs
+                d = v3(math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th))
+                row.append(c + d * v3(rx, ry, rz))
+                nrow.append(normalize(d / v3(rx, ry, rz)))
+            pts.append(row)
+            nrm.append(nrow)
+        for i in range(rings):
+            for j in range(segs):
+                k = (j + 1) % segs
+                quad = [pts[i][j], pts[i][k], pts[i + 1][k], pts[i + 1][j]]
+                qn = [nrm[i][j], nrm[i][k], nrm[i + 1][k], nrm[i + 1][j]]
+                col = colors_fn(quad) if colors_fn else color
+                if i == 0:
+                    self.tri(quad[0], quad[2], quad[3], col, joint, mat, normals=(qn[0], qn[2], qn[3]))
+                elif i == rings - 1:
+                    self.tri(quad[0], quad[1], quad[2], col, joint, mat, normals=(qn[0], qn[1], qn[2]))
+                else:
+                    self.poly(quad, col, joint, mat, normals=qn)
+
+    def rbox(self, center, size, color, joint=0, mat="cloth", bevel=0.02, rot=None, taper=(1.0, 1.0),
+             colors=None):
+        """Box with chamfered (bevelled) edges, which catch the light like real edges do.
+        colors: optional dict face->color for the six main faces (+x,-x,+y,-y,+z,-z); the
+        chamfers take the colour of `color`."""
+        c = v3(center)
+        hx, hy, hz = [x / 2 for x in size]
+        bv = min(bevel, hx * 0.9, hy * 0.9, hz * 0.9)
+        R = np.eye(3) if rot is None else np.array(rot)
+        tx, tz = taper
+
+        def P(x, y, z):  # local point -> tapered, rotated, placed
+            f = (y + hy) / (2 * hy) if hy > 0 else 0.0
+            return R @ v3(x * (1 + (tx - 1) * f), y, z * (1 + (tz - 1) * f)) + c
+
+        col = lambda f: (colors or {}).get(f, color)
+        V = {}
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    V[(sx, sy, sz, 0)] = P(sx * hx, sy * (hy - bv), sz * (hz - bv))
+                    V[(sx, sy, sz, 1)] = P(sx * (hx - bv), sy * hy, sz * (hz - bv))
+                    V[(sx, sy, sz, 2)] = P(sx * (hx - bv), sy * (hy - bv), sz * hz)
+        out = lambda *dirs: R @ v3(*dirs)
+        # main faces
+        for ax, key in ((0, "x"), (1, "y"), (2, "z")):
+            for sg in (-1, 1):
+                pts = []
+                for a1 in (-1, 1):
+                    for a2 in ((-1, 1) if a1 < 0 else (1, -1)):
+                        sgn = [0, 0, 0]
+                        sgn[ax] = sg
+                        others = [i for i in range(3) if i != ax]
+                        sgn[others[0]] = a1
+                        sgn[others[1]] = a2
+                        pts.append(V[(sgn[0], sgn[1], sgn[2], ax)])
+                d = [0, 0, 0]
+                d[ax] = sg
+                self._oriented(pts, out(*d), col(("+" if sg > 0 else "-") + key), joint, mat)
+        if bv <= 1e-6:
+            return
+        # edge chamfers
+        for ax in range(3):  # edge runs along axis `ax`
+            o = [i for i in range(3) if i != ax]
+            for s1 in (-1, 1):
+                for s2 in (-1, 1):
+                    pts = []
+                    for sa in (-1, 1):
+                        sgn = [0, 0, 0]
+                        sgn[ax] = sa
+                        sgn[o[0]] = s1
+                        sgn[o[1]] = s2
+                        pts.append(V[(sgn[0], sgn[1], sgn[2], o[0])])
+                    for sa in (1, -1):
+                        sgn = [0, 0, 0]
+                        sgn[ax] = sa
+                        sgn[o[0]] = s1
+                        sgn[o[1]] = s2
+                        pts.append(V[(sgn[0], sgn[1], sgn[2], o[1])])
+                    d = [0, 0, 0]
+                    d[o[0]] = s1
+                    d[o[1]] = s2
+                    self._oriented(pts, out(*d), color, joint, mat)
+        # corner triangles
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    self._oriented([V[(sx, sy, sz, 0)], V[(sx, sy, sz, 1)], V[(sx, sy, sz, 2)]],
+                                   out(sx, sy, sz), color, joint, mat)
+
+    def lathe(self, base, axis, profile, color, joint=0, mat="cloth", sides=10, smooth=True,
+              caps=True, phase=0.0, crease=50.0, colors=None):
+        """Surface of revolution around `axis` through `base`. profile: [(radius, height), ...]
+        along the axis. Smooth shading except at creases sharper than `crease` degrees.
+        colors: optional list with one colour per profile segment."""
+        base = v3(base)
+        u, w, a = basis_from_axis(v3(axis))
+        n = len(profile)
+        dirs = [u * math.cos(phase + 2 * math.pi * j / sides) + w * math.sin(phase + 2 * math.pi * j / sides)
+                for j in range(sides)]
+        rings = [[base + a * h + d * r for d in dirs] for r, h in profile]
+        seg_n = []  # 2D outward normal (nr, nh) per segment
+        for i in range(n - 1):
+            dr = profile[i + 1][0] - profile[i][0]
+            dh = profile[i + 1][1] - profile[i][1]
+            ln = math.hypot(dr, dh) or 1.0
+            seg_n.append((dh / ln, -dr / ln))
+        cos_c = math.cos(math.radians(crease))
+
+        def vn(i, seg):  # 2D normal of profile vertex i as used by segment `seg`
+            own = seg_n[seg]
+            other = seg - 1 if i == seg else seg + 1
+            if not smooth:
+                return own
+            if 0 <= other < len(seg_n):
+                o = seg_n[other]
+                if own[0] * o[0] + own[1] * o[1] >= cos_c:
+                    m = (own[0] + o[0], own[1] + o[1])
+                    ln = math.hypot(*m) or 1.0
+                    return (m[0] / ln, m[1] / ln)
+            return own
+
+        for i in range(n - 1):
+            col = colors[i] if colors else color
+            n0, n1 = vn(i, i), vn(i + 1, i)
+            for j in range(sides):
+                k = (j + 1) % sides
+                pts = [rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]]
+                nr = [dirs[j] * n0[0] + a * n0[1], dirs[k] * n0[0] + a * n0[1],
+                      dirs[k] * n1[0] + a * n1[1], dirs[j] * n1[0] + a * n1[1]]
+                outward = (dirs[j] + dirs[k]) * (seg_n[i][0] + 1e-4) + a * seg_n[i][1]
+                if smooth:
+                    self._oriented(pts, outward, col, joint, mat, normals=nr)
+                else:
+                    self._oriented(pts, outward, col, joint, mat)
+        if caps:
+            if profile[0][0] > 1e-6:
+                self._oriented(rings[0], -a, colors[0] if colors else color, joint, mat)
+            if profile[-1][0] > 1e-6:
+                self._oriented(rings[-1], a, colors[-1] if colors else color, joint, mat)
+
+    def capsule(self, p0, p1, r0, r1, color, joint=0, mat="cloth", sides=10, rings=3, phase=0.0):
+        """Smooth rounded limb from p0 to p1: a tapered tube with half-sphere ends."""
+        p0, p1 = v3(p0), v3(p1)
+        L = float(np.linalg.norm(p1 - p0))
+        prof = []
+        for i in range(rings + 1):  # bottom cap, pole to equator
+            t = math.pi / 2 * i / rings
+            prof.append((r0 * math.sin(t), -r0 * math.cos(t)))
+        for i in range(rings + 1):  # top cap, equator to pole
+            t = math.pi / 2 * i / rings
+            prof.append((r1 * math.cos(t), L + r1 * math.sin(t)))
+        self.lathe(p0, p1 - p0, prof, color, joint, mat, sides=sides, smooth=True, caps=False,
+                   phase=phase, crease=89.0)
 
     def quad_textured(self, corners, uvs, joint=0, mat="flag", double=True):
         a, b, c, d = [v3(p) for p in corners]
