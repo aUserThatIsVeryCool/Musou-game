@@ -18,6 +18,8 @@ All characters, places and organizations are fictional.
 |---|---|
 | ![Main menu](docs/screenshots/main_menu.jpg) | ![Fighting in Unity Plaza](docs/screenshots/plaza_fight.jpg) |
 | ![Fury attack](docs/screenshots/fury_attack.jpg) | ![The Ministry gate](docs/screenshots/ministry_gate.jpg) |
+| ![Choose your fighter](docs/screenshots/fighter_select.jpg) | ![The armored car "Iron Fist"](docs/screenshots/armored_car.jpg) |
+| ![Freeing the prisoner convoy](docs/screenshots/prisoner_convoy.jpg) | ![The gate closes when time runs out](docs/screenshots/gate_closed.jpg) |
 
 *Screenshots from the automated test, rendered in software (compatibility renderer). On a real GPU the game
 uses the Forward+ renderer with shadows, glow and ambient occlusion.*
