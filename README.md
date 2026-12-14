@@ -15,6 +15,11 @@ and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 
 All characters, places and organizations are fictional.
 
+**Trailer:** [watch `docs/trailer.mp4`](docs/trailer.mp4) (1080p, 88 seconds, recorded from the game). How it is
+made, and the credits for its music and sounds, are in [`trailer/README.md`](trailer/README.md).
+
+[![Trailer: Red Banner: Uprising](docs/trailer_poster.jpg)](docs/trailer.mp4)
+
 | | |
 |---|---|
 | ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Vesna Dray, the third fighter](docs/screenshots/vesna_select.jpg) |
@@ -233,7 +238,10 @@ assets/
   textures/       .png textures (generated)
   portraits/      dialogue portraits (rendered from the models by tools/portraits.tscn)
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
-tools/            Python asset generators, preview scenes and an automated play-through test
+tools/            Python asset generators, preview scenes, an automated play-through test and the
+                  trailer director (trailer.tscn)
+trailer/          the trailer's edit, title cards, music and sounds (see trailer/README.md)
+docs/             screenshots and the trailer
 ```
 
 ## Models and textures are our own
@@ -347,5 +355,11 @@ The sounds were trimmed, mixed down to mono, normalized and in some cases pitch-
 or looped. The battle ambience, the bullet whizz, the statue creak and crash and the city night ambience are
 our own mixes of the recordings above. The complete list with source links, licenses and the changes we
 made is in [`assets/sfx/CREDITS.md`](assets/sfx/CREDITS.md).
+
+**Trailer:** music "Five Armies" Kevin MacLeod (incompetech.com), licensed under Creative Commons: By
+Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/. Taiko hit "taiko1.aif" by
+whatsanickname4u (https://freesound.org/s/95624/), CC-BY 3.0. The other trailer sounds are CC0 (Versilian
+Studios VSCO 2 CE and freesound.org); the fonts Bebas Neue and Oswald are under the SIL Open Font License.
+Details in [`trailer/audio/CREDITS.md`](trailer/audio/CREDITS.md).
 
 License texts: https://creativecommons.org/licenses/by/3.0/ and https://creativecommons.org/licenses/by/4.0/

@@ -92,6 +92,13 @@ def render_segment(tk, seg, i, work):
         return v, a, n
     start, n = tk.span(seg["take"], seg["shot"], seg.get("at", 0.0), seg["dur"])
     avi = os.path.join(tk.d, seg["take"] + ".avi")
+    # reuse the pieces of an earlier build when nothing about them has changed
+    st = os.stat(avi)
+    key = json.dumps({k: v for k, v in seg.items() if k not in ("start", "label")} | {
+        "first": start, "n": n, "avi": [os.path.realpath(avi), st.st_size, st.st_mtime], "grade": GRADE, "w": W}, sort_keys=True)
+    keyfile = os.path.join(work, f"seg_{i:03d}.key")
+    if os.path.exists(v) and os.path.exists(a) and os.path.exists(keyfile) and open(keyfile).read() == key:
+        return v, a, n
     vf.append(f"trim=start_frame={start}:end_frame={start + n},setpts=PTS-STARTPTS")
     vf.append(f"scale={W}:{H}:flags=lanczos,setsar=1,fps={FPS}")
     if seg.get("zoom") or seg.get("crop"):
@@ -119,6 +126,8 @@ def render_segment(tk, seg, i, work):
     af.append("afade=in:st=0:d=0.03")
     af.append(f"afade=out:st={max(0.0, d - 0.04):.4f}:d=0.04")
     run(["ffmpeg", "-y", "-v", "error", "-i", avi, "-af", ",".join(af), "-ac", "2", "-ar", "48000", a])
+    with open(keyfile, "w") as f:
+        f.write(key)
     return v, a, n
 
 

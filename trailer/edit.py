@@ -42,13 +42,13 @@ SEGMENTS = _timeline([
     # --- act 2: the fighters (the full orchestra comes in at 14.24) ---------------------------------
     (14.24, clip("kaldor", "reveal", 0.55, flash=0.35, label="rise")),
     (17.45, clip("kaldor", "plaza_fight", 0.9)),
-    (20.58, clip("foundry", "tomas_fight", 0.2)),
-    (23.95, clip("prison", "vesna_fight", 0.3, gamma=1.08)),
+    (20.58, clip("foundry", "tomas_fight", 0.0)),
+    (23.95, clip("prison", "vesna_fight", 0.75, gamma=1.08)),
     (27.38, clip("kaldor", "tower", 0.35, label="tower")),
     # half bars
-    (30.57, clip("radio", "molotov", 0.5)),
-    (32.14, clip("radio", "dynamite", 0.9)),
-    (33.70, clip("kaldor", "mortars", 1.0)),
+    (30.57, clip("radio", "molotov", 1.3)),
+    (32.14, clip("radio", "dynamite", 1.0)),
+    (33.70, clip("kaldor", "mortars", 1.6)),
     (35.28, clip("radio", "billboard", 0.55)),
     (36.87, clip("foundry", "tomas_fury", 0.9)),
     (38.45, clip("kaldor", "apc", 1.2)),
@@ -61,7 +61,7 @@ SEGMENTS = _timeline([
     (48.52, clip("prison", "marr_fight", 0.6, gamma=1.15)),
     (50.63, clip("radio", "kreutz", 0.6, label="kreutz")),
     (52.75, clip("radio", "kreutz_fight", 0.6)),
-    (54.84, clip("radio", "duel_ring", 0.8)),
+    (54.84, clip("prison", "cells", 1.0, gamma=1.15)),   # the prisoners break out
     (56.94, clip("kaldor", "vorn", 0.4, label="vorn")),
     (59.04, clip("kaldor", "vorn_fight", 1.2)),
     (61.15, clip("prison", "vesna_fury", 0.5, gamma=1.08)),
@@ -110,7 +110,7 @@ SFX = [
     ("marr", "impact_3.flac", -4.0),
     ("kreutz", "impact_3.flac", -4.0),
     ("vorn", "impact_1.flac", -3.0),
-    ("fall+0.75", "impact_2.flac", -2.0),       # the statue hits the ground
+    ("fall+0.7", "impact_2.flac", -2.0),        # the statue hits the ground
     ("cheer-0.4", "crowd_roar.flac", -7.0),
     ("logo-7.9", "riser_1.flac", -14.0),        # cymbal swell into the logo
     ("logo", "impact_1.flac", 0.0),
