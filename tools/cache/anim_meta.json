@@ -22,7 +22,7 @@
    "loop": false
   },
   "charge": {
-   "ground_speed": 9.356,
+   "ground_speed": 9.376,
    "hits": [],
    "length": 0.56,
    "loop": true
@@ -63,7 +63,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.41,
+   "ground_speed": 4.411,
    "hits": [],
    "length": 0.72,
    "loop": true
@@ -98,7 +98,7 @@
    "loop": true
   },
   "run": {
-   "ground_speed": 3.585,
+   "ground_speed": 3.586,
    "hits": [],
    "length": 0.66,
    "loop": true
@@ -111,7 +111,7 @@
    "loop": false
   },
   "walk": {
-   "ground_speed": 1.315,
+   "ground_speed": 1.313,
    "hits": [],
    "length": 1.05,
    "loop": true
@@ -144,7 +144,7 @@
    "loop": true
   },
   "run": {
-   "ground_speed": 3.585,
+   "ground_speed": 3.584,
    "hits": [],
    "length": 0.66,
    "loop": true
@@ -157,7 +157,7 @@
    "loop": false
   },
   "walk": {
-   "ground_speed": 1.315,
+   "ground_speed": 1.313,
    "hits": [],
    "length": 1.05,
    "loop": true
@@ -190,7 +190,7 @@
    "loop": true
   },
   "run": {
-   "ground_speed": 3.585,
+   "ground_speed": 3.586,
    "hits": [],
    "length": 0.66,
    "loop": true
@@ -203,7 +203,7 @@
    "loop": false
   },
   "walk": {
-   "ground_speed": 1.315,
+   "ground_speed": 1.313,
    "hits": [],
    "length": 1.05,
    "loop": true
@@ -334,7 +334,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 5.727,
+   "ground_speed": 5.724,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -416,7 +416,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.943,
+   "ground_speed": 4.932,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -468,7 +468,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.92,
+   "ground_speed": 4.922,
    "hits": [],
    "length": 0.72,
    "loop": true
@@ -610,7 +610,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 7.95,
+   "ground_speed": 7.918,
    "hits": [],
    "length": 0.52,
    "loop": true
@@ -693,7 +693,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 6.196,
+   "ground_speed": 6.17,
    "hits": [],
    "length": 0.58,
    "loop": true
@@ -765,7 +765,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.942,
+   "ground_speed": 4.93,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -800,7 +800,7 @@
    "loop": true
   },
   "run": {
-   "ground_speed": 2.759,
+   "ground_speed": 2.757,
    "hits": [],
    "length": 0.74,
    "loop": true
@@ -828,7 +828,7 @@
    "loop": true
   },
   "run": {
-   "ground_speed": 2.759,
+   "ground_speed": 2.757,
    "hits": [],
    "length": 0.74,
    "loop": true
@@ -900,7 +900,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.942,
+   "ground_speed": 4.93,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -979,7 +979,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.942,
+   "ground_speed": 4.93,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -1058,7 +1058,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.131,
+   "ground_speed": 4.118,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -1137,7 +1137,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.866,
+   "ground_speed": 4.857,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -1216,7 +1216,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.942,
+   "ground_speed": 4.93,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -1295,7 +1295,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 4.942,
+   "ground_speed": 4.93,
    "hits": [],
    "length": 0.62,
    "loop": true
@@ -1431,7 +1431,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 7.175,
+   "ground_speed": 7.157,
    "hits": [],
    "length": 0.56,
    "loop": true
@@ -1605,7 +1605,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 8.559,
+   "ground_speed": 8.527,
    "hits": [],
    "length": 0.5,
    "loop": true
@@ -1677,7 +1677,7 @@
    "loop": false
   },
   "run": {
-   "ground_speed": 5.161,
+   "ground_speed": 5.167,
    "hits": [],
    "length": 0.64,
    "loop": true
@@ -1734,7 +1734,7 @@
    "loop": false
   },
   "walk": {
-   "ground_speed": 1.315,
+   "ground_speed": 1.314,
    "hits": [],
    "length": 1.05,
    "loop": true
@@ -1780,7 +1780,7 @@
    "loop": false
   },
   "walk": {
-   "ground_speed": 1.315,
+   "ground_speed": 1.314,
    "hits": [],
    "length": 1.05,
    "loop": true
