@@ -1,0 +1,231 @@
+class_name TouchControls
+extends Control
+## On-screen controls for phones and tablets (Settings.touch_controls).
+## Left side: a floating stick (touch anywhere there and drag). Right side: drag to turn the
+## camera, plus buttons for Attack, Charge, Dodge, Fury and Lock-on; Pause sits at the top.
+## Every button simply presses the matching input action, so the game code needs no changes.
+## During cut-scenes the controls hide and a tap skips.
+
+const STICK_R := 120.0
+const KNOB_R := 54.0
+const CAM_SPEED := 0.0062      # radians per pixel of drag
+const C_FILL := Color(0.08, 0.07, 0.07, 0.42)
+const C_EDGE := Color(0.95, 0.9, 0.85, 0.55)
+const C_PRESS := Color(0.85, 0.2, 0.12, 0.6)
+const C_FURY := Color(1.0, 0.55, 0.12)
+
+var hud: Node
+var buttons: Array = []         # {id, action, label, pos, r, finger}
+var _stick_finger := -1
+var _stick_base := Vector2.ZERO
+var _stick_rest := Vector2.ZERO
+var _stick_vec := Vector2.ZERO
+var _cam_finger := -1
+var _font: Font
+var _pulse := 0.0
+var _alpha := 0.0
+var _skip_alpha := 0.0
+var _skip: Label
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_font = Hud.heading_font()
+	buttons = [
+		{"id": "attack", "action": "attack", "label": "ATTACK", "off": Vector2(-200, -205), "r": 92.0},
+		{"id": "charge", "action": "charge", "label": "CHARGE", "off": Vector2(-385, -140), "r": 66.0},
+		{"id": "dodge", "action": "dodge", "label": "DODGE", "off": Vector2(-150, -400), "r": 62.0},
+		{"id": "musou", "action": "musou", "label": "FURY", "off": Vector2(-350, -330), "r": 62.0},
+		{"id": "lock", "action": "lock_on", "label": "LOCK", "off": Vector2(-530, -66), "r": 48.0},
+		{"id": "pause", "action": "", "label": "II", "off": Vector2(-330, 70), "r": 40.0, "top": true},
+	]
+	for b in buttons:
+		b.finger = -1
+	_skip = Hud.make_label("TAP TO SKIP  >>", 24, Color.WHITE, 5)
+	_skip.label_settings.font = _font
+	_skip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_skip.position = Vector2(-300, 96)
+	_skip.modulate.a = 0.0
+	add_child(_skip)
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+func _layout() -> void:
+	var s := get_viewport_rect().size
+	for b in buttons:
+		var o: Vector2 = b.off
+		b.pos = Vector2(s.x + o.x, o.y if b.get("top", false) else s.y + o.y)
+	_stick_rest = Vector2(230, s.y - 230)
+	if _stick_finger < 0:
+		_stick_base = _stick_rest
+	queue_redraw()
+
+
+func _active() -> bool:
+	return is_visible_in_tree() and not get_tree().paused and not Game.cinematic and Game.in_battle \
+			and is_instance_valid(Game.player) and not Game.player.dead
+
+
+func _process(delta: float) -> void:
+	_pulse += delta
+	var show := not get_tree().paused and not Game.cinematic and Game.in_battle
+	_alpha = move_toward(_alpha, 1.0 if show else 0.0, delta * 6.0)
+	_skip_alpha = move_toward(_skip_alpha, 1.0 if Game.cinematic and not get_tree().paused else 0.0, delta * 3.0)
+	self_modulate.a = _alpha
+	_skip.modulate.a = _skip_alpha * 0.8
+	if not _active():
+		release_all()
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed:
+			_touch_down(t.index, t.position)
+		else:
+			_touch_up(t.index)
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		if d.index == _stick_finger:
+			_move_stick(d.position)
+		elif d.index == _cam_finger and _active():
+			var cam = Game.player.get("cam")
+			if cam:
+				cam.yaw -= d.relative.x * CAM_SPEED * Game.mouse_sensitivity
+				cam.pitch = clampf(cam.pitch - d.relative.y * CAM_SPEED * 0.8 * Game.mouse_sensitivity
+						* (-1.0 if Game.invert_y else 1.0), -1.15, 0.3)
+
+
+func _touch_down(index: int, pos: Vector2) -> void:
+	if Game.cinematic and not get_tree().paused:
+		_tap("skip")   # a tap skips the cut-scene
+		return
+	if not _active():
+		return
+	for b in buttons:
+		if pos.distance_to(b.pos) <= float(b.r) * 1.12:
+			b.finger = index
+			if b.id == "pause":
+				if hud and hud.has_method("_pause"):
+					hud._pause()
+				release_all()
+			else:
+				Input.action_press(b.action)
+			get_viewport().set_input_as_handled()
+			return
+	var s := get_viewport_rect().size
+	if pos.x < s.x * 0.42 and _stick_finger < 0:
+		_stick_finger = index
+		_stick_base = Vector2(clampf(pos.x, STICK_R + 20.0, s.x * 0.42),
+				clampf(pos.y, STICK_R + 20.0, s.y - STICK_R - 20.0))
+		_move_stick(pos)
+	elif _cam_finger < 0:
+		_cam_finger = index
+	get_viewport().set_input_as_handled()
+
+
+func _touch_up(index: int) -> void:
+	for b in buttons:
+		if b.finger == index:
+			b.finger = -1
+			if b.action != "":
+				Input.action_release(b.action)
+	if index == _stick_finger:
+		_stick_finger = -1
+		_stick_base = _stick_rest
+		_set_stick(Vector2.ZERO)
+	if index == _cam_finger:
+		_cam_finger = -1
+
+
+func _move_stick(pos: Vector2) -> void:
+	var v := (pos - _stick_base) / STICK_R
+	if v.length() > 1.0:
+		v = v.normalized()
+	_set_stick(v)
+
+
+## Presses the movement actions with analog strength, just like a gamepad stick.
+func _set_stick(v: Vector2) -> void:
+	_stick_vec = v
+	for pair in [["move_left", -v.x], ["move_right", v.x], ["move_forward", -v.y], ["move_back", v.y]]:
+		if pair[1] > 0.02:
+			Input.action_press(pair[0], pair[1])
+		else:
+			Input.action_release(pair[0])
+
+
+func _tap(action: String) -> void:
+	Input.action_press(action)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Input.action_release(action)
+
+
+func release_all() -> void:
+	for b in buttons:
+		if b.finger >= 0 and b.action != "":
+			Input.action_release(b.action)
+		b.finger = -1
+	if _stick_finger >= 0 or _stick_vec != Vector2.ZERO:
+		_stick_finger = -1
+		_stick_base = _stick_rest
+		_set_stick(Vector2.ZERO)
+	_cam_finger = -1
+
+
+func _exit_tree() -> void:
+	release_all()
+
+
+# --- drawing -------------------------------------------------------------------------------------------------------
+
+func _draw() -> void:
+	if _alpha <= 0.01:
+		return
+	# stick
+	var held := _stick_finger >= 0
+	draw_circle(_stick_base, STICK_R, Color(C_FILL, C_FILL.a * (1.0 if held else 0.7)))
+	draw_arc(_stick_base, STICK_R, 0.0, TAU, 48, Color(C_EDGE, C_EDGE.a * (1.0 if held else 0.6)), 3.0, true)
+	draw_circle(_stick_base + _stick_vec * STICK_R, KNOB_R, Color(0.95, 0.9, 0.85, 0.5 if held else 0.3))
+	if not held:
+		_text(_stick_base + Vector2(0, STICK_R + 30), "MOVE", 20, Color(1, 1, 1, 0.45))
+	# buttons
+	var fury_ready := false
+	var pl = Game.player
+	if is_instance_valid(pl) and pl.get("fury") != null:
+		fury_ready = float(pl.fury) >= Player.FURY_MAX
+	for b in buttons:
+		var p: Vector2 = b.pos
+		var r: float = b.r
+		var down: bool = b.finger >= 0
+		var fill := C_PRESS if down else C_FILL
+		var edge := C_EDGE
+		if b.id == "musou":
+			if fury_ready:
+				var k := 0.5 + 0.5 * sin(_pulse * 7.0)
+				fill = Color(C_FURY, 0.35 + 0.3 * k) if not down else C_PRESS
+				edge = C_FURY.lerp(Color(1, 0.95, 0.6), k)
+			else:
+				edge = Color(C_EDGE, 0.3)
+				# show how full the gauge is
+				if is_instance_valid(pl) and pl.get("fury") != null:
+					var f := clampf(float(pl.fury) / Player.FURY_MAX, 0.0, 1.0)
+					draw_arc(p, r - 5.0, -PI * 0.5, -PI * 0.5 + TAU * f, 40, Color(C_FURY, 0.8), 6.0, true)
+		if b.id == "lock" and is_instance_valid(pl) and pl.get("lock_target") != null:
+			edge = Color(1.0, 0.85, 0.3, 0.9)
+		draw_circle(p, r, fill)
+		draw_arc(p, r, 0.0, TAU, 48, edge, 3.0 if b.id != "attack" else 4.0, true)
+		_text(p, b.label, 30 if b.id == "attack" else (26 if b.id == "pause" else 21),
+				Color(1, 1, 1, 0.9 if b.id != "musou" or fury_ready else 0.5))
+
+
+func _text(center: Vector2, s: String, size: int, col: Color) -> void:
+	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var pos := center + Vector2(-w * 0.5, size * 0.36)
+	draw_string_outline(_font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0, 0, 0, col.a * 0.8))
+	draw_string(_font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)

@@ -17,6 +17,8 @@ var cine := false
 var cine_only := false
 var intro_only := false
 var ally_test := false
+var tower_test := false
+var touch_test := false
 
 
 func _ready() -> void:
@@ -28,6 +30,10 @@ func _ready() -> void:
 	cine_only = "cineonly" in args
 	intro_only = "introonly" in args
 	ally_test = "allytest" in args
+	tower_test = "towertest" in args
+	touch_test = "touch" in args
+	if touch_test:
+		Settings.touch_controls = 1
 	cine = "cine" in args or cine_only or intro_only
 	Game.skip_cutscenes = not cine
 	if "rain" in args:
@@ -169,6 +175,12 @@ func _run() -> void:
 		return
 	if ally_test:
 		await _run_ally_test()
+		return
+	if tower_test:
+		await _run_tower_test()
+		return
+	if touch_test:
+		await _run_touch_test()
 		return
 	var pl: Player = Game.player
 	log_line("start: character=%s units=%d nav=%d snipers=%d" % [pl.char_id, Game.units.size(),
@@ -545,4 +557,160 @@ func _run_ally_test() -> void:
 				a.hp = a.max_hp
 		await wait(2.0)
 	log_line("allytest done")
+	get_tree().quit()
+
+
+## The hero hacks at the West Checkpoint's watchtower until it comes down.
+func _run_tower_test() -> void:
+	var pl: Player = Game.player
+	var lv = Game.level
+	var w: Watchtower = null
+	for t in lv.towers:
+		if w == null or t.global_position.distance_to(Vector3(-88, 0, 52)) < w.global_position.distance_to(Vector3(-88, 0, 52)):
+			w = t
+	var tp: Vector3 = w.global_position
+	var sniper: Unit = null
+	for u in Game.units:
+		if u is Enemy and u.ground_y > 1.0 and Vector2(u.global_position.x - tp.x, u.global_position.z - tp.z).length() < 1.0:
+			sniper = u
+	log_line("towertest: %d towers, %d spots, target at %s hp=%.0f sniper=%s" % [lv.towers.size(),
+		lv.tower_spots.size(), str(tp), w.hp, sniper != null])
+	# a few soldiers stand on the far side, where it will fall
+	var crush: Array = []
+	for i in 3:
+		var e := Enemy.new().configure(Enemy.Kind.GRUNT)
+		e.position = tp + Vector3(-1.0 + i * 1.0, 0, -5.0 - i * 1.6)
+		battle.units_root.add_child(e)
+		crush.append(e)
+	var stand := tp + Vector3(0.3, 0, 3.0)
+	teleport(stand, 0.0)
+	pl.rotation.y = 0.0 + PI
+	await wait(0.5)
+	await shot("tower_before")
+	var swings := 0
+	while w.standing() and swings < 80:
+		pl.global_position = stand
+		pl.rotation.y = atan2(tp.x - stand.x, tp.z - stand.z)
+		for e in crush:   # keep them in place for the test
+			if is_instance_valid(e) and not e.dead:
+				e.global_position.x = clampf(e.global_position.x, tp.x - 1.5, tp.x + 1.5)
+		await press("attack", 0.05)
+		await wait(0.18)
+		swings += 1
+		if swings % 6 == 0:
+			log_line("towertest: swings=%d tower hp=%.0f" % [swings, w.hp])
+	log_line("towertest: gave way after %d swings, phase=%d, solid cells freed=%s, spots=%d" % [swings, w.phase,
+		w.cells.is_empty(), lv.tower_spots.size()])
+	if sniper:
+		log_line("towertest: sniper ground_y=%.1f state=%d dead=%s" % [sniper.ground_y, sniper.state, sniper.dead])
+	await wait(0.9)
+	await shot("tower_falling")
+	var t0 := Game.battle_time
+	while w.phase != Watchtower.Phase.DOWN and Game.battle_time - t0 < 10.0:
+		await get_tree().physics_frame
+	log_line("towertest: down after %.1fs (angle %.2f of %.2f)" % [Game.battle_time - t0, w._angle, w._land])
+	await wait(0.3)
+	await shot("tower_impact")
+	await wait(2.5)
+	await shot("tower_wreck")
+	# look at the wreck from the side
+	teleport(tp + Vector3(9.0, 0, -4.5), PI * 0.5)
+	battle.cam.pitch = -0.32
+	await wait(0.6)
+	await shot("tower_wreck_side")
+	log_line("towertest: wreck angle %.2f (rest %.2f), phase=%d" % [w._angle, w._land, w.phase])
+	var crushed := crush.filter(func(e): return not is_instance_valid(e) or e.dead or e.hp < e.max_hp).size()
+	log_line("towertest: soldiers hit by the fall: %d of %d; morale=%.0f" % [crushed, crush.size(), Game.morale])
+	# walk through where the tower stood
+	var from := tp + Vector3(0, 0, 4)
+	var to := tp + Vector3(0, 0, -4)
+	var path: PackedVector2Array = lv.astar.get_point_path(lv.world_to_cell(from), lv.world_to_cell(to))
+	log_line("towertest: nav path through the old footprint: %d points" % path.size())
+	log_line("towertest done")
+	get_tree().quit()
+
+
+func _finger(index: int, pos: Vector2, pressed: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.index = index
+	t.position = _to_window(pos)
+	t.pressed = pressed
+	Input.parse_input_event(t)
+
+
+func _drag(index: int, pos: Vector2, rel: Vector2) -> void:
+	var d := InputEventScreenDrag.new()
+	d.index = index
+	d.position = _to_window(pos)
+	d.relative = rel * get_viewport().get_final_transform().get_scale()
+	Input.parse_input_event(d)
+
+
+func _to_window(canvas_pos: Vector2) -> Vector2:
+	return get_viewport().get_final_transform() * canvas_pos
+
+
+## On-screen controls: stick, buttons, camera drag and pause, driven by simulated fingers.
+func _run_touch_test() -> void:
+	var pl: Player = Game.player
+	var hud = battle.hud
+	await wait(1.0)
+	var tc: TouchControls = hud.touch
+	log_line("touch: controls present=%s" % [tc != null])
+	if tc == null:
+		get_tree().quit()
+		return
+	await wait(0.5)
+	await shot("touch_hud")
+	var s := tc.get_viewport_rect().size
+	# stick: put a finger down on the left and push it up (= forward)
+	var p0 := pl.global_position
+	var at := Vector2(300, s.y - 300)
+	_finger(0, at, true)
+	for i in 6:
+		_drag(0, at + Vector2(0, -20.0 * (i + 1)), Vector2(0, -20))
+		await get_tree().process_frame
+	await wait(1.2)
+	var moved := pl.global_position.distance_to(p0)
+	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	log_line("touch: stick vector=%s, hero moved %.1f m, state=%d" % [str(iv), moved, pl.state])
+	await shot("touch_stick")
+	_finger(0, at + Vector2(0, -120), false)
+	await wait(0.2)
+	log_line("touch: stick released, vector=%s" % [str(Input.get_vector("move_left", "move_right", "move_forward", "move_back"))])
+	# attack button
+	var atk: Vector2 = tc.buttons[0].pos
+	_finger(1, atk, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	log_line("touch: attack button -> state=%d attack=%s" % [pl.state, pl.get("attack_name")])
+	_finger(1, atk, false)
+	await wait(0.8)
+	# camera drag on the right
+	var yaw0: float = battle.cam.yaw
+	var cp := Vector2(s.x * 0.62, s.y * 0.35)
+	_finger(2, cp, true)
+	for i in 5:
+		_drag(2, cp + Vector2(40.0 * (i + 1), 0), Vector2(40, 0))
+		await get_tree().process_frame
+	_finger(2, cp + Vector2(200, 0), false)
+	log_line("touch: camera yaw %.2f -> %.2f" % [yaw0, battle.cam.yaw])
+	# dodge, then pause
+	var dg: Vector2 = tc.buttons[2].pos
+	_finger(3, dg, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	log_line("touch: dodge button -> state=%d attack=%s" % [pl.state, pl.get("attack_name")])
+	_finger(3, dg, false)
+	await wait(0.8)
+	var pz: Vector2 = tc.buttons[5].pos
+	_finger(4, pz, true)
+	await get_tree().process_frame
+	log_line("touch: pause button -> paused=%s" % [get_tree().paused])
+	_finger(4, pz, false)
+	await shot("touch_paused")
+	hud._resume()
+	await wait(0.5)
+	log_line("touch: resumed paused=%s" % [get_tree().paused])
+	log_line("touch done")
 	get_tree().quit()

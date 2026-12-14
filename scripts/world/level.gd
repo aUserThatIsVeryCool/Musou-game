@@ -66,7 +66,8 @@ var lamp_lights: Array[OmniLight3D] = []
 var ministry_flags: Array[Node3D] = []
 var _lit_mats: Array[StandardMaterial3D] = []
 var barrel_spots: Array[Vector3] = []
-var tower_spots: Array[Vector3] = []   # watchtowers (snipers stand on their platforms)
+var tower_spots: Array[Vector3] = []   # standing watchtowers (snipers stand on their platforms)
+var towers: Array[Watchtower] = []
 var gate_open := false
 var _scenes: Dictionary = {}
 var _footprints: Array = []   # [Rect2] of placed buildings
@@ -128,6 +129,18 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 		for bx in AssetMeta.PROPS[n]["boxes"]:
 			add_box(pos, rot_deg, Vector3(bx.c[0], bx.c[1], bx.c[2]), Vector3(bx.s[0], bx.s[1], bx.s[2]))
 	return inst
+
+
+## A watchtower the hero can bring down (see Watchtower); it keeps its own collision.
+func add_tower(pos: Vector3) -> Watchtower:
+	var w := Watchtower.new()
+	w.name = "Watchtower%d" % towers.size()
+	props_root.add_child(w)
+	w.position = pos
+	w.setup(self, scene("watchtower"))
+	tower_spots.append(pos)
+	towers.append(w)
+	return w
 
 
 func add_box(pos: Vector3, rot_deg: float, center: Vector3, size: Vector3, target: StaticBody3D = null,
@@ -313,8 +326,7 @@ func _ministry_district() -> void:
 		fig.reparent(statue_pivot, false)
 		fig.position = Vector3(0, -3.25, 0)
 	for x in [-30.0, 30.0]:
-		place("watchtower", Vector3(x * 1.7, 0, -105), 0.0)
-		tower_spots.append(Vector3(x * 1.7, 0, -105))
+		add_tower(Vector3(x * 1.7, 0, -105))
 		place("apc", Vector3(x, 0, -80), 90.0 if x < 0 else -90.0)
 	for i in 6:
 		var x := -20.0 + i * 8.0
@@ -371,10 +383,8 @@ func _base_decor(b: Dictionary) -> void:
 	var p: Vector3 = b.pos
 	var sx := -1.0 if p.x < 0 else 1.0   # outer side
 	var kind: String = b.kind
-	place("watchtower", p + Vector3(sx * 12, 0, -12), 0.0)
-	place("watchtower", p + Vector3(sx * 12, 0, 12), 0.0)
-	tower_spots.append(p + Vector3(sx * 12, 0, -12))
-	tower_spots.append(p + Vector3(sx * 12, 0, 12))
+	add_tower(p + Vector3(sx * 12, 0, -12))
+	add_tower(p + Vector3(sx * 12, 0, 12))
 	place("sandbags", p + Vector3(-sx * 12, 0, 6), 90.0 * sx)
 	place("sandbags", p + Vector3(-sx * 12, 0, -6), 90.0 * sx)
 	place("sandbags", p + Vector3(0, 0, 13), 0.0)

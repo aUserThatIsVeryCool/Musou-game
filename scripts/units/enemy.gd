@@ -692,6 +692,7 @@ func _on_damaged(h: Dictionary) -> void:
 		alert()
 	if ground_y > 1.0:  # struck off the watchtower
 		ground_y = 0.0
+		_stop_weapons()
 		var d: Vector3 = h.get("dir", -forward())
 		_launch(d, 4.0, 5.0)
 		Game.say("A sniper tumbles from the watchtower!", Game.COL_INFO)

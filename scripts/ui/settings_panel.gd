@@ -68,6 +68,9 @@ func _ready() -> void:
 		Settings.apply()
 		if on:
 			Game.rumble(0.4, 0.6, 0.25))
+	_choice(grid, "Touch controls", Settings.TOUCH_NAMES, Settings.touch_controls, func(i: int):
+		Settings.touch_controls = i
+		Settings.apply())
 
 	var hint := Hud.make_label("Low: 75 % render scale, no glow / SSAO  -  High: full quality.  Weather applies to the next battle.", 14,
 			Color(0.8, 0.75, 0.7, 0.8), 3)

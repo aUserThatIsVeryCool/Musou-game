@@ -8,6 +8,7 @@ const PATH := "user://settings.cfg"
 const QUALITY_NAMES := ["Low", "Medium", "High"]
 const WEATHER_NAMES := ["Clear", "Rain", "Random"]
 const HUD_NAMES := ["Full", "Minimal", "Hidden"]
+const TOUCH_NAMES := ["Auto", "On", "Off"]
 
 var music_volume := 0.8      # 0..1
 var sfx_volume := 0.9        # 0..1
@@ -19,6 +20,7 @@ var damage_numbers := true
 var weather := 2             # 0 clear, 1 rain, 2 random (decided per battle)
 var hud_mode := 0            # 0 full, 1 minimal, 2 hidden (cinematic)
 var vibration := true
+var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
 
 var _bus_music := -1
 var _bus_sfx := -1
@@ -56,6 +58,7 @@ func load_settings() -> void:
 	weather = clampi(int(cf.get_value("video", "weather", weather)), 0, 2)
 	hud_mode = clampi(int(cf.get_value("gameplay", "hud_mode", hud_mode)), 0, 2)
 	vibration = bool(cf.get_value("input", "vibration", vibration))
+	touch_controls = clampi(int(cf.get_value("input", "touch_controls", touch_controls)), 0, 2)
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
 	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
 
@@ -72,9 +75,15 @@ func save_settings() -> void:
 	cf.set_value("video", "weather", weather)
 	cf.set_value("gameplay", "hud_mode", hud_mode)
 	cf.set_value("input", "vibration", vibration)
+	cf.set_value("input", "touch_controls", touch_controls)
 	cf.set_value("gameplay", "character", Game.character)
 	cf.set_value("gameplay", "difficulty", Game.difficulty)
 	cf.save(PATH)
+
+
+## On-screen touch controls: always, never, or whenever the device has a touchscreen.
+func touch_active() -> bool:
+	return touch_controls == 1 or (touch_controls == 0 and DisplayServer.is_touchscreen_available())
 
 
 func apply() -> void:

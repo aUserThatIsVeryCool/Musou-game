@@ -54,6 +54,9 @@ var _subtitle: Label
 var _title_box: VBoxContainer
 var _fade: ColorRect
 var _hint: Label
+var _root: Control
+var touch: TouchControls          # on-screen controls (phones / tablets)
+var _ko_shift := 0.0
 
 
 static func label_settings(size: int, color := Color.WHITE, outline := 6) -> LabelSettings:
@@ -153,6 +156,7 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	_root = root
 
 	# --- player status (top left)
 	var st := _panel(Vector2(420, 0))
@@ -365,8 +369,10 @@ func _ready() -> void:
 	Game.focus_changed.connect(_on_focus)
 	Game.morale_changed.connect(_on_morale)
 	_on_morale(Game.morale)
+	Settings.changed.connect(_sync_touch)
 	Settings.changed.connect(apply_hud_mode)
 	Game.cinematic_changed.connect(func(_on: bool): apply_hud_mode())
+	_sync_touch()
 	apply_hud_mode()
 
 
@@ -398,6 +404,26 @@ func bind(b: Node) -> void:
 		_on_outpost(o)
 
 
+## Adds or removes the on-screen touch controls to match Settings.touch_controls.
+func _sync_touch() -> void:
+	var want := Settings.touch_active()
+	if want and touch == null:
+		touch = TouchControls.new()
+		touch.hud = self
+		_root.add_child(touch)
+		_root.move_child(touch, _fade.get_index())
+	elif not want and touch != null:
+		touch.release_all()
+		touch.queue_free()
+		touch = null
+	# the KO counter moves up out of the way of the touch buttons
+	var ko := _elems["ko"] as Control
+	var dy := (-160.0 if touch != null else 0.0) - _ko_shift
+	_ko_shift += dy
+	ko.offset_top += dy
+	ko.offset_bottom += dy
+
+
 # --- HUD mode, cut-scenes ----------------------------------------------------------------------------------
 
 ## Full / Minimal / Hidden (Settings.hud_mode). During cut-scenes only the dialogue box stays.
@@ -408,6 +434,7 @@ func apply_hud_mode() -> void:
 	var minimal := mode <= 1 and not cine
 	for k in ["minimap", "outposts", "ko", "hint", "log"]:
 		_elems[k].visible = full
+	_elems["hint"].visible = full and touch == null
 	for k in ["status", "reticle"]:
 		_elems[k].visible = minimal
 	if not minimal:
@@ -694,6 +721,7 @@ static func controls_text() -> String:
 		"Fury (Musou) attack when the orange bar is full: Q / Middle Mouse / (B)",
 		"Dodge: Space / Shift / (A)      Lock-on (officers first): Tab / F / (LB)      Pause: Esc / P / Start",
 		"Hide / show HUD: H / (Back)      Skip cut-scene: Enter / Space / Esc / Click / (A) / (Start)",
+		"Touch: drag on the left to move, on the right to turn the camera; tap to skip a cut-scene",
 	])
 
 
