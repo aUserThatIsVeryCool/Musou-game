@@ -64,6 +64,16 @@ const ATK_MARA := {
 		{"radius": 3.5, "arc": 360, "damage": 22, "kind": "light", "force": 2.5, "radial": true},
 		{"radius": 4.3, "arc": 360, "damage": 60, "kind": "knockdown", "force": 9.0, "radial": true,
 			"fx": "wave", "stop": true}]},
+	# Banner Breaker: leaping chop, then a shockwave that runs ~9 m forward along the ground
+	"atk7": {"cancel": 0.82, "lunge": 8.0, "lunge_t": 0.4, "hits": [
+		{"radius": 3.0, "arc": 140, "offset": 1.4, "damage": 60, "kind": "knockdown", "force": 7.0, "guard_break": true,
+			"fx": "small_wave"},
+		{"radius": 2.4, "arc": 360, "offset": 3.4, "damage": 45, "kind": "launch", "lift": 8.5, "force": 4.0,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 2.4, "arc": 360, "offset": 5.2, "damage": 45, "kind": "launch", "lift": 8.5, "force": 4.0,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 2.7, "arc": 360, "offset": 7.0, "damage": 65, "kind": "blast", "lift": 8.0, "force": 9.0,
+			"guard_break": true, "fx": "fury_wave", "stop": true}]},
 	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
 		{"radius": 3.4, "arc": 140, "offset": 0.8, "damage": 42, "kind": "launch", "lift": 10.5, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
@@ -86,6 +96,22 @@ const ATK_MARA := {
 		{"radius": 3.7, "arc": 360, "damage": 22, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
 		{"radius": 3.7, "arc": 360, "damage": 22, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
 		{"radius": 4.5, "arc": 360, "damage": 50, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
+	# Banner Storm: a rising spiral of six spinning cuts that carries the crowd up, then a diving slam
+	"charge5": {"cancel": 1.42, "lunge": 2.0, "lunge_t": 0.9, "armor": true, "hits": [
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 3.8, "arc": 360, "damage": 24, "kind": "launch", "lift": 7.5, "force": 1.5, "radial": true,
+			"guard_break": true},
+		{"radius": 5.0, "arc": 360, "damage": 85, "kind": "blast", "lift": 5.0, "force": 12.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
 	"musou": {"cancel": 9.0, "lunge": 2.5, "lunge_t": 2.0, "armor": true, "hits": [
 		{"radius": 5.2, "arc": 360, "damage": 48, "kind": "launch", "lift": 5.0, "force": 2.0, "radial": true,
@@ -118,6 +144,14 @@ const ATK_VESNA := {
 		{"radius": 3.6, "arc": 360, "damage": 18, "kind": "light", "force": 2.0, "radial": true},
 		{"radius": 4.2, "arc": 360, "damage": 52, "kind": "knockdown", "force": 9.0, "radial": true,
 			"fx": "wave", "stop": true}]},
+	# Cross Fang: four scissor cuts with both blades, then a backflip that opens with a rising launcher
+	"atk8": {"cancel": 0.82, "lunge": 5.0, "lunge_t": 0.34, "hits": [
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
+		{"radius": 3.8, "arc": 220, "offset": 0.3, "damage": 60, "kind": "launch", "lift": 11.0, "force": 3.0,
+			"guard_break": true, "fx": "slash", "stop": true}]},
 	"charge1": {"cancel": 0.55, "lunge": 4.5, "lunge_t": 0.28, "armor": true, "hits": [
 		{"radius": 3.3, "arc": 140, "offset": 0.8, "damage": 36, "kind": "launch", "lift": 11.0, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
@@ -148,6 +182,18 @@ const ATK_VESNA := {
 			"guard_break": true, "fx": "wave", "stop": true}]},
 	"charge6": {"cancel": 0.6, "lunge": -3.0, "lunge_t": 0.5, "armor": true, "hits": [
 		{"special": "satchel"}]},
+	# Wildcat Buzzsaw: flies ~7 m forward rolling like a saw blade (eight cuts), lands with a wide double slash
+	"charge7": {"cancel": 1.15, "lunge": 8.5, "lunge_t": 0.85, "armor": true, "hits": [
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
+		{"radius": 4.4, "arc": 360, "damage": 55, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
 	"musou": {"cancel": 9.0, "lunge": 6.0, "lunge_t": 2.2, "armor": true, "hits": [
 		{"radius": 4.6, "arc": 360, "damage": 40, "kind": "launch", "lift": 5.0, "force": 2.0, "radial": true,
 			"guard_break": true, "fx": "fury_dash"}]},
@@ -168,6 +214,12 @@ const ATK_TOMAS := {
 		{"radius": 4.0, "arc": 360, "damage": 40, "kind": "heavy", "force": 5.0, "radial": true},
 		{"radius": 4.4, "arc": 360, "damage": 62, "kind": "knockdown", "force": 9.0, "radial": true, "fx": "wave",
 			"stop": true}]},
+	# Home Run: coiled backswing, a launching golf swing through the front and on round a full turn
+	"atk6": {"cancel": 1.0, "lunge": 2.5, "lunge_t": 0.45, "hits": [
+		{"radius": 4.4, "arc": 200, "offset": 0.6, "damage": 75, "kind": "launch", "lift": 10.0, "force": 9.0,
+			"guard_break": true, "fx": "small_wave"},
+		{"radius": 4.6, "arc": 360, "damage": 60, "kind": "blast", "lift": 9.0, "force": 13.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
 	"charge1": {"cancel": 0.62, "lunge": 3.5, "lunge_t": 0.35, "armor": true, "hits": [
 		{"radius": 3.8, "arc": 150, "offset": 0.8, "damage": 58, "kind": "launch", "lift": 11.5, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
@@ -192,6 +244,12 @@ const ATK_TOMAS := {
 	"charge5": {"cancel": 1.1, "lunge": 2.0, "lunge_t": 0.3, "armor": true, "hits": [
 		{"radius": 8.5, "arc": 360, "offset": 1.2, "damage": 150, "kind": "blast", "lift": 10.0, "force": 12.0,
 			"radial": true, "guard_break": true, "fx": "quake", "stop": true}]},
+	# Anvil Drop: a high leap and a two-handed slam (quake), then an aftershock that launches a wide ring
+	"charge6": {"cancel": 1.45, "lunge": 4.0, "lunge_t": 0.75, "armor": true, "hits": [
+		{"radius": 7.5, "arc": 360, "offset": 1.4, "damage": 140, "kind": "blast", "lift": 11.0, "force": 13.0,
+			"radial": true, "guard_break": true, "fx": "quake", "stop": true},
+		{"radius": 10.0, "arc": 360, "offset": 1.4, "damage": 55, "kind": "launch", "lift": 9.0, "force": 6.0,
+			"radial": true, "guard_break": true, "fx": "wave"}]},
 	"musou": {"cancel": 9.0, "lunge": 2.0, "lunge_t": 2.4, "armor": true, "hits": [
 		{"radius": 5.8, "arc": 360, "offset": 1.2, "damage": 62, "kind": "launch", "lift": 6.0, "force": 3.0,
 			"radial": true, "guard_break": true, "fx": "fury_wave"},

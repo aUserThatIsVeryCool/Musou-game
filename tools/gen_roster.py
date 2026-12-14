@@ -418,6 +418,41 @@ def vesna_anims():
     a.hit(0.18, 0.32, 0.46, 0.66)
     A.append(a)
 
+    # Cross Fang: both blades together, four scissor cuts (down, up, down, up) while stepping in,
+    # then a crouch and a backflip that opens with a rising double slash.
+    a = Anim("atk8", 1.0, S)
+    a.chain = (0.012, 1.0)  # fast flip: keep the blades on the arms
+    hi_r = {"upperarm_R": (-150, -20, -50), "forearm_R": (-35, 0, 0), "weapon@aim": (-60, -110, 30)}
+    lo_r = {"upperarm_R": (-58, 58, -20), "forearm_R": (-12, 0, 0), "weapon@aim": (96, 26, 40)}
+    lo_l = M({"upperarm_R": (-44, 62, -22), "forearm_R": (-16, 0, 0), "weapon@aim": (92, 36, 40)})
+    x_hi = merge(hi_r, M(hi_r), {"spine": (-4, 0, 0), "chest": (-6, 0, 0), "head": (-8, 0, 0)})
+    x_lo = merge(lo_r, lo_l, {"spine": (26, 0, 0), "chest": (8, 0, 0), "head": (-20, 0, 0)})
+    a.key(0.067, merge(V_WIDE, x_hi, {"root": (0, -0.08, -0.02), "hips": (0, -6, 0)}), "out")
+    for i, (t, pose) in enumerate(((0.133, x_lo), (0.2, x_hi), (0.267, x_lo), (0.333, x_hi))):
+        a.key(t, merge(pose, M(V_WIDE) if i % 2 else V_WIDE,
+                       {"root": (0, -0.2 if pose is x_lo else -0.1, 0.06 * (i + 1)),
+                        "hips": (0, 8 if i % 2 else -8, 0)}), "snap")
+    tuck_arms = {"upperarm_R": (-40, 0, -10), "forearm_R": (-120, 0, 0), "weapon@aim": (-10, 150, 0),
+                 "upperarm_L": (-40, 0, 10), "forearm_L": (-120, 0, 0), "weaponL@aim": (10, 150, 0)}
+    a.key(0.4, merge(LEGS_SQUAT, x_lo, {"root": (0, -0.26, 0.2), "hips": (0, -18, 0), "spine": (30, 0, 0)}), "out")
+    up_r = {"upperarm_R": (-170, 0, -20), "forearm_R": (-12, 0, 0), "weapon@aim": (-12, -125, 180)}
+    a.key(0.467, merge(up_r, M(up_r), {"root": (0, 0.42, 0.12), "hips": (-62, -18, 0), "spine": (-14, 0, 0),
+                                       "chest": (-8, 0, 0), "head": (-10, 0, 0), "thigh_L": (-30, 0, 5),
+                                       "shin_L": (30, 0, 0), "foot_L": (20, 0, 0), "thigh_R": (8, 0, -5),
+                                       "shin_R": (14, 0, 0), "foot_R": (25, 0, 0)}), "out")
+    a.key(0.5, merge(V_TUCK, {"root": (0, 0.78, 0.06), "hips": (-118, -18, 0), "spine": (14, 0, 0)}), "lin")
+    a.key(0.567, merge(V_TUCK, tuck_arms, {"root": (0, 1.04, -0.04), "hips": (-200, -18, 0), "spine": (30, 0, 0),
+                                           "chest": (16, 0, 0), "neck": (20, 0, 0), "head": (20, 0, 0)}), "lin")
+    land = merge(LEGS_SQUAT, sweep_arm(-30, lift=-50, bend=-8), sweep_l(-30, lift=-50, bend=-8),
+                 {"weapon@aim": (-110, 40, -90), "weaponL@aim": (110, 40, 90), "root": (0, -0.26, -0.18),
+                  "hips": (-360, -18, 0), "spine": (28, 0, 0), "chest": (6, 0, 0), "neck": (0, 0, 0),
+                  "head": (-26, 0, 0)})
+    a.key(0.667, land, "out")
+    a.key(0.78, {"root": (0, -0.24, -0.16)}, "smooth")
+    a.key(1.0, merge(S, {"hips": (-360, -18, 0)}))
+    a.hit(0.12, 0.19, 0.26, 0.33, 0.46)
+    A.append(a)
+
     # --- charge attacks ------------------------------------------------------------------
     a = Anim("charge1", 0.75, S)  # rising slash launcher
     a.key(0.14, merge(LEGS_SQUAT, LOW_BACK_R, M(LOW_BACK_R), {"root": (0, -0.25, 0), "spine": (34, 0, 0),
@@ -507,6 +542,29 @@ def vesna_anims():
     a.hit(0.36)
     A.append(a)
 
+    # Wildcat Buzzsaw: a low coil, then she hurls herself forward curled into a ball with both arms
+    # flung out, rolling three times about her line of flight like a saw blade (tipped towards the
+    # camera, edges leading), and lands in a crouch with both blades swept out.
+    a = Anim("charge7", 1.3, S)
+    a.chain = (0.01, 1.0)  # fast roll: keep the blades on the arms
+    a.key(0.133, merge(LEGS_SQUAT, LOW_BACK_R, M(LOW_BACK_R), {"root": (0, -0.26, -0.04), "hips": (0, 0, 0),
+                                                               "spine": (34, 0, 0), "chest": (6, 0, 0),
+                                                               "head": (-26, 0, 0)}), "out")
+    saw = merge(V_TUCK, {"upperarm_R": (-10, 0, -84), "forearm_R": (-8, 0, 0), "weapon@aim": (-90, 0, 0),
+                         "upperarm_L": (-10, 0, 84), "forearm_L": (-8, 0, 0), "weaponL@aim": (90, 0, 180),
+                         "spine": (16, 0, 0), "chest": (6, 0, 0), "neck": (10, 0, 0), "head": (6, 0, 0)})
+    a.key(0.233, merge(saw, {"root": (0, 0.7, 0.18), "hips": (24, 0, 40)}), "out")
+    a.key(0.867, merge(saw, {"root": (0, 0.66, 0.2), "hips": (24, 0, 1080)}), "lin")
+    fin = merge(sweep_arm(-20, lift=-55, bend=-6), sweep_l(-20, lift=-55, bend=-6), LEGS_SQUAT,
+                {"weapon@aim": (-120, 40, -90), "weaponL@aim": (120, 40, 90), "spine": (30, 0, 0),
+                 "root": (0, -0.28, 0.12), "head": (-30, 0, 0), "hips": (0, 0, 1080), "chest": (6, 0, 0),
+                 "neck": (0, 0, 0)})
+    a.key(0.967, fin, "out")
+    a.key(1.08, {"root": (0, -0.26, 0.1)}, "smooth")
+    a.key(1.3, merge(S, {"hips": (0, -18, 1080)}))
+    a.hit(*[round(0.27 + 0.08 * i, 3) for i in range(8)], 0.97)
+    A.append(a)
+
     # --- musou: "Rail Breaker" - a chain of blurred dash-slashes ---------------------------------
     a = Anim("musou", 2.6, S)
     cross_hi = merge(HIGH_R, M(HIGH_R))
@@ -554,6 +612,24 @@ def vesna_anims():
     a.key(0.07, {"spine": (-18, 8, 0), "chest": (-12, 0, 6), "head": (-25, 0, 0), "root": (0, -0.1, -0.06),
                  "upperarm_L": (10, 0, 40), "upperarm_R": (10, 0, -40)}, "snap")
     a.key(0.36, S)
+    A.append(a)
+
+    # guard: both machetes crossed in front of the face, edges out, low wide stance (held loop)
+    G = merge(S, V_WIDE, {"root": (0, -0.16, 0), "hips": (0, -10, 0), "spine": (14, -2, 0), "chest": (4, -2, 0),
+                          "neck": (0, 4, 0), "head": (-12, 6, 0),
+                          "upperarm_R": (-48, 14, -20), "forearm_R": (-100, 0, 0), "weapon@aim": (62, -62, 0),
+                          "upperarm_L": (-50, -12, 20), "forearm_L": (-98, 0, 0), "weaponL@aim": (-66, -60, 0)})
+    a = Anim("guard", 1.0, G, loop=True)
+    a.overlay(breathe_overlay(1.0, amt=1.6, bob=0.007))
+    A.append(a)
+
+    # guard_hit: the cross is knocked back towards her face and she skids back
+    a = Anim("guard_hit", 0.35, G)
+    a.key(0.06, {"root": (0, -0.2, -0.14), "spine": (-2, 2, 0), "chest": (-8, -2, 0), "head": (-24, 6, 0),
+                 "upperarm_R": (-34, 16, -22), "forearm_R": (-116, 0, 0), "weapon@aim": (58, -72, 0),
+                 "upperarm_L": (-36, -14, 22), "forearm_L": (-114, 0, 0), "weaponL@aim": (-62, -70, 0)}, "snap")
+    a.key(0.16, {"root": (0, -0.18, -0.11), "spine": (8, -2, 0), "chest": (0, -2, 0)}, "out")
+    a.key(0.35, G, "smooth")
     A.append(a)
 
     a = Anim("knockdown", 0.6, S)
