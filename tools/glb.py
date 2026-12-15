@@ -49,6 +49,23 @@ PALETTE = {
     # emissive (used with the glow material)
     "glow_red": (255, 46, 30), "glow_window": (255, 196, 110), "glow_white": (255, 244, 220),
     "glow_orange": (255, 140, 40),
+    # characters (model pass)
+    "eye_white": (218, 210, 198), "iris_brown": (96, 62, 38), "iris_blue": (72, 104, 138),
+    "iris_green": (82, 106, 70), "iris_grey": (112, 120, 128), "pupil": (14, 12, 12), "lash": (36, 25, 21),
+    "skin_crease": (190, 138, 112), "skin_dark_crease": (136, 90, 68), "skin_pale_crease": (206, 168, 150),
+    "lip": (184, 116, 102), "lip_dark": (136, 80, 66), "lip_pale": (200, 138, 128), "nostril": (92, 52, 42),
+    "stubble": (196, 150, 126), "stubble_dark": (146, 102, 80), "stubble_pale": (206, 180, 166),
+    "hair_hi": (76, 54, 40), "hair_lo": (28, 19, 15), "hair_red_hi": (158, 64, 36), "hair_red_lo": (88, 28, 18),
+    "hair_grey_hi": (190, 188, 184), "hair_grey_lo": (112, 112, 114),
+    "olive_fold": (61, 68, 43), "brown_fold": (73, 49, 32), "cream_fold": (164, 154, 134),
+    "denim_fold": (43, 52, 73), "khaki_fold": (111, 98, 70), "grey_fold": (73, 75, 84),
+    "charcoal_fold": (31, 32, 37), "uniform_fold": (42, 45, 52), "uniform_dark_fold": (25, 26, 31),
+    "red_fold": (140, 19, 24), "red_dark_fold": (90, 12, 17), "asbestos_fold": (95, 87, 74),
+    "camo_fold": (55, 59, 47), "stripe_grey_fold": (77, 80, 85), "stripe_white_fold": (150, 148, 142),
+    "leather_fold": (62, 40, 26), "army_fold": (52, 58, 47), "olive_dark_fold": (41, 47, 30),
+    "brown_dark_fold": (46, 31, 21), "black_sheen": (50, 50, 56),
+    "denim_worn": (86, 98, 120), "leather_worn": (120, 84, 56), "khaki_worn": (172, 156, 116),
+    "boot_scuff": (70, 64, 60), "mud": (78, 66, 52), "steel_edge": (210, 214, 220), "tan_hi": (154, 112, 70),
 }
 
 PAL_CELL = 8  # each palette colour occupies an 8x8 block
