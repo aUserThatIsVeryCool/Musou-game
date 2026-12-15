@@ -69,7 +69,10 @@ After each stage a results screen grades four things from S to C: clear time (ag
 time), KOs, damage taken and comrades saved. Each stage also has **three bonus objectives** (for example
 "Bring down the spotter balloon" or "Raise no more than one alarm"); together with a big combo they raise
 the overall rank **S, A, B or C** and the score. The screen shows your best result and what you unlocked, with
-buttons for the next stage, a retry, the stage select and the main menu.
+buttons for the next stage, a retry, the stage select and the main menu. It is printed as a newspaper front
+page: after a victory the uprising's own paper, *The Red Banner*, with a headline for the stage ("KALDOR
+RISES", "BLACKWATER FALLS"), the grades and experience as its articles and the rank stamped on in red ink;
+after a defeat the Directorate's grey *Herald* gloats, with the rebels' answer scrawled across it.
 
 | Stage | KO target (grade S) | Par time |
 |---|---|---|
@@ -120,7 +123,8 @@ earns the rest on the way:
 | 14 | 7-hit combo: **Overhead Cleave** (new) | 6-hit combo: **Great Swing** (new) | 8-hit combo: **Cross Flurry** (new) |
 | 20 | **Banner Storm** (new charge) | **Anvil Drop** (new charge) | **Blade Tornado** (new charge) |
 
-The HUD shows the level next to the name and a thin gold experience bar under the Fury bar; the results
+The HUD shows the level next to the name and a thin gold experience line under the Fury fuse whenever
+experience comes in, and a level-up unrolls a printed banner with the moves it unlocked; the results
 screen lists the experience gained (KOs, rank, first clear), the levels reached, new moves and the next
 unlock; the fighter select shows each fighter's level, bonuses and next unlock. Levels are saved with the
 campaign progress. Saves from before levels existed start with experience for every stage already cleared.
@@ -178,14 +182,14 @@ and no sniper is posted there again.
   a liberated outpost outnumber its defenders (an officer counts for three, the hero for four), the
   uprising's hold on it drains: slowly against a small edge, in about ten seconds against a big one. It
   recovers once they are driven off. At zero the regime's flag goes back up, the attackers become its
-  garrison, and you have to liberate it again. The HUD marks it "UNDER ATTACK" with the hold in percent,
-  and the minimap blinks it.
+  garrison, and you have to liberate it again. A red toast with an arrow pointing the way says it is
+  "UNDER ATTACK" (or "LOST"), the objective leaflet shows the hold in percent and the minimap blinks it.
 - **Counterattacks:** from time to time an officer leads a squad from the nearest street entrance against
   a liberated outpost far from you. Kill the officer to repel it.
 - **Outposts replace their fallen men** (in every stage with outposts). Once nobody has attacked an outpost
   for 10 seconds, whoever holds it fills the gaps: the Directorate sends out a soldier every 5 seconds until
   the outpost is back at full strength, and a volunteer takes over an empty rebel sandbag post every 12
-  seconds. The HUD shows "reinforcing" / "NEW SENTRIES". An outpost you are fighting at (you within 55 m,
+  seconds. The minimap shows a pulsing ring round a reinforcing outpost. An outpost you are fighting at (you within 55 m,
   or soldiers of the other side within 16 m) gets no one back, and neither does one whose commander has
   already come out. So if you leave an outpost half-beaten, it will be stronger when you return.
 
@@ -231,13 +235,16 @@ and no sniper is posted there again.
 - **Intro:** the camera flies over Kaldor while Vorn's propaganda broadcast plays.
 - **Entrances:** the armored car and Vorn each get a short camera shot with black bars and a title card.
 - **Ending:** at sunrise the crowd pulls down Vorn's statue with ropes.
-- **Dialogue boxes** with portraits. Ilya speaks to you over the radio; if he falls, Dana takes over.
+- **Dialogue** as subtitles at the bottom of the screen, with a small portrait. Ilya speaks to you over the
+  radio (a crackling, scan-lined portrait and a RADIO tag); if he falls, Dana takes over. The Ministry's
+  broadcasts come with a red MINISTRY BROADCAST tag.
 
 Cut-scenes can be skipped with Enter, Space, Esc, a mouse click, or A / Start on a gamepad.
 
 ### Morale
 
-The bar under the objective shows who is winning: blue is the uprising, red is the Directorate. Liberated
+A tug-of-war bar under the objective shows who is winning whenever morale moves: red is the uprising, black
+is the Directorate. Liberated
 outposts, defeated officers, rescues and the armored car push it towards the rebels (they hit up to 35 %
 harder). Lost outposts, a closed gate, fallen comrades and reinforcements push it towards the regime (its
 soldiers hit up to 25 % harder).
@@ -285,7 +292,7 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 | Camera | Mouse | Right stick |
 | Attack (combo of 3 to 8 hits, longer with levels) | Left mouse / J | X |
 | Charge attack | Right mouse / K | Y |
-| Fury attack (Musou), when the orange bar is full | Q / middle mouse / L | B |
+| Fury attack (Musou), when the fuse has burnt down to the dynamite | Q / middle mouse / L | B |
 | Dodge | Space / Shift | A / RT |
 | Guard (hold) | Ctrl / U / mouse side button | LT |
 | Lock-on (officers first; press again to release) | Tab / F | LB |
@@ -293,6 +300,7 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 | Choose the sub-weapon | 1-4, mouse wheel, C / X | D-pad left / right |
 | Re-center camera | R | R3 |
 | Pause | Esc / P | Start |
+| Full map (the battle goes on) | M | D-pad up |
 | Hide / show the HUD (Full, Minimal, Hidden) | H | Back |
 | Photo mode (also in the pause menu) | V | Pause menu |
 | Skip a cut-scene | Enter / Space / Esc / click | A / Start |
@@ -306,7 +314,7 @@ on or off in the settings.
 | Camera | Drag anywhere on the right side |
 | Attack, Charge, Dodge, Guard, Fury, Lock-on | Buttons on the right (hold GUARD); the Fury button fills up with the gauge and glows when it is ready |
 | Sub-weapon | The ITEM button throws it (it shows the chosen item and how many are left); ">" picks the next |
-| Pause | The "II" button at the top |
+| Pause, map | The "II" and "MAP" buttons at the top |
 | Skip a cut-scene | Tap the screen |
 
 For a phone or tablet build, install Godot's export templates and add an Android or iOS export preset
@@ -314,7 +322,7 @@ For a phone or tablet build, install Godot's export templates and add an Android
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
 Attack, Attack, Charge is a launcher; four attacks then Charge is a spinning whirlwind; and so on (at full
-strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8; see *Fighter levels*). You fill the Fury bar by landing hits and taking damage. The Fury attack makes you
+strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8; see *Fighter levels*). You burn down the Fury fuse by landing hits and taking damage. The Fury attack makes you
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
 
@@ -336,6 +344,37 @@ blow at the last moment slows time** ("Evaded!", some Fury) and the next Attack 
 **Lock-on:** keeps the camera on one enemy, shows a reticle and its health bar, and makes your attacks turn
 towards it. When the target falls, the lock jumps to the next officer nearby.
 
+### The HUD
+
+The interface is printed like the uprising's posters and leaflets: red, black ink and off-white paper (gold
+for rewards), torn paper, slanted ink blocks and rubber stamps, in two typefaces (Oswald for headings and
+numbers, Barlow Semi Condensed for text). It shows little until it matters:
+
+- **Always:** your health as a red banner strip (top left; it pulses while wounds close out of combat), the
+  subtitles, and the **current objective marked in the world** - a column of red signal smoke over the next
+  outpost, gate, relay, charge or roadblock (a flare over the boss's head), seen from across the city, with a
+  red diamond and the distance on the edge of the screen when it is out of sight.
+- **In a fight** (a soldier within about 20 m, or a blow given or taken in the last 5 seconds): the Fury fuse
+  (it burns down towards a bundle of dynamite and sparks when it is ready), the chosen sub-weapon with its
+  count (the others slide out for a moment when you switch or pick something up), the small map with
+  "OUTPOSTS 3 / 7", the KO counter (it grows on every KO), the objective leaflet and a short event log.
+  Out of a fight they fade away, leaving only the health banner; they are back the moment the fighting
+  starts.
+- **When it matters:** a clock for timed objectives (the closing gate, the furnace charges, the broadcast),
+  the boss's or locked target's health, officers' names over their heads when they are near, morale when it
+  moves, a toast with an arrow when an outpost is attacked or lost, a **LIBERATED** stamp when one falls, KO
+  milestones at 100, 250, 500 and 1,000, and the LEVEL UP banner.
+- **Danger arrows:** red chevrons on the edge of the screen for threats you can't see - a red-flash blow from
+  behind, a sniper taking aim, an armoured car about to ram.
+- **Low health:** the edges of the screen darken and lose their colour, pulsing.
+- **Prompts** ("[E] Throw Molotov", "Hit its legs", "Dodge the red flash") appear the first few times they
+  are useful and then never again (counted in `user://settings.cfg`); they name the keys of the device you
+  are using.
+- **M** (D-pad up) opens the full map with every outpost by name and state; the battle goes on behind it.
+
+The HUD mode (Settings or **H**) switches between **Full**, **Minimal** (health, Fury, items, the objective
+marker, warnings and the boss bar) and **Hidden**.
+
 ### Photo mode
 
 Press **V** in battle or choose **Photo Mode** in the pause menu. The battle freezes and a free camera flies
@@ -352,10 +391,10 @@ hero are left out of the photos.
 ### Settings
 
 Main menu or pause menu: music and effects volume, mouse sensitivity, invert mouse Y, graphics quality
-(Low / Medium / High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden), damage
+(Low / Medium / High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
 numbers, controller vibration, touch controls (Auto / On / Off) and crowd detail (Low / Medium / High: how far
 out soldiers stay fully simulated, 26 / 34 / 46 m). Settings, the chosen fighter and the difficulty are
-saved to `user://settings.cfg`.
+saved to `user://settings.cfg` (with how often each prompt has been shown).
 
 ## Project layout
 
@@ -376,7 +415,11 @@ scripts/
                   search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
                   battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd,
                   train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram)
-  ui/             hud.gd (with the results screen), sub_bar.gd, dialogue_box.gd, minimap.gd,
+  ui/             hud.gd (the battle HUD, pause menu, full map), ui_kit.gd (the poster look: colours, fonts,
+                  sizes, torn paper, slide / fade), hud_status.gd (health banner, Fury fuse),
+                  hud_overlay.gd (objective diamond, officer names, danger arrows, lock-on),
+                  objective_beacon.gd (the red smoke column), sub_bar.gd, minimap.gd, dialogue_box.gd,
+                  paper_panel.gd, print_stamp.gd, woodcut_banner.gd, results_page.gd (the newspaper),
                   touch_controls.gd, main_menu.gd (with stage and fighter select),
                   settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots)
   fx/             fx_assets.gd (shared particle materials and shaders), weapon_trail.gd, projectile.gd,
@@ -438,6 +481,8 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
 - `tools/gen_textures.py`: flags, propaganda posters, rebel graffiti, banners, UI icons, seamless
   1024 px ground textures (granite cobbles, worn asphalt, paving slabs, packed earth) and the particle
   textures (smoke and flame sheets, star, ring, shock wave, glow, stone chips, scorch mark).
+- `tools/gen_ui_textures.py`: the interface's paper, print grain, rubber-stamp wear and woodcut hatching
+  (tileable, in `assets/textures/ui/`).
 - `tools/fx_gallery.tscn`: renders contact sheets of every effect, for checking changes to them.
 - In the game, props also get a fine surface grain (generated noise detail maps; Medium and High quality).
 
@@ -479,7 +524,10 @@ The arguments pick the fighter (`mara`, `tomas` or `vesna`), the stage (`stage=f
 skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
 `rain` or `clear`. Three short modes test single features: `allytest` (the camp's rebels against waves of
 shield troopers), `towertest` (the hero brings down a watchtower), `touch` (simulated fingers on the touch
-controls) and `phototest` (opens photo mode in a fight and saves five photos with different looks). The test also exercises lock-on, a flamethrower trooper, a tower sniper, every mission
+controls), `phototest` (opens photo mode in a fight and saves five photos with different looks) and `uitest`
+(screenshots of the HUD: a fight, a KO milestone and toast, dialogue and radio subtitles, a danger arrow, the
+calm HUD out of a fight, the full map, a LIBERATED stamp, low health, the level-up banner, the pause menu and
+both results pages). The test also exercises lock-on, a flamethrower trooper, a tower sniper, every mission
 event, the liberated districts, a level up, the guard, a red-flash blow and an evade with counter. `tools/menu_shot.tscn` does the same for the main menu, the fighter select
 and the settings. With `--headless` the play-through runs without
 screenshots and logs the CPU time per frame instead.
@@ -487,6 +535,13 @@ screenshots and logs the CPU time per frame instead.
 ## Credits
 
 **Game code, 3D models, animations and textures:** made for this project.
+
+**Fonts** (SIL Open Font License 1.1, from the official Google Fonts repository, licence texts next to the
+fonts in `assets/fonts/`):
+
+- Oswald, Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont): headings and
+  numbers
+- Barlow Semi Condensed, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow): text
 
 **Music**
 

@@ -263,14 +263,18 @@ func _ui() -> void:
 	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
 	col.add_child(emblem)
-	var title := Hud.make_label("RED BANNER", 92, Color(0.95, 0.18, 0.12), 14)
-	title.label_settings.font = Hud.heading_font()
-	col.add_child(title)
-	var sub := Hud.make_label("U P R I S I N G", 34, Color(1.0, 0.88, 0.7), 8)
-	sub.label_settings.font = Hud.heading_font()
-	col.add_child(sub)
-	var tag := Hud.make_label("One fighter. One city. A thousand soldiers of the Directorate.", 18,
-			Color(0.9, 0.82, 0.75), 4)
+	# the title as a poster: cream letters knocked out of a red block, the subtitle on a paper strip
+	var title_block := PaperPanel.create(PaperPanel.Look.RED, Vector4(30, 0, 48, 4), 3)
+	title_block.slant = 22.0
+	title_block.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	title_block.add_child(UiKit.label("RED BANNER", 92, UiKit.CREAM, 0, UiKit.display_font()))
+	col.add_child(title_block)
+	var sub_strip := PaperPanel.create(PaperPanel.Look.PAPER, Vector4(22, 2, 26, 4), 4)
+	sub_strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sub_strip.add_child(UiKit.label("U P R I S I N G", 34, UiKit.INK, 0, UiKit.display_font()))
+	col.add_child(sub_strip)
+	var tag := UiKit.label("One fighter. One city. A thousand soldiers of the Directorate.", 20, UiKit.CREAM, 4,
+			UiKit.italic_font())
 	col.add_child(tag)
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 26)
@@ -298,7 +302,7 @@ func _ui() -> void:
 
 	# overlay panel for story / controls / credits
 	_panel = ColorRect.new()
-	(_panel as ColorRect).color = Color(0.02, 0.02, 0.03, 0.88)
+	(_panel as ColorRect).color = Color(UiKit.INK, 0.9)
 	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_panel.visible = false
 	root.add_child(_panel)
@@ -309,7 +313,7 @@ func _ui() -> void:
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
 	pv.add_theme_constant_override("separation", 18)
 	_panel.add_child(pv)
-	var ph := Hud.make_label("", 48, Color(0.95, 0.25, 0.15), 10)
+	var ph := Hud.make_label("", 48, UiKit.RED_BRIGHT, 5)
 	ph.label_settings.font = Hud.heading_font()
 	ph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ph.name = "Heading"
@@ -340,7 +344,7 @@ func _build_select(root: Control) -> void:
 	v.custom_minimum_size = Vector2(600, 660)
 	v.add_theme_constant_override("separation", 14)
 	_select.add_child(v)
-	var h := Hud.make_label("CHOOSE YOUR FIGHTER", 52, Color(0.95, 0.25, 0.15), 10)
+	var h := Hud.make_label("CHOOSE YOUR FIGHTER", 52, UiKit.RED_BRIGHT, 5)
 	h.label_settings.font = Hud.heading_font()
 	v.add_child(h)
 	for id in FIGHTERS:
@@ -441,7 +445,7 @@ func _build_stages(root: Control) -> void:
 	v.custom_minimum_size = Vector2(640, 700)
 	v.add_theme_constant_override("separation", 12)
 	_stages.add_child(v)
-	var h := Hud.make_label("THE CAMPAIGN", 52, Color(0.95, 0.25, 0.15), 10)
+	var h := Hud.make_label("THE CAMPAIGN", 52, UiKit.RED_BRIGHT, 5)
 	h.label_settings.font = Hud.heading_font()
 	v.add_child(h)
 	for i in Campaign.STAGES.size():

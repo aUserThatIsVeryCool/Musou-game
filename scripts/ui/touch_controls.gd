@@ -2,17 +2,17 @@ class_name TouchControls
 extends Control
 ## On-screen controls for phones and tablets (Settings.touch_controls).
 ## Left side: a floating stick (touch anywhere there and drag). Right side: drag to turn the
-## camera, plus buttons for Attack, Charge, Dodge, Fury and Lock-on; Pause sits at the top.
+## camera, plus buttons for Attack, Charge, Dodge, Fury and Lock-on; Pause and the Map sit at the top.
 ## Every button simply presses the matching input action, so the game code needs no changes.
 ## During cut-scenes the controls hide and a tap skips.
 
 const STICK_R := 120.0
 const KNOB_R := 54.0
 const CAM_SPEED := 0.0062      # radians per pixel of drag
-const C_FILL := Color(0.08, 0.07, 0.07, 0.42)
-const C_EDGE := Color(0.95, 0.9, 0.85, 0.55)
-const C_PRESS := Color(0.85, 0.2, 0.12, 0.6)
-const C_FURY := Color(1.0, 0.55, 0.12)
+const C_FILL := Color(0.075, 0.065, 0.065, 0.45)
+const C_EDGE := Color(0.95, 0.91, 0.82, 0.55)
+const C_PRESS := Color(0.80, 0.11, 0.09, 0.65)
+const C_FURY := Color(1.0, 0.55, 0.2)
 
 var hud: Node
 var buttons: Array = []         # {id, action, label, pos, r, finger}
@@ -43,6 +43,7 @@ func _ready() -> void:
 		{"id": "sub", "action": "subweapon", "label": "ITEM", "off": Vector2(-545, -235), "r": 52.0},
 		{"id": "subnext", "action": "sub_next", "label": ">", "off": Vector2(-520, -365), "r": 36.0},
 		{"id": "pause", "action": "", "label": "II", "off": Vector2(-330, 70), "r": 40.0, "top": true},
+		{"id": "map", "action": "map", "label": "MAP", "off": Vector2(-430, 70), "r": 34.0, "top": true},
 	]
 	for b in buttons:
 		b.finger = -1

@@ -21,6 +21,8 @@ var events_tested := false
 var cine := false
 var cine_only := false
 var intro_only := false
+var ui_test := false
+var _hp_held := false   # the UI test shows low health: _keep_alive leaves it alone
 var ally_test := false
 var tower_test := false
 var touch_test := false
@@ -42,6 +44,9 @@ func _ready() -> void:
 		Game.character = args[1]
 	cine_only = "cineonly" in args
 	intro_only = "introonly" in args
+	ui_test = "uitest" in args
+	Settings.tips_persist = false   # prompts show as for a new player, and the saved counts stay as they are
+	Settings.tips = {}
 	ally_test = "allytest" in args
 	tower_test = "towertest" in args
 	touch_test = "touch" in args
@@ -188,7 +193,7 @@ func lit_count() -> int:
 func _keep_alive() -> void:
 	while is_inside_tree():
 		var pl := Game.player as Player
-		if is_instance_valid(pl) and not pl.dead and pl.hp < pl.max_hp * 0.5:
+		if is_instance_valid(pl) and not pl.dead and pl.hp < pl.max_hp * 0.5 and not _hp_held:
 			pl.hp = pl.max_hp
 			pl.hp_changed.emit(pl.hp, pl.max_hp)
 		await get_tree().create_timer(0.25, false).timeout
@@ -295,6 +300,9 @@ func _run() -> void:
 		return
 	if cine_only:
 		await _run_cine_only()
+		return
+	if ui_test:
+		await _run_ui_test()
 		return
 	if ally_test:
 		await _run_ally_test()
@@ -951,6 +959,120 @@ func _run_tower_test() -> void:
 	var path: PackedVector2Array = lv.astar.get_point_path(lv.world_to_cell(from), lv.world_to_cell(to))
 	log_line("towertest: nav path through the old footprint: %d points" % path.size())
 	log_line("towertest done")
+	get_tree().quit()
+
+
+## "uitest": screenshots of the interface in its main states: combat, a KO milestone with a toast, dialogue,
+## a radio line, a danger arrow, the calm (out of combat) HUD, the full map, a LIBERATED stamp, low health, the
+## level-up banner, the pause menu and both results pages.
+func _run_ui_test() -> void:
+	var hud: Hud = battle.hud
+	var pl := Game.player as Player
+	var rwait := func(s: float) -> void:
+		await get_tree().create_timer(s, true, false, true).timeout
+	# at a few frames per second the HUD's real-time animations run ahead of the game clock: shots of
+	# short-lived pieces (stamps, banners) are taken a couple of frames after they start
+	var frames := func(n: int) -> void:
+		for i in n:
+			await get_tree().process_frame
+	teleport(Vector3(0, 0, 30), 0.0)
+	await wait(1.5)
+	for i in 3:
+		face_nearest_enemy()
+		await combo(i + 3, true)
+	await shot("ui_combat")
+	var o0: Outpost = battle.outposts[0] if not battle.outposts.is_empty() else null
+	hud._on_ko(250)
+	if o0:
+		hud._show_toast(String(o0.title).to_upper(), "UNDER ATTACK", o0.global_position, UiKit.RED)
+	await frames.call(2)
+	await shot("ui_milestone")
+	Game.talk("tomas", "Hold the line at the fountain - they're coming down Market Street!")
+	await wait(2.0)
+	await shot("ui_dialogue")
+	await wait(4.0)
+	Game.talk("ilya", "This is Ilya. The whole city heard that broadcast - now let them hear us.", "radio")
+	await wait(2.0)
+	await shot("ui_radio")
+	await wait(5.0)
+	# a red-flash blow from out of sight (behind the camera): the danger arrow on the edge
+	for e in Game.units_near(pl.global_position, 30.0, Game.TEAM_REGIME):
+		kill(e)
+	await wait(0.5)
+	var fwd: Vector3 = battle.cam.flat_forward()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var off := Enemy.new().configure(Enemy.Kind.OFFICER)
+	off.position = pl.global_position - fwd * 12.0 + right * 3.0
+	battle.units_root.add_child(off)
+	off.max_hp = 99999.0
+	off.hp = off.max_hp
+	await wait(0.3)
+	off.cooldown = 99.0
+	off.target = pl
+	off.face_now(off.flat_to(pl.global_position))
+	off.start_attack("attack")
+	off.mark_unblockable(0.6, 3.6, 0.7)
+	await frames.call(2)
+	await shot("ui_danger")
+	kill(off)
+	# out of a fight: the HUD calms down to the health banner
+	for e in Game.units_near(pl.global_position, 60.0, Game.TEAM_REGIME):
+		kill(e)
+	await wait(7.0)
+	log_line("ui calm: fight=%s calm=%.2f awake=%.1f calm_t=%.1f" % [hud._fight, hud._calm, hud._awake,
+			float(pl.get("calm_t"))])
+	await shot("ui_calm")
+	Input.action_press("map")
+	await frames.call(2)
+	Input.action_release("map")
+	await frames.call(2)
+	await shot("ui_map")
+	Input.action_press("map")
+	await frames.call(2)
+	Input.action_release("map")
+	await wait(0.6)
+	# an outpost falls
+	var target: Outpost = null
+	for o in battle.outposts:
+		if o.team != Game.TEAM_REBEL and (target == null or o.global_position.distance_to(pl.global_position)
+				< target.global_position.distance_to(pl.global_position)):
+			target = o
+	if target:
+		target._liberate()
+		await frames.call(2)
+		await shot("ui_liberated")
+		await wait(2.0)
+	# low health
+	var hp0 := pl.hp
+	_hp_held = true
+	pl.hp = pl.max_hp * 0.14
+	pl.hp_changed.emit(pl.hp, pl.max_hp)
+	await frames.call(4)
+	await shot("ui_lowhp")
+	pl.hp = hp0
+	pl.hp_changed.emit(pl.hp, pl.max_hp)
+	_hp_held = false
+	hud._on_level_up(pl.level + 1, ["Red Whirlwind"])
+	await frames.call(2)
+	await shot("ui_levelup")
+	await wait(3.5)
+	hud._pause()
+	await rwait.call(0.4)
+	await shot("ui_pause")
+	hud._resume()
+	await wait(0.5)
+	hud.show_end(true)
+	await wait(5.0)
+	var page: Control = hud.end_layer.get("_page")
+	log_line("ui results page: size=%s (screen %s)" % [str(page.size), str(page.get_viewport_rect().size)])
+	await shot("ui_results")
+	hud.end_layer.queue_free()
+	hud.end_layer = null
+	hud._ending = false
+	hud.show_end(false)
+	await wait(5.0)
+	await shot("ui_results_defeat")
+	log_line("ui test done")
 	get_tree().quit()
 
 

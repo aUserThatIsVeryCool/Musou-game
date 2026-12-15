@@ -300,8 +300,7 @@ func add_ko(xp: int = 2) -> void:
 	if player != null and is_instance_valid(player) and player.has_method("gain_xp"):
 		player.gain_xp(xp)
 	if ko_count % 100 == 0:
-		say("%d KO!" % ko_count, COL_GOLD)
-		add_morale(3.0)
+		add_morale(3.0)   # the HUD makes a pop-up of the milestones (100, 250, 500, 1000...)
 
 
 func add_morale(amount: float, reason: String = "") -> void:
@@ -381,6 +380,7 @@ func _setup_input() -> void:
 	_action("lock_on", [KEY_TAB, KEY_F], [], [JOY_BUTTON_LEFT_SHOULDER], [])
 	_action("toggle_hud", [KEY_H], [], [JOY_BUTTON_BACK], [])
 	_action("photo_mode", [KEY_V], [], [], [])
+	_action("map", [KEY_M], [], [JOY_BUTTON_DPAD_UP], [])
 	_action("guard", [KEY_CTRL, KEY_U], [MOUSE_BUTTON_XBUTTON1], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("subweapon", [KEY_E], [], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	_action("sub_next", [KEY_C], [MOUSE_BUTTON_WHEEL_DOWN], [JOY_BUTTON_DPAD_RIGHT], [])

@@ -25,6 +25,10 @@ var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
 ## How far around the hero soldiers are fully simulated and animated (beyond that they march and
 ## fight as a batched crowd, see Crowd): 0 low (26 m), 1 medium (34 m), 2 high (46 m).
 var crowd_detail := 1
+## How often each contextual prompt ("[E] Throw", "Hit its legs", "Dodge!") has been shown; each one is shown a
+## few times at most, then never again. Saved in the [tips] section.
+var tips: Dictionary = {}
+var tips_persist := true      # the automated test leaves the saved counts alone
 
 var _bus_music := -1
 var _bus_sfx := -1
@@ -64,6 +68,8 @@ func load_settings() -> void:
 	vibration = bool(cf.get_value("input", "vibration", vibration))
 	touch_controls = clampi(int(cf.get_value("input", "touch_controls", touch_controls)), 0, 2)
 	crowd_detail = clampi(int(cf.get_value("video", "crowd_detail", crowd_detail)), 0, 2)
+	for k in (cf.get_section_keys("tips") if cf.has_section("tips") else PackedStringArray()):
+		tips[k] = int(cf.get_value("tips", k, 0))
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
 	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
 
@@ -84,6 +90,32 @@ func save_settings() -> void:
 	cf.set_value("video", "crowd_detail", crowd_detail)
 	cf.set_value("gameplay", "character", Game.character)
 	cf.set_value("gameplay", "difficulty", Game.difficulty)
+	var keep := tips
+	if not tips_persist:   # a test: keep the counts on disk as they are
+		keep = {}
+		var old := ConfigFile.new()
+		if old.load(PATH) == OK and old.has_section("tips"):
+			for k in old.get_section_keys("tips"):
+				keep[k] = old.get_value("tips", k)
+	for k in keep:
+		cf.set_value("tips", k, keep[k])
+	cf.save(PATH)
+
+
+## Whether a prompt may still be shown (seen fewer than `limit` times).
+func tip_due(id: String, limit: int) -> bool:
+	return int(tips.get(id, 0)) < limit
+
+
+## Counts a prompt as shown and writes just the [tips] section (the other settings in memory may be
+## temporary, e.g. set by a test, and are not written here).
+func tip_shown(id: String) -> void:
+	tips[id] = int(tips.get(id, 0)) + 1
+	if not tips_persist:
+		return
+	var cf := ConfigFile.new()
+	cf.load(PATH)
+	cf.set_value("tips", id, tips[id])
 	cf.save(PATH)
 
 
