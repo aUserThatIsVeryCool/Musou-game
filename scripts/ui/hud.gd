@@ -208,9 +208,9 @@ static func make_button(text: String, cb: Callable) -> Button:
 	b.add_theme_color_override("font_pressed_color", UiKit.CREAM)
 	b.add_theme_color_override("font_disabled_color", Color(UiKit.CREAM_DIM, 0.5))
 	b.pressed.connect(func():
-		Sfx.play("ui_confirm", null, -6.0, 1.0, 0.0)
+		Sfx.event("ui_confirm")
 		cb.call())
-	b.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	b.focus_entered.connect(func(): Sfx.event("ui_move"))
 	b.mouse_entered.connect(func(): b.grab_focus())
 	return b
 
@@ -807,7 +807,7 @@ func _show_toast(title: String, line: String, at: Vector3, col: Color) -> void:
 	_toast_col = col
 	_toast_t = 4.5
 	_toast.queue_redraw()
-	Sfx.play("ui_move", null, -8.0, 0.7, 0.0)
+	Sfx.event("ui_open", null, 0.0, 0.85)
 
 
 func _on_pickup() -> void:
@@ -1489,6 +1489,7 @@ func _pause() -> void:
 	_pause_info.text = "%s  -  %s      %02d:%02d      %d KO" % [String(st.get("chapter", "")),
 			String(st.get("title", "")), t / 60, t % 60, Game.ko_count]
 	pause_layer.visible = true
+	Sfx.event("ui_open")
 	_pause_row.position = -_pause_row.size * 0.5
 	pause_layer.modulate.a = 0.0
 	UiKit.show_item(pause_layer, Vector2.ZERO, 0.15)

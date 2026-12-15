@@ -3,6 +3,11 @@ class_name Combat
 
 ## Number of critical hits the last melee() call landed (player only).
 static var last_crits := 0
+## What the last melee() call did, for its sound: targets knocked out, armoured targets struck, and
+## whether the hero was among those hit.
+static var last_kos := 0
+static var last_armored := 0
+static var last_hit_player := false
 
 
 ## Melee strike in an arc in front of `attacker` (or a full circle).
@@ -23,6 +28,9 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 	var spark: Color = p.get("spark", Color(1.0, 0.65, 0.3))
 	var landed := 0
 	last_crits = 0
+	last_kos = 0
+	last_armored = 0
+	last_hit_player = false
 	var is_player := attacker == Game.player
 	var crit_chance: float = float(attacker.get("crit_chance")) if is_player else 0.0
 	var mult := 1.0 if is_player else Game.morale_mult(attacker.team)
@@ -56,6 +64,12 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		var at: Vector3 = u.global_position + Vector3(0, 1.1, 0)
 		if res > 0:
 			landed += 1
+			if u.dead:
+				last_kos += 1
+			if u.armored:
+				last_armored += 1
+			if u == Game.player:
+				last_hit_player = true
 			if crit:
 				last_crits += 1
 				Fx.crit_burst(at)
@@ -65,7 +79,9 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 				Fx.damage_number(at, dmg, crit)
 		elif res < 0:
 			Fx.hit_spark(at, Color(0.8, 0.9, 1.0), false, -dir)
-			Sfx.play("clang", at, -3.0)
+			var be: String = u.block_event()
+			if be != "":
+				Sfx.event(be, at, 0.0, 1.0, is_player or u == Game.player)
 	# the hero can hack at the legs of a watchtower, smash loudspeakers, billboards, doors ...
 	if is_player and Game.level != null:
 		var dmg: float = float(p.get("damage", 20.0))

@@ -341,6 +341,7 @@ func slowmo(scale: float, duration: float) -> void:
 	var serial := _hitstop_serial
 	_slowmo_until = clock() + duration
 	Engine.time_scale = scale
+	Sfx.slow_motion(scale, duration)
 	await get_tree().create_timer(duration * 0.7, true, false, true).timeout
 	var steps := 6
 	for i in steps:

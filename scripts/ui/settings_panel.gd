@@ -45,6 +45,11 @@ func _ready() -> void:
 			Settings.sfx_volume = v / 100.0
 			Settings.apply()
 			Sfx.play("hit", null, -6.0, 1.0, 0.1, 0.12))
+	_slider(grid, "Voice volume", Settings.voice_volume * 100.0, 0, 100, 5, "%d %%",
+		func(v: float):
+			Settings.voice_volume = v / 100.0
+			Settings.apply()
+			Sfx.event("hurt_male" if randf() < 0.5 else "hurt_fem"))
 	_slider(grid, "Mouse sensitivity", Settings.mouse_sensitivity * 100.0, 20, 300, 10, "%d %%",
 		func(v: float):
 			Settings.mouse_sensitivity = v / 100.0
@@ -127,7 +132,7 @@ func _slider(grid: GridContainer, text: String, value: float, lo: float, hi: flo
 	s.value_changed.connect(func(v: float):
 		vl.text = fmt % v
 		cb.call(v))
-	s.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	s.focus_entered.connect(func(): Sfx.event("ui_move"))
 	return s
 
 
@@ -139,9 +144,9 @@ func _toggle(grid: GridContainer, text: String, on: bool, cb: Callable) -> Check
 	_style(c)
 	c.toggled.connect(func(v: bool):
 		c.text = "On" if v else "Off"
-		Sfx.play("ui_confirm", null, -8.0, 1.0, 0.0)
+		Sfx.event("ui_confirm")
 		cb.call(v))
-	c.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	c.focus_entered.connect(func(): Sfx.event("ui_move"))
 	grid.add_child(c)
 	grid.add_child(Control.new())
 	return c
@@ -156,9 +161,9 @@ func _choice(grid: GridContainer, text: String, names: Array, idx: int, cb: Call
 	o.custom_minimum_size = Vector2(200, 40)
 	_style(o)
 	o.item_selected.connect(func(i: int):
-		Sfx.play("ui_confirm", null, -8.0, 1.0, 0.0)
+		Sfx.event("ui_confirm")
 		cb.call(i))
-	o.focus_entered.connect(func(): Sfx.play("ui_move", null, -12.0, 1.0, 0.05, 0.03))
+	o.focus_entered.connect(func(): Sfx.event("ui_move"))
 	grid.add_child(o)
 	grid.add_child(Control.new())
 	return o

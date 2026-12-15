@@ -566,7 +566,7 @@ func explosion(pos: Vector3, size: float = 1.0) -> void:
 			_fire(sc, Vector3(pos.x, 0.035, pos.z))
 	shockwave(pos, 6.0 * size, Color(1.0, 0.45, 0.15), 0.6)
 	flash_light(pos + Vector3(0, 2, 0), Color(1.0, 0.6, 0.3), 10.0, 14.0 * size, 0.7)
-	Sfx.play("explosion", pos, 2.0)
+	Sfx.event("explosion", pos, 4.0 * (size - 1.0), 1.0 / clampf(sqrt(size), 0.8, 1.25))
 	Game.shake(0.6 * size)
 	var pl := Game.player as Node3D
 	if is_instance_valid(pl):

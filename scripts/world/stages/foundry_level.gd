@@ -89,6 +89,7 @@ func _f_ground() -> void:
 	ground(F_OPEN[10], 0.05, "dirt", 6.0, Color(0.55, 0.42, 0.36))      # red ore dust
 	ground(F_OPEN[13], 0.05, "gravel", 5.0, Color(0.36, 0.34, 0.33))    # coke breeze
 	ground(F_OPEN[14], 0.05, "cobblestone", 4.0, Color(0.72, 0.68, 0.64))
+	surface_remap = {"concrete": "gravel"}   # footsteps: the works' concrete lies under cinders and slag
 
 
 ## The blast furnace with its smokestacks and the big halls around the yards.
@@ -167,6 +168,8 @@ func _f_rail() -> void:
 		for z in [6.0, 12.0]:
 			place("rail_track", Vector3(x + 6.0, 0, z), 0.0, false)
 		x += 12.0
+	for z in [6.0, 12.0]:
+		surface(Rect2(bounds.position.x, z - 1.0, bounds.size.x, 2.0), "metal")   # footsteps ring on the rails
 	# wagons standing on the tracks give cover (gaps left for the roads)
 	for w in [[Vector3(-56, 0, 6), 0.0], [Vector3(-40, 0, 12), 0.0], [Vector3(44, 0, 6), 0.0], [Vector3(46, 0, 12), 0.0],
 			[Vector3(62, 0, 6), 0.0], [Vector3(-68, 0, 12), 0.0], [Vector3(104, 0, 12), 0.0],
@@ -215,6 +218,7 @@ func _f_ore_yard() -> void:
 		if absf(x + 6.0 - ORE.x) > 14.0:
 			place("rail_track", Vector3(x + 6.0, 0, -134), 0.0, false)
 		x += 12.0
+	surface(Rect2(r.position.x, -135.0, r.size.x, 2.0), "metal")
 	for w in [-52.0, -36.0, 40.0, 58.0]:
 		place("rail_wagon", Vector3(w, 0, -134), 0.0)
 	# ore heaps and coal in rows, the ore bridge between them
