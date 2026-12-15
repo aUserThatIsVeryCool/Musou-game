@@ -1,13 +1,18 @@
 class_name SearchBeam
 extends Node3D
-## A sweeping searchlight: a spot light with a visible beam cone and a bright pool on the ground.
-## The pool patrols between points; if it rests on the hero (not hidden in smoke) for `spot_time`
-## seconds, `spotted` fires and the beam locks on and follows for a while.
+## A sweeping searchlight: a real spot light that throws a soft, hot-centred pool on whatever it hits, a
+## beam of lit air (two tapered cones: a bright core and a faint halo, see FxAssets BEAM_SHADER) and the
+## glare of the lamp, which only blinds when the lamp looks at the camera.
+## The pool patrols between points, easing into each turn; if it rests on the hero (not hidden in smoke)
+## for `spot_time` seconds, `spotted` fires and the beam locks on and follows for a while.
 ## Used by the searchlight towers of Blackwater Prison and the Foundry's spotter balloon.
 
 signal spotted(pos: Vector3)
 
-const POOL_R := 4.2
+const POOL_R := 4.2            # the pool's radius on the ground (the hero is spotted inside 0.9 of it)
+const RUN_ON := 1.45           # the cones run on past the aim point into the ground, which hides their ends
+const ALARM := Color(1.0, 0.3, 0.2)
+const LIGHT_AHEAD := 1.8         # metres between the lens and the light that throws the pool
 
 var path: Array = []           # ground points the beam sweeps between
 var speed := 6.0
@@ -16,94 +21,120 @@ var color := Color(1.0, 0.96, 0.82)
 var active := true
 var source: Node3D             # the light sits at source's global position (+ offset)
 var offset := Vector3.ZERO
+var lens_r := 0.3              # radius of the lamp's front glass (where the beam starts)
 var head: Node3D               # optional model part that turns towards the pool
 var aim := Vector3.ZERO        # where the pool is now
+var _vel := Vector3.ZERO
 var _i := 0
 var _seen := 0.0
 var _lock := 0.0
 var _cool := 0.0
 var _light: SpotLight3D
-var _cone: MeshInstance3D
-var _pool: MeshInstance3D
-var _cone_mat: ShaderMaterial
-var _pool_mat: StandardMaterial3D
+var _core: MeshInstance3D
+var _halo: MeshInstance3D
+var _core_mat: ShaderMaterial
+var _halo_mat: ShaderMaterial
 var _glare: MeshInstance3D
-static var _glare_material: StandardMaterial3D
+var _streak: MeshInstance3D
+var _glare_mat: StandardMaterial3D
+var _streak_mat: StandardMaterial3D
 var _hum: AudioStreamPlayer3D
+static var _pool_tex: ImageTexture
 
 
 func _ready() -> void:
 	_light = SpotLight3D.new()
 	_light.light_color = color
-	_light.light_energy = 9.0
-	_light.spot_range = 60.0
-	_light.spot_angle = 10.0
-	_light.spot_attenuation = 0.4
-	_light.shadow_enabled = false
+	_light.light_energy = 5.5
+	_light.light_specular = 0.6
+	_light.spot_attenuation = 0.0   # no fall-off with distance: a searchlight's beam barely spreads
+	_light.spot_angle_attenuation = 0.6
+	_light.light_projector = _pool_texture()
+	# figures caught in the pool throw long shadows (one shadow map per lamp: High quality only)
+	_light.shadow_enabled = Settings.quality >= 2
+	_light.shadow_bias = 0.06
+	_light.shadow_normal_bias = 1.2
 	add_child(_light)
-	# fake volumetric beam: an additive cone, soft at its edges and fading towards the ground
-	_cone = MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.25
-	cm.bottom_radius = 1.0
-	cm.height = 1.0
-	cm.cap_top = false
-	cm.cap_bottom = false
-	cm.radial_segments = 20
-	cm.rings = 1
-	_cone.mesh = cm
-	_cone_mat = ShaderMaterial.new()
-	_cone_mat.shader = FxAssets.shader("beam")
-	_cone_mat.set_shader_parameter("color", Color(color, 0.07))
-	_cone.material_override = _cone_mat
-	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_cone)
-	_pool = MeshInstance3D.new()
-	var pm := CylinderMesh.new()
-	pm.top_radius = POOL_R
-	pm.bottom_radius = POOL_R
-	pm.height = 0.02
-	pm.radial_segments = 24
-	_pool.mesh = pm
-	_pool_mat = StandardMaterial3D.new()
-	_pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_pool_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_pool_mat.albedo_texture = FxAssets.tex("glow")
-	_pool_mat.albedo_color = Color(color, 0.35)
-	_pool.material_override = _pool_mat
-	_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_pool)
-	# the glare of the lamp itself, seen from below
+	_core = _cone()
+	_core_mat = _core.material_override
+	_core_mat.set_shader_parameter("edge", 2.6)
+	_core_mat.set_shader_parameter("dust", 0.55)
+	_halo = _cone()
+	_halo_mat = _halo.material_override
+	_halo_mat.set_shader_parameter("edge", 1.1)
+	_halo_mat.set_shader_parameter("dust", 0.3)
+	_halo_mat.set_shader_parameter("scatter", 1.0)
+	# the glare of the lamp and the streak it draws across the lens of whoever it looks at
+	_glare_mat = _flare_mat("star")
 	_glare = MeshInstance3D.new()
-	_glare.mesh = FxAssets.quad("flash", 2.2)
-	_glare.material_override = _glare_mat()
-	_glare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_glare)
-	_pool.top_level = true
-	_cone.top_level = true
+	_glare.mesh = FxAssets.quad("flash", 1.0)
+	_glare.material_override = _glare_mat
+	_streak_mat = _flare_mat("glow")
+	_streak = MeshInstance3D.new()
+	_streak.mesh = FxAssets.quad("glow", 1.0)
+	_streak.material_override = _streak_mat
+	for m in [_glare, _streak]:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		m.top_level = true
 	_light.top_level = true
-	_glare.top_level = true
 	if not path.is_empty():
 		aim = path[0]
 
 
-static func _glare_mat() -> StandardMaterial3D:
-	if _glare_material == null:
-		var m := (FxAssets.mat("glow") as StandardMaterial3D).duplicate() as StandardMaterial3D
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		m.vertex_color_use_as_albedo = false
-		m.albedo_color = Color(1.6, 1.5, 1.3, 0.8)
-		_glare_material = m
-	return _glare_material
+func _cone() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()   # tapered in the shader
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 1.0
+	cm.cap_top = false
+	cm.cap_bottom = false
+	cm.radial_segments = 24
+	cm.rings = 6
+	mi.mesh = cm
+	var mat := ShaderMaterial.new()
+	mat.shader = FxAssets.shader("beam")
+	mat.set_shader_parameter("reach", 1.0 / RUN_ON)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.top_level = true
+	add_child(mi)
+	return mi
+
+
+func _flare_mat(tex_name: String) -> StandardMaterial3D:
+	var m := (FxAssets.mat("glow") as StandardMaterial3D).duplicate() as StandardMaterial3D
+	m.albedo_texture = FxAssets.tex(tex_name)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	m.vertex_color_use_as_albedo = false
+	m.albedo_color = Color(1.5, 1.45, 1.3, 0.0)
+	return m
+
+
+## The light's projector: a hot centre, an even plateau and a soft rim (a carbon arc behind a parabolic
+## mirror), so the pool has a readable edge without a hard line.
+static func _pool_texture() -> ImageTexture:
+	if _pool_tex == null:
+		var n := 128
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var d := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5).length() / (n * 0.5)
+				var v := 0.55 + 0.45 * exp(-d * d * 9.0)          # hot centre over the plateau
+				v *= 1.0 - smoothstep(0.74, 0.98, d)              # soft rim
+				v += 0.06 * (1.0 - smoothstep(0.98, 1.0, d))      # faint spill just outside it
+				v = clampf(v, 0.0, 1.0)
+				img.set_pixel(x, y, Color(v, v, v, 1.0))
+		_pool_tex = ImageTexture.create_from_image(img)
+	return _pool_tex
 
 
 func set_active(on: bool) -> void:
 	active = on
-	_light.visible = on
-	_cone.visible = on
-	_pool.visible = on
-	_glare.visible = on
+	for n in [_light, _core, _halo, _glare, _streak]:
+		n.visible = on
 
 
 func _physics_process(delta: float) -> void:
@@ -113,17 +144,22 @@ func _physics_process(delta: float) -> void:
 	var pl := Game.player as Unit
 	var target := aim
 	_cool -= delta
-	if _lock > 0.0 and pl and not pl.dead:
+	var locked := _lock > 0.0 and pl and not pl.dead
+	if locked:
 		_lock -= delta
 		target = pl.global_position
 	elif not path.is_empty():
+		_i = _i % path.size()
 		target = path[_i]
-		if Vector2(aim.x - target.x, aim.z - target.z).length() < 1.0:
+		if Vector2(aim.x - target.x, aim.z - target.z).length() < 1.5:
 			_i = (_i + 1) % path.size()
+	# steer the pool: full speed on the long runs, easing into each turn (an operator swinging a heavy lamp)
 	var to := target - aim
 	to.y = 0.0
-	var sp := speed * (1.7 if _lock > 0.0 else 1.0)
-	aim += to.limit_length(sp * delta)
+	var sp := speed * (1.7 if locked else 1.0)
+	var want := to.normalized() * sp * clampf(to.length() / 3.0, 0.25, 1.0) if to.length() > 0.05 else Vector3.ZERO
+	_vel = _vel.move_toward(want, sp * (2.6 if locked else 1.6) * delta)
+	aim += _vel * delta
 	aim.y = 0.0
 	# detection
 	if pl and not pl.dead and not Game.cinematic:
@@ -145,21 +181,49 @@ func _place(origin: Vector3) -> void:
 	var len := down.length()
 	if len < 0.5:
 		return
-	_light.global_position = origin
-	_light.look_at(aim, Vector3.UP if absf(down.normalized().y) < 0.99 else Vector3.FORWARD)
-	_light.spot_range = len + 8.0
-	var r := len * tan(deg_to_rad(_light.spot_angle))
-	_cone.global_position = origin + down * 0.5
-	var b := Basis()
-	var yax := -down.normalized()
+	var dir := down / len
+	var alarm := _lock > 0.0
+	var warn := clampf(_seen / maxf(0.1, spot_time), 0.0, 1.0)   # the hero is being picked out
+	var col := ALARM if alarm else color.lerp(Color(1.0, 0.86, 0.6), warn * 0.6)
+	# the light: its cone always covers the pool. It starts a little in front of the lens, so the lamp, its
+	# glazing strips and the tower's railing do not shadow the pool
+	var lit := minf(LIGHT_AHEAD, len * 0.5)
+	_light.global_position = origin + dir * lit
+	_light.look_at(aim, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD)
+	_light.spot_range = (len - lit) * 1.5 + 6.0
+	_light.spot_angle = rad_to_deg(atan(POOL_R * 1.08 / (len - lit)))
+	_light.light_color = col
+	_light.light_energy = (4.5 if alarm else 5.5) * (1.0 + warn * 0.5)
+	# the beam: from the lens out past the aim point into the ground
+	var far_r := POOL_R * RUN_ON
+	var cone_len := len * RUN_ON
+	var yax := -dir
 	var xax := yax.cross(Vector3.FORWARD if absf(yax.z) < 0.9 else Vector3.RIGHT).normalized()
 	var zax := xax.cross(yax).normalized()
-	b = Basis(xax * r, yax * len, zax * r)
-	_cone.global_transform = Transform3D(b, origin + down * 0.5)
-	_pool.global_position = aim + Vector3(0, 0.06, 0)
-	_glare.global_position = origin + down.normalized() * 0.4
-	var alarm := _lock > 0.0
-	_pool_mat.albedo_color = Color(1.0, 0.35, 0.25, 0.45) if alarm else Color(color, 0.32 + _seen * 0.3)
-	_cone_mat.set_shader_parameter("color", Color(1.0, 0.4, 0.3, 0.09) if alarm else Color(color, 0.065))
+	var mid := origin + dir * cone_len * 0.5
+	var a := 0.085 if alarm else 0.06 + warn * 0.03
+	_core.global_transform = Transform3D(Basis(xax * far_r * 0.7, yax * cone_len, zax * far_r * 0.7), mid)
+	_core_mat.set_shader_parameter("top_r", lens_r * 0.9 / (far_r * 0.7))
+	_core_mat.set_shader_parameter("color", Color(col, a))
+	_halo.global_transform = Transform3D(Basis(xax * far_r, yax * cone_len, zax * far_r), mid)
+	_halo_mat.set_shader_parameter("top_r", lens_r * 1.6 / far_r)
+	_halo_mat.set_shader_parameter("color", Color(col, a * 0.25))
+	# the glare: a lit lens from the side, blinding straight down the beam, nothing from behind the lamp
+	var lens := origin + dir * 0.06
+	var cam := get_viewport().get_camera_3d()
+	var on := 0.0
+	var k := -1.0
+	if cam:
+		k = (cam.global_position - lens).normalized().dot(dir)
+		on = clampf((k - 0.6) / 0.4, 0.0, 1.0)
+		on *= on
+	var side := clampf((k + 0.15) / 0.5, 0.0, 1.0)
+	_glare.global_position = lens
+	_glare.scale = Vector3.ONE * (lens_r * 3.2 + 4.6 * on)
+	_glare_mat.albedo_color = Color(col.r * 1.6, col.g * 1.5, col.b * 1.35, 0.35 * side + 0.65 * on)
+	_streak.global_position = lens
+	_streak.scale = Vector3(lens_r * 4.0 + 13.0 * on, 0.18 + 0.5 * on, 1.0)
+	_streak_mat.albedo_color = Color(col.r * 1.3, col.g * 1.3, col.b * 1.4, 0.55 * on)
+	_streak.visible = active and on > 0.01
 	if head and is_instance_valid(head):
 		head.look_at(head.global_position * 2.0 - aim, Vector3.UP)   # the lamp's +Z faces the pool

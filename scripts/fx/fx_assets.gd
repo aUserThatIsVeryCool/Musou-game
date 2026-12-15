@@ -93,23 +93,67 @@ void fragment() {
 }
 "
 
-## Searchlight cone: soft at the silhouette, fading from the lamp to the ground.
-## The cone mesh is 1 unit high with the lamp at local y = +0.5.
+## Searchlight beam: a cone of lit air. The mesh is a unit cylinder (lamp at local y = +0.5) that the vertex
+## stage tapers to the lens (top_r: the radius at the lamp as a share of the far end). Soft at the silhouette,
+## brightest near the lamp, with drifting dust (world-space noise, so the beam sweeps through still air),
+## brighter when the beam comes towards the camera (light scatters forwards), and faded where it meets the
+## ground or a wall (scene depth) and right in front of the camera.
 const BEAM_SHADER := "
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
 uniform vec4 color : source_color = vec4(1.0, 0.96, 0.82, 0.06);
+uniform float top_r = 0.1;
+uniform float reach = 1.0;      // where the aim point lies along the mesh (0..1); the cone runs on into the ground
+uniform float edge = 2.0;       // silhouette softness (higher: thinner, softer edges)
+uniform float dust = 0.5;
+uniform float scatter = 1.6;
+uniform float soft_m = 1.4;     // metres over which the beam fades into the ground
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 varying float along;
+varying vec3 wpos;
+varying vec3 axis_w;
+
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise3(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
 
 void vertex() {
 	along = 0.5 - VERTEX.y;
+	VERTEX.xz *= mix(top_r, 1.0, along);
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	axis_w = normalize(-MODEL_MATRIX[1].xyz);
 }
 
 void fragment() {
 	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
-	float f = smoothstep(0.0, 0.1, along) * mix(1.25, 0.45, along);
+	float a = clamp(along / reach, 0.0, 1.0);
+	float fall = mix(1.0, 0.1, sqrt(a)) * smoothstep(0.0, 0.03, along);
+	vec3 p = wpos * 0.45 + vec3(TIME * 0.05, TIME * 0.11, TIME * 0.03);
+	float n = noise3(p) * 0.6 + noise3(p * 2.9 + 7.0) * 0.4;
+	float d = mix(1.0, 0.35 + 1.3 * n, dust);
+	float g = max(0.0, dot(normalize(CAMERA_POSITION_WORLD - wpos), axis_w));
+	float g4 = g * g * g * g;
+	float phase = 1.0 + scatter * g4;
+	// seen end-on (looking up the beam at the lamp) the walls are edge-on: the long path through lit air glows
+	float shape = mix(pow(facing, edge), 1.0, g4 * g * g);
+	float depth = texture(depth_tex, SCREEN_UV).r;
+	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+	float scene_z = -v.z / v.w;
+	float frag_z = -VERTEX.z;
+	float soft = clamp((scene_z - frag_z) / soft_m, 0.0, 1.0);
+	float near = smoothstep(1.0, 9.0, frag_z);
 	ALBEDO = color.rgb;
-	ALPHA = clamp(color.a * facing * facing * f * 2.4, 0.0, 1.0);
+	ALPHA = clamp(color.a * shape * fall * d * phase * soft * near * 3.0, 0.0, 1.0);
 }
 "
 

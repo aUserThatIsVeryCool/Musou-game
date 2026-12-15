@@ -236,8 +236,14 @@ and no sniper is posted there again.
   meets the ground.
 - **Sub-weapons:** a burning Molotov arc, a fizzing dynamite fuse, a sputtering red flare you can spot from
   far away, and smoke and tear-gas clouds that swell and drift.
-- **World:** weapon trails curve smoothly behind the blade, rain makes ripples on the ground, searchlight
-  beams have soft edges and a glare at the lamp, and planted charges pulse with a glowing ring.
+- **World:** weapon trails curve smoothly behind the blade, rain makes ripples on the ground and planted
+  charges pulse with a glowing ring.
+- **Searchlights:** a real light throws a hot-centred pool with a soft rim (the area where you are spotted),
+  and figures caught in it cast long shadows (High quality). The beam is a shaft of lit air, thin at the
+  lens and widening to the pool, with dust drifting through it; it is brightest near the lamp, glows when
+  it points your way and fades softly into the ground. The lamp only blinds you when it looks straight at
+  you. The pool warms as it settles on you and turns red when the alarm goes up, and the operators ease
+  the heavy lamps into each turn of their sweep.
 - **Performance:** burst effects are reused from a pool instead of being created on every hit, particle
   counts follow the graphics quality setting, and small effects far from the camera are skipped.
 
