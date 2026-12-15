@@ -55,6 +55,11 @@ PALETTE = {
     "rust_light": (166, 94, 50), "rust_dark": (86, 50, 34), "dirt": (94, 82, 64), "soot": (36, 34, 32),
     "water": (40, 60, 60), "water_light": (84, 110, 108), "verdigris": (86, 122, 106), "ash": (122, 118, 112),
     "sandbag_light": (174, 154, 116), "glow_yellow": (255, 206, 96),
+    # buildings (model pass)
+    "stucco_grey": (150, 147, 138), "stucco_ochre": (166, 141, 104), "stucco_green": (124, 134, 116),
+    "stucco_grey_dk": (128, 125, 117), "stucco_ochre_dk": (140, 118, 88), "stucco_green_dk": (102, 111, 96),
+    "roof_red": (112, 62, 50), "slate": (64, 68, 76), "granite": (118, 114, 110),
+    "grime": (112, 104, 92), "concrete_stain": (124, 120, 113),
 }
 
 PAL_CELL = 8  # each palette colour occupies an 8x8 block

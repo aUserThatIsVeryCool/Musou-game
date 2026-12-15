@@ -70,6 +70,9 @@ def main():
 
     if not only or only == "textures":
         T.write_world_textures(TEXTURES)
+        import gen_detail_textures as D
+        D.write_layers(TEXTURES)
+        D.write_classes(TEXTURES)
         print("textures ->", TEXTURES)
 
     for name, (build, anims) in characters().items():
@@ -94,6 +97,8 @@ def main():
         P.build_all(MODELS)
         with open(props_path, "w") as f:
             json.dump(P.META, f, indent=1, sort_keys=True)
+        import gen_detail_textures as D  # the palette -> surface detail map follows the palette
+        D.write_classes(TEXTURES)
 
     with open(meta_path, "w") as f:
         json.dump(meta, f, indent=1, sort_keys=True)
