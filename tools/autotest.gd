@@ -212,6 +212,8 @@ func _monitor() -> void:
 		_perf.phys_sum += ph
 		if ph > 16.7:
 			_perf.slow += 1
+		if ph > 100.0:
+			log_line("hitch: physics %.0f ms  units=%d regime=%d" % [ph, Game.units.size(), Game.count_team(Game.TEAM_REGIME)])
 		_perf.max_regime = maxi(_perf.max_regime, Game.count_team(Game.TEAM_REGIME))
 		_perf.max_units = maxi(_perf.max_units, Game.units.size())
 		await get_tree().create_timer(1.0, false).timeout
