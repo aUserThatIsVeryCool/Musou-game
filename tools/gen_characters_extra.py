@@ -730,10 +730,10 @@ def long_baton(b: Body):
     Z = (0, 0, 1)
     b.revolve(W(-0.16), Z, [(0.0, 0.0), (0.02, 0.003), (0.027, 0.01), (0.029, 0.024), (0.02, 0.034)], "black",
               "weapon", segs=12)
-    b.revolve(W(-0.13), Z, [(0.02, 0.0), (0.024, 0.02), (0.024, 0.22), (0.02, 0.24)], "black", "weapon",
+    b.revolve(W(-0.13), Z, [(0.021, 0.0), (0.026, 0.02), (0.026, 0.22), (0.021, 0.24)], "black", "weapon",
               segs=10)  # rubber grip
-    collar(b, o, 0.112, 0.031, 0.018, "steel_dark", sides=12)
-    b.revolve(W(0.128), Z, [(0.022, 0.0), (0.02, 0.6), (0.023, 0.606), (0.023, 0.636), (0.012, 0.65), (0.0, 0.652)],
+    collar(b, o, 0.112, 0.036, 0.02, "steel_dark", sides=12)
+    b.revolve(W(0.128), Z, [(0.027, 0.0), (0.025, 0.6), (0.028, 0.606), (0.028, 0.636), (0.015, 0.65), (0.0, 0.652)],
               "charcoal", "weapon", segs=10, colors=["charcoal", "steel", "steel", "steel", "steel"])
     b.strap([W(-0.16), W(-0.19, 0.004, -0.045), W(-0.16, 0.006, -0.085)], 0.012, 0.004, "leather", "weapon",
             outs=[(1, 0, 0)] * 2)
@@ -772,21 +772,26 @@ def build_riot_police():
     sk = make_skeleton()
     b = Body(sk)
     U, V, A = "denim", "uniform", "charcoal"  # padded uniform, quilted vest, armour plates
-    b.torso(V, V, U, width=1.1, depth=1.12)
-    b.limbs(U, U, "black", U, U, "black", arm_r=1.14, leg_r=1.12, boot_top=0.34, boot="laced", cuff=A,
-            thigh_r=1.04)
-    tunic_skirt(b, U, length=0.85, w=1.08, d=1.1)
+    b.torso(V, V, U, width=1.18, depth=1.18)
+    b.limbs(U, U, "black", U, U, "black", arm_r=1.18, leg_r=1.14, tread_r=1.12, boot_top=0.34, boot="laced", cuff=A,
+            thigh_r=1.06)
+    tunic_skirt(b, U, length=0.85, w=1.16, d=1.16)
     # quilted vest: raised seams across the front and the back
     for y, j in ((1.12, "spine"), (1.25, "chest"), (1.37, "chest")):
-        b.band(y - 0.008, y + 0.008, 0.007, "uniform_dark", j, segs=14)
-    stand_collar(b, V, r=0.078, h=0.066, y=1.47)  # padded throat guard
+        b.band(y - 0.01, y + 0.01, 0.01, "uniform_dark", j, segs=14)
+    # moulded chest and back protectors strapped over the vest
+    plate = [(-0.14, 1.2), (0.14, 1.2), (0.17, 1.3), (0.165, 1.42), (0.09, 1.47), (-0.09, 1.47), (-0.165, 1.42),
+             (-0.17, 1.3)]
+    b.applique(plate, A, "chest", inflate=0.018, thick=0.03, mat="metal")
+    b.applique(plate, A, "chest", inflate=0.018, thick=0.026, side=-1, mat="metal")
+    stand_collar(b, V, r=0.082, h=0.07, y=1.47)  # padded throat guard
     # belt, buckle, pouches and the gas-grenade satchel on the left hip
     b.band(0.99, 1.045, 0.016, "black", "spine")
     buckle(b, 1.017, "steel_dark", "spine", 0.02, w=0.05, h=0.042)
     pouch(b, -0.13, 0.99, "black", "spine", 0.02, w=0.07, h=0.06, d=0.04)
-    b.rbox((0.215, 0.93, 0.02), (0.06, 0.15, 0.19), "army", "hips", bevel=0.016)
-    b.box((0.247, 0.975, 0.02), (0.012, 0.07, 0.2), "olive_dark", "hips")
-    gas_canister(b, (0.218, 1.024, 0.05), (0, 1, 0), "hips", r=0.02, h=0.065)
+    b.rbox((0.232, 0.93, 0.02), (0.07, 0.16, 0.2), "army", "hips", bevel=0.018)
+    b.box((0.27, 0.975, 0.02), (0.012, 0.075, 0.21), "olive_dark", "hips")
+    gas_canister(b, (0.236, 1.03, 0.05), (0, 1, 0), "hips", r=0.022, h=0.07)
     # bandolier from the right shoulder to the left hip, carrying three canisters
     torso_strap(b, -0.12, 1.46, 0.15, 1.07, 0.04, "olive_dark", inflate=0.014, n=3)
     for t in (0.22, 0.45, 0.68):
@@ -797,16 +802,18 @@ def build_riot_police():
     for s, sx in (("L", 1), ("R", -1)):
         ua = b.P(f"upperarm_{s}") / b.s
         ax = normalize(v3(sx * 0.5, 1, 0))
-        b.revolve(ua + v3(0, -0.006, 0), ax, [(0.094, -0.082), (0.102, -0.072), (0.105, -0.05), (0.102, -0.01),
-                                             (0.086, 0.03), (0.06, 0.056), (0.03, 0.068), (0.0, 0.071)], A,
-                  f"upperarm_{s}", "metal", segs=14)
-        armour_ring(b, s, "upperarm", 0.27, 1.14, 0.09, "gunmetal", sides=8, gap=0.016)
+        for k, col, dy in ((1.0, A, 0.0), (0.88, "gunmetal", -0.066)):  # big shoulder plate over a lower lame
+            b.revolve(ua + v3(sx * 0.008, -0.006 + dy, 0), ax,
+                      [(0.112 * k, -0.09), (0.122 * k, -0.08), (0.126 * k, -0.054), (0.122 * k, -0.01),
+                       (0.102 * k, 0.034), (0.07 * k, 0.062), (0.035 * k, 0.076), (0.0, 0.079)], col,
+                      f"upperarm_{s}", "metal", segs=14)
+        armour_ring(b, s, "upperarm", 0.27, 1.18, 0.09, "gunmetal", sides=8, gap=0.016)
         fa, hd = b.P(f"forearm_{s}") / b.s, b.P(f"hand_{s}") / b.s
-        b.ball(fa + v3(0, 0.0, -0.03), (0.05, 0.05, 0.04), A, f"forearm_{s}", "metal", rings=3, segs=7)
-        armour_ring(b, s, "forearm", 0.18, 1.14, 0.15, A, sides=7, gap=0.012)
+        b.ball(fa + v3(0, 0.0, -0.034), (0.058, 0.058, 0.046), A, f"forearm_{s}", "metal", rings=3, segs=7)
+        armour_ring(b, s, "forearm", 0.18, 1.18, 0.15, A, sides=7, gap=0.014)
         sh = b.P(f"shin_{s}") / b.s
-        b.ball(sh + v3(0, 0.004, 0.05), (0.064, 0.074, 0.038), A, f"shin_{s}", "metal", rings=3, segs=8)
-        b.visor_strip(v3(sh[0], 0, 0.004), 0.082, -62, 62, 0.15, 0.44, A, f"shin_{s}", thick=0.012, segs=8,
+        b.ball(sh + v3(0, 0.004, 0.056), (0.074, 0.084, 0.044), A, f"shin_{s}", "metal", rings=3, segs=8)
+        b.visor_strip(v3(sh[0], 0, 0.004), 0.09, -64, 64, 0.15, 0.44, A, f"shin_{s}", thick=0.014, segs=8,
                       smooth=True)
     # gas-masked head: steel helmet with a dark face shield, padded neck curtain
     b.neck_head("rubber", face=False, ears=False, segs=10, top=1.772, neck_r=1.12)
@@ -857,7 +864,7 @@ def fencing_saber(b: Body):
     outs = [(0, -1, 0.3), (0, -1, 0), (0, -1, -0.3), (0, -0.6, -1)]
     b.strap(pts, 0.011, 0.005, "steel", "weapon", outs=outs, mat="metal")
     # slim straight blade
-    st = [(0.1, 0.021, 0.0065), (0.4, 0.018, 0.006), (0.75, 0.013, 0.005), (0.93, 0.009, 0.004)]
+    st = [(0.1, 0.027, 0.0075), (0.4, 0.024, 0.007), (0.75, 0.018, 0.006), (0.93, 0.012, 0.0045)]
     rings = [place(o, t, blade_sec(-w / 2, w / 2, th, back_th=0.6), u=(0, 1, 0), v=(1, 0, 0)) for t, w, th in st]
     rings.append([W(0.99, 0, 0.001)] * len(rings[0]))
     b.loft(rings, "steel", "weapon", "metal", smooth=False, cap0=True)
@@ -870,21 +877,21 @@ def build_duelist():
     COAT, FACING = "charcoal", "black"
     b.torso(COAT, COAT, COAT, width=0.95, depth=0.96)
     b.limbs(COAT, COAT, "white", "black", "black", "black", arm_r=0.95, leg_r=0.94, boot_top=0.47, cuff=FACING)
-    # long, close-cut coat to below the knees with a black hem
-    b.skirt([(1.05, 0.074, 0.082, 0.096, 0.102), (0.94, 0.082, 0.098, 0.116, 0.124), (0.7, 0.092, 0.105, 0.125, 0.133),
-             (0.43, 0.099, 0.11, 0.132, 0.142)], COAT, hem=FACING, hem_h=0.03)
+    # long coat to below the knees, flaring wide, with a black hem
+    b.skirt([(1.05, 0.076, 0.086, 0.1, 0.106), (0.94, 0.086, 0.104, 0.122, 0.13), (0.7, 0.098, 0.118, 0.136, 0.144),
+             (0.4, 0.108, 0.134, 0.154, 0.162)], COAT, hem=FACING, hem_h=0.036)
     stand_collar(b, FACING, h=0.054)
     for sx in (1, -1):
         # black lapels, a double row of silver buttons
         lapel = [(sx * 0.02, 1.26), (sx * 0.09, 1.36), (sx * 0.135, 1.47), (sx * 0.062, 1.5), (sx * 0.036, 1.46)]
-        b.applique(lapel[::sx], FACING, "chest", inflate=0.002, thick=0.008)
+        b.applique(lapel[::sx], FACING, "chest", inflate=0.003, thick=0.013)
         for y, j in ((1.1, "spine"), (1.19, "spine"), (1.28, "chest")):
             b.button(sx * 0.058, y, "steel", j, 0.0085)
         # red-and-black collar tabs with a silver pip
         a = sx * 0.62
         d = v3(math.sin(a), 0, math.cos(a))
         F = frame(d + v3(0, 0.38, 0), (0, 1, 0))
-        p = v3(0, 1.523, -0.012) + d * 0.077
+        p = v3(0, 1.526, -0.012) + d * 0.094
         b.rbox(p, (0.036, 0.036, 0.006), "red", "chest", bevel=0.002, rot=F)
         b.box(p + F @ v3(0, 0, 0.003), (0.01, 0.032, 0.004), "black", "chest", rot=F)
         b.ball(p + F @ v3(sx * 0.011, 0.006, 0.004), (0.005, 0.005, 0.003), "steel", "chest", "metal", rings=2, segs=6)
@@ -915,7 +922,7 @@ def build_duelist():
     hs = b.hs
     a0, a1 = v3(0.05, 1.69, hs.z(0.05, 1.69) + 0.001), v3(0.058, 1.648, hs.z(0.058, 1.648) + 0.001)
     b.seg(a0, a1, 0.004, 0.002, "skin_dark", "head", out=normalize(v3(0.5, 0, 1)))
-    b.peaked_cap("white", "black", "black", "steel", piping="red", top_r=0.142, h=0.118, tilt=-8.0)
+    b.peaked_cap("white", "black", "black", "steel", piping="red", top_r=0.142, h=0.118)
     fencing_saber(b)
     return sk, b.g
 
