@@ -22,23 +22,22 @@ MUSIC
 SOUND (real recordings from opengameart.org, freesound.org, Wikimedia Commons and LibriVox)
 "Battlecry" and "Breaking Bottle" by spookymodem  -  "11 male human pain/death sounds" by Michel Baradari  (CC-BY 3.0)
 "Gunshot Sounds" by Tabasco / Vincent Sevedge  -  "Big Explosion" (Yo Frankie!) by the Blender Foundation  (CC-BY 3.0)
-"Fire Loop" and "3 Background Crash Explosion Bang Sounds" by qubodup (CC-BY 3.0)
-"Free Crowd Cheering Sounds" by Gregor Quendel (CC-BY 4.0)
+"Fire Loop" and "3 Background Crash Explosion Bang Sounds" by qubodup  -  "Golpe_hueso" by Eirikr  (CC-BY 3.0)
+"Free Crowd Cheering Sounds" by Gregor Quendel  -  "splats" by FreqMan  -  "Liquid splatter on floor" by JakLocke  (CC-BY 4.0)
 "WWS Bonfire burning" and "WWS John Deere Tractor" by Work With Sounds / Werstas (CC BY 4.0)
 "Plate Armor" hits, drops and rustles by sgossner  -  "Heavy Impacts" by RICHERlandTV  -  "Distant WW2 Gunfire Kent" by Cheeseheadburger  (CC-BY 4.0)
 "Power up yells" and "Female battle cries/grunts" by AmeAngelofSin  -  "Male Yell Ha" by jorickhoofd  -  "HAH! 01" by sandyrb  (CC-BY 4.0)
 "Sword Hitting Armor" and "Wooden Shield hitting Armor" by Goten151  -  "Trash Can Hit" by Ev-Dawg  -  "Sledgehammer" by SoundsnapFX  (CC-BY 3.0)
+"Stab, Metal Knife in Lettuce" by InspectorJ (www.jshaw.co.uk)  -  "Smashing head on wall" by pfranzen  -  "Melon Stab" by d.n.audio.uk  (CC-BY 4.0)
 Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
-CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team,
-Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
-Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove,
-Sheyvan, unfa, Seidolon, Iamgiorgio, strongbot, magnuswaker, CleytonKauffman, BMacZero, kyles, SamsterBirdies,
-OwlishMedia, frosty ham, decadylan, TheLittleCrow, xkeril, dersinnsspace, PKCubed, v23, FillMat, AuraVoice,
-Versilian Studios (VSCO 2 CE), Garuda1982, Sadiquecat, Vrymaa, Wigglesworth, MWsfx, Rudmer_Rotteveel, martian, MrFossy,
-ale-batec, slamaxu, craigsmith, Evan Cruder, felix.blume, ShangusBurger, SpaceJoe, BenjaminNelan, bmacphail, brandondelehoy,
-courtneyeck, Daphne_in_Wonderland, Department64, EricsSoundschmiede, eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays,
-JesterWhoo, jmdh, kermite607, kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick,
-saturdaysoundguy, SoundDesignForYou, speedygonzo, sturmankin, thebondman and trijohnstone (Freesound / OGA).
+CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team, Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth,
+untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove, Sheyvan, unfa, Seidolon,
+Iamgiorgio, strongbot, magnuswaker, CleytonKauffman, BMacZero, kyles, SamsterBirdies, OwlishMedia, frosty ham, decadylan, TheLittleCrow, xkeril, dersinnsspace, PKCubed, v23,
+FillMat, AuraVoice, Versilian Studios (VSCO 2 CE), Garuda1982, Sadiquecat, Vrymaa, Wigglesworth, MWsfx, Rudmer_Rotteveel, martian, MrFossy, ale-batec, slamaxu, craigsmith,
+Evan Cruder, felix.blume, ShangusBurger, SpaceJoe, BenjaminNelan, bmacphail, brandondelehoy, courtneyeck, Daphne_in_Wonderland, Department64, EricsSoundschmiede,
+eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays, JesterWhoo, jmdh, kermite607, kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick,
+saturdaysoundguy, SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijohnstone, FlaxGod, gmsmith1918, GreatNate98, greenlinker, lolamadeus, MaddieCooper,
+minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow, sound_and_fury, Valerie-Vivegnis and Vinni_R (Freesound / OGA).
 Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 
