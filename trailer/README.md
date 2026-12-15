@@ -28,7 +28,9 @@ This folder holds everything needed to make it again.
    movie_writer/mjpeg_quality=0.94
    ```
 
-   Each take writes `<take>.avi` and `<take>.json` (the frame range of every shot).
+   Each take writes `<take>.avi` and `<take>.json`: the frame range of every shot, and marked moments
+   inside a shot (such as `kill`, the frame an officer falls), so the edit can cut on them
+   (`clip("kaldor", "finisher", "kill-0.35")`). The takes are filmed with blood and gore at *Full*.
 
 2. **Edit.** `build_trailer.py` cuts the shots out of the takes, puts them on the music, adds the
    title cards and mixes the sound. It needs Python 3 with Pillow, and ffmpeg.

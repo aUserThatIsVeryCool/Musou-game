@@ -3,7 +3,7 @@ Read by build_trailer.py. All times are trailer seconds; the cuts sit on the bea
 ("Five Armies" by Kevin MacLeod: bars of about 3.17 s in the first part, 2.1 s in the second).
 
 Act 1  (0 - 14.2)   Kaldor under the Directorate: the city, the Iron Guard, the prison.
-Act 2  (14.2 - 40)  The fighters and the uprising, cut on the bars, then on half bars.
+Act 2  (14.2 - 42)  The fighters and the uprising, cut on the bars, then on half bars; the aftermath.
 Act 3  (42.2 - 78)  The four generals of the Directorate, the Fury attacks, the statue falls.
 Close  (78 - 88.5)  Logo on the last chord, credits.
 """
@@ -36,7 +36,7 @@ END = 88.5
 SEGMENTS = _timeline([
     # --- act 1: the city under the Directorate (music: the opening stabs) ---------------------------
     (0.00, clip("kaldor", "intro", 0.4, fade_in=1.6, label="open")),
-    (5.00, clip("kaldor", "guards", 0.2)),
+    (5.00, clip("kaldor", "army", 0.3)),                 # the Iron Guard marches on one woman
     (8.05, clip("prison", "prison", 0.4, gamma=1.12)),
     (11.08, clip("prison", "spotted", 0.6, gamma=1.08)),
     # --- act 2: the fighters (the full orchestra comes in at 14.24) ---------------------------------
@@ -49,11 +49,11 @@ SEGMENTS = _timeline([
     (30.57, clip("radio", "molotov", 1.3)),
     (32.14, clip("radio", "dynamite", 1.0)),
     (33.70, clip("kaldor", "mortars", 1.6)),
-    (35.28, clip("radio", "billboard", 0.55)),
+    (35.28, clip("kaldor", "finisher", "kill-0.35")),   # an officer's head, in slow motion
     (36.87, clip("foundry", "tomas_fury", 0.9)),
     (38.45, clip("kaldor", "apc", 1.2)),
-    # the music breathes out; black
-    (40.03, black(label="gap")),
+    # the music breathes out: the plaza afterwards, the hero alone among the dead
+    (40.03, clip("kaldor", "aftermath", 1.0, fade_in=0.35, fade_out=0.3, label="gap")),
     # --- act 3: the generals (the music comes back on a downbeat) ----------------------------------
     (42.20, clip("foundry", "brask", 0.6, label="brask")),
     (44.26, clip("foundry", "brask_fight", 0.6)),

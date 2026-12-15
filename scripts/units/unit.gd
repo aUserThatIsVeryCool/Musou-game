@@ -195,7 +195,7 @@ func _physics_process(delta: float) -> void:
 		return
 	state_time += delta
 	if _flash > 0.0:
-		_flash -= delta
+		_flash -= delta / maxf(Engine.time_scale, 0.05)   # real time: a slow-motion kill must not hold it white
 		if _flash <= 0.0:
 			_set_overlay(_danger_mat if _danger > 0.0 else null)
 	if _danger > 0.0:

@@ -408,6 +408,7 @@ func _take_kaldor() -> void:
 	# the Iron Guard marches down the avenue: a wall of soldiers coming at one woman
 	p = Vector3(0, 0, 40)
 	clear(Vector3(0, 0, 20), 40.0)
+	clear(p, 60.0)   # the tower snipers behind the camera too: their lasers would cut across the frame
 	place_hero(p, Vector3(0, 0, -1))
 	clear_allies(p, 30.0)
 	for row in 4:
@@ -441,8 +442,9 @@ func _take_kaldor() -> void:
 	officer.position = fp + Vector3(0, 0, -2.6)
 	battle.units_root.add_child(officer)
 	officer.face_now(Vector3(0, 0, 1))
-	crowd(fp + Vector3(-4, 0, -4), 5, GRUNTS, false)
-	crowd(fp + Vector3(4, 0, -3), 5, GRUNTS, false)
+	# the onlookers stand on the far side, behind the two of them: none can walk into the lens
+	crowd(fp + Vector3(-5, 0, -5), 4, GRUNTS, false)
+	crowd(fp + Vector3(-5.5, 0, 1.5), 4, GRUNTS, false)
 	officer.died.connect(func(_u):
 		mark("kill")
 		Dismember.force = "", CONNECT_ONE_SHOT)
@@ -450,8 +452,8 @@ func _take_kaldor() -> void:
 	place_hero(fp, Vector3(0, 0, -1))
 	fight(true, officer)
 	await prerun(0.4)
-	# from the side, between the two of them, so neither hides the other
-	await film("finisher", 4.4, orbit_at(fp + Vector3(0, 0, -1.3), 4.4, 1.45, 72.0, 100.0, 1.35), {1.0: func():
+	# from the side, so neither hides the other, and a step back towards where the head flies
+	await film("finisher", 4.4, orbit_at(fp + Vector3(0, 0, -2.4), 5.0, 1.35, 80.0, 98.0, 1.2), {1.0: func():
 		if is_instance_valid(officer) and not officer.dead:
 			officer.hp = 1.0
 			Dismember.force = "head"})
