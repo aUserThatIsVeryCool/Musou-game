@@ -7,7 +7,7 @@ config/name="Red Banner: Uprising"
 config/description="A Musou-style action game: one revolutionary against the armies of the Directorate."
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
-config/icon="res://assets/textures/game_icon.png"
+config/icon="res://assets/textures/game_icon.svg"
 
 [autoload]
 

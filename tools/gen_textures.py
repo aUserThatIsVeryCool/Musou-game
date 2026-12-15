@@ -818,12 +818,9 @@ def ui_emblems(out_dir):
     a[..., :3] = 255
     a[..., 3] = (alpha ** 1.5 * 255).astype(np.uint8)
     Image.fromarray(a, "RGBA").save(os.path.join(out_dir, "particle_spark.png"))
-    # game icon
-    img = Image.new("RGBA", (256, 256), (20, 20, 22, 255))
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, 256, 256], fill=REBEL_RED + (255,))
-    draw_three_arrows(d, 128, 128, 200)
-    img.save(os.path.join(out_dir, "game_icon.png"))
+    # game icon (an SVG; see tools/gen_icon.py)
+    import gen_icon
+    gen_icon.write_game_icon(out_dir)
 
 
 # ---------------------------------------------------------------------------
