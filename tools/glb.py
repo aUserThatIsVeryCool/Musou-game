@@ -843,12 +843,16 @@ class GLTF:
         return idx
 
     # -- meshes -----------------------------------------------------------------
-    def mesh(self, name, geo, textures=None, skinned=False, skin_fn=None):
+    def mesh(self, name, geo, textures=None, skinned=False, skin_fn=None, extra=None):
         """textures: dict material_name -> png bytes for textured materials.
-        skin_fn(pos, jnt) -> (joints[N,4], weights[N,4]) replaces rigid one-bone skinning."""
+        skin_fn(pos, jnt) -> (joints[N,4], weights[N,4]) replaces rigid one-bone skinning.
+        extra: dict material_name -> {attribute: (N, k) float array} of more vertex attributes, in the
+        order of geo.arrays() (COLOR_0 is stored as normalised bytes, anything else as floats)."""
         textures = textures or {}
+        extra = extra or {}
         prims = []
         for mat, (pos, nrm, uv, jnt) in geo.arrays().items():
+            more = extra.get(mat, {})
             if skinned:
                 if skin_fn is not None:
                     joints, weights = skin_fn(pos, jnt)
@@ -862,6 +866,7 @@ class GLTF:
             cols = [np.round(pos * 1e5), np.round(nrm * 1e4), np.round(uv * 1e6)]
             if skinned:
                 cols += [joints.astype(np.float64), np.round(weights * 1e4)]
+            cols += [np.round(np.asarray(more[k], np.float64) * 1e4) for k in sorted(more)]
             key = np.ascontiguousarray(np.concatenate(cols, axis=1).astype(np.int64))
             _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
             inv = np.asarray(inv).reshape(-1)
@@ -872,6 +877,17 @@ class GLTF:
                 "NORMAL": self.accessor(nrm, FLOAT, "VEC3", ARRAY_BUFFER),
                 "TEXCOORD_0": self.accessor(uv, FLOAT, "VEC2", ARRAY_BUFFER),
             }
+            for k in sorted(more):
+                a = np.asarray(more[k])[first]
+                if k.startswith("COLOR_"):
+                    acc = self.accessor(np.ascontiguousarray(np.round(np.clip(a, 0, 1) * 255), np.uint8), UBYTE,
+                                        "VEC4" if a.shape[1] == 4 else "VEC3", ARRAY_BUFFER)
+                    self.j["accessors"][acc]["normalized"] = True
+                else:
+                    acc = self.accessor(np.ascontiguousarray(a, np.float32), FLOAT, ("SCALAR", "VEC2", "VEC3",
+                                                                                      "VEC4")[a.shape[1] - 1],
+                                        ARRAY_BUFFER)
+                attrs[k] = acc
             if skinned:
                 attrs["JOINTS_0"] = self.accessor(np.ascontiguousarray(joints[first], np.uint8), UBYTE, "VEC4",
                                                   ARRAY_BUFFER)
@@ -1570,7 +1586,9 @@ def soft_skin(skel, pos, jnt, max_share=0.75):
     return order.astype(np.uint8), w.astype(np.float32)
 
 
-def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30, soft=True):
+def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30, soft=True, shade=True):
+    """shade: add the characters' shading data (baked occlusion, material class overrides and the
+    rest pose for the detail; tools/gen_character_shading.py) - off for flags and animated props."""
     g = GLTF()
     root = g.node(path.split("/")[-1].replace(".glb", ""))
     joint_nodes = {}
@@ -1587,8 +1605,12 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
     g.j["skins"].append({"joints": [joint_nodes[n] for n in skel.names],
                          "inverseBindMatrices": ibm_acc,
                          "skeleton": joint_nodes[skel.names[0]]})
+    extra = None
+    if shade:
+        import gen_character_shading
+        extra = gen_character_shading.attributes(skel, geo)
     mesh = g.mesh("body", geo, textures=textures, skinned=True,
-                  skin_fn=(lambda pos, jnt: soft_skin(skel, pos, jnt)) if soft else None)
+                  skin_fn=(lambda pos, jnt: soft_skin(skel, pos, jnt)) if soft else None, extra=extra)
     g.node("body", root, mesh=mesh, skin=0)
 
     meta = {}
@@ -1667,4 +1689,4 @@ def write_static(path, parts, textures=None):
 
 
 def write_animated_prop(path, skel, geo, anims, textures=None):
-    return write_character(path, skel, geo, anims, textures=textures)
+    return write_character(path, skel, geo, anims, textures=textures, shade=False)

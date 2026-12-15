@@ -22,6 +22,9 @@ const KEYS := [
 		Color(0.6, 0.45, 0.38), Color(0.1, 0.08, 0.08), 0.78, Color(0.72, 0.58, 0.52), 0.0032, 0.25, 1.0, 22.0],
 ]
 
+## How strongly the sky outlines the characters (CharShading's rim light).
+const RIM := 1.4
+
 var env: Environment
 var sky: ProceduralSkyMaterial
 var sun: DirectionalLight3D
@@ -102,6 +105,10 @@ func _apply(update_sky: bool) -> void:
 	env.fog_light_color = (k[10] as Color).lerp(grey * 1.4, r * 0.55).lerp(Color(0.8, 0.85, 1.0), fl * 0.5)
 	env.fog_density = k[11] * (1.0 + 1.1 * r)
 	env.tonemap_exposure = k[13] + fl * 0.25
+	# the characters' faint rim light from the sky, and how wet they are (CharShading)
+	var hz: Color = (k[6] as Color).lerp(grey * 1.2, r * 0.55)
+	var rim := hz.srgb_to_linear() * 0.7 + env.fog_light_color.srgb_to_linear() * 0.3
+	CharShading.set_sky(rim * (env.ambient_light_energy * RIM * (1.0 - 0.4 * r)), r)   # flat light in the rain
 	for l in lamps:
 		if is_instance_valid(l):
 			l.light_energy = 1.25 * k[12]

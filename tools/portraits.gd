@@ -60,6 +60,7 @@ func _render(id: String, model: String, yaw: float, zoom: float, hide_weapon := 
 	rim.rotation_degrees = Vector3(-10, 150, 0)
 	vp.add_child(rim)
 	var inst: Node3D = (load("res://assets/models/%s.glb" % model) as PackedScene).instantiate()
+	CharShading.apply(inst)
 	vp.add_child(inst)
 	inst.rotation_degrees.y = yaw
 	var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer

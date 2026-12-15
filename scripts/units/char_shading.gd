@@ -1,0 +1,454 @@
+class_name CharShading
+extends RefCounted
+## How every character is lit: one shared ShaderMaterial per source material of a model (never one per
+## unit), applied with apply() to the model instance of every fighter, enemy, boss, ally, prisoner,
+## civilian and dog, to the menu's models, the cut-scene actors and the portrait tool.
+##
+## Everything it reads comes with the model (tools/gen_character_shading.py, tools/char_ao.py):
+## - the palette colour (UV), its material class from assets/textures/char_classes.png (R on matt
+##   surfaces, G on metal ones), or the class the vertex colour's alpha overrides it with;
+## - baked ambient occlusion and cavity in the vertex colour (creases, armpits, under brims and collars);
+## - the rest-pose position and normal (UV2, CUSTOM0), on which the detail normal is projected so it
+##   stays put on the skinned body.
+## Per class: roughness, metallic, specular, a tileable detail (cloth weave, knit, denim, canvas,
+## leather grain, brushed steel, wood, hair strands; none on skin), how it darkens in the rain. Skin
+## takes the light softly round the terminator with a warm scatter, hair gets a broad second sheen.
+## A thin rim along the silhouette keeps dark uniforms apart from the street: brighter on the side
+## that faces each light (sun, lamps), plus a little from the sky (the char_rim global that DayCycle
+## sets), relatively stronger on dark materials, soft on skin, and kept off seams and small ridges by
+## a mask baked with the model.
+## Glowing parts (gas-mask lenses) keep the emission of their source material.
+##
+## Quality (Settings.quality): Low has the occlusion and the class values only (built-in lighting);
+## Medium and High add the lighting model and the detail (fading out by 14 m / 24 m).
+## The crowd (Crowd) draws far-off soldiers with the same classes, occlusion and lighting (crowd_code()).
+## material_overlay (the hit flash, the red danger glow) is untouched.
+
+const DETAIL_RANGE := [0.0, 14.0, 24.0]
+
+## Start of every character vertex(): splits the vertex colour's alpha (gen_character_shading.py).
+const CHAR_VERTEX := """
+	int char_code = int(COLOR.a * 255.0 + 0.5);
+	v_ov = char_code % 32;
+	v_mask = 1.0 - float(char_code / 32) / 7.0;"""
+
+## The class tables, the class lookup and the lighting model, shared with the crowd shader.
+## Classes (tools/gen_character_shading.py CLASSES): skin, hair, cloth, knit, denim, canvas, leather,
+## boot, rubber, steel, brass, gunmetal, glass, glow, wood, paint, eye, matte.
+const COMMON := """
+global uniform vec4 char_rim;   // rgb: faint rim light from the sky (linear), a: wetness (rain)
+
+uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
+uniform sampler2D classes : filter_nearest, repeat_disable;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float metal = 0.0;     // 1: the source material is the metal one (G of the class map)
+uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float emission_energy = 0.0;
+uniform sampler2D emission_tex : source_color, filter_nearest, hint_default_black;
+uniform bool emission_add = true;
+
+// x roughness, y metallic, z specular, w detail layer (-1: none)
+const vec4 CLS_A[18] = vec4[18](
+	vec4(0.5, 0.0, 0.5, -1.0), vec4(0.45, 0.0, 0.35, 8.0), vec4(0.88, 0.0, 0.32, 0.0), vec4(0.95, 0.0, 0.28, 1.0),
+	vec4(0.82, 0.0, 0.32, 2.0), vec4(0.86, 0.0, 0.32, 3.0), vec4(0.52, 0.0, 0.45, 4.0), vec4(0.27, 0.0, 0.55, 4.0),
+	vec4(0.62, 0.0, 0.4, 7.0), vec4(0.3, 0.92, 0.5, 5.0), vec4(0.28, 0.95, 0.5, 5.0), vec4(0.44, 0.8, 0.5, 5.0),
+	vec4(0.06, 0.0, 0.9, -1.0), vec4(0.6, 0.0, 0.3, -1.0), vec4(0.5, 0.0, 0.42, 6.0), vec4(0.42, 0.1, 0.5, 7.0),
+	vec4(0.18, 0.0, 0.6, -1.0), vec4(0.95, 0.0, 0.3, 7.0));
+// x detail tile (m), y normal strength, z colour / roughness variation, w porosity (darkens when wet)
+const vec4 CLS_B[18] = vec4[18](
+	vec4(0.1, 0.0, 0.0, 0.3), vec4(0.05, 0.7, 0.8, 0.5), vec4(0.06, 0.8, 1.0, 1.0), vec4(0.07, 1.0, 1.0, 1.0),
+	vec4(0.05, 0.8, 1.0, 1.0), vec4(0.05, 0.8, 1.0, 1.0), vec4(0.08, 0.45, 0.6, 0.4), vec4(0.16, 0.35, 0.6, 0.1),
+	vec4(0.06, 0.3, 0.5, 0.0), vec4(0.12, 0.3, 1.0, 0.0), vec4(0.1, 0.25, 0.8, 0.0), vec4(0.1, 0.2, 0.8, 0.0),
+	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.1, 0.0, 0.0, 0.0), vec4(0.2, 0.5, 1.0, 0.5), vec4(0.06, 0.15, 0.6, 0.0),
+	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.4, 1.0, 0.8));
+// x skin wrap, y hair sheen, z rim (0..1)
+const vec3 CLS_C[18] = vec3[18](
+	vec3(0.7, 0.0, 0.35), vec3(0.0, 1.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
+	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.6),
+	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.8),
+	vec3(0.0, 0.0, 0.5), vec3(0.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
+	vec3(0.0, 0.0, 0.3), vec3(0.0, 0.0, 1.0));
+
+// From the vertex colour's alpha (CHAR_VERTEX): the class override, constant over a triangle
+// (class + 1, 0 = the palette cell's), and where the rim may show (1 on broad surfaces, 0 on seams).
+varying flat int v_ov;
+varying float v_mask;
+
+// The class of this fragment: the palette cell's, or the override.
+int char_class(vec2 uv) {
+	if (v_ov > 0) {
+		return clamp(v_ov - 1, 0, 17);
+	}
+	ivec2 cell = ivec2(uv * vec2(textureSize(palette, 0))) / 8;
+	vec2 cv = texelFetch(classes, cell, 0).rg;
+	return clamp(int((metal > 0.5 ? cv.y : cv.x) * 255.0 + 0.5), 0, 17);
+}
+
+// Baked occlusion: darkens the colour a little and the ambient and direct light (AO / AO_LIGHT_AFFECT).
+vec3 char_occlude(vec3 alb, float occ) {
+	return alb * mix(1.0, occ, 0.45);
+}
+
+// The rain: porous materials darken, everything gets glossier.
+void char_wet(float porosity, inout vec3 alb, inout float rough) {
+	float w = char_rim.a;
+	alb *= 1.0 - 0.38 * w * porosity;
+	rough = mix(rough, max(0.22, rough * 0.55), w * (0.5 + 0.5 * porosity));
+}
+
+// The rim: a thin edge along the silhouette (it keeps dark uniforms apart from the street). Its
+// colour leans a little to the surface's hue, and dark materials get relatively more of it than
+// bright ones, which read anyway.
+const float RIM_LIGHT = 2.0;   // from each light, on the side facing it
+const float RIM_SKY = 1.3;    // from the sky (char_rim), on edges that face up or sideways
+
+float char_rim_edge(float ndv) {
+	float e = 1.0 - smoothstep(0.0, 0.5, ndv);
+	return e * e;
+}
+
+vec3 char_rim_tint(vec3 alb) {
+	float lum = dot(alb, vec3(0.3, 0.59, 0.11));
+	vec3 hue = alb / max(max(alb.r, max(alb.g, alb.b)), 1e-3);
+	return mix(vec3(1.0), hue, 0.35) * mix(1.0, 0.3, sqrt(clamp(lum * 2.5, 0.0, 1.0)));
+}
+
+vec3 char_sky_rim(vec3 nrm, vec3 view, mat4 inv_view, vec3 alb, float k) {
+	float ndv = clamp(dot(nrm, view), 0.0, 1.0);
+	float up = (inv_view * vec4(nrm, 0.0)).y;
+	float sky = clamp(0.55 + 0.6 * up, 0.0, 1.0);
+	return char_rim.rgb * (char_rim_edge(ndv) * sky * k * RIM_SKY) * char_rim_tint(alb);
+}
+
+vec3 char_emission(vec2 uv, vec3 base) {
+	vec3 e = texture(emission_tex, uv).rgb;
+	return (emission_add ? emission_color.rgb + e : emission_color.rgb * e) * emission_energy;
+}
+"""
+
+## The lighting model (fragment() fills the v_ varyings).
+const LIGHT := """
+varying float v_spec;    // specular of the class (F0 of dielectrics)
+varying float v_wrap;    // skin: light wraps past the terminator
+varying float v_sheen;   // hair: a broad second highlight
+varying float v_rim;     // rim strength (class x occlusion)
+varying vec3 v_gn;       // the surface normal without the detail (the rim follows the silhouette)
+
+void light() {
+	float ndl_raw = dot(NORMAL, LIGHT);
+	float ndl = clamp(ndl_raw, 0.0, 1.0);
+	float ndv = clamp(dot(NORMAL, VIEW), 1e-4, 1.0);
+	vec3 lc = LIGHT_COLOR * ATTENUATION;
+	vec3 H = normalize(VIEW + LIGHT);
+	float ndh = clamp(dot(NORMAL, H), 0.0, 1.0);
+	float ldh = clamp(dot(LIGHT, H), 0.0, 1.0);
+	// diffuse: Burley, as Godot's own; on skin wrapped round the terminator with a warm scattering tint
+	float fd90 = 2.0 * ldh * ldh * ROUGHNESS - 0.5;
+	float fd = (1.0 + fd90 * pow(1.0 - ndv, 5.0)) * (1.0 + fd90 * pow(1.0 - ndl, 5.0));
+	vec3 w = v_wrap * vec3(0.5, 0.24, 0.16);
+	vec3 dif = pow(clamp((vec3(ndl_raw) + w) / (1.0 + w), 0.0, 1.0), 1.0 + w) * fd;
+	DIFFUSE_LIGHT += lc * dif * (1.0 / PI);
+	// specular: Schlick-GGX, as Godot's own
+	float a = max(ROUGHNESS * ROUGHNESS, 0.002);
+	float a2 = a * a;
+	float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+	float D = a2 / (PI * dd * dd);
+	float V = 0.5 / max(mix(2.0 * ndl * ndv, ndl + ndv, a), 1e-4);
+	vec3 f0 = mix(vec3(0.16 * v_spec * v_spec), ALBEDO, METALLIC);
+	float f90 = clamp(dot(f0, vec3(50.0 * 0.33)), METALLIC, 1.0);
+	vec3 F = f0 + (f90 - f0) * pow(1.0 - ldh, 5.0);
+	vec3 spec = F * (D * V * ndl);
+	// hair: a broad, hair-coloured sheen under the sharp highlight
+	float ds = ndh * ndh * (0.3 - 1.0) + 1.0;
+	spec += v_sheen * ALBEDO * (0.09 / (PI * ds * ds)) * ndl;
+	SPECULAR_LIGHT += spec * lc * SPECULAR_AMOUNT;
+	// rim: the silhouette catches the light on the side that faces it (char_rim_edge)
+	float gdv = clamp(dot(v_gn, VIEW), 0.0, 1.0);
+	float facing = smoothstep(-0.1, 0.5, dot(v_gn, LIGHT));
+	float k = v_rim * RIM_LIGHT * (1.0 - 0.4 * char_rim.a) / PI;   // softer under the rain's flat sky
+	SPECULAR_LIGHT += lc * (char_rim_edge(gdv) * facing * k) * char_rim_tint(ALBEDO);
+}
+"""
+
+const SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back;
+
+uniform sampler2DArray detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float detail_range = 24.0;
+%s
+%s
+varying vec3 rest_p;
+varying vec3 rest_n;
+
+void vertex() {
+%s
+	rest_p = vec3(UV2, CUSTOM0.x);
+	float a = floor(CUSTOM0.y / 2048.0);
+	vec2 o = vec2(a, CUSTOM0.y - a * 2048.0) * (2.0 / 2047.0) - 1.0;
+	vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
+	float t = max(-n.z, 0.0);
+	n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
+	rest_n = normalize(n);
+}
+
+void fragment() {
+	vec4 base = texture(palette, UV) * tint;
+	int c = char_class(UV);
+	vec4 ca = CLS_A[c];
+	vec4 cb = CLS_B[c];
+	vec3 cc = CLS_C[c];
+	vec3 alb = base.rgb;
+	float rough = ca.x;
+	vec3 nrm = NORMAL;
+	v_gn = normalize(NORMAL);
+	float dist = length(VERTEX);
+	if (ca.w >= 0.0 && dist < detail_range) {
+		float fade = 1.0 - smoothstep(detail_range * 0.6, detail_range, dist);
+		vec3 rn = normalize(rest_n) * (FRONT_FACING ? 1.0 : -1.0);
+		vec3 w = pow(abs(rn), vec3(4.0));
+		w /= w.x + w.y + w.z;
+		vec3 p = rest_p / cb.x;
+		vec4 tx = texture(detail, vec3(p.zy, ca.w));
+		vec4 ty = texture(detail, vec3(p.xz, ca.w));
+		vec4 tz = texture(detail, vec3(p.xy, ca.w));
+		vec4 tex = tx * w.x + ty * w.y + tz * w.z;
+		vec2 dx = tx.rg * 2.0 - 1.0;
+		vec2 dy = ty.rg * 2.0 - 1.0;
+		vec2 dz = tz.rg * 2.0 - 1.0;
+		// perturbation in the rest pose, carried onto the skinned surface by the shortest rotation
+		// from the rest normal to the current one (twist about the normal does not matter here)
+		vec3 pert = (w.x * vec3(0.0, dx.y, dx.x) + w.y * vec3(dy.x, 0.0, dy.y) + w.z * vec3(dz.x, dz.y, 0.0))
+				* cb.y * fade;
+		mat3 mv = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX);
+		vec3 ra = normalize(mv * rn);
+		vec3 d = mv * pert;
+		vec3 q = cross(ra, nrm);
+		d += cross(q, d) + cross(q, cross(q, d)) / max(1.0 + dot(ra, nrm), 0.05);
+		nrm = normalize(nrm + d);
+		alb *= 1.0 + (tex.b - 0.5) * cb.z * fade;
+		rough += (tex.a - 0.5) * cb.z * fade;
+	}
+	char_wet(cb.w, alb, rough);
+	float occ = COLOR.r;
+	ALBEDO = char_occlude(alb, occ);
+	ROUGHNESS = clamp(rough, 0.04, 1.0);
+	METALLIC = ca.y;
+	SPECULAR = ca.z;
+	AO = occ;
+	AO_LIGHT_AFFECT = 0.75;
+	NORMAL = nrm;
+	v_spec = ca.z;
+	v_wrap = cc.x;
+	v_sheen = cc.y;
+	v_rim = cc.z * occ * v_mask;
+	EMISSION = char_emission(UV, base.rgb) + char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim);
+}
+%s
+"""
+
+## Low quality: occlusion and the class values only, Godot's own lighting.
+const SHADER_LOW := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+%s
+
+void vertex() {
+%s
+}
+
+void fragment() {
+	vec4 base = texture(palette, UV) * tint;
+	int c = char_class(UV);
+	vec4 ca = CLS_A[c];
+	vec3 alb = base.rgb;
+	float rough = ca.x;
+	char_wet(CLS_B[c].w, alb, rough);
+	ALBEDO = char_occlude(alb, COLOR.r);
+	ROUGHNESS = rough;
+	METALLIC = ca.y;
+	SPECULAR = ca.z;
+	AO = COLOR.r;
+	AO_LIGHT_AFFECT = 0.75;
+	EMISSION = char_emission(UV, base.rgb);
+}
+"""
+
+static var _shaders := {}
+static var _mats: Array[ShaderMaterial] = []
+static var _detail: Texture2DArray
+static var _classes: Texture2D
+static var _ready := false
+static var _globals_done := false
+
+
+## Gives every character mesh under `node` the character shading (meshes without its data are skipped).
+static func apply(node: Node) -> void:
+	if node == null:
+		return
+	if node is MeshInstance3D:
+		apply_mesh(node)
+	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		apply_mesh(mi as MeshInstance3D)
+
+
+static func apply_mesh(mi: MeshInstance3D) -> void:
+	var m := mi.mesh as ArrayMesh
+	if m == null:
+		return
+	for s in m.get_surface_count():
+		var src := m.surface_get_material(s) as StandardMaterial3D
+		if src == null or not has_data(m, s):
+			continue
+		var sm := material(src)
+		if sm != null:
+			mi.set_surface_override_material(s, sm)
+
+
+## Whether a surface carries the characters' shading data (vertex colour, rest pose).
+static func has_data(m: ArrayMesh, s: int) -> bool:
+	var f: int = m.surface_get_format(s)
+	return (f & Mesh.ARRAY_FORMAT_COLOR) != 0 and (f & Mesh.ARRAY_FORMAT_CUSTOM0) != 0 \
+			and (f & Mesh.ARRAY_FORMAT_TEX_UV2) != 0
+
+
+## The shading material of an imported character material (one per source material, cached on it).
+static func material(src: StandardMaterial3D) -> ShaderMaterial:
+	if src.has_meta("char_mat"):
+		return src.get_meta("char_mat")
+	if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or src.albedo_texture == null:
+		return null
+	_setup()
+	var sm := ShaderMaterial.new()
+	sm.resource_name = src.resource_name
+	sm.set_meta("char_src", src)
+	sm.set_meta("char_cull", src.cull_mode == BaseMaterial3D.CULL_DISABLED)
+	sm.shader = _shader("low" if Settings.quality < 1 else "full", sm.get_meta("char_cull"))
+	sm.set_shader_parameter("detail_range", DETAIL_RANGE[clampi(Settings.quality, 0, 2)])
+	set_source_params(sm, src)
+	sm.set_shader_parameter("detail", _detail)
+	src.set_meta("char_mat", sm)
+	_mats.append(sm)
+	return sm
+
+
+## The source material's values (palette, tint, metal or not, emission) onto a character / crowd material.
+static func set_source_params(sm: ShaderMaterial, src: BaseMaterial3D) -> void:
+	_setup()
+	sm.set_shader_parameter("palette", src.albedo_texture)
+	sm.set_shader_parameter("classes", _classes)
+	sm.set_shader_parameter("tint", src.albedo_color)
+	sm.set_shader_parameter("metal", 1.0 if src.metallic > 0.4 else 0.0)
+	if src.emission_enabled:
+		sm.set_shader_parameter("emission_color", src.emission)
+		sm.set_shader_parameter("emission_energy", src.emission_energy_multiplier)
+		sm.set_shader_parameter("emission_tex", src.emission_texture)
+		sm.set_shader_parameter("emission_add", src.emission_operator == BaseMaterial3D.EMISSION_OP_ADD)
+
+
+## The imported material a character / crowd material was made from (itself if it is one).
+static func source(mat: Material) -> BaseMaterial3D:
+	if mat is BaseMaterial3D:
+		return mat
+	if mat != null and mat.has_meta("char_src"):
+		return mat.get_meta("char_src")
+	return null
+
+
+## The rim light from the sky (linear colour) and how wet the characters are, 0..1 (DayCycle).
+static func set_sky(rim: Color, wet: float) -> void:
+	_globals()
+	RenderingServer.global_shader_parameter_set(&"char_rim", Vector4(rim.r, rim.g, rim.b, clampf(wet, 0.0, 1.0)))
+
+
+## Crowd shader code (Crowd): its own vertex() (the baked flipbook) with the class values, occlusion
+## and, from Medium quality up, the same lighting as the full models. No detail: it is sub-pixel there.
+static func crowd_code(vertex_code: String, uniforms: String, low: bool) -> String:
+	_globals()
+	var head := "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque, cull_back%s;\n" \
+			% (", diffuse_burley, specular_schlick_ggx" if low else "")
+	var frag := """
+void fragment() {
+	vec4 base = texture(palette, UV) * tint;
+	int c = char_class(UV);
+	vec4 ca = CLS_A[c];
+	vec3 alb = base.rgb;
+	float rough = ca.x;
+	char_wet(CLS_B[c].w, alb, rough);
+	float occ = COLOR.r;
+	ALBEDO = char_occlude(alb, occ);
+	ROUGHNESS = rough;
+	METALLIC = ca.y;
+	SPECULAR = ca.z;
+	AO = occ;
+	AO_LIGHT_AFFECT = 0.75;
+	EMISSION = char_emission(UV, base.rgb);
+"""
+	if not low:
+		frag += """
+	vec3 cc = CLS_C[c];
+	v_gn = normalize(NORMAL);
+	v_spec = ca.z;
+	v_wrap = cc.x;
+	v_sheen = cc.y;
+	v_rim = cc.z * occ * v_mask;
+	EMISSION += char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim);
+"""
+	frag += "}\n"
+	var vert := vertex_code.replace("void vertex() {", "void vertex() {" + CHAR_VERTEX)
+	assert(vert != vertex_code, "CharShading.crowd_code: no vertex() to extend")
+	return head + uniforms + COMMON + ("" if low else LIGHT) + vert + frag
+
+
+static func _shader(kind: String, both_sides: bool) -> Shader:
+	var key := "%s_%s" % [kind, both_sides]
+	if _shaders.has(key):
+		return _shaders[key]
+	var code := SHADER % [COMMON, LIGHT, CHAR_VERTEX, ""] if kind == "full" else SHADER_LOW % [COMMON, CHAR_VERTEX]
+	if both_sides:
+		code = code.replace("cull_back", "cull_disabled")
+	var sh := Shader.new()
+	sh.code = code
+	_shaders[key] = sh
+	return sh
+
+
+static func _setup() -> void:
+	if _ready:
+		return
+	_ready = true
+	_globals()
+	_classes = load("res://assets/textures/char_classes.png") as Texture2D
+	var src := load("res://assets/textures/char_detail.png") as Texture2D
+	if src:
+		var img := src.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_RGBA8)
+		var w := img.get_width()
+		var tiles: Array[Image] = []
+		for k in img.get_height() / w:
+			var tile := img.get_region(Rect2i(0, k * w, w, w))
+			tile.generate_mipmaps()
+			tiles.append(tile)
+		var arr := Texture2DArray.new()
+		if arr.create_from_images(tiles) == OK:
+			_detail = arr
+	Settings.changed.connect(func(): CharShading._on_settings())
+
+
+## Registers the global uniform (before any character shader compiles); the default is a dusk sky.
+static func _globals() -> void:
+	if _globals_done:
+		return
+	_globals_done = true
+	RenderingServer.global_shader_parameter_add(&"char_rim", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
+			Vector4(0.32, 0.1, 0.068, 0.0))
+
+
+static func _on_settings() -> void:
+	var kind := "low" if Settings.quality < 1 else "full"
+	for sm in _mats:
+		sm.shader = _shader(kind, sm.get_meta("char_cull", false))
+		sm.set_shader_parameter("detail_range", DETAIL_RANGE[clampi(Settings.quality, 0, 2)])

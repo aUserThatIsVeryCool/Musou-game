@@ -97,6 +97,7 @@ func _make_shape() -> CollisionShape3D:
 
 func setup_model(mname: String) -> void:
 	model = Game.model(mname).instantiate()
+	CharShading.apply(model)
 	add_child(model)
 	anim = model.find_child("AnimationPlayer", true, false)
 	skeleton = model.find_child("Skeleton3D", true, false)

@@ -73,6 +73,7 @@ func _add(pos: Vector3) -> Person:
 	var p := Person.new()
 	p.model = _models.pick_random()
 	p.node = Game.model(p.model).instantiate()
+	CharShading.apply(p.node)
 	add_child(p.node)
 	p.node.position = pos
 	p.node.rotation.y = randf() * TAU
