@@ -12,7 +12,7 @@ extends Node
 const TAKES := {
 	"kaldor": {"stage": "kaldor", "hero": "mara", "intro": true},
 	"foundry": {"stage": "foundry", "hero": "tomas"},
-	"prison": {"stage": "prison", "hero": "vesna"},
+	"prison": {"stage": "prison", "hero": "vesna", "rain": true},
 	"radio": {"stage": "radio", "hero": "mara"},
 }
 const PATTERNS := {
@@ -48,6 +48,7 @@ var _pi := 0
 var _ai_t := 0.0
 var _release: Array = []            # [action, frames left]
 var _frames := 0
+var _marks := {}                    # moments inside the shot being filmed: name -> frame (see mark())
 
 
 func _ready() -> void:
@@ -61,8 +62,9 @@ func _ready() -> void:
 	Game.movie_step = 1.0 / FPS
 	var cfg: Dictionary = TAKES[take]
 	Game.character = cfg.hero
-	Settings.weather = 0
+	Settings.weather = 1 if cfg.get("rain", false) else 0
 	Settings.damage_numbers = false
+	Settings.gore = 2                 # blood and gore: Full
 	Settings.quality = 2
 	Game.skip_cutscenes = not cfg.get("intro", false)
 	Campaign.current = maxi(0, Campaign.index_of(cfg.stage))
@@ -84,6 +86,7 @@ func _run() -> void:
 	if bus >= 0:
 		AudioServer.set_bus_mute(bus, true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Dismember.warm()
 	await call("_take_" + take)
 	var f := FileAccess.open("%s/%s.json" % [out, take], FileAccess.WRITE)
 	f.store_string(JSON.stringify({"take": take, "fps": FPS, "final_frame": Engine.get_frames_drawn(),
@@ -182,9 +185,16 @@ func film(n: String, dur: float, f: Callable, events: Dictionary = {}) -> void:
 				fired[k] = true
 				(events[k] as Callable).call()
 		await get_tree().process_frame
-	shots.append({"name": n, "start": start, "end": Engine.get_frames_drawn()})
-	print("[trailer] shot %s: frames %d-%d" % [n, start, Engine.get_frames_drawn()])
+	shots.append({"name": n, "start": start, "end": Engine.get_frames_drawn(), "marks": _marks})
+	print("[trailer] shot %s: frames %d-%d %s" % [n, start, Engine.get_frames_drawn(), _marks])
+	_marks = {}
 	_blank()
+
+
+## Remembers the frame where something happens in the shot being filmed (a kill to cut on).
+func mark(name: String) -> void:
+	if not _marks.has(name):
+		_marks[name] = Engine.get_frames_drawn()
 
 
 ## Films one of the game's own cut-scenes (its camera, not ours) while `job` runs.
@@ -385,6 +395,18 @@ func _take_kaldor() -> void:
 	await film("guards", 3.6, dolly(Vector3(-6.5, 0.7, 49), Vector3(-5.0, 1.3, 45.5),
 		Vector3(0, 1.8, 38), Vector3(0, 1.9, 38)))
 
+	# the Iron Guard marches down the avenue: a wall of soldiers coming at one woman
+	p = Vector3(0, 0, 40)
+	clear(Vector3(0, 0, 20), 40.0)
+	place_hero(p, Vector3(0, 0, -1))
+	for row in 4:
+		for col in 3:
+			crowd(Vector3(-9.0 + col * 9.0, 0, 22.0 - row * 9.0), 11, GRUNTS if (row + col) % 2 == 0 else MIXED)
+	await prerun(2.2)
+	await film("army", 4.6, dolly(p + Vector3(2.2, 0.5, 4.5), p + Vector3(1.4, 3.6, 6.5),
+		p + Vector3(0, 1.6, -12), p + Vector3(0, 0.8, -22)))
+	clear(Vector3(0, 0, 20), 45.0)
+
 	# Unity Plaza: one against a crowd
 	p = Vector3(0, 0, 14)
 	clear(p, 30.0)
@@ -400,6 +422,35 @@ func _take_kaldor() -> void:
 	await prerun(1.2)
 	await film("plaza_fury", 5.0, orbit(10.5, 5.2, 30.0, 95.0, 1.0, 12.0, 6.0), {0.25: fury_now})
 	fight(false)
+
+	# an officer goes down in slow motion: the glaive takes his head
+	var fp := pl.global_position * Vector3(1, 0, 1)
+	clear(fp, 14.0)
+	var officer := Enemy.new().configure(Enemy.Kind.OFFICER)
+	officer.position = fp + Vector3(0, 0, -2.6)
+	battle.units_root.add_child(officer)
+	officer.face_now(Vector3(0, 0, 1))
+	crowd(fp + Vector3(-4, 0, -4), 5, GRUNTS, false)
+	crowd(fp + Vector3(4, 0, -3), 5, GRUNTS, false)
+	officer.died.connect(func(_u):
+		mark("kill")
+		Dismember.force = "", CONNECT_ONE_SHOT)
+	place_hero(fp, Vector3(0, 0, -1))
+	fight(true, officer)
+	await prerun(0.4)
+	await film("finisher", 4.4, orbit(4.6, 1.55, -35.0, -5.0, 1.35), {1.0: func():
+		if is_instance_valid(officer) and not officer.dead:
+			officer.hp = 1.0
+			Dismember.force = "head"})
+	Dismember.force = ""
+	fight(false)
+
+	# the plaza afterwards: blood on the stones, the hero alone
+	var ap := pl.global_position * Vector3(1, 0, 1)
+	clear(ap, 30.0)
+	await prerun(0.3)
+	await film("aftermath", 4.6, dolly(ap + Vector3(-7.5, 0.55, 5.5), ap + Vector3(-3.5, 1.1, 6.0),
+		ap + Vector3(1.5, 0.2, -1.0), ap + Vector3(0, 1.2, 0)))
 
 	# a watchtower comes down on a squad
 	var tower: Watchtower = null

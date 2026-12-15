@@ -66,6 +66,9 @@ class Takes:
         s = self.meta[take][shot]
         a = s["start"] - self.offset[take]
         b = s["end"] - self.offset[take]
+        if isinstance(t0, str):          # "kill-0.4": seconds from a moment the director marked in the shot
+            name, sign, off = t0.partition("+") if "+" in t0 else t0.partition("-")
+            t0 = (s["marks"][name] - s["start"]) / FPS + (float(off) if sign == "+" else -float(off or 0.0))
         if t0 < 0:                       # negative: counted back from the end of the shot
             t0 = max(0.0, (b - a) / FPS + t0 - dur)
         start = a + round(t0 * FPS)
