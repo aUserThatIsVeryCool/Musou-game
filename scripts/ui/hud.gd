@@ -29,6 +29,7 @@ const KO_MILESTONES := {100: "A HUNDRED DOWN", 250: "THE STREETS ANSWER", 500: "
 	1000: "A THOUSAND FALLEN"}
 const MAP_SIZE := 800.0
 const LOW_HP := 0.35           # the screen darkens below this share of health
+const LENS_DROPS := 12         # drops of blood on the lens at once (Gore)
 
 var battle: Node
 var dialogue: DialogueBox
@@ -47,6 +48,7 @@ var _calm_items: Array[Control] = []   # fade out of a fight
 var _vignette: ColorRect
 var _vig_mat: ShaderMaterial
 var _vig := 0.0
+var _drops: Array = []            # blood on the lens: {p: UV, top: where it landed, r, a, v (run speed), t, seed}
 # the top stack: objective leaflet, clock, focus bar, morale, toast
 var _stack_holder: Control
 var _stack: Array[Control] = []
@@ -278,7 +280,8 @@ func _ready() -> void:
 	add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# low health: the screen darkens and greys at the edges, pulsing
+	# low health: the screen darkens and greys at the edges, pulsing (blood red with Gore); drops of blood on
+	# the lens are drawn by the same pass
 	_vignette = ColorRect.new()
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vig_mat = ShaderMaterial.new()
@@ -1174,11 +1177,56 @@ func _update_vignette() -> void:
 	var low := 0.0
 	if is_instance_valid(pl) and not pl.dead and pl.max_hp > 0.0 and not Game.cinematic and end_layer == null:
 		low = clampf((LOW_HP - pl.hp / pl.max_hp) / 0.25, 0.0, 1.0)
-	_vig = move_toward(_vig, low, get_process_delta_time() / maxf(Engine.time_scale, 0.05) * 2.5)
-	_vignette.visible = _vig > 0.01
+	var real := get_process_delta_time() / maxf(Engine.time_scale, 0.05)
+	_vig = move_toward(_vig, low, real * 2.5)
+	var lens := _update_lens(0.0 if get_tree().paused else real)
+	_vignette.visible = _vig > 0.01 or lens
 	if _vignette.visible:
 		_vig_mat.set_shader_parameter("amount", _vig)
 		_vig_mat.set_shader_parameter("pulse", 0.5 + 0.5 * sin(_pulse * (4.0 + 3.0 * _vig)))
+		_vig_mat.set_shader_parameter("blood", 1.0 if Gore.level() >= 1 else 0.0)
+
+
+## Drops of blood on the lens after a heavy kill close in front of the camera (Gore): they land, run down a
+## little (the big ones further), leave a thin trail and fade. Returns whether any are on the lens.
+func _update_lens(real: float) -> bool:
+	for e in Gore.take_lens():
+		if Game.cinematic or end_layer != null:
+			break
+		var at: Vector2 = e[0]
+		for i in int(e[2]):
+			var r := randf_range(0.02, 0.05) * float(e[1]) * (1.4 if i == 0 else 1.0)
+			var p := at + Vector2(randf_range(-0.22, 0.22), randf_range(-0.18, 0.12))
+			p = p.clamp(Vector2(0.04, 0.04), Vector2(0.96, 0.9))
+			if _drops.size() >= LENS_DROPS:
+				_drops.pop_front()
+			_drops.append({"p": p, "top": p, "r": r, "a": 0.0, "t": 0.0, "seed": randf(),
+				"v": randf_range(0.004, 0.012) + r * (0.9 if randf() < 0.6 else 0.0)})
+	if _drops.is_empty():
+		return false
+	var keep: Array = []
+	var dv: Array = []
+	var rv: Array = []
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	for d in _drops:
+		d.t = float(d.t) + real
+		var t := float(d.t)
+		d.a = minf(1.0, t / 0.06) * (1.0 - smoothstep(1.8, 4.5, t))
+		if t > 4.5:
+			continue
+		# it runs, slowing as it thins out
+		d.p = (d.p as Vector2) + Vector2(0.0, float(d.v) * real * maxf(0.0, 1.0 - t / 4.0))
+		keep.append(d)
+		dv.append(Vector4(d.p.x, d.p.y, float(d.r), float(d.a)))
+		rv.append(Vector4(d.top.x, d.top.y, float(d.r) * 0.38, float(d.seed)))
+	_drops = keep
+	while dv.size() < LENS_DROPS:
+		dv.append(Vector4.ZERO)
+		rv.append(Vector4.ZERO)
+	_vig_mat.set_shader_parameter("drops", dv)
+	_vig_mat.set_shader_parameter("runs", rv)
+	_vig_mat.set_shader_parameter("aspect", aspect)
+	return not _drops.is_empty()
 
 
 # --- drawing the custom pieces ------------------------------------------------------------------------------------
@@ -1354,18 +1402,73 @@ func _draw_legend() -> void:
 static func _vignette_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
-// Low health: the edges of the screen darken and lose their colour, pulsing like a heartbeat.
+// Low health: the edges of the screen darken and lose their colour, pulsing like a heartbeat; with blood
+// (Settings.gore >= 1) they turn blood red, in a ragged edge. Drops of blood on the lens: each one bends
+// the scene behind it like a lens and stains it dark red, with a glint of light and a thin run above it.
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float amount = 0.0;
 uniform float pulse = 0.0;
+uniform float blood = 0.0;
+uniform vec4 drops[12];     // xy centre (UV), z radius (share of the screen height), w opacity
+uniform vec4 runs[12];      // xy where it landed (the top of its run), z width of the run, w seed
+uniform float aspect = 1.7778;
+
+float h21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 
 void fragment() {
-	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	vec2 off = vec2(0.0);
+	float cover = 0.0;
+	float rim = 0.0;
+	float glint = 0.0;
+	for (int i = 0; i < 12; i++) {
+		vec4 dr = drops[i];
+		if (dr.w <= 0.0) {
+			continue;
+		}
+		vec4 rn = runs[i];
+		vec2 q = (UV - dr.xy) * vec2(aspect, 1.0);
+		float ang = atan(q.y, q.x);
+		float rr = dr.z * (1.0 + 0.13 * sin(ang * 3.0 + rn.w * 6.3) + 0.07 * sin(ang * 5.0 + rn.w * 17.0));
+		float dist = length(q);
+		float m = 1.0 - smoothstep(rr * 0.82, rr, dist);
+		// the run: a thin streak from where the drop landed down to where it is now
+		vec2 top = (rn.xy - dr.xy) * vec2(aspect, 1.0);
+		float hh = clamp(dot(q, top) / max(dot(top, top), 1e-6), 0.0, 1.0);
+		float sd = length(q - top * hh);
+		float w = rn.z * (1.0 - 0.55 * hh) * (0.8 + 0.4 * vnoise(vec2(hh * 9.0, rn.w * 40.0)));
+		float run = (1.0 - smoothstep(w * 0.55, w, sd)) * step(1e-5, dot(top, top)) * 0.75;
+		off -= q / max(rr, 1e-4) * m * min(dr.z, 0.05) * 0.5;
+		cover = max(cover, max(m, run) * dr.w);
+		rim = max(rim, m * smoothstep(rr * 0.35, rr, dist) * dr.w);
+		glint = max(glint, (1.0 - smoothstep(0.0, rr * 0.28, length(q - vec2(-0.3, -0.38) * rr))) * m * dr.w);
+	}
+	vec3 c = texture(screen_tex, SCREEN_UV + off * vec2(1.0 / aspect, 1.0)).rgb;
 	vec2 d = (UV - 0.5) * vec2(1.7, 1.0);
 	float edge = smoothstep(0.12, 0.82, length(d));
 	float grey = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(c, vec3(grey) * vec3(1.0, 0.94, 0.9), amount * (0.45 + 0.55 * edge));
-	c *= 1.0 - amount * edge * (0.7 + 0.25 * pulse);
+	if (blood > 0.0) {
+		float n = vnoise(UV * vec2(7.0, 4.5)) * 0.6 + vnoise(UV * vec2(21.0, 14.0)) * 0.4;
+		float e2 = smoothstep(0.3, 0.92, length(d) + (n - 0.5) * 0.26);
+		vec3 red = vec3(grey) * vec3(0.9, 0.06, 0.05) + vec3(0.075, 0.0, 0.004);
+		c = mix(c, red, blood * amount * e2 * (0.8 + 0.2 * pulse));
+	}
+	c *= 1.0 - amount * edge * mix(0.7 + 0.25 * pulse, 0.5 + 0.2 * pulse, blood);
+	if (cover > 0.0) {
+		vec3 bc = c * vec3(0.72, 0.07, 0.06) + vec3(0.06, 0.0, 0.003);
+		bc *= 1.0 - rim * 0.6;
+		bc += vec3(0.4, 0.2, 0.18) * glint;
+		c = mix(c, bc, cover * 0.92);
+	}
 	COLOR = vec4(c, 1.0);
 }
 """
