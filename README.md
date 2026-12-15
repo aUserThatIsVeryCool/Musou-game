@@ -604,6 +604,15 @@ fonts in `assets/fonts/`):
 - "3 Background Crash Explosion Bang Sounds" by qubodup / Iwan Gabovitch, https://opengameart.org/content/3-background-crash-explosion-bang-sounds
 - "WWS Bonfire burning" by Work With Sounds / Werstas, recorded by Kimmo Kestinen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_Bonfireburning.ogg
 - "WWS John Deere Tractor" by Work With Sounds / Werstas, recorded by Sami Laaksonen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_JohnDeereTractor.ogg
+- "Plate Armor- Hit 4", "Plate Armor- Drop 4" and "Plate Armor- Rustle 3 / 4 / 5" by sgossner (CC-BY 4.0), https://freesound.org/people/sgossner/sounds/209401/ and the neighbouring pages 209400-209405
+- "Mus 152, Ulysses Gonzalez, Sword Hitting Armor" and "... Wooden Shield hitting Armor" by Goten151, https://freesound.org/people/Goten151/sounds/539724/ and https://freesound.org/people/Goten151/sounds/539739/
+- "Trash Can Hit 01 Rim" and "Trash Can Hit 02 Top" by Ev-Dawg, https://freesound.org/people/Ev-Dawg/sounds/336221/ and https://freesound.org/people/Ev-Dawg/sounds/336220/
+- "Sledgehammer - using to break a block of concrete." by SoundsnapFX, https://freesound.org/people/SoundsnapFX/sounds/583964/
+- "Heavy Impacts" by RICHERlandTV (CC-BY 4.0), https://freesound.org/people/RICHERlandTV/sounds/232358/
+- "Power up yells" and "Female battle cries/grunts" by AmeAngelofSin (CC-BY 4.0), https://freesound.org/people/AmeAngelofSin/sounds/382010/ and https://freesound.org/people/AmeAngelofSin/sounds/264982/
+- "Male Yell Ha" by jorickhoofd (CC-BY 4.0), https://freesound.org/people/jorickhoofd/sounds/179327/
+- "HAH! 01.wav" by sandyrb (CC-BY 4.0), https://freesound.org/people/sandyrb/sounds/85896/
+- "Distant WW2 Gunfire Kent.wav" by Cheeseheadburger (CC-BY 4.0), https://freesound.org/people/Cheeseheadburger/sounds/170478/
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
@@ -611,7 +620,13 @@ Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, the Free Firearm So
 Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney), Kresiek The Furry (XeonFolf), WuxiaScrub and Tsorthan
 Grove, all from https://opengameart.org, and by Sheyvan, unfa, Seidolon, Iamgiorgio, strongbot, magnuswaker,
 CleytonKauffman, BMacZero, kyles, SamsterBirdies, OwlishMedia, frosty ham, decadylan, TheLittleCrow, xkeril,
-dersinnsspace, PKCubed, v23 and FillMat from https://freesound.org and https://opengameart.org.
+dersinnsspace, PKCubed, v23, FillMat, AuraVoice, Garuda1982, Sadiquecat, Vrymaa, Wigglesworth, MWsfx,
+Rudmer_Rotteveel, martian, MrFossy, ale-batec, slamaxu, craigsmith, Evan Cruder, felix.blume, ShangusBurger,
+SpaceJoe, BenjaminNelan, bmacphail, brandondelehoy, courtneyeck, Daphne_in_Wonderland, Department64,
+EricsSoundschmiede, eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays, JesterWhoo, jmdh, kermite607,
+kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick, saturdaysoundguy,
+SoundDesignForYou, speedygonzo, sturmankin, thebondman and trijohnstone from https://freesound.org and
+https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition.
 
 **Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by
 Malone, https://archive.org/details/aeneidis_libri_xii_dm_librivox, played through a loudspeaker filter.
