@@ -11,6 +11,7 @@ Y is up. Euler angles are degrees, R = Ry @ Rx @ Rz.
     weapon shaft with two-bone IK.
 """
 import math
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -489,6 +490,56 @@ LEG = Prof([
     (2.00, 0.050, 0.052, 0.000, 0.000),    # ankle: the trouser leg, not the bone
 ])
 
+# A jacket sleeve: the same arm with cloth standing off it - it bridges the elbow instead of
+# following its dip, hangs loose over the forearm and gathers into the cuff at the wrist.
+SLEEVE = Prof([
+    (-0.06, 0.046, 0.056, -0.012, 0.000),
+    (0.04, 0.066, 0.072, 0.008, 0.002),
+    (0.20, 0.074, 0.076, 0.016, 0.004),
+    (0.42, 0.066, 0.070, 0.010, 0.006),
+    (0.66, 0.063, 0.067, 0.006, 0.006),
+    (0.88, 0.061, 0.063, 0.004, 0.002),    # bridging the elbow
+    (1.00, 0.060, 0.061, 0.002, -0.002),
+    (1.14, 0.061, 0.062, 0.002, -0.002),
+    (1.32, 0.061, 0.061, 0.002, 0.000),
+    (1.58, 0.057, 0.059, 0.000, 0.000),    # loose over the forearm
+    (1.78, 0.052, 0.055, 0.000, 0.000),
+    (1.90, 0.042, 0.047, 0.000, 0.000),    # gathered into the cuff
+    (2.00, 0.037, 0.043, 0.000, 0.000),
+    (2.08, 0.036, 0.042, 0.000, 0.000),
+])
+
+# Body mass. Every limb and the trunk are drawn heavier than life about their own bones, the way
+# heads are drawn larger (CharGeo warps): everything bound to a bone - the limb, its sleeve, cuffs,
+# armour, pads and holsters - grows with it, so layers keep their order. Per part: (across, depth)
+# scale near the root and at the far end of the bone, and how much of the growth goes outwards
+# (away from the body: the inside of an arm or thigh keeps its clearance from the trunk or the
+# other leg). Items standing off the surface move out with it instead of being stretched.
+LIMB_BULK = {
+    "upperarm": ((1.35, 1.35), (1.35, 1.35), 0.8),
+    "forearm": ((1.35, 1.35), (1.14, 1.14), 0.8),
+    "thigh": ((1.26, 1.3), (1.26, 1.3), 0.5),
+    "shin": ((1.3, 1.3), (1.08, 1.08), 0.3),
+}
+# trunk: (y, across, depth) - a deeper chest and back, broader ribs and waist; nothing at the
+# base of the neck, where collars and scarves meet the unchanged neck
+TRUNK_BULK = [(0.80, 1.08, 1.12), (0.95, 1.08, 1.12), (1.05, 1.1, 1.13), (1.20, 1.12, 1.14), (1.30, 1.15, 1.15),
+              (1.42, 1.15, 1.14), (1.465, 1.09, 1.08), (1.505, 1.0, 1.0)]
+
+
+def _sat(u):
+    """Growth taken by a point at normalised distance u from a bone (1 = the limb's surface):
+    proportional inside the limb, levelling off past it."""
+    if u <= 0.85:
+        return u
+    return 0.85 + 0.35 * (1.0 - math.exp(-(u - 0.85) / 0.35))
+
+
+def _smooth(x, a, b):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
 # the old radius tables, now the outer extent of the profiles (bands and armour use them)
 UPPERARM = [(t, ARM.extent(t)) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
 FOREARM = [(t, ARM.extent(1.0 + t)) for t in (0.0, 0.15, 0.3, 0.5, 0.75, 1.0)]
@@ -589,6 +640,7 @@ class CharGeo(Geo):
     def __init__(self):
         super().__init__()
         self.warps = {}
+        self.pin = None  # while set (a point): warped bones carry their geometry rigidly (Body.rigid)
 
     def tri(self, a, b, c, color, joint=0, mat="cloth", uvs=None, normals=None):
         if not self.warps:
@@ -597,7 +649,10 @@ class CharGeo(Geo):
         a, b, c = self._xf(a), self._xf(b), self._xf(c)
         joints = joint if isinstance(joint, (list, tuple)) else (joint, joint, joint)
         js = tuple(jt(p) if callable(jt) else jt for p, jt in zip((a, b, c), joints))
-        pts = [self.warps[j](p) if j in self.warps else p for p, j in zip((a, b, c), js)]
+        if self.pin is not None:
+            pts = [p + (self.warps[j](self.pin) - self.pin) if j in self.warps else p for p, j in zip((a, b, c), js)]
+        else:
+            pts = [self.warps[j](p) if j in self.warps else p for p, j in zip((a, b, c), js)]
         if normals is not None:
             normals = tuple(R @ v3(x) for x in normals)
         self.xf_stack.append((np.eye(3), np.zeros(3)))
@@ -627,9 +682,101 @@ class Body:
         self.hs = head_shape()
         self.arm_r = self.leg_r = self.thigh_r = 1.0
         self._bumps = []
+        self.bulk = 1.0  # how much of the extra body mass this figure takes (athletic < 1 < heavy)
+        self.limb_bulk = {}  # per limb bone ("forearm_L"): a share of that, blended in at the joint
+        self.sleeved = False  # cloth sleeves to the wrist (limbs() sets it)
+        if all(f"{q}_L" in sk.gpos for q in ("upperarm", "forearm", "hand", "thigh", "shin", "foot")):
+            for side in ("L", "R"):
+                for part in ("upperarm", "forearm", "thigh", "shin"):
+                    self.g.warps[sk.idx(f"{part}_{side}")] = (lambda p, side=side, part=part:
+                                                              self._limb_warp(p, side, part))
+            trunk, std = {"hips", "spine", "chest"}, {j[0] for j in JOINTS}
+            for name in sk.names:  # the trunk and anything hanging off it (scarf tails)
+                q = name
+                while q not in trunk and q not in std and sk.parent[q] is not None:
+                    q = sk.parent[q]
+                if q in trunk:
+                    self.g.warps[sk.idx(name)] = self._trunk_warp
 
     def J(self, name):
         return self.sk.idx(name)
+
+    @contextmanager
+    def rigid(self, anchor):
+        """Geometry made inside the block keeps its shape: a bone drawn heavier (or the larger
+        head) carries it along by the displacement of `anchor` - a point on the surface it is
+        strapped to - instead of reshaping it (a shield on a forearm)."""
+        old = self.g.pin
+        self.g.pin = self.sc(anchor)
+        try:
+            yield
+        finally:
+            self.g.pin = old
+
+    def arm_prof(self):
+        return SLEEVE if self.sleeved else ARM
+
+    def _limb_warp(self, p, side, part):
+        """Where a point bound to a limb bone ends up once the limb is drawn heavier (LIMB_BULK)."""
+        a, b = {"upperarm": ("upperarm", "forearm"), "forearm": ("forearm", "hand"), "thigh": ("thigh", "shin"),
+                "shin": ("shin", "foot")}[part]
+        sc = self.s
+        A, B = self.P(f"{a}_{side}") / sc, self.P(f"{b}_{side}") / sc
+        q0 = v3(p) / sc
+        sx = 1 if side == "L" else -1
+        L = float(np.linalg.norm(B - A))
+        d = (B - A) / L
+        x = normalize(v3(1, 0, 0) - d * d[0])
+        z = np.cross(d, x)
+        q = q0 - A
+        t = float(np.dot(q, d)) / L
+        arm = part in ("upperarm", "forearm")
+        prof = self.arm_prof() if arm else LEG
+        k = self.arm_r if arm else self.leg_r
+        u = (0.0 if part in ("upperarm", "thigh") else 1.0) + min(1.05, max(-0.1, t))
+        rx, rz, ox, oz = prof.at(u)
+        if part == "thigh":
+            f = thigh_flare(min(1.0, max(0.0, t)), self.thigh_r)
+            rx, rz = rx * f, rz * f
+        rx, rz, cx, cz = rx * k, rz * k, sx * ox * k, oz * k
+        (kx0, kz0), (kx1, kz1), out = LIMB_BULK[part]
+        w = _smooth(t, 0.55, 0.92) if part in ("forearm", "shin") else 0.0
+        bulk = self.limb_bulk.get(f"{part}_{side}", 1.0)
+        child = {"upperarm": "forearm", "thigh": "shin"}.get(part)
+        if child:  # the upper bone tapers to the lower one's share at the joint
+            bulk += (self.limb_bulk.get(f"{child}_{side}", 1.0) - bulk) * _smooth(t, 0.5, 1.0)
+        bulk *= self.bulk
+        kx = 1.0 + (kx0 + (kx1 - kx0) * w - 1.0) * bulk
+        kz = 1.0 + (kz0 + (kz1 - kz0) * w - 1.0) * bulk
+        qx, qz = float(np.dot(q, x)) - cx, float(np.dot(q, z)) - cz
+        un = math.hypot(qx / rx, qz / rz)
+        g = _sat(un) / un if un > 1e-6 else 1.0
+        # the outward part of the growth: fades out towards the hand / foot, which stay put
+        fade = {"upperarm": 1.0, "forearm": 1.0 - _smooth(t, 0.2, 0.85), "thigh": 1.0,
+                "shin": 1.0 - _smooth(t, 0.2, 0.8)}[part]
+        shift = sx * out * (kx - 1.0) * rx * fade
+        q1 = q0 + x * (qx * (kx - 1.0) * g + shift) + z * (qz * (kz - 1.0) * g)
+        if part == "thigh":  # round the hips, blend into the trunk's growth so skirts stay whole
+            wt = _smooth(q0[1], 0.80, 0.90)
+            if wt > 0.0:
+                q1 = q1 * (1.0 - wt) + self._trunk_warp(p) / sc * wt
+        return q1 * sc
+
+    def _trunk_warp(self, p):
+        """Where a point bound to the trunk ends up once the chest, waist and hips are drawn
+        heavier (TRUNK_BULK)."""
+        sc = self.s
+        q = v3(p) / sc
+        ys = [r[0] for r in TRUNK_BULK]
+        kx = 1.0 + (float(np.interp(q[1], ys, [r[1] for r in TRUNK_BULK])) - 1.0) * self.bulk
+        kz = 1.0 + (float(np.interp(q[1], ys, [r[2] for r in TRUNK_BULK])) - 1.0) * self.bulk
+        if kx == 1.0 and kz == 1.0:
+            return v3(p)
+        _, rx, rzf, rzb, zc, _, _ = self.ts.at(min(max(q[1], 0.84), 1.5))
+        qx, qz = q[0], q[2] - zc
+        un = math.hypot(qx / rx, qz / (rzf if qz >= 0 else rzb))
+        g = _sat(un) / un if un > 1e-6 else 1.0
+        return v3(qx * (1.0 + (kx - 1.0) * g), q[1], zc + qz * (1.0 + (kz - 1.0) * g)) * sc
 
     def head_warp(self, p):
         """Where a point modelled on the head (unscaled coordinates) ends up once the head is
@@ -1082,10 +1229,11 @@ class Body:
         """Cross-section of a limb at fraction t along `part` (unscaled coordinates):
         (centre, axis direction, x axis, z axis, rx, rz)."""
         sx = 1 if s == "L" else -1
-        prof, u0, a, b = {"upperarm": (ARM, 0.0, "upperarm", "forearm"), "forearm": (ARM, 1.0, "forearm", "hand"),
+        AP = self.arm_prof()
+        prof, u0, a, b = {"upperarm": (AP, 0.0, "upperarm", "forearm"), "forearm": (AP, 1.0, "forearm", "hand"),
                           "thigh": (LEG, 0.0, "thigh", "shin"), "shin": (LEG, 1.0, "shin", "foot")}[part]
         if k is None:
-            k = self.arm_r if prof is ARM else self.leg_r
+            k = self.arm_r if prof is AP else self.leg_r
         p0, p1 = self.P(f"{a}_{s}") / self.s, self.P(f"{b}_{s}") / self.s
         rx, rz, ox, oz = prof.at(u0 + t)
         if part == "thigh":
@@ -1125,13 +1273,14 @@ class Body:
         sx = 1 if s == "L" else -1
         S, E, W = [self.P(f"{q}_{s}") / self.s for q in ("upperarm", "forearm", "hand")]
         secs, arc = [], [0.0]
-        for u, rx, rz, ox, oz in ARM.rows:
+        AP = self.arm_prof()
+        for u, rx, rz, ox, oz in AP.rows:
             a, b, t = (S, E, u) if u < 1.0 else (E, W, u - 1.0)
             p = a + (b - a) * t
             if secs:
                 arc.append(arc[-1] + float(np.linalg.norm(p - secs[-1][0])))
             secs.append((p, rx * ar, rz * ar, sx * ox * ar, oz * ar, 2.2))
-        us = [r[0] for r in ARM.rows]
+        us = [r[0] for r in AP.rows]
         sb = float(np.interp(colour_at, us, arc))
         rings, rs = axis_rings(secs, self.res("arm"), self.res("ds"), cap0="round", depth0=0.012 * ar, breaks=(sb,))
         cols = [sleeve if (rs[i] + rs[i + 1]) / 2 < sb else forearm for i in range(len(rings) - 1)]
@@ -1361,6 +1510,7 @@ class Body:
         the runs on the treads and measures their speed from them, so a character whose legs were
         made heavier keeps the tread it had."""
         self.arm_r, self.leg_r, self.thigh_r = arm_r, leg_r, thigh_r
+        self.sleeved = not rolled and not forearm.startswith("skin")
         for s in ("L", "R"):
             self.arm(s, sleeve, forearm, arm_r, colour_at=1.08 if rolled else 1.0)
             if cuff:  # sleeve gathered into a deep cuff at the wrist
@@ -1805,10 +1955,12 @@ class Body:
         rings.append(ring(y1 - dy0, r1[0], r1[1], r1[2], -tuck - r1[2]))
         self.loft(rings, color, joint, mat, cap0=True, cap1=True, span=0.03)
 
-    def peaked_cap(self, crown, band, visor="black", badge="steel", base_y=1.752, r=0.104, top_r=0.138,
-                   h=0.112, tilt=-6.0, piping=None, joint="head", saddle=0.0):
+    def peaked_cap(self, crown, band, visor="black", badge="steel", base_y=1.768, r=0.104, top_r=0.138,
+                   h=0.112, tilt=-3.0, piping=None, joint="head", saddle=0.0):
         """Peaked service cap: band, wide crown, visor and badge. saddle: how far the front of the
-        crown is swept up above the back (a tall parade cap)."""
+        crown is swept up above the back (a tall parade cap). It sits high on the head, the band
+        above the brows and the visor short and nearly level, so the eyes show under it even from
+        the game camera above."""
         r, top_r, h = r + 0.017, top_r + 0.021, h * 1.12  # sized over the fuller hair, a crown that reads
         R = rot_x(math.radians(tilt))
         ax = R @ v3(0, 1, 0)
@@ -1833,7 +1985,7 @@ class Body:
         else:
             self.revolve(base, ax, prof, crown, joint, segs=segs, colors=cols)
         # visor: a stiff curved peak over the eyes
-        bill(self, base + R @ v3(0, 0.01, 0), R, r + 0.001, 0.078, visor, span=72.0, drop=0.03, thick=0.009,
+        bill(self, base + R @ v3(0, 0.01, 0), R, r + 0.001, 0.068, visor, span=72.0, drop=0.012, thick=0.009,
              joint=joint, mat="metal")
         if badge:
             p = base + R @ v3(0, 0.068 + saddle * 0.4, r + 0.017 + saddle * 0.12)
@@ -2521,6 +2673,7 @@ def build_hero():
     sk = make_skeleton(extra=[("scarf_1", "chest", (0.05, 1.47, -0.13)),
                               ("scarf_2", "scarf_1", (0.06, 1.18, -0.17))])
     b = Body(sk, hi=True)
+    b.bulk = 0.85  # athletic: strong arms and legs, not heavy ones
     b.torso("olive", "olive", "brown", width=0.95, bust=True)
     b.limbs("olive", "olive", "leather", "brown", "brown", "black", arm_r=0.96, leg_r=0.98, tread_r=0.95,
             boot_top=0.36, worn=True, boot="laced", laces="brown_dark", cuff="olive_dark")
@@ -2648,6 +2801,9 @@ def build_soldier():
 def build_shield_trooper():
     sk = make_skeleton()
     b = Body(sk)
+    # the left forearm, hidden behind the shield, keeps its old size: a heavier one would widen the
+    # exporter's soft blend at the elbow until it reached the shield and bent it
+    b.limb_bulk = {"forearm_L": 0.0}
     b.torso("charcoal", "charcoal", "black", width=1.16, depth=1.16)
     b.limbs("uniform_dark", "uniform_dark", "black", "black", "black", "black", arm_r=1.14, leg_r=1.12,
             tread_r=1.08, boot_top=0.42, boot="laced", laces="charcoal")
@@ -2709,23 +2865,26 @@ def build_shield_trooper():
         b.ball(base + v3(sx * 0.161, 0.03, -0.01), (0.012, 0.018, 0.018), "steel", "head", "metal", rings=2, segs=6)
     b.rbox(base + v3(0, 0.165, -0.02), (0.03, 0.04, 0.2), "steel_dark", "head", "metal", bevel=0.01,
            rot=rot_x(-0.25))
-    # curved riot shield strapped to the left forearm (faces +Z in the rest pose)
+    # curved riot shield strapped to the left forearm (faces +Z in the rest pose): one rigid piece,
+    # carried by the forearm without being reshaped by its body-mass warp
     fa = (b.P("forearm_L") + b.P("hand_L")) / 2
     sc = fa + v3(0.0, 0.0, 0.1)
     cr = 0.75
     centre = sc - v3(0, 0, cr)
-    b.visor_strip(centre, cr, -21, 21, -0.475, 0.475, "steel_dark", "forearm_L", thick=0.04, segs=6)
-    b.visor_strip(centre, cr + 0.04, -18.5, 18.5, -0.43, 0.43, "gunmetal", "forearm_L", thick=0.006, segs=6)
-    b.rbox(sc + v3(0, 0.3, 0.05), (0.26, 0.09, 0.012), "steel", "forearm_L", "metal", bevel=0.006)
-    b.rbox(sc + v3(0, 0.3, 0.055), (0.22, 0.055, 0.01), "window", "forearm_L", "metal", bevel=0.003)
-    # emblem painted on the curve of the shield (thin and light, so that the soft blend at the
-    # elbow stays on the arm and its straps and never bends the rigid shield)
-    b.visor_strip(centre, cr + 0.046, -7.2, 7.2, -0.02, 0.18, "white", "forearm_L", "cloth", thick=0.004, segs=2)
-    b.visor_strip(centre, cr + 0.05, -4.7, 4.7, 0.015, 0.145, "red", "forearm_L", "cloth", thick=0.003, segs=2)
-    b.visor_strip(centre, cr + 0.045, -17, 17, -0.33, -0.29, "yellow", "forearm_L", thick=0.004, segs=6)
-    for sy in (-0.35, 0.35):
-        for sx in (-0.2, 0.2):
-            b.ball(sc + v3(sx, sy, 0.035), 0.011, "steel", "forearm_L", "metal", rings=2, segs=6)
+    c, d, x, z, rx, rz = b.limb_sec("L", "forearm", 0.5)
+    with b.rigid(c + z * rz):
+        b.visor_strip(centre, cr, -21, 21, -0.475, 0.475, "steel_dark", "forearm_L", thick=0.04, segs=6)
+        b.visor_strip(centre, cr + 0.04, -18.5, 18.5, -0.43, 0.43, "gunmetal", "forearm_L", thick=0.006, segs=6)
+        b.rbox(sc + v3(0, 0.3, 0.05), (0.26, 0.09, 0.012), "steel", "forearm_L", "metal", bevel=0.006)
+        b.rbox(sc + v3(0, 0.3, 0.055), (0.22, 0.055, 0.01), "window", "forearm_L", "metal", bevel=0.003)
+        # emblem painted on the curve of the shield (thin and light, so that the soft blend at the
+        # elbow stays on the arm and its straps and never bends the rigid shield)
+        b.visor_strip(centre, cr + 0.046, -7.2, 7.2, -0.02, 0.18, "white", "forearm_L", "cloth", thick=0.004, segs=2)
+        b.visor_strip(centre, cr + 0.05, -4.7, 4.7, 0.015, 0.145, "red", "forearm_L", "cloth", thick=0.003, segs=2)
+        b.visor_strip(centre, cr + 0.045, -17, 17, -0.33, -0.29, "yellow", "forearm_L", thick=0.004, segs=6)
+        for sy in (-0.35, 0.35):
+            for sx in (-0.2, 0.2):
+                b.ball(sc + v3(sx, sy, 0.035), 0.011, "steel", "forearm_L", "metal", rings=2, segs=6)
     for t in (0.2, 0.7):  # arm straps behind the shield, buckled on the outside of the arm
         b.limb_band("L", "forearm", t - 0.07, t + 0.07, "black", gap=0.004, lip=0.003)
         c, d, x, z, rx, rz = b.limb_sec("L", "forearm", t)
@@ -2775,7 +2934,7 @@ def build_officer():
     b.eyepiece(-0.034, 1.7, "gold", "glow_white", r=0.018, depth=0.006, out=(-0.15, 0, 1))
     b.seg((-0.05, 1.69, b.hs.z(-0.05, 1.69) + 0.004), (-0.07, 1.56, 0.07), 0.003, 0.003, "gold", "head",
           mat="metal", bevel=0.001, out=(-1, 0, 0.3))
-    b.peaked_cap("black", "red", "black", "steel", h=0.13, top_r=0.146, saddle=0.04, tilt=-8.0)
+    b.peaked_cap("black", "red", "black", "steel", h=0.13, top_r=0.146, saddle=0.04)
     saber(b)
     return sk, b.g
 
@@ -2784,6 +2943,7 @@ def build_general():
     S = 1.32
     sk = make_skeleton(scale=S)
     b = Body(sk, scale=S, hi=True)
+    b.bulk = 1.15  # bosses carry more mass than the rank and file
     b.torso("uniform_dark", "uniform_dark", "uniform_dark", width=1.22, depth=1.3, belly=0.035)
     b.limbs("uniform_dark", "uniform_dark", "black", "uniform_dark", "uniform_dark", "black", arm_r=1.35,
             leg_r=1.3, boot_top=0.45, cuff="red_dark")
@@ -4649,6 +4809,7 @@ def build_civilian(variant=0):
                bevel=0.006, rot=Rb)  # flap
         b.strap([(0.21, 1.07, -0.05), (0.205, 1.0, -0.06)], 0.03, 0.006, "brown_dark", "hips")
     elif variant == 1:
+        b.bulk = 0.85
         b.torso("red_dark", "red_dark", "red_dark", width=0.9, bust=True)
         b.limbs("red_dark", "red_dark", "skin_pale", "charcoal", "charcoal", "black", arm_r=0.9, leg_r=0.86,
                 boot_top=0.28, cuff="red_dark")

@@ -922,7 +922,7 @@ def build_duelist():
     hs = b.hs
     a0, a1 = v3(0.05, 1.69, hs.z(0.05, 1.69) + 0.001), v3(0.058, 1.648, hs.z(0.058, 1.648) + 0.001)
     b.seg(a0, a1, 0.004, 0.002, "skin_dark", "head", out=normalize(v3(0.5, 0, 1)))
-    b.peaked_cap("white", "black", "black", "steel", piping="red", top_r=0.142, h=0.118, tilt=-8.0)
+    b.peaked_cap("white", "black", "black", "steel", piping="red", top_r=0.142, h=0.118)
     fencing_saber(b)
     return sk, b.g
 
