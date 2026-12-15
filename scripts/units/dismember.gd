@@ -224,7 +224,7 @@ static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0) -> bo
 	ba.add_child(cap)
 	CharShading.apply_mesh(cap)
 	u.set_meta("gore_" + part, cap)
-	Gore.spurt(cap, cap.global_basis.y.normalized(), randf_range(1.4, 2.2), 1.0)
+	Gore.spurt(cap, cap.global_basis.y.normalized(), randf_range(1.2, 2.0), 1.0)
 	# the part flies off with the blow: a head further than the body it came off, an arm with it, a leg
 	# drops more or less where the soldier stood
 	var k: Vector3 = FLING[part.left(3)]   # share of the body's knock-back, own speed along the blow, upwards
