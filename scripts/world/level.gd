@@ -270,8 +270,106 @@ func tex(n: String) -> Texture2D:
 	return _tex[n]
 
 
-## Fine surface grain for the props' plain colours: plaster, stone, wood and painted metal get a
-## faint mottling and tiny bumps (object-space triplanar detail maps), from Medium quality up.
+## Shared by every level: the detail textures and the two shader variants.
+static var _detail := {}
+
+## The props' detail shader. The palette cell under UV gives the detail class (detail_classes.png, R for
+## matt materials, G for metal ones; 255 = none); the class gives the layer of detail_layers.png, its tile
+## size in metres and how strongly it changes colour (R: x0.5..1.5), normal (G/B) and blends to its second
+## colour (A: mortar, moss, chipped paint ...). Weathering uses the last layer at a large scale.
+const DETAIL_SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
+uniform sampler2D classes : filter_nearest, repeat_disable;
+uniform sampler2DArray layers : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float metallic = 0.0;
+uniform float roughness = 0.9;
+uniform float specular = 0.5;
+uniform float metal = 0.0;
+
+// generic, brick, plaster, concrete, stone, tiles, wood, metal, rust, corrugated, cloth, tar
+// x tile size (m), y colour strength, z normal strength, w second-colour blend
+const vec4 CA[12] = vec4[12](
+	vec4(1.6, 0.8, 0.35, 0.0), vec4(1.0, 1.0, 0.8, 0.85), vec4(3.0, 1.0, 0.5, 0.85), vec4(2.4, 1.0, 0.5, 0.0),
+	vec4(1.6, 1.0, 0.4, 0.0), vec4(1.0, 1.0, 0.8, 0.6), vec4(1.2, 1.0, 0.6, 0.0), vec4(1.0, 0.8, 0.3, 0.55),
+	vec4(1.5, 1.0, 0.6, 0.6), vec4(1.0, 1.0, 0.9, 0.6), vec4(0.4, 0.8, 0.4, 0.0), vec4(4.0, 1.0, 0.4, 0.0));
+// rgb second colour (sRGB), a weathering
+const vec4 CB[12] = vec4[12](
+	vec4(0.0, 0.0, 0.0, 0.5), vec4(0.62, 0.60, 0.55, 1.0), vec4(0.50, 0.27, 0.20, 1.0), vec4(0.0, 0.0, 0.0, 0.9),
+	vec4(0.0, 0.0, 0.0, 0.8), vec4(0.24, 0.26, 0.18, 0.6), vec4(0.0, 0.0, 0.0, 0.3), vec4(0.30, 0.20, 0.15, 0.2),
+	vec4(0.55, 0.27, 0.12, 0.3), vec4(0.22, 0.22, 0.20, 0.5), vec4(0.0, 0.0, 0.0, 0.3), vec4(0.0, 0.0, 0.0, 0.3));
+const float MACRO = 12.0;
+
+varying vec3 opos;
+varying vec3 onrm;
+
+void vertex() {
+	opos = VERTEX;
+	onrm = NORMAL;
+}
+
+void fragment() {
+	vec4 base = texture(palette, UV) * tint;
+	ivec2 cell = ivec2(UV * vec2(textureSize(palette, 0))) / 8;
+	vec2 cv = texelFetch(classes, cell, 0).rg * 255.0;
+	int c = int((metal > 0.5 ? cv.y : cv.x) + 0.5);
+	float use = c > 11 ? 0.0 : 1.0;
+	c = min(c, 11);
+	vec4 a = CA[c];
+	vec4 b = CB[c];
+	vec3 n = normalize(onrm);
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	vec3 p = opos / a.x;
+	float L = float(c);
+	vec4 tx = texture(layers, vec3(p.zy, L));
+	vec4 ty = texture(layers, vec3(p.xz, L));
+	vec4 tz = texture(layers, vec3(p.xy, L));
+	vec4 t = tx * w.x + ty * w.y + tz * w.z;
+	vec2 dx = tx.gb * 2.0 - 1.0;
+	vec2 dy = ty.gb * 2.0 - 1.0;
+	vec2 dz = tz.gb * 2.0 - 1.0;
+	vec3 pert = w.x * vec3(0.0, dx.y, dx.x) + w.y * vec3(dy.x, 0.0, dy.y) + w.z * vec3(dz.x, dz.y, 0.0);
+	vec3 nn = normalize(n + pert * a.z * use);
+	if (!FRONT_FACING) {
+		nn = -nn;
+	}
+	vec3 alb = base.rgb * mix(1.0, 0.5 + t.r, a.y * use);
+	// weathering: a wash of colour, rain streaks and damp at the foot of the walls
+	float cw = b.a * use;
+	float hz = abs(n.x) > abs(n.z) ? opos.z : opos.x;
+	vec4 ms = texture(layers, vec3(hz / 11.0, opos.y / 9.0, MACRO));
+	vec4 mt = texture(layers, vec3(opos.x / 13.0, opos.z / 13.0, MACRO));
+	float k = t.a * a.w * use;
+	if (c == 2) {
+		k *= smoothstep(0.6, 0.72, mix(ms.b, mt.b, w.y));   // render fallen off: only here and there
+	}
+	alb = mix(alb, pow(b.rgb, vec3(2.2)), k);
+	float vert = 1.0 - w.y;
+	float wash = mix(ms.r, mt.r, w.y);
+	alb *= 1.0 + (wash - 0.5) * 0.4 * cw;
+	alb *= 1.0 - smoothstep(0.55, 0.9, ms.g) * vert * 0.2 * cw;
+	float damp = 1.0 - smoothstep(0.1, 0.6 + ms.b * 0.9, opos.y);
+	alb *= 1.0 - damp * vert * 0.3 * cw;
+	ALBEDO = alb;
+	METALLIC = metallic * (1.0 - k * 0.7);
+	ROUGHNESS = clamp(roughness + k * 0.35 + (0.5 - t.r) * 0.12 * use, 0.05, 1.0);
+	SPECULAR = specular;
+	NORMAL = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(nn, 0.0))).xyz);
+}
+"""
+
+
+## Fine surface detail for the props' plain palette colours, from Medium quality up. Every matt or metal
+## surface of a prop is given a small triplanar shader (object space, so no UVs are needed) that picks a
+## detail layer per palette colour: brick coursing, lime render, board-formed concrete, dressed stone,
+## clay roof tiles, boards, painted metal with chipped paint, rust, corrugated sheets, cloth, roofing felt
+## (tools/gen_detail_textures.py), plus large-scale weathering on masonry: a colour wash, rain streaks and
+## damp at the foot of the walls. Lamps, windows that light up, flags and posters stay clean; characters
+## never come through here.
 func surface_detail(inst: Node) -> void:
 	if Settings.quality < 1:
 		return
@@ -281,48 +379,69 @@ func surface_detail(inst: Node) -> void:
 			continue
 		for i in m.get_surface_count():
 			var mat := m.surface_get_material(i) as StandardMaterial3D
-			if mat == null or mat.has_meta("detail"):
-				continue
-			mat.set_meta("detail", true)
-			if mat.emission_enabled or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			if mat == null:
+				continue   # already converted (meshes are shared by every instance of a model)
+			if mat.emission_enabled or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED \
+					or mat.albedo_texture == null:
 				continue   # lamps, windows that light up, flags and posters stay clean
-			var metal := mat.metallic > 0.4
-			mat.texture_repeat = true   # glTF palettes come in clamped; the detail maps must tile
-			mat.detail_enabled = true
-			mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
-			mat.uv2_triplanar = true
-			mat.uv2_world_triplanar = false
-			mat.uv2_triplanar_sharpness = 6.0
-			mat.uv2_scale = Vector3.ONE * (1.4 if metal else 0.7)
-			mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-			mat.detail_albedo = _detail_tex("albedo_metal" if metal else "albedo")
-			mat.detail_normal = _detail_tex("normal")
+			var sm := _detail_material(mat)
+			if sm:
+				m.surface_set_material(i, sm)
 
 
-func _detail_tex(kind: String) -> Texture2D:
-	if _tex.has("detail_" + kind):
-		return _tex["detail_" + kind]
-	var n := FastNoiseLite.new()
-	n.seed = 7 if kind == "normal" else 3
-	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n.fractal_type = FastNoiseLite.FRACTAL_FBM
-	n.fractal_octaves = 5
-	n.frequency = 0.03 if kind == "normal" else 0.018
-	var t := NoiseTexture2D.new()
-	t.width = 256
-	t.height = 256
-	t.seamless = true
-	t.noise = n
-	if kind == "normal":
-		t.as_normal_map = true
-		t.bump_strength = 3.0
-	else:
-		var g := Gradient.new()
-		var lo := 0.88 if kind == "albedo_metal" else 0.78
-		g.set_color(0, Color(lo, lo * 0.98, lo * 0.96))
-		g.set_color(1, Color(1, 1, 1))
-		t.color_ramp = g
-	_tex["detail_" + kind] = t
+## The detail version of an imported palette material (one per source material, cached on it).
+func _detail_material(src: StandardMaterial3D) -> ShaderMaterial:
+	if src.has_meta("detail_mat"):
+		return src.get_meta("detail_mat")
+	var layers := _detail_tex("layers")
+	var classes := _detail_tex("classes")
+	if layers == null or classes == null:
+		return null
+	var sm := ShaderMaterial.new()
+	var both := src.cull_mode == BaseMaterial3D.CULL_DISABLED
+	if not _detail.has("shader_%s" % both):
+		var sh := Shader.new()
+		sh.code = DETAIL_SHADER.replace("cull_back", "cull_disabled") if both else DETAIL_SHADER
+		_detail["shader_%s" % both] = sh
+	sm.shader = _detail["shader_%s" % both]
+	sm.resource_name = src.resource_name
+	sm.set_shader_parameter("palette", src.albedo_texture)
+	sm.set_shader_parameter("classes", classes)
+	sm.set_shader_parameter("layers", layers)
+	sm.set_shader_parameter("tint", src.albedo_color)
+	sm.set_shader_parameter("metallic", src.metallic)
+	sm.set_shader_parameter("roughness", src.roughness)
+	sm.set_shader_parameter("specular", src.metallic_specular)
+	sm.set_shader_parameter("metal", 1.0 if src.metallic > 0.4 else 0.0)
+	src.set_meta("detail_mat", sm)
+	return sm
+
+
+## "layers": the detail tiles as one mipmapped Texture2DArray; "classes": the palette-cell -> layer map.
+func _detail_tex(kind: String) -> Texture:
+	if _detail.has(kind):
+		return _detail[kind]
+	var t: Texture = null
+	if kind == "classes":
+		t = load("res://assets/textures/detail_classes.png") as Texture2D
+	elif kind == "layers":
+		var src := load("res://assets/textures/detail_layers.png") as Texture2D
+		if src:
+			var img := src.get_image()
+			if img.is_compressed():
+				img.decompress()
+			img.clear_mipmaps()
+			img.convert(Image.FORMAT_RGBA8)
+			var w := img.get_width()
+			var imgs: Array[Image] = []
+			for k in img.get_height() / w:
+				var tile := img.get_region(Rect2i(0, k * w, w, w))
+				tile.generate_mipmaps()
+				imgs.append(tile)
+			var arr := Texture2DArray.new()
+			if arr.create_from_images(imgs) == OK:
+				t = arr
+	_detail[kind] = t
 	return t
 
 

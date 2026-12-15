@@ -49,6 +49,11 @@ PALETTE = {
     # emissive (used with the glow material)
     "glow_red": (255, 46, 30), "glow_window": (255, 196, 110), "glow_white": (255, 244, 220),
     "glow_orange": (255, 140, 40),
+    # buildings (model pass)
+    "stucco_grey": (150, 147, 138), "stucco_ochre": (166, 141, 104), "stucco_green": (124, 134, 116),
+    "stucco_grey_dk": (128, 125, 117), "stucco_ochre_dk": (140, 118, 88), "stucco_green_dk": (102, 111, 96),
+    "roof_red": (112, 62, 50), "slate": (64, 68, 76), "granite": (118, 114, 110), "verdigris": (92, 128, 112),
+    "soot": (36, 34, 33), "grime": (112, 104, 92), "concrete_stain": (124, 120, 113),
 }
 
 PAL_CELL = 8  # each palette colour occupies an 8x8 block
