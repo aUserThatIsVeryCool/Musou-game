@@ -220,7 +220,27 @@ func _monitor() -> void:
 			log_line("hitch: physics %.0f ms  units=%d regime=%d" % [ph, Game.units.size(), Game.count_team(Game.TEAM_REGIME)])
 		_perf.max_regime = maxi(_perf.max_regime, Game.count_team(Game.TEAM_REGIME))
 		_perf.max_units = maxi(_perf.max_units, Game.units.size())
+		_check_corpses(battle)
 		await get_tree().create_timer(1.0, false).timeout
+
+
+## Bodies must come to rest in a lying pose: a corpse still in the "air" (falling) pose that has not
+## moved up or down for a second is lying on the ground or on something, frozen mid-fall.
+var _corpses := {"seen": 0, "stuck": 0}
+func _check_corpses(n: Node) -> void:
+	for c in n.get_children():
+		if c is Unit:
+			var u := c as Unit
+			if u.dead and not u.sinking:
+				if not u.has_meta("_at_y"):
+					_corpses.seen += 1
+				elif u.cur_anim == "air" and absf(u.global_position.y - float(u.get_meta("_at_y"))) < 0.01 \
+						and not u.has_meta("_stuck"):
+					u.set_meta("_stuck", true)
+					_corpses.stuck += 1
+				u.set_meta("_at_y", u.global_position.y)
+		elif c.get_child_count() > 0 and not c is Unit:
+			_check_corpses(c)
 
 
 func log_perf() -> void:
@@ -229,6 +249,7 @@ func log_perf() -> void:
 		_perf.min_fps, _perf.fps_sum / n, _perf.max_phys, _perf.phys_sum / n, _perf.slow, _perf.max_regime,
 		battle.max_alive, _perf.max_units, Game.battle_time])
 	log_line("ai: %s" % JSON.stringify(Enemy.ai_stats))
+	log_line("corpses: %d seen, %d frozen in the falling pose" % [_corpses.seen, _corpses.stuck])
 
 
 ## An open spot near `p` (the hero is teleported there instead of walking).

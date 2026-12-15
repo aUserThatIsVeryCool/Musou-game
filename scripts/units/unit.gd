@@ -303,7 +303,7 @@ func _move(delta: float) -> void:
 	if not dead and (state == State.IDLE or state == State.MOVE):
 		hv = move_dir * move_speed
 	hv += extra_vel + knock
-	var grounded := position.y <= ground_y + 0.001 and vy <= 0.0
+	var grounded := (position.y <= ground_y + 0.001 or is_on_floor()) and vy <= 0.0
 	knock = knock.move_toward(Vector3.ZERO, (16.0 if grounded else 3.0) * delta)
 	if not dead and not dormant:
 		hv += _separation()
@@ -315,12 +315,15 @@ func _move(delta: float) -> void:
 	velocity = Vector3(hv.x, vy, hv.z)
 	if velocity.length_squared() > 1e-6:
 		move_and_slide()
-	if position.y <= ground_y:
-		position.y = ground_y
+	# came down on the ground, or on something standing on it (sandbags, a crate, a car roof)
+	var on_thing := vy < 0.0 and position.y > ground_y + 0.02 and is_on_floor()
+	if position.y <= ground_y or on_thing:
+		if not on_thing:
+			position.y = ground_y
 		if vy < 0.0:
 			var impact := vy
 			vy = 0.0
-			if state == State.AIR or (dead and impact < -3.0):
+			if state == State.AIR or (dead and impact < -1.5):
 				_on_land(impact)
 
 
@@ -555,6 +558,9 @@ func _on_land(impact: float) -> void:
 	if impact < -3.0:
 		_body_sfx(0.0, clampf((-impact - 8.0) * 0.4, -4.0, 2.0))
 	if dead:
+		# a body thrown by the killing blow comes to rest lying down, not frozen in the falling pose
+		if cur_anim == "air" and has_anim("down"):
+			play("down", 0.15)
 		return
 	state = State.DOWN
 	state_time = 0.0
