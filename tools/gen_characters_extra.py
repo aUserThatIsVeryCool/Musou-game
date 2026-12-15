@@ -241,6 +241,56 @@ def dog_coat(segs, saddle=(-0.41, 0.3), chest_bib=0.3):
     return col
 
 
+def tuft(b: Body, root, d, length, width, color, joint, centre, bend=(0, -1, 0), curl=0.35, sides=3):
+    """Tuft of fur: a flattened, tapering lock from root along d, curling towards `bend`."""
+    d, bd = normalize(v3(d)), normalize(v3(bend))
+    root = v3(root)
+    pts = [root, root + d * length * 0.4, root + normalize(d + bd * curl * 0.6) * length * 0.75,
+           root + normalize(d + bd * curl) * length]
+    b.lock(pts, [width, width * 0.9, width * 0.55, 0.0], width * 0.35, color, joint, centre=centre, sides=sides,
+           span=0.05)
+
+
+def dog_harness(b: Body, color="brown", fit="steel"):
+    """Working harness: a girth strap behind the front legs, a padded saddle on the back with a
+    carrying handle and a ring for the lead."""
+    rows = resample(DOG_FRONT, 0.03)
+    z0, z1 = 0.105, 0.145
+    sg = 16
+
+    def ring(z, inf):
+        t, bt, hw = sec_at(DOG_FRONT, z)
+        return dog_ring(z, t + inf, bt - inf, hw + inf, sg)
+    b.loft([ring(z0, 0.0), ring(z0, 0.011), ring(z1, 0.011), ring(z1, 0.0)], color, "chest", subdiv=0)
+    # saddle pad over the top of the back, from the girth back over the loin
+    pad = []
+    for z in (0.01, 0.06, 0.11, 0.16):
+        rows_ = DOG_FRONT if z > 0.0 else DOG_MID
+        t, bt, hw = sec_at(rows_, z)
+        cy, hh = (t + bt) / 2, (t - bt) / 2
+        ring_ = []
+        for k in range(7):
+            a = math.radians(28 + 124 * k / 6)
+            ring_.append(v3((hw + 0.016) * C._spow(math.cos(a), 2 / 2.3),
+                            cy + (hh + 0.016) * C._spow(math.sin(a), 2 / 2.3), z))
+        pad.append(ring_)
+    inner = [[v3(p[0] * 0.92, p[1] - 0.012, p[2]) for p in r] for r in pad]
+    b.loft(pad, "black", "chest", subdiv=0)
+    b.loft([inner[0], pad[0]], "black", "chest", subdiv=0)
+    b.loft([pad[-1], inner[-1]], "black", "chest", subdiv=0)
+    top = sec_at(DOG_FRONT, 0.085)[0] + 0.018
+    b.tube_path([(0, top - 0.004, 0.03), (0, top + 0.05, 0.05), (0, top + 0.058, 0.085), (0, top + 0.05, 0.12),
+                 (0, top - 0.004, 0.14)], [0.009] * 5, color, "chest", sides=6)  # handle
+    for z in (0.03, 0.14):
+        b.rbox((0, top - 0.004, z), (0.03, 0.008, 0.02), fit, "chest", "metal", bevel=0.002)
+    b.lathe(v3(0, top + 0.004, -0.01), (0, 0, 1), [(0.008, -0.003), (0.014, -0.003), (0.014, 0.003), (0.008, 0.003)],
+            fit, "chest", "metal", sides=8, caps=False)  # lead ring
+    for sx in (1, -1):  # buckles where the girth meets the saddle
+        t, bt, hw = sec_at(DOG_FRONT, 0.125)
+        b.rbox((sx * (hw * 0.86 + 0.012), (t + bt) / 2 + (t - bt) * 0.3, 0.125), (0.006, 0.026, 0.03), fit, "chest",
+               "metal", bevel=0.002)
+
+
 def build_dog():
     sk = dog_skeleton()
     b = Body(sk)
@@ -307,6 +357,12 @@ def build_dog():
         ex = surf_x(DOG_HEAD, 0.895, 0.496) - 0.003
         b.ball((sx * ex, 0.895, 0.496), (0.0105, 0.0085, 0.009), "gold_dark", "head", rings=3, segs=8)  # eyes
         b.ball((sx * (ex + 0.003), 0.895, 0.501), (0.0055, 0.0055, 0.005), "black", "head", rings=3, segs=6)
+        b.ball((sx * (ex + 0.0045), 0.8985, 0.5035), (0.0018, 0.0018, 0.0012), "white", "head", rings=2,
+               segs=4)  # catch light
+        b.ball((sx * (ex + 0.0008), 0.9015, 0.4955), (0.0118, 0.0042, 0.0098), MASK, "head", rings=2,
+               segs=8)  # heavy upper lid
+        b.ball((sx * (ex - 0.0004), 0.8885, 0.4955), (0.0108, 0.0026, 0.0088), MASK, "head", rings=2,
+               segs=6)  # lower rim
         bx = surf_x(DOG_HEAD, 0.912, 0.488) - 0.004
         b.ball((sx * bx, 0.912, 0.488), (0.011, 0.006, 0.01), TAN, "head", rings=3, segs=6)  # brow spots
         # erect, pointed ears: a flattened cone, the open side facing forwards
@@ -324,6 +380,32 @@ def build_dog():
         def ear_col(i, j, c, ww=ww, base=base):
             return "brown_dark" if np.dot(c - base, ww) > 0.006 else FUR
         loft_c(b, rings, ear_col, "head", cap0=True)
+    # --- fur: ruff round the neck, cheek tufts, the chest bib, breeches on the thighs --------
+    for sx in (1, -1):
+        for k, (y, z, ln) in enumerate(((0.79, 0.37, 0.05), (0.75, 0.335, 0.055), (0.71, 0.3, 0.05),
+                                        (0.67, 0.27, 0.045))):
+            nx = 0.085 - k * 0.0
+            tuft(b, (sx * nx, y, z), (sx * 0.5, -0.55, -0.6), ln, 0.028, ("hair", "hair_hi")[k % 2], "neck",
+                 centre=(0, y, z + 0.02), bend=(0, -1, -0.3))
+        tuft(b, (sx * 0.068, 0.84, 0.44), (sx * 0.7, -0.5, -0.4), 0.04, 0.022, TAN, "head",
+             centre=(0, 0.85, 0.45))  # cheeks
+        t, bt, hw = sec_at(DOG_FRONT, 0.33)
+        tuft(b, (sx * 0.05, 0.47, 0.35), (sx * 0.15, -0.55, -0.8), 0.04, 0.04, TAN, "chest",
+             centre=(0, 0.56, 0.25), bend=(0, 0.3, -1), curl=0.5)  # chest bib
+        for k, (y, z) in enumerate(((0.5, -0.33), (0.44, -0.32), (0.38, -0.29))):  # breeches
+            tuft(b, (sx * 0.098, y, z), (sx * 0.15, -0.7, -0.7), 0.05, 0.03, ("hair", "hair_lo", TAN)[k],
+                 f"back_upper_{'L' if sx > 0 else 'R'}", centre=(sx * 0.09, y + 0.02, -0.22), bend=(0, -1, 0))
+        for k, (y, z) in enumerate(((0.46, 0.2), (0.41, 0.2))):  # feathering behind the front legs
+            tuft(b, (sx * 0.088, y, z), (0, -0.7, -0.7), 0.04, 0.024, ("tan_hi", TAN)[k],
+                 f"front_upper_{'L' if sx > 0 else 'R'}", centre=(sx * 0.088, y + 0.02, 0.24), bend=(0, -1, 0))
+    tuft(b, (0, 0.45, 0.36), (0, -0.55, -0.8), 0.045, 0.046, "tan_hi", "chest", centre=(0, 0.56, 0.28),
+         bend=(0, 0.3, -1), curl=0.5)
+    for k, z in enumerate((0.33, 0.28, 0.23)):  # hackles on the nape
+        tuft(b, (0, 0.77 - k * 0.03, z), (0, 0.35, -1), 0.05, 0.03, SADDLE if k else "hair_lo", "neck",
+             centre=(0, 0.7 - k * 0.03, z + 0.03), bend=(0, -0.4, -1))
+    dog_harness(b)
+    b.rbox(ring_c + v3(0, -0.03, 0.006), (0.02, 0.026, 0.004), "steel_dark", "neck", "metal",
+           bevel=0.003)  # plain tag hanging from the D-ring
     # --- tail: bushy, hanging in a soft curve ---------------------------------------
     b.tube_path([(0, 0.632, -0.36), (0, 0.59, -0.412), (0, 0.515, -0.452)], [0.036, 0.043, 0.047], FUR,
                 "tail_1", sides=10, cap0=True)
@@ -347,9 +429,11 @@ def build_dog():
                   [(f"front_upper_{s}", sh), (f"front_lower_{s}", el), (f"front_paw_{s}", wr)], TAN,
                   colors=lambda f: FUR if f < 0.22 else TAN)
         eball(b, (x, 0.026, 0.25), (0.034, 0.026, 0.046), np.eye(3), TAN, f"front_paw_{s}", rings=6, segs=10)
-        for k in (-1, 0, 1):  # toes
+        for k in (-1, 0, 1):  # toes and their claws
             b.ball((x + k * 0.014, 0.016, 0.279 - abs(k) * 0.006), (0.011, 0.014, 0.016), "brown_dark",
                    f"front_paw_{s}", rings=3, segs=6)
+            b.cone((x + k * 0.015, 0.016, 0.29 - abs(k) * 0.006), (x + k * 0.016, 0.004, 0.302 - abs(k) * 0.006),
+                   0.0042, "black", f"front_paw_{s}", sides=4)
         # hind leg: broad thigh merging into the rump, muscular second thigh, hock and paw
         hp, st, hk = P("back_upper"), P("back_lower"), P("back_paw")
         R = axis_frame(st - hp, (sx, 0, 0))
@@ -368,6 +452,8 @@ def build_dog():
         for k in (-1, 0, 1):
             b.ball((x + k * 0.014, 0.016, -0.244 + abs(k) * 0.006), (0.011, 0.014, 0.016), "brown_dark",
                    f"back_paw_{s}", rings=3, segs=6)
+            b.cone((x + k * 0.015, 0.016, -0.233 + abs(k) * 0.006), (x + k * 0.016, 0.004, -0.221 + abs(k) * 0.006),
+                   0.0042, "black", f"back_paw_{s}", sides=4)
     return sk, b.g
 
 
@@ -823,8 +909,9 @@ def build_duelist():
     b.ball(p, (0.017, 0.017, 0.006), "steel", "chest", "metal", rings=2, segs=8)
     b.ball(p + R @ v3(0, 0, 0.004), (0.008, 0.008, 0.004), "red", "chest", rings=2, segs=6)
     # head: young, clean-shaven, slicked dark hair, a duelling scar, white-topped peaked cap
-    b.neck_head("skin", jaw=0.97, brows="hair", eyes="black", lips="skin_dark")
-    b.hair_cap("hair", front=1.772, side=1.685, back=1.62, thick=0.007, rows=3)
+    b.neck_head("skin", jaw=0.97, brows="hair", eyes="iris_blue", lips="skin_dark", brow=(-0.0012, 0.0012, 0.95))
+    b.hair_cap("hair", front=1.772, side=1.685, back=1.62, thick=0.007, rows=3, ridges=0.35, jag=0.002,
+               twist=-0.1)
     hs = b.hs
     a0, a1 = v3(0.05, 1.69, hs.z(0.05, 1.69) + 0.001), v3(0.058, 1.648, hs.z(0.058, 1.648) + 0.001)
     b.seg(a0, a1, 0.004, 0.002, "skin_dark", "head", out=normalize(v3(0.5, 0, 1)))
@@ -864,7 +951,7 @@ def build_worker(variant=0):
     if variant == 0:
         SUIT = "denim"
         b.torso(SUIT, SUIT, SUIT, width=1.04)
-        b.limbs(SUIT, "skin", "leather", SUIT, SUIT, "brown_dark", arm_r=1.06, leg_r=1.04, boot_top=0.26,
+        b.limbs(SUIT, "skin", "leather", SUIT, SUIT, "brown_dark", arm_r=1.06, leg_r=1.04, boot_top=0.26, worn=True,
                 boot="laced", rolled=SUIT, thigh_r=1.04)
         gauntlets(b, "leather")
         C.shirt_collar(b, SUIT, open_=0.04)
@@ -880,8 +967,9 @@ def build_worker(variant=0):
         p, R = b.on(0.08, 0.96, -1, 0.012)
         b.strap([p, p + v3(0.004, -0.07, -0.012), p + v3(0.014, -0.14, -0.01)], 0.05, 0.008, "red_dark", "hips",
                 outs=[R[:, 2]], widths=[0.036, 0.05, 0.044])
-        b.neck_head("skin", jaw=1.1, brows="hair")
-        b.hair_cap("hair", front=1.77, side=1.68, back=1.62, thick=0.007, rows=3)
+        b.neck_head("skin", jaw=1.1, brows="hair", eyes="iris_blue", brow=(0.0, 0.001, 1.15))
+        C.stubble(b, "stubble")
+        b.hair_cap("hair", front=1.77, side=1.68, back=1.62, thick=0.007, rows=3, ridges=0.2)
         hs = b.hs
         # soot: irregular smudges on the cheeks, chin and brow, a darker smear where a glove wiped the forehead
         smudges = (([(0.036, 1.662), (0.05, 1.676), (0.068, 1.672), (0.074, 1.654), (0.06, 1.642), (0.042, 1.648)],
@@ -892,12 +980,12 @@ def build_worker(variant=0):
                    ([(-0.03, 1.744), (0.0, 1.75), (0.03, 1.749), (0.0, 1.742)], "charcoal"),
                    ([(0.046, 1.664), (0.06, 1.668), (0.068, 1.66), (0.054, 1.656)], "charcoal"))
         for outline, c in smudges:
-            b.applique(outline, c, "head", inflate=0.0005, thick=0.0015, shape=hs)
+            C.face_decal(b, outline, "skin_dark_crease" if c == "charcoal" else "skin_crease")
         flat_cap(b, "charcoal")
     else:
         b.torso("grey", "grey", "charcoal", width=1.08, depth=1.06)
         b.limbs("grey", "grey", "leather", "charcoal", "charcoal", "black", arm_r=1.1, leg_r=1.06, boot_top=0.3,
-                boot="laced")
+                worn=True, boot="laced")
         gauntlets(b, "leather", r=0.064, length=0.1)
         boot_cuffs(b, "brown_dark", 0.3)
         ts = b.ts
@@ -922,7 +1010,8 @@ def build_worker(variant=0):
         for x in (-0.09, 0.09):  # rivets on the bib corners
             b.button(x, 1.41, "steel", "chest", 0.007, inflate=0.02)
         # head: dark hair and a heavy moustache, cotton scarf, welding goggles pushed up on the forehead
-        b.neck_head("skin", jaw=1.12, brows="hair", eyes="black", lips=None)
+        b.neck_head("skin", jaw=1.12, brows="hair", eyes="iris_brown", lips=None, age=1,
+                    brow=(-0.002, 0.0008, 1.25))
         b.hair_cap("hair", front=1.775, side=1.68, back=1.62, thick=0.009, rows=3)
         C.moustache(b, "hair", 1.2, 0.016)
         neckerchief(b, "cream", knot=True)
