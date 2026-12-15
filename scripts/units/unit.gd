@@ -588,6 +588,8 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	state = State.DEAD
 	state_time = 0.0
 	_on_death(h)
+	if Gore.level() >= 2:
+		Dismember.on_death(self, h, dir)
 	died.emit(self)
 	_fade_out()
 

@@ -117,7 +117,7 @@ static func blast(source: Unit, pos: Vector3, radius: float, damage: float, kind
 		var h := {
 			"damage": damage * falloff, "kind": kind,
 			"dir": to.normalized() if to.length() > 0.1 else Vector3.FORWARD,
-			"force": force, "lift": lift, "source": source, "guard_break": true,
+			"force": force, "lift": lift, "source": source, "guard_break": true, "at": pos, "radius": radius,
 		}
 		if u.take_hit(h) > 0:
 			landed += 1

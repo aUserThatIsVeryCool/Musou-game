@@ -56,6 +56,9 @@ EXPLICIT = {
     "iron": ("gunmetal", "gunmetal"), "rust": ("matte", "matte"), "yellow": ("cloth", "paint"),
     "steel_dark": ("gunmetal", "gunmetal"),
     "lash": ("hair", "hair"), "nostril": ("skin", "skin"), "steel_edge": ("steel", "steel"),
+    # wounds: wet meat glistens, fat takes the light like skin, bone is a dull ivory
+    "gore_flesh": ("eye", "eye"), "gore_meat": ("eye", "eye"), "gore_dark": ("eye", "eye"),
+    "gore_marrow": ("eye", "eye"), "gore_fat": ("skin", "skin"), "gore_bone": ("paint", "paint"),
 }
 RULES = [  # (substring, matt class, metal class)
     ("glow", "glow", "glow"), ("skin", "skin", "skin"), ("lip", "skin", "skin"), ("stubble", "skin", "skin"),

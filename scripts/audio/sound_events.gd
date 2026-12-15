@@ -147,6 +147,13 @@ const EVENTS := {
 	"bodyfall": {"cat": "foley", "max": 4, "cd": 0.05, "layers": [{"g": "bodyfall", "v": -7.0, "p": [0.9, 1.08]}]},
 	"bodyfall_gear": {"cat": "foley", "max": 4, "cd": 0.05, "layers": [
 		{"g": "bodyfall", "v": -7.0, "p": [0.9, 1.08]}, {"g": "gear_rattle", "v": -13.0, "p": [0.92, 1.08], "d": 0.04, "c": 0.6}]},
+	# --- gore (Dismember): a part chopped off, a soldier torn apart, a severed part landing ------------------------
+	"sever": {"cat": "impact", "max": 2, "cd": 0.06, "layers": [
+		{"g": "sever", "v": 3.0, "p": [0.92, 1.06]}, {"g": "bone_crack", "v": -4.0, "p": [0.9, 1.1], "d": 0.02, "c": 0.7}]},
+	"gib": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [
+		{"g": "gib", "v": 4.0, "p": [0.9, 1.05]}, {"g": "flesh_heavy", "v": -1.0, "p": [0.85, 0.98], "d": 0.03},
+		{"g": "bone_crack", "v": -5.0, "p": [0.8, 1.0], "d": 0.06, "c": 0.6}]},
+	"gore_thud": {"cat": "foley", "max": 3, "cd": 0.05, "layers": [{"g": "flesh_heavy", "v": -12.0, "p": [1.1, 1.3]}]},
 	# --- guns and explosions ------------------------------------------------------------------------------------
 	"gunshot": {"cat": "gun", "max": 5, "cd": 0.03, "far": ["gun_far", 48.0], "layers": [
 		{"g": "gunshot", "v": -3.0, "p": [0.94, 1.06]}]},

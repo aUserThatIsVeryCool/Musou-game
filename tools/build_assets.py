@@ -5,9 +5,11 @@
     python3 tools/build_assets.py hero       # only models whose name contains "hero"
     python3 tools/build_assets.py props      # only the props / buildings
     python3 tools/build_assets.py textures   # only the textures
+    python3 tools/build_assets.py gore       # only the soldiers' severed parts (any soldier model rebuilds them too)
 
 Outputs:
     assets/models/*.glb          characters (skinned + animated) and props
+    assets/models/gore.glb       the soldiers' severed parts and wound caps (tools/gen_gore.py)
     assets/textures/*.png        ground, posters, graffiti, flags, UI icons, the characters' material classes
     scripts/data/asset_meta.gd   animation lengths, hit timings and collision boxes for the game code
     tools/cache/*.json           the same data, so a partial rebuild keeps the other entries
@@ -78,7 +80,9 @@ def main():
         CS.write_classes(TEXTURES)
         print("textures ->", TEXTURES)
 
+    import gen_gore as GG
     shaded = False
+    gore = {}  # soldier models built in this run: their severed parts follow them
     for name, (build, anims) in characters().items():
         if only and only not in name:
             continue
@@ -91,6 +95,15 @@ def main():
         meta[name] = m
         tri = sum(len(a[0]) for a in geo.arrays().values()) // 3
         print(f"{name}: {tri} tris, {len(m)} anims")
+        if name in GG.MODELS:
+            gore[name] = (sk, geo)
+
+    if gore or only == "gore":
+        for name in GG.MODELS:  # the file holds every soldier model's parts
+            if name not in gore:
+                gore[name] = characters()[name][0]()
+        tris = GG.write({n: gore[n] for n in GG.MODELS})
+        print("gore:", {n: sum(t.values()) for n, t in tris.items()}, "tris")
 
     for name, tex in (("flag_rebel", T.flag_rebel()), ("flag_regime", T.flag_regime())):
         if only and only not in name:
