@@ -235,7 +235,7 @@ func _check_corpses(n: Node) -> void:
 				if not u.has_meta("_at_y"):
 					_corpses.seen += 1
 				elif u.cur_anim == "air" and absf(u.global_position.y - float(u.get_meta("_at_y"))) < 0.01 \
-						and not u.has_meta("_stuck"):
+						and not u.has_meta("_stuck") and (u.model == null or u.model.visible):   # not torn apart
 					u.set_meta("_stuck", true)
 					_corpses.stuck += 1
 					if _corpses.stuck <= 5:
