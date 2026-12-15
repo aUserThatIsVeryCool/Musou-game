@@ -49,6 +49,12 @@ PALETTE = {
     # emissive (used with the glow material)
     "glow_red": (255, 46, 30), "glow_window": (255, 196, 110), "glow_white": (255, 244, 220),
     "glow_orange": (255, 140, 40),
+    # props (model pass)
+    "leaf": (72, 102, 50), "leaf_dark": (44, 66, 36), "leaf_light": (110, 134, 62),
+    "bark": (76, 68, 58), "bark_light": (132, 124, 104),
+    "rust_light": (166, 94, 50), "rust_dark": (86, 50, 34), "dirt": (94, 82, 64), "soot": (36, 34, 32),
+    "water": (40, 60, 60), "water_light": (84, 110, 108), "verdigris": (86, 122, 106), "ash": (122, 118, 112),
+    "sandbag_light": (174, 154, 116), "glow_yellow": (255, 206, 96),
 }
 
 PAL_CELL = 8  # each palette colour occupies an 8x8 block
