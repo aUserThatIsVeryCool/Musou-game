@@ -616,7 +616,8 @@ both results pages). The test also exercises lock-on, a flamethrower trooper, a 
 event, the liberated districts, a level up, the guard, a red-flash blow and an evade with counter. `tools/menu_shot.tscn` does the same for the main menu, the fighter select
 and the settings. With `--headless` the play-through runs without
 screenshots and logs the CPU time per frame instead, plus how many bodies got stuck in the falling pose
-(should be 0) and what was cut off. `fps=30` runs the game clock at a fixed step, for Movie Maker recordings.
+(should be 0) and what was cut off. `fps=30` runs the game clock at a fixed step, for Movie Maker recordings, and `gore=0` / `gore=1` / `gore=2`
+sets blood and gore to Off / Blood / Full.
 
 ## Credits
 

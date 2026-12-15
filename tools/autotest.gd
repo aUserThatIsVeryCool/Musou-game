@@ -76,6 +76,8 @@ func _ready() -> void:
 			# Movie Maker: --fixed-fps is hidden from scripts, so a recording made with it passes the same
 			# rate here, or the unscaled clock (sound spacing, trails, zoom punches) runs at the wrong speed
 			Game.movie_step = 1.0 / maxf(1.0, float(String(a).substr(4)))
+		elif String(a).begins_with("gore="):
+			Settings.gore = clampi(int(String(a).substr(5)), 0, 2)   # blood and gore: 0 off, 1 blood, 2 full
 	if "nolod" in args:
 		Crowd.enabled = false
 	stress_shots = "shots" in args
