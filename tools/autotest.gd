@@ -253,6 +253,7 @@ func log_perf() -> void:
 		battle.max_alive, _perf.max_units, Game.battle_time])
 	log_line("ai: %s" % JSON.stringify(Enemy.ai_stats))
 	log_line("corpses: %d seen, %d frozen in the falling pose" % [_corpses.seen, _corpses.stuck])
+	log_line("gore: %s" % JSON.stringify(Dismember.stats))
 
 
 ## An open spot near `p` (the hero is teleported there instead of walking).

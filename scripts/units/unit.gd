@@ -563,6 +563,8 @@ func _knockdown(dir: Vector3, force: float) -> void:
 
 
 func _on_land(impact: float) -> void:
+	if dead and model and not model.visible:
+		return   # torn apart by a blast: only the flying pieces land
 	Fx.dust(global_position, 0.8)
 	if impact < -3.0:
 		_body_sfx(0.0, clampf((-impact - 8.0) * 0.4, -4.0, 2.0))
@@ -598,6 +600,8 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	state_time = 0.0
 	_on_death(h)
 	Gore.on_death(self, h, dir)
+	if Gore.level() >= 2:
+		Dismember.on_death(self, h, dir)
 	died.emit(self)
 	_fade_out()
 

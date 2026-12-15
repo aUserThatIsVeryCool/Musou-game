@@ -77,6 +77,9 @@ PALETTE = {
     "brown_dark_fold": (46, 31, 21), "black_sheen": (50, 50, 56),
     "denim_worn": (86, 98, 120), "leather_worn": (120, 84, 56), "khaki_worn": (172, 156, 116),
     "boot_scuff": (70, 64, 60), "mud": (78, 66, 52), "steel_edge": (210, 214, 220), "tan_hi": (154, 112, 70),
+    # wounds (the severed parts and stumps of tools/gen_gore.py)
+    "gore_flesh": (116, 16, 20), "gore_meat": (80, 8, 12), "gore_dark": (40, 3, 6), "gore_fat": (176, 146, 104),
+    "gore_bone": (218, 206, 178), "gore_marrow": (104, 26, 22),
 }
 
 PAL_CELL = 8  # each palette colour occupies an 8x8 block

@@ -412,7 +412,7 @@ EXPLICIT = {
     "soot": ("generic", "generic"),
 }
 RULES = [  # (substring, matt class, metal class)
-    ("glow", None, None), ("skin", None, None), ("hair", None, None),
+    ("glow", None, None), ("skin", None, None), ("hair", None, None), ("gore_", None, None),
     ("brick", "brick", "brick"), ("plaster", "plaster", "plaster"), ("stucco", "plaster", "plaster"),
     ("render", "plaster", "plaster"), ("roof", "tiles", "tiles"), ("tile", "tiles", "tiles"),
     ("slate", "tiles", "tiles"), ("asbestos", "corrugated", "corrugated"), ("wood", "wood", "wood"),
