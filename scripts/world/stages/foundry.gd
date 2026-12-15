@@ -89,9 +89,14 @@ func _burning_spots() -> Array:
 	return [Vector3(-5, 0, -14), Vector3(-14, 0, 58)]
 
 
+## Big, hard, metallic: the halls ring; the yards they enclose ring the most.
 func _ambience() -> void:
 	Sfx.play_ambience("ambience_battle", -15.0)
-	Sfx.set_loop("factory_loop", -11.0, 3.0)   # the recording is quiet
+	var hall := {"factory_loop": -8.0, "battle_distant_loop": -32.0}
+	Sfx.set_space("foundry", "hall", [{"rect": FoundryLevel.F_OPEN[4], "loops": hall},   # Rolling Mill yard
+		{"rect": FoundryLevel.F_OPEN[5], "loops": hall},                                  # Casting Shop yard
+		{"rect": FoundryLevel.F_OPEN[2], "send": 0.2, "loops": hall}],                   # blast furnace yard
+		{"factory_loop": -11.0, "battle_distant_loop": -28.0})   # the factory recording is quiet
 
 
 func _setup_stage() -> void:

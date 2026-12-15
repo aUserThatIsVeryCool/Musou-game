@@ -299,8 +299,8 @@ var atk_mult := 1.0
 var _counter_t := 0.0        # > 0: the next Attack is a guard counter
 var _guard_hit_t := 0.0
 var _evade_until := 0.0
-var _step_t := 0.0
 var _power := 1.0
+var _fs: Dictionary = {}     # weapon and voice sounds (SoundEvents.FIGHTERS)
 var _wish := Vector3.ZERO
 var _last_hp_emit := -1.0
 
@@ -318,6 +318,7 @@ func _init() -> void:
 	combo_list = _sheet.combo
 	charge_for = _sheet.charge_for
 	atk = {"mara": ATK_MARA, "tomas": ATK_TOMAS, "vesna": ATK_VESNA}[char_id]
+	_fs = SoundEvents.FIGHTERS[char_id]
 	radius = 0.5 if char_id == "tomas" else 0.45
 	getup_invuln = true
 	subs = SUB_START.duplicate()
@@ -373,6 +374,7 @@ func _level_up(from: int, to: int) -> void:
 func _ready() -> void:
 	super._ready()
 	Game.player = self
+	_foley_near = true   # the hero's own footsteps always sound
 	_setup_trail()
 	_setup_aura()
 	_setup_marker()
@@ -592,7 +594,7 @@ func _evaded() -> void:
 	Game.evades += 1
 	add_fury(12.0)
 	Fx.afterimage(self, Color(0.45, 0.75, 1.0))
-	Sfx.play("slowmo_whoosh", null, -6.0, 1.2, 0.0)
+	Sfx.event("slowmo", null, -2.0, 1.2)
 	Game.say("Evaded! Strike back!", Game.COL_GOOD)
 	Game.slowmo(0.35, 0.5)
 
@@ -606,7 +608,7 @@ func _guard_counter() -> void:
 	attack_speed = 1.15
 	anim.speed_scale = 1.15
 	Fx.flash_light(global_position + Vector3(0, 1.3, 0), Color(1.0, 0.8, 0.4), 3.0, 5.0, 0.2)
-	Sfx.play("whoosh_super", global_position, -6.0, 1.4, 0.05)
+	Sfx.event("counter", global_position + Vector3(0, 1.2, 0), 0.0, 1.0, true)
 	Game.say("Counter!", Game.COL_GOLD)
 
 
@@ -616,10 +618,6 @@ func _locomotion(delta: float) -> void:
 		move_dir = _wish
 		face(_wish, 14.0, delta)
 		play_run(0.15, clampf(_wish.length() * 1.1, 0.6, 1.1))
-		_step_t -= delta * anim.speed_scale
-		if _step_t <= 0.0:
-			_step_t = anim_length("run") * 0.5  # one footstep per stride of the run cycle
-			Sfx.play("footstep", global_position, -14.0, 1.0, 0.12, 0.05)
 	else:
 		if state == State.MOVE:
 			state = State.IDLE
@@ -710,8 +708,20 @@ func _begin(n: String, power: float) -> void:
 	queued = ""
 	super_armor = bool(atk.get(n, {}).get("armor", false))
 	start_attack(n, 1.0, 0.06)
+	_effort(n)
 	_set_trail(n != "dodge" and n != "throw" and n != "charge6",
 			Color(1.0, 0.25, 0.12) if n == "musou" or n.begins_with("charge") else Color(1.0, 0.62, 0.3))
+
+
+## A wordless effort as the blow starts: on about a third of the light blows, always on charges and on
+## the last blow of the combo.
+func _effort(n: String) -> void:
+	if n == "dodge" or n == "throw" or n == "musou":
+		return
+	var big: bool = n.begins_with("charge") or (not combo_list.is_empty() and n == String(combo_list[-1]))
+	if big or randf() < 0.3:
+		Sfx.event("effort_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0 if big else -2.5,
+				float(_fs.pitch), true)
 
 
 ## How far around the hero a sweeping spin (or Fury) reaches right now, 0 if none. Soldiers who see one
@@ -741,7 +751,7 @@ func _dodge() -> void:
 	super_armor = false
 	start_attack("dodge", 1.0, 0.05)
 	_set_trail(false)
-	Sfx.play("swing", global_position, -6.0, 0.7)
+	Sfx.event("dodge", global_position + Vector3(0, 0.6, 0), 0.0, 1.0, true)
 
 
 func _start_musou() -> void:
@@ -755,8 +765,7 @@ func _start_musou() -> void:
 	_musou_dir = forward() + Vector3(0, -1, 0)   # y: index of the current dash
 	_begin("musou", 1.0)
 	invuln = true
-	Sfx.play("battle_cry", null, 2.0, 1.0, 0.02)
-	Sfx.play("whoosh_super", global_position, 0.0)
+	Sfx.event("fury_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0, float(_fs.pitch), true)
 	Fx.shockwave(global_position, 4.0, Color(1.0, 0.2, 0.1))
 	Fx.flash_light(global_position + Vector3(0, 2, 0), Color(1.0, 0.2, 0.1), 6.0, 12.0, 0.8)
 	if cam:
@@ -778,7 +787,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 		# Vesna lobs a satchel charge (free: it isn't taken from the sub-weapon pouch)
 		Thrown.launch(self, "dynamite", global_position + Vector3(0, 1.5, 0) + forward() * 0.4,
 				_throw_target(9.0, 13.0))
-		Sfx.play("swing", global_position, -4.0, 0.8)
+		Sfx.event("cloth", global_position + Vector3(0, 1.2, 0), 2.0, 1.0, true)
 		return
 	var is_final_musou := n == "musou" and i == attack_hits.size() - 1
 	if is_final_musou:
@@ -791,10 +800,9 @@ func _on_attack_hit(n: String, i: int) -> void:
 	var landed := Combat.melee(self, p)
 	# feedback
 	var heavy := String(p.get("kind", "light")) != "light"
-	Sfx.play("swing_heavy" if heavy else "swing", global_position + Vector3(0, 1.2, 0), -4.0)
+	var fx := String(p.get("fx", ""))
+	_strike_sfx(n, p, heavy, landed, is_final_musou)
 	if landed > 0:
-		Sfx.play("hit_heavy" if heavy else "hit", global_position + forward() * 1.5 + Vector3(0, 1, 0),
-				-1.0 if heavy else -3.0)
 		for k in landed:
 			Game.add_hit()
 		if n != "musou":
@@ -802,7 +810,6 @@ func _on_attack_hit(n: String, i: int) -> void:
 		Game.shake(0.25 if heavy else 0.12)
 		if Combat.last_crits > 0:
 			_crit_feedback()
-	var fx := String(p.get("fx", ""))
 	var front := global_position + forward() * float(p.get("offset", 0.0))
 	if is_final_musou:
 		Fx.explosion(global_position, 1.6)
@@ -812,7 +819,6 @@ func _on_attack_hit(n: String, i: int) -> void:
 			cam.set_zoom(7.2, 62.0)
 	elif fx == "wave":
 		Fx.shockwave(global_position, float(p.get("radius", 4.0)), Color(1.0, 0.55, 0.2))
-		Sfx.play("hit_heavy", global_position, 0.0, 0.8)
 		Game.shake(0.45)
 		if landed > 0:
 			Game.hitstop(0.06, 0.08)
@@ -825,7 +831,6 @@ func _on_attack_hit(n: String, i: int) -> void:
 	elif fx == "fury_wave":
 		Fx.fury_burst(front)
 		Fx.shockwave(front, float(p.get("radius", 5.0)), Color(1.0, 0.25, 0.1), 0.35)
-		Sfx.play("hit_heavy", front, 0.0, 0.7)
 		Game.shake(0.4)
 	elif fx == "slash":
 		Fx.afterimage(self)
@@ -842,6 +847,37 @@ func _on_attack_hit(n: String, i: int) -> void:
 			Game.hitstop(0.09, 0.06)
 	if p.get("stop", false) and landed > 0 and fx != "wave":
 		Game.hitstop(0.05, 0.1)
+
+
+## The sound of a blow: the weapon's swing and hit (per fighter: SoundEvents.FIGHTERS), plate ringing if
+## armour was struck, a heavy thump under finishers and charge attacks, a crowd tumbling when one blow
+## fells many, the ground cracking under slams. Long combos rise slightly in pitch and weight.
+func _strike_sfx(n: String, p: Dictionary, heavy: bool, landed: int, final_musou: bool) -> void:
+	var fx := String(p.get("fx", ""))
+	var hand := global_position + Vector3(0, 1.2, 0)
+	var at := global_position + forward() * 1.5 + Vector3(0, 1.0, 0)
+	var esc := clampf(float(Game.combo) / 80.0, 0.0, 1.0)
+	Sfx.event(String(_fs.swing) + ("_heavy" if heavy else ""), hand, 0.0, 1.0, true)
+	if landed > 0:
+		Sfx.event(String(_fs.hit) + ("_heavy" if heavy else ""), at, 1.5 * esc, 1.0 + 0.035 * esc, true)
+		if Combat.last_armored > 0:
+			Sfx.event("hit_armor", at, 0.0, 1.0, true)
+		if final_musou or p.get("stop", false) or (n.begins_with("charge") and heavy):
+			Sfx.event("hit_finisher", at, 0.0, 0.95 if _fs.get("slam", false) else 1.0, true)
+		if Combat.last_kos >= 3:
+			Sfx.event("kill_crowd", at, minf(0.0, -6.0 + Combat.last_kos), 1.0, true)
+	var ground := global_position + forward() * float(p.get("offset", 0.0))
+	if final_musou:
+		Sfx.event("musou_blast", global_position + Vector3(0, 1.0, 0), 0.0, 1.0, true)
+	elif fx == "quake":
+		Sfx.event("ground_slam", ground, 2.0, 0.9, true)
+		Sfx.event("musou_blast", ground, -7.0, 1.1, true)   # a big area move
+	elif fx == "wave" or fx == "fury_wave":
+		Sfx.event("shockwave", ground, 0.0, 1.0, true)
+		if _fs.get("slam", false):
+			Sfx.event("ground_slam", ground, -3.0, 1.0, true)
+	elif fx == "small_wave" and _fs.get("slam", false):
+		Sfx.event("ground_slam", ground, -5.0, 1.05, true)
 
 
 func _on_attack_end(n: String) -> void:
@@ -889,7 +925,7 @@ func add_fury(v: float) -> void:
 	fury = minf(FURY_MAX, fury + v)
 	fury_changed.emit(fury, FURY_MAX)
 	if fury >= FURY_MAX and not was_full:
-		Sfx.play("whoosh_super", null, -10.0, 1.4)
+		Sfx.event("fury_ready")
 		Game.say("Fury ready! Press Q / B", Color(1.0, 0.4, 0.25))
 
 
@@ -899,8 +935,7 @@ var _crit_t := 0.0
 ## Critical hit: a flash of slow motion (once per swing), a sharp ring and shake.
 func _crit_feedback() -> void:
 	var now := Game.clock()
-	Sfx.play("clang", global_position + forward() * 1.5 + Vector3(0, 1.2, 0), -2.0, 1.5, 0.05, 0.1)
-	Sfx.play("hit_heavy", global_position + forward() * 1.5 + Vector3(0, 1.0, 0), 0.0, 1.25, 0.05, 0.1)
+	Sfx.event("crit", global_position + forward() * 1.5 + Vector3(0, 1.1, 0), 0.0, 1.0, true)
 	Game.shake(0.35)
 	Game.rumble(0.25, 0.45, 0.1)
 	if now - _crit_t > 0.35 and attack_name != "musou":
@@ -990,7 +1025,7 @@ func _on_damaged(h: Dictionary) -> void:
 	Game.damage_taken += dmg
 	add_fury(dmg * 0.06)
 	hp_changed.emit(hp, max_hp)
-	Sfx.play("player_hurt", null, -4.0, 1.0, 0.05, 0.4)
+	Sfx.event("hurt_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0, float(_fs.pitch), true)
 	Game.shake(0.2)
 	var heavy := String(h.get("kind", "light")) != "light"
 	Game.rumble(0.35 if heavy else 0.2, 0.7 if heavy else 0.3, 0.25 if heavy else 0.12)
@@ -1003,6 +1038,7 @@ func heal(amount: float) -> void:
 
 func _on_death(_h: Dictionary) -> void:
 	hp_changed.emit(0.0, max_hp)
+	Sfx.event("ko_" + String(_fs.voice), global_position + Vector3(0, 1.4, 0), 0.0, float(_fs.pitch), true)
 	_set_trail(false)
 	aura.emitting = false
 	_aura_sparks.emitting = false
@@ -1025,8 +1061,17 @@ func officer_finisher(_e: Node3D) -> void:
 	if cam:
 		cam.punch(16.0, 2.2, 0.5)
 	Game.rumble(0.6, 1.0, 0.35)
-	Sfx.play("slowmo_whoosh", null, -3.0, 1.0, 0.0)
-	Sfx.play("hit_heavy", global_position + Vector3(0, 1, 0), 2.0, 0.7, 0.0)
+	Sfx.event("slowmo", null, 1.0, 1.0)
+	Sfx.event("hit_finisher", global_position + Vector3(0, 1, 0), 3.0, 0.85, true)
+	Sfx.duck(-6.0, 0.7, 1.0)
+
+
+func _footstep() -> void:
+	Sfx.footstep(self, false, true, 1.0)
+
+
+func _body_event() -> String:
+	return "bodyfall"
 
 
 func celebrate() -> void:
@@ -1099,7 +1144,7 @@ func _release_sub() -> void:
 		_:
 			at = _throw_target(10.0, 16.0)
 	Thrown.launch(self, k, from, at)
-	Sfx.play("swing", global_position + Vector3(0, 1.4, 0), -5.0, 0.75)
+	Sfx.event("cloth", global_position + Vector3(0, 1.4, 0), 3.0, 0.9, true)
 
 
 ## Where to throw: the locked-on officer, else the thickest group of soldiers ahead, else `dist` ahead.

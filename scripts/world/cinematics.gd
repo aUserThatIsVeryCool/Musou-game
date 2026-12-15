@@ -27,7 +27,7 @@ func _ready() -> void:
 	cam.far = 500.0
 	add_child(cam)
 	_voice = AudioStreamPlayer.new()
-	_voice.bus = &"SFX"
+	_voice.bus = &"Voice"
 	add_child(_voice)
 	_key = OmniLight3D.new()
 	_key.light_color = Color(1.0, 0.9, 0.8)
@@ -270,6 +270,7 @@ func _broadcast_voice() -> void:
 		_voice.stream = s
 		_voice.volume_db = -2.0
 		_voice.play()
+		Sfx.duck(-7.0, s.get_length(), 0.8)   # the music steps back under the voice
 		await _voice.finished
 		n += 1
 		if await _wait(0.35):
@@ -287,6 +288,7 @@ func vehicle_entrance(apc: Unit) -> void:
 	apc.set("cine_drive", true)
 	battle.audio.set_mode("boss")
 	Sfx.play("cinematic_boom", null, -2.0, 0.9, 0.0)
+	Sfx.duck(-8.0, 2.6, 1.2)
 	Game.rumble(0.4, 0.7, 0.5)
 	battle.hud.title_card("ARMORED CAR \"IRON FIST\"", "Pride of the Iron Guard", 2.4)
 	var f: Vector3 = apc.forward()
@@ -324,6 +326,7 @@ func boss_entrance(boss: Enemy) -> void:
 		boss.face_now(to.normalized())
 	battle.audio.set_mode("boss")
 	Sfx.play("cinematic_boom", null, -1.0, 0.8, 0.0)
+	Sfx.duck(-10.0, 3.4, 1.6)   # the boss music swells in under the roar and the line
 	var f: Vector3 = boss.forward()
 	var r := f.cross(Vector3.UP)
 	var bp: Vector3 = boss.global_position

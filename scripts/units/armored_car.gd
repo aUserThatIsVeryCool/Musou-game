@@ -33,6 +33,7 @@ func _init() -> void:
 	named = true
 	super_armor = true
 	lean_scale = 0.3   # a heavy vehicle only rocks a little on its springs
+	armored = true
 	damage = 12.0 * Game.difficulty
 
 
@@ -249,3 +250,7 @@ func vanish() -> void:
 	if dead:
 		return
 	passive = 1
+
+
+func _body_event() -> String:
+	return ""

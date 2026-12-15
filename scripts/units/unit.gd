@@ -9,6 +9,7 @@ signal died(unit: Unit)
 enum State { IDLE, MOVE, ATTACK, HIT, AIR, DOWN, GETUP, DEAD, GUARD }
 
 const GRAVITY := 26.0
+const FOLEY_RANGE := 13.0       # footsteps are only played for units this close to the hero
 
 static var _flash_mat: StandardMaterial3D
 static var _loops_done: Dictionary = {}
@@ -34,6 +35,7 @@ var move_dir := Vector3.ZERO     # set by the controller (length <= 1)
 var extra_vel := Vector3.ZERO    # lunges, dashes
 var down_duration := 0.9
 var getup_invuln := false
+var armored := false             # plate and helmet: blows on it ring (hit_armor), steps clank
 
 var model: Node3D
 var anim: AnimationPlayer
@@ -70,6 +72,9 @@ var _path_i := 0
 var _repath := 0.0
 var _direct := true
 var _direct_t := 0.0
+var _foley_near := false         # close enough to the hero for footsteps (refreshed with the LOD)
+var _foot_ph := -1.0             # phase of the run cycle last frame (foot contacts at 0 and 0.5)
+var _foot_anim := ""             # ... and which cycle it was
 
 
 func _ready() -> void:
@@ -206,6 +211,8 @@ func _physics_process(delta: float) -> void:
 			_tick(delta)
 		_update_state(delta)
 		_update_attack()
+		if _foley_near:
+			_foot_tick()
 	_move(delta)
 	_update_lean(delta)
 	if model and ground_y < 0.5:   # climb the Ministry steps (they have no collision of their own)
@@ -246,6 +253,8 @@ func _tick(_delta: float) -> void:
 func _update_lod() -> void:
 	if Game.player == null or not is_instance_valid(Game.player) or self == Game.player:
 		return
+	_foley_near = not crowd and global_position.distance_squared_to(Game.player.global_position) \
+			< FOLEY_RANGE * FOLEY_RANGE
 	var c := Game.crowd_lod()
 	if c != null and c.can_batch(self):
 		if c.far(global_position) and _crowd_ready():
@@ -538,12 +547,13 @@ func _knockdown(dir: Vector3, force: float) -> void:
 	down_duration = anim_length("knockdown") + 0.6
 	knock = dir * force
 	play("knockdown", 0.06, 1.0, true)
+	_body_sfx(0.32)
 
 
 func _on_land(impact: float) -> void:
 	Fx.dust(global_position, 0.8)
-	if impact < -8.0:
-		Sfx.play("footstep", global_position, -2.0, 0.7)
+	if impact < -3.0:
+		_body_sfx(0.0, clampf((-impact - 8.0) * 0.4, -4.0, 2.0))
 	if dead:
 		return
 	state = State.DOWN
@@ -568,6 +578,7 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 		pass
 	else:
 		play("death", 0.08, 1.0, true)
+		_body_sfx(0.5)
 	state = State.DEAD
 	state_time = 0.0
 	_on_death(h)
@@ -597,6 +608,54 @@ func heal(amount: float) -> void:
 	if dead:
 		return
 	hp = minf(max_hp, hp + amount)
+
+
+# --- foley ---------------------------------------------------------------------------------------------
+
+## Footsteps from the locomotion cycle itself: the generated run and walk cycles plant the left foot at
+## the start of the loop and the right one half-way (see tools/gen_characters.py), so a step sounds when
+## the playback crosses phase 0 or 0.5 - in time with the feet at any playback speed.
+func _foot_tick() -> void:
+	if state != State.MOVE or anim == null or not anim.is_playing() or position.y > ground_y + 0.05:
+		_foot_ph = -1.0
+		return
+	var n := anim.current_animation
+	var length := anim.current_animation_length
+	if n != _foot_anim or length <= 0.0 or not Game.anim_meta(model_name, n).has("ground_speed"):
+		_foot_anim = n   # a new cycle (it starts anywhere in its loop): wait for its next foot contact
+		_foot_ph = -1.0
+		return
+	var ph := fposmod(anim.current_animation_position / length, 1.0)
+	if _foot_ph >= 0.0:
+		var d := ph - _foot_ph
+		if d < -0.5:
+			d += 1.0   # wrapped round the end of the loop
+		# only a plain step forward through the cycle counts (not a jump back or a seek)
+		if d > 0.0 and d < 0.35 and (_foot_ph + d >= 1.0 or (_foot_ph < 0.5 and _foot_ph + d >= 0.5)):
+			_footstep()
+	_foot_ph = ph
+
+
+## One footstep. Override for a different gait (paws) or volume.
+func _footstep() -> void:
+	Sfx.footstep(self, armored, false, -2.0)
+
+
+## The body hits the ground (now, or `delay` seconds into a fall).
+func _body_sfx(delay: float = 0.0, vol_db: float = 0.0) -> void:
+	var ev := _body_event()
+	if ev != "":
+		Sfx.later(delay, ev, global_position + Vector3(0, 0.3, 0), vol_db, 1.0, self == Game.player)
+
+
+## Which bodyfall event: soldiers carry kit that rattles ("" = none: barrels, vehicles). Override.
+func _body_event() -> String:
+	return "bodyfall_gear"
+
+
+## What a blow stopped by this unit's guard sounds like (see Combat.melee). Override.
+func block_event() -> String:
+	return "parry"
 
 
 # --- hit flash --------------------------------------------------------------------------------

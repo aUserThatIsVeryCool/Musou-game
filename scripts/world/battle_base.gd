@@ -64,6 +64,7 @@ func _ready() -> void:
 	Game.reset()
 	Game.battle = self
 	Game.in_battle = true
+	Sfx.warm()
 	var si := Campaign.index_of(stage_key())
 	if si >= 0:
 		Campaign.current = si
@@ -179,9 +180,12 @@ func _setup_stage() -> void:
 	pass
 
 
+## The stage's ambience and acoustics (Sfx.set_space). The Battle of Kaldor: open streets, a short slap
+## off the facades, wind through the streets and the fighting elsewhere in the city.
 func _ambience() -> void:
 	Sfx.play_ambience("ambience_battle", -14.0)
-	Sfx.set_loop("city_night_loop", -22.0, 3.0)
+	Sfx.set_space("street", "plaza", [{"rect": Rect2(-60, -110, 120, 54)}, {"rect": Rect2(-28, -6, 56, 34)}],
+			{"city_night_loop": -22.0, "wind_city_loop": -25.0, "battle_distant_loop": -27.0})
 
 
 ## Called when the intro cut-scene is over (or skipped).
@@ -823,6 +827,13 @@ func _march_columns() -> void:
 
 ## The column has arrived: its soldiers charge the hero (or keep fighting whoever they met).
 func _release_column(c: Dictionary) -> void:
+	var lead: Node3D = null
+	for e in c.units:
+		if is_instance_valid(e) and not e.dead:
+			lead = e
+			break
+	if lead != null and not ended:
+		Sfx.event("enemy_charge", lead.global_position + Vector3(0, 1.6, 0), 2.0)
 	for e in c.units:
 		if not is_instance_valid(e) or e.dead:
 			continue
@@ -853,6 +864,8 @@ func stage_won(headline: String, radio_line: String = "") -> void:
 	won = true
 	_set_objective()
 	Engine.time_scale = 0.3
+	Sfx.slow_motion(0.3, 1.6)
+	Sfx.duck(-8.0, 1.2, 1.0)
 	Game.say(headline, Game.COL_GOLD)
 	Sfx.stop_music(2.0)
 	hud.letterbox(true, 0.4)
@@ -890,6 +903,7 @@ func _on_player_died(_u: Unit) -> void:
 	ended = true
 	_set_objective()
 	Engine.time_scale = 0.35
+	Sfx.slow_motion(0.35, 1.2)
 	Game.say("%s has fallen..." % player.display_name, Game.COL_BAD)
 	Sfx.stop_music(1.5)
 	await get_tree().create_timer(1.2, true, false, true).timeout
@@ -907,3 +921,4 @@ func _exit_tree() -> void:
 	Game.in_battle = false
 	Sfx.stop_ambience()
 	Sfx.stop_loops(1.0)
+	Sfx.clear_space()

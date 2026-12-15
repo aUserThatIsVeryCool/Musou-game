@@ -521,7 +521,7 @@ func _stage_chosen(i: int) -> void:
 	if not Campaign.is_unlocked(i):
 		return
 	_stage_i = i
-	Sfx.play("ui_confirm", null, -6.0, 1.0, 0.0)
+	Sfx.event("ui_confirm")
 	_show_select()
 
 

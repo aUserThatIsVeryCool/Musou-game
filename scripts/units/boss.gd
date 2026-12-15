@@ -55,6 +55,9 @@ func setup_boss(id: String) -> Boss:
 	if boss_id != "vorn":
 		radius = 0.65
 		weight = 6.0
+	# Vorn's mace and Brask's hammer are blunt and they wear plate; Marr swings a baton, Kreutz a sabre
+	weapon = {"vorn": "mace", "brask": "mace", "marr": "baton", "kreutz": "saber"}[boss_id]
+	armored = boss_id == "vorn" or boss_id == "brask"
 	phase_changed.connect(_enter_phase)
 	return self
 
@@ -130,8 +133,7 @@ func _drop_shield() -> void:
 	var at := global_position + Vector3(0, 1.0, 0) - forward().cross(Vector3.UP) * 1.2
 	Fx.dust(at, 1.4)
 	Fx.hit_spark(at, Color(1.0, 0.8, 0.5), true)
-	Sfx.play("clang", at, 2.0, 0.6, 0.0)
-	Sfx.play("hit_heavy", at, -2.0, 0.6, 0.0)
+	Sfx.event("guard_break", at, 3.0, 0.7, true)
 	Game.shake(0.4)
 
 
@@ -229,6 +231,7 @@ func _start_rush(to: Vector3) -> void:
 	unblockable = true
 	warn_danger(0.5)
 	Sfx.play("battle_cry", global_position, 2.0, 0.6, 0.0)
+	Sfx.duck(-4.0, 1.2, 0.8)
 	Game.say("Brask charges!", Game.COL_BAD)
 
 
@@ -383,7 +386,8 @@ func _rush_control(delta: float) -> void:
 				"source": self, "guard_break": true, "unblockable": true}) > 0:
 			hit = true
 	if hit:
-		Sfx.play("hit_heavy", global_position + Vector3(0, 1, 0), 0.0, 0.8)
+		Sfx.event("hit_blunt_heavy", global_position + Vector3(0, 1, 0), 2.0, 0.8, true)
+		Sfx.event("hit_finisher", global_position + Vector3(0, 1, 0), -2.0, 0.85, true)
 		Game.shake(0.4)
 	# running into a wall: he crashes and is left dazed - the moment to strike
 	var ahead := global_position + _rush_dir * 1.6
@@ -392,6 +396,7 @@ func _rush_control(delta: float) -> void:
 		extra_vel = Vector3.ZERO
 		Fx.dust(ahead, 1.6)
 		Sfx.play("clang", ahead, 4.0, 0.5, 0.0)
+		Sfx.event("ground_slam", ahead, 0.0, 0.8, true)
 		Game.shake(0.6)
 		Game.say("Brask crashes into the wall - strike now!", Game.COL_GOOD)
 		_stagger(-_rush_dir, 2.0, 2.2)
@@ -446,9 +451,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 	var landed := Combat.melee(self, p)
 	if unblockable:
 		_near_miss(float(p.get("radius", 3.0)) + float(p.get("offset", 0.0)))
-	Sfx.play("swing_heavy", global_position + Vector3(0, 1.2, 0), -4.0)
-	if landed > 0:
-		Sfx.play("hit_heavy", global_position + forward() + Vector3(0, 1, 0), -3.0)
+	weapon_sfx(String(p.get("kind", "light")) != "light" or boss_id != "kreutz", landed)
 
 
 func _on_attack_end(n: String) -> void:
@@ -476,7 +479,7 @@ func _pistol() -> void:
 	get_parent().add_child(b)
 	b.launch(muzzle, (aim - muzzle).normalized() * 48.0)
 	Fx.muzzle_flash(muzzle)
-	Sfx.play("gunshot", muzzle, -1.0, 1.2, 0.08, 0.04)
+	Sfx.event("gunshot", muzzle, 2.0, 1.15)
 
 
 func _throw_special() -> void:
@@ -504,23 +507,28 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 		if _shield_hp <= 0.0:
 			_shield_hp = 260.0
 			_stagger(dir, 2.0, 1.8)
-			Sfx.play("clang", global_position + Vector3(0, 1.4, 0), 2.0, 0.6, 0.0)
+			Sfx.event("guard_break", global_position + Vector3(0, 1.4, 0), 3.0, 0.7, true)
 			Game.say("Brask's guard is broken!", Game.COL_GOOD)
 			return true
 		play("guard" if has_anim("guard") else "hit", 0.05, 1.0, true)
 		Fx.hit_spark(global_position + Vector3(0, 1.4, 0) + forward() * 0.8, Color(1.0, 0.8, 0.5), false)
-		Sfx.play("clang", global_position + Vector3(0, 1.4, 0), -4.0, 0.8)
+		Sfx.event("hit_shield", global_position + Vector3(0, 1.4, 0), 2.0, 0.85, true)
 		return true
 	if boss_id == "kreutz" and boss_phase == 0 and state in [State.IDLE, State.MOVE] and \
 			String(h.get("kind", "light")) == "light" and randf() < 0.35:
 		# parry - and a riposte right after
 		play("guard" if has_anim("guard") else "hit", 0.05, 1.0, true)
 		Fx.hit_spark(global_position + Vector3(0, 1.4, 0) + forward() * 0.7, Color(1.0, 0.95, 0.8), false)
-		Sfx.play("clang", global_position + Vector3(0, 1.4, 0), -2.0, 1.3)
+		Sfx.event("parry", global_position + Vector3(0, 1.4, 0), 2.0, 1.0, true)
 		cooldown = 0.0
 		_parry_t = 0.4
 		return true
 	return false
+
+
+## The bosses' guards make their own sound (see _try_block).
+func block_event() -> String:
+	return ""
 
 
 func _react(k: String, dir: Vector3, h: Dictionary) -> void:

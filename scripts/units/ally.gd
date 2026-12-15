@@ -231,13 +231,16 @@ func _on_attack_hit(_n: String, _i: int) -> void:
 		var hit := Combat.melee(self, {"radius": 2.4, "arc": 70, "offset": 0.7, "damage": damage * 0.5,
 			"kind": "heavy", "force": 4.5, "guard_break": true, "spark": Color(1.0, 0.85, 0.5)})
 		if hit > 0:
-			Sfx.play("clang", global_position + forward() + Vector3(0, 1.1, 0), -4.0, 0.85)
+			Sfx.event("hit_shield", global_position + forward() + Vector3(0, 1.1, 0), -2.0, 0.9)
 		return
 	var landed := Combat.melee(self, {"radius": 2.5, "arc": 100, "offset": 0.8, "damage": damage,
 		"kind": "light", "force": 2.5, "spark": Color(0.6, 0.8, 1.0)})
-	Sfx.play("swing", global_position + Vector3(0, 1.2, 0), -10.0)
+	Sfx.event("swing_blade", global_position + Vector3(0, 1.2, 0), -5.0, 0.92)
 	if landed > 0:
-		Sfx.play("hit", global_position + forward() + Vector3(0, 1, 0), -8.0)
+		var at := global_position + forward() + Vector3(0, 1, 0)
+		Sfx.event("hit_blunt" if randf() < 0.5 else "hit_blade", at, -5.0)
+		if Combat.last_armored > 0:
+			Sfx.event("hit_armor", at, -6.0)
 
 
 func _on_death(_h: Dictionary) -> void:

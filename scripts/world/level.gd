@@ -160,6 +160,10 @@ var _scenes: Dictionary = {}
 var _footprints: Array = []   # [Rect2] of placed buildings
 var _gate_cells: Array[Vector2i] = []
 var _tex: Dictionary = {}
+## Ground under foot, for footsteps: [Rect2, height, surface] (the highest patch at a point wins).
+var _surfaces: Array = []
+## A stage can make one kind of ground sound like another (e.g. the foundry's cinder-covered concrete).
+var surface_remap: Dictionary = {}
 
 
 func build() -> void:
@@ -535,6 +539,23 @@ func add_lamp(pos: Vector3, rot: float, lit: bool) -> void:
 		lamp_lights.append(l)
 
 
+## Marks what the ground in `rect` is made of (footsteps: see SoundEvents.SURFACES), without drawing it.
+func surface(rect: Rect2, kind: String, y: float = 0.1) -> void:
+	_surfaces.append([rect, y, kind])
+
+
+## The ground at a point: "cobblestone", "gravel", "metal" ... (the top-most patch).
+func surface_at(p: Vector3) -> String:
+	var best := ""
+	var by := -INF
+	var q := Vector2(p.x, p.z)
+	for s in _surfaces:
+		if float(s[1]) > by and (s[0] as Rect2).has_point(q):
+			by = float(s[1])
+			best = s[2]
+	return String(surface_remap.get(best, best))
+
+
 ## Ground plane helper for the stages (public wrapper).
 func ground(rect: Rect2, y: float, texture: String, tile: float, tint := Color.WHITE) -> void:
 	_ground_plane(rect, y, texture, tile, tint)
@@ -663,6 +684,7 @@ func is_open(p: Vector3) -> bool:
 # --- ground ---------------------------------------------------------------------------------------------
 
 func _ground_plane(rect: Rect2, y: float, texture: String, tile: float, tint := Color.WHITE) -> void:
+	surface(rect, texture, y)
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = rect.size
@@ -946,6 +968,7 @@ func _rail_yard() -> void:
 		while z < -34.0:
 			place("rail_track", Vector3(x, 0, z + 6.0), 90.0, false)
 			z += 12.0
+		surface(Rect2(x - 1.0, -112.0, 2.0, 78.0), "metal")
 	for w in [[0, -100.0], [0, -86.0], [0, -58.0], [2, -96.0], [2, -72.0], [2, -48.0], [0, -44.0]]:
 		place("rail_wagon", Vector3(RAIL_X[w[0]], 0, w[1]), 90.0)
 	add_building("factory_hall", Vector3(-116, 0, -101), 180.0)    # locomotive shed
@@ -1292,6 +1315,7 @@ func topple_statue() -> void:
 		Fx.dust(STATUE_POS + Vector3(0, 0, 9), 4.0)
 		Fx.shockwave(STATUE_POS + Vector3(0, 0, 9), 10.0, Color(0.9, 0.8, 0.6), 0.8)
 		Sfx.play("explosion", STATUE_POS, 4.0, 0.6)
+		Sfx.later(0.2, "debris", STATUE_POS + Vector3(0, 0, 9), 3.0)
 		Game.shake(1.0))
 	Sfx.play("clang", STATUE_POS, 2.0, 0.5, 0.0)
 

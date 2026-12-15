@@ -107,9 +107,13 @@ func _burning_spots() -> Array:
 	return [Vector3(-50, 0, -28)]
 
 
+## Open boulevards; the plaza before the broadcasting house and the Old Arcades are enclosed and hum.
 func _ambience() -> void:
 	Sfx.play_ambience("ambience_battle", -14.0)
-	Sfx.set_loop("city_night_loop", -20.0, 3.0)
+	Sfx.set_space("street", "broadcast", [
+		{"rect": RadioLevel.R_OPEN[1], "loops": {"radio_hall_loop": -21.0, "wind_city_loop": -30.0}},   # radio plaza
+		{"rect": RadioLevel.R_OPEN[13], "send": 0.34, "loops": {"wind_city_loop": -32.0}},              # the arcades
+	], {"city_night_loop": -20.0, "wind_city_loop": -24.0, "battle_distant_loop": -29.0})
 
 
 func _setup_stage() -> void:

@@ -127,13 +127,14 @@ func play() -> void:
 	_page.position = home + Vector2(0, 60)
 	tw.tween_property(_page, "modulate:a", 1.0, 0.5)
 	tw.tween_property(_page, "position", home, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	Sfx.event("ui_open")
 	var delay := 0.8
 	for gl in _reveal:
 		(gl as CanvasItem).modulate.a = 0.0
 		var t2: Tween = (gl as Node).create_tween().set_ignore_time_scale(true)
 		t2.tween_interval(delay)
 		t2.tween_property(gl, "modulate:a", 1.0, 0.15)
-		t2.tween_callback(func(): Sfx.play("hit", null, -10.0, 1.3, 0.05))
+		t2.tween_callback(func(): Sfx.event("ui_type"))
 		delay += 0.3
 	if _rank_stamp:
 		_rank_stamp.slam(delay + 0.3, -1.0)

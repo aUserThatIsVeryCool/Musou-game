@@ -12,7 +12,8 @@ const TOUCH_NAMES := ["Auto", "On", "Off"]
 const CROWD_NAMES := ["Low", "Medium", "High"]
 
 var music_volume := 0.8      # 0..1
-var sfx_volume := 0.9        # 0..1
+var sfx_volume := 0.9        # 0..1 (every sound but the music)
+var voice_volume := 1.0      # 0..1 (voices, within the effects)
 var mouse_sensitivity := 1.0 # multiplier, 0.2..3.0
 var invert_y := false
 var quality := 2             # 0 low, 1 medium, 2 high
@@ -32,6 +33,7 @@ var tips_persist := true      # the automated test leaves the saved counts alone
 
 var _bus_music := -1
 var _bus_sfx := -1
+var _bus_voice := -1
 
 
 func _ready() -> void:
@@ -41,15 +43,12 @@ func _ready() -> void:
 	apply()
 
 
+## The mixer (see AudioBuses): Music and SFX under Master, Combat / Voice / World / UI and the reverbs under SFX.
 func _setup_buses() -> void:
-	for n in ["Music", "SFX"]:
-		if AudioServer.get_bus_index(n) == -1:
-			AudioServer.add_bus()
-			var i := AudioServer.bus_count - 1
-			AudioServer.set_bus_name(i, n)
-			AudioServer.set_bus_send(i, "Master")
+	AudioBuses.setup()
 	_bus_music = AudioServer.get_bus_index("Music")
 	_bus_sfx = AudioServer.get_bus_index("SFX")
+	_bus_voice = AudioServer.get_bus_index("Voice")
 
 
 func load_settings() -> void:
@@ -58,6 +57,7 @@ func load_settings() -> void:
 		return
 	music_volume = clampf(float(cf.get_value("audio", "music", music_volume)), 0.0, 1.0)
 	sfx_volume = clampf(float(cf.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
+	voice_volume = clampf(float(cf.get_value("audio", "voice", voice_volume)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cf.get_value("input", "mouse_sensitivity", mouse_sensitivity)), 0.2, 3.0)
 	invert_y = bool(cf.get_value("input", "invert_y", invert_y))
 	quality = clampi(int(cf.get_value("video", "quality", quality)), 0, 2)
@@ -78,6 +78,7 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("audio", "music", music_volume)
 	cf.set_value("audio", "sfx", sfx_volume)
+	cf.set_value("audio", "voice", voice_volume)
 	cf.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cf.set_value("input", "invert_y", invert_y)
 	cf.set_value("video", "quality", quality)
@@ -134,7 +135,7 @@ func apply() -> void:
 
 
 func _apply_audio() -> void:
-	for pair in [[_bus_music, music_volume], [_bus_sfx, sfx_volume]]:
+	for pair in [[_bus_music, music_volume], [_bus_sfx, sfx_volume], [_bus_voice, voice_volume]]:
 		var bus: int = pair[0]
 		var v: float = pair[1]
 		if bus < 0:

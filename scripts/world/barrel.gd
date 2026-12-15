@@ -11,6 +11,7 @@ func _init() -> void:
 	max_hp = 1.0
 	radius = 0.42
 	weight = 60.0
+	armored = true   # a steel drum: blows ring on it
 
 
 func _ready() -> void:
@@ -49,3 +50,7 @@ func explode() -> void:
 
 func _fade_out() -> void:
 	pass
+
+
+func _body_event() -> String:
+	return ""

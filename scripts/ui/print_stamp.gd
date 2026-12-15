@@ -71,7 +71,7 @@ func slam(delay := 0.0, hold := 1.6) -> void:
 	var tw := create_tween().set_ignore_time_scale(true)
 	if delay > 0.0:
 		tw.tween_interval(delay)
-	tw.tween_callback(func(): Sfx.play("hit_heavy", null, -6.0, 0.75, 0.05))
+	tw.tween_callback(func(): Sfx.event("ui_stamp"))
 	tw.tween_property(self, "modulate:a", 1.0, 0.1)
 	tw.parallel().tween_property(self, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(self, "scale", Vector2(1.04, 1.04), 0.06)

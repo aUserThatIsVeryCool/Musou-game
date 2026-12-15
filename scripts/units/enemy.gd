@@ -23,6 +23,7 @@ var damage := 20.0
 var has_token := false
 var cooldown := 0.0
 var attack_set: Array = ["attack"]
+var weapon := "rifle"            # its sounds: SoundEvents.WEAPONS
 var drop_chance := 0.05
 var outpost: Node
 var perch_tower: Node3D = null   # the watchtower a sniper stands on
@@ -99,6 +100,8 @@ func configure(k: int) -> Enemy:
 			damage = 20.0
 			weight = 1.8
 			drop_chance = 0.1
+			weapon = "shield"
+			armored = true
 		Kind.OFFICER:
 			model_name = "officer"
 			max_hp = 1000.0 * Game.difficulty
@@ -109,6 +112,7 @@ func configure(k: int) -> Enemy:
 			aggro_range = 24.0
 			attack_set = ["attack", "attack2"]
 			drop_chance = 1.0
+			weapon = "saber"
 		Kind.BOSS:
 			model_name = "general"
 			max_hp = 9000.0 * Game.difficulty
@@ -122,6 +126,8 @@ func configure(k: int) -> Enemy:
 			leash = 200.0
 			attack_set = ["attack", "attack2", "attack3"]
 			drop_chance = 0.0
+			weapon = "mace"
+			armored = true
 		Kind.FLAMER:
 			model_name = "flamer"
 			max_hp = 130.0
@@ -149,6 +155,7 @@ func configure(k: int) -> Enemy:
 			radius = 0.4
 			aggro_range = 24.0
 			drop_chance = 0.02
+			weapon = "bite"
 		Kind.RIOT:
 			model_name = _model_or("riot_police", "shield_trooper")
 			max_hp = 110.0
@@ -159,6 +166,8 @@ func configure(k: int) -> Enemy:
 			attack_set = ["attack", "attack2"]
 			drop_chance = 0.12
 			_gas_cd = randf_range(3.0, 8.0)
+			weapon = "baton"
+			armored = true
 		Kind.DUELIST:
 			model_name = _model_or("duelist", "officer")
 			max_hp = 1500.0 * Game.difficulty
@@ -169,6 +178,7 @@ func configure(k: int) -> Enemy:
 			aggro_range = 24.0
 			attack_set = ["attack", "attack2"]
 			drop_chance = 1.0
+			weapon = "saber"
 	damage *= Game.difficulty
 	return self
 
@@ -408,6 +418,9 @@ func alert() -> void:
 	if kind == Kind.DOG and not _barked:
 		_barked = true
 		Sfx.play("dog_bark", global_position + Vector3(0, 0.8, 0), -2.0, randf_range(0.9, 1.1), 0.1, 0.4)
+	elif kind != Kind.DOG:
+		Sfx.event("enemy_alert", global_position + Vector3(0, 1.6, 0), 2.0 if kind == Kind.OFFICER else 0.0,
+				0.9 if kind == Kind.BOSS else 1.0)
 	var r := 12.0
 	if kind == Kind.OFFICER:
 		# an officer blows a whistle and calls the whole street
@@ -487,6 +500,7 @@ func _look_around() -> void:
 			_brace = false
 			_surge_t = randf_range(0.9, 1.4)
 			_count("surge")
+			Sfx.event("enemy_charge", global_position + Vector3(0, 1.6, 0))
 			cooldown = minf(cooldown, 0.35)
 			if state in [State.IDLE, State.MOVE]:
 				extra_vel += flat_to(p.global_position).normalized() * 3.5
@@ -566,6 +580,7 @@ func _officer_orders() -> void:
 		u.fear *= 0.4
 		u._fear_act = 0
 	Sfx.play("whistle", global_position + Vector3(0, 1.6, 0), -8.0, randf_range(0.95, 1.1), 0.0)
+	Sfx.later(0.35, "enemy_alert", global_position + Vector3(0, 1.6, 0), 3.0, 0.92)
 	bark(["Hold the line!", "Stand your ground!", "Back in line, cowards!"].pick_random())
 
 
@@ -971,9 +986,34 @@ func _on_attack_hit(n: String, _i: int) -> void:
 	var landed := Combat.melee(self, p)
 	if unblockable:
 		_near_miss(float(p.get("radius", 3.0)) + float(p.get("offset", 0.0)))
-	Sfx.play("swing_heavy" if kind == Kind.BOSS else "swing", global_position + Vector3(0, 1.2, 0), -6.0)
-	if landed > 0:
-		Sfx.play("hit_heavy" if kind == Kind.BOSS else "hit", global_position + forward() + Vector3(0, 1, 0), -4.0)
+	weapon_sfx(String(p.get("kind", "light")) != "light" or kind == Kind.BOSS, landed)
+
+
+## The swing of this soldier's weapon (SoundEvents.WEAPONS) and, if it landed, the hit. A blow that
+## lands on the hero is the hero's own sound: it is never lost in the crowd.
+func weapon_sfx(heavy: bool, landed: int) -> void:
+	var w: Dictionary = SoundEvents.WEAPONS.get(weapon, SoundEvents.WEAPONS.rifle)
+	var big := kind == Kind.BOSS
+	var vol := 0.0 if big else -3.0
+	var pitch := 0.88 if big else 1.0
+	if String(w.swing) != "":
+		Sfx.event(_heavy_event(String(w.swing), heavy), global_position + Vector3(0, 1.2, 0), vol, pitch)
+	if landed <= 0:
+		return
+	var at := global_position + forward() + Vector3(0, 1.0, 0)
+	var own := Combat.last_hit_player
+	var h = w.hit
+	if h is Array:
+		h = (h as Array).pick_random()
+	Sfx.event(_heavy_event(String(h), heavy), at, vol + (2.0 if own else 0.0), pitch, own)
+	if Combat.last_armored > 0:
+		Sfx.event("hit_armor", at, -2.0, 1.0, own)
+	if big and heavy:
+		Sfx.event("hit_finisher", at, -4.0, 0.9, own)
+
+
+static func _heavy_event(base: String, heavy: bool) -> String:
+	return base + "_heavy" if heavy and SoundEvents.EVENTS.has(base + "_heavy") else base
 
 
 func _fire() -> void:
@@ -989,7 +1029,7 @@ func _fire() -> void:
 	get_parent().add_child(b)
 	b.launch(muzzle, (aim - muzzle).normalized() * 42.0)
 	Fx.muzzle_flash(muzzle)
-	Sfx.play("gunshot", muzzle, -3.0, 1.0, 0.1, 0.06)
+	Sfx.event("gunshot", muzzle)
 
 
 func _on_attack_end(_n: String) -> void:
@@ -1046,8 +1086,7 @@ func _guard_broken(dir: Vector3) -> void:
 	_stagger(dir, 3.0, 1.5)
 	var at := global_position + Vector3(0, 1.2, 0) + forward() * 0.4
 	Fx.hit_spark(at, Color(1.0, 0.85, 0.5), true)
-	Sfx.play("clang", at, 0.0, 0.8)
-	Sfx.play("hit_heavy", at, -6.0)
+	Sfx.event("guard_break", at, 0.0, 1.0, true)
 
 
 func _react(k: String, dir: Vector3, h: Dictionary) -> void:
@@ -1096,8 +1135,9 @@ func _on_damaged(h: Dictionary) -> void:
 	if h.get("source") is Unit and h.get("source") != target and kind != Kind.BOSS and randf() < 0.5:
 		_release()
 		target = h.get("source")
-	if randf() < 0.3:
-		Sfx.play("pain", global_position + Vector3(0, 1.5, 0), -8.0, 1.0 if kind != Kind.BOSS else 0.7, 0.12, 0.1)
+	if randf() < 0.3 and kind != Kind.DOG:
+		Sfx.event("pain", global_position + Vector3(0, 1.5, 0), 0.0 if kind != Kind.BOSS else 4.0,
+				1.0 if kind != Kind.BOSS else 0.72)
 	if kind == Kind.BOSS:
 		var frac := hp / max_hp
 		var want := 0
@@ -1156,8 +1196,8 @@ func _on_death(h: Dictionary) -> void:
 	if kind == Kind.DOG:
 		Sfx.play("dog_yelp", global_position + Vector3(0, 0.7, 0), -4.0, randf_range(0.9, 1.1), 0.1, 0.1)
 	else:
-		Sfx.play("death", global_position + Vector3(0, 1.4, 0), -5.0 if kind != Kind.BOSS else 2.0,
-				1.0 if kind != Kind.BOSS else 0.75, 0.1, 0.12)
+		Sfx.event("death", global_position + Vector3(0, 1.4, 0), 0.0 if kind != Kind.BOSS else 7.0,
+				1.0 if kind != Kind.BOSS else 0.75, kind == Kind.BOSS)
 	if kind == Kind.FLAMER:
 		_tank_explodes()
 	if randf() < drop_chance:
@@ -1258,6 +1298,20 @@ func crowd_dps() -> float:
 		Kind.DOG:
 			return damage / 2.6
 	return damage / 3.8
+
+
+func _footstep() -> void:
+	if kind != Kind.DOG:
+		Sfx.footstep(self, armored, false, 1.0 if kind == Kind.BOSS else -2.0)
+
+
+func _body_event() -> String:
+	return "bodyfall" if kind == Kind.DOG else "bodyfall_gear"
+
+
+## Shields bang, sabres ring (see Combat.melee).
+func block_event() -> String:
+	return "hit_shield" if kind == Kind.SHIELD or kind == Kind.RIOT else "parry"
 
 
 func _on_crowd_hurt(source: Unit) -> void:
