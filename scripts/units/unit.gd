@@ -315,8 +315,14 @@ func _move(delta: float) -> void:
 	velocity = Vector3(hv.x, vy, hv.z)
 	if velocity.length_squared() > 1e-6:
 		move_and_slide()
-	# came down on the ground, or on something standing on it (sandbags, a crate, a car roof)
-	var on_thing := vy < 0.0 and position.y > ground_y + 0.02 and is_on_floor()
+	# came down on the ground, or on something standing on it (sandbags, a crate, a tower platform).
+	# Floating motion never reports a floor, so look for a collision that faces up.
+	var on_thing := false
+	if vy < 0.0 and position.y > ground_y + 0.02:
+		for i in get_slide_collision_count():
+			if get_slide_collision(i).get_normal().y > 0.6:
+				on_thing = true
+				break
 	if position.y <= ground_y or on_thing:
 		if not on_thing:
 			position.y = ground_y
