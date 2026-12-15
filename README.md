@@ -634,6 +634,12 @@ fonts in `assets/fonts/`):
 - "Male Yell Ha" by jorickhoofd (CC-BY 4.0), https://freesound.org/people/jorickhoofd/sounds/179327/
 - "HAH! 01.wav" by sandyrb (CC-BY 4.0), https://freesound.org/people/sandyrb/sounds/85896/
 - "Distant WW2 Gunfire Kent.wav" by Cheeseheadburger (CC-BY 4.0), https://freesound.org/people/Cheeseheadburger/sounds/170478/
+- "Stab, Metal Knife in Lettuce, B / C / D / E.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org (CC-BY 4.0), https://freesound.org/people/InspectorJ/sounds/413493/ and the neighbouring pages 413494, 413495 and 413497
+- "Smashing head on wall" by pfranzen (CC-BY 4.0), https://freesound.org/people/pfranzen/sounds/377157/
+- "Melon Stab" by d.n.audio.uk (CC-BY 4.0), https://freesound.org/people/d.n.audio.uk/sounds/461048/
+- "Golpe_hueso.wav" by Eirikr (CC-BY 3.0), https://freesound.org/people/Eirikr/sounds/188753/
+- "splats.wav" by FreqMan (CC-BY 4.0), https://freesound.org/people/FreqMan/sounds/42962/
+- "Liquid splatter on floor 1" and "Liquid splatter on floor 3" by JakLocke (CC-BY 4.0), https://freesound.org/people/JakLocke/sounds/261302/ and https://freesound.org/people/JakLocke/sounds/261300/
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
@@ -646,7 +652,9 @@ Rudmer_Rotteveel, martian, MrFossy, ale-batec, slamaxu, craigsmith, Evan Cruder,
 SpaceJoe, BenjaminNelan, bmacphail, brandondelehoy, courtneyeck, Daphne_in_Wonderland, Department64,
 EricsSoundschmiede, eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays, JesterWhoo, jmdh, kermite607,
 kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick, saturdaysoundguy,
-SoundDesignForYou, speedygonzo, sturmankin, thebondman and trijohnstone from https://freesound.org and
+SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijohnstone, FlaxGod, gmsmith1918, GreatNate98,
+greenlinker, lolamadeus, MaddieCooper, minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow,
+sound_and_fury, Valerie-Vivegnis and Vinni_R from https://freesound.org and
 https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition.
 
 **Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by
