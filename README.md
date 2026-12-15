@@ -210,6 +210,17 @@ and no sniper is posted there again.
 - **Sound:** the music shifts between a calm theme, combat music, boss music and a dawn theme for the
   ending. The loudspeakers blare propaganda until their district is free, the crowd's chants swell with
   morale, flamethrowers roar, the armored car's engine growls and sniper bullets crack past your head.
+- **Sound design:** every weapon sounds like itself: the glaive's long whoosh and cut, the hammer's heavy
+  swing and blunt crunch, the machetes' quick slashes, sabres, batons, rifle butts and dog bites. Plate
+  armour rings, riot shields boom, parries clang, finishers land with a heavy thump and one blow felling a
+  crowd adds tumbling bodies. Mara and Vesna have a woman's voice and Tomas a man's (efforts, hurt, battle
+  cry and knockout), soldiers shout alerts and charges, and gunfire far away sounds far away. Footsteps follow the run cycle and the ground under
+  foot (stone, dirt, metal, cinders), armoured soldiers clank, and bodies hit the ground with rattling kit.
+- **Acoustics and mix:** every stage has its own acoustics (the slap of Kaldor's facades, the prison's
+  stone walls, the foundry's ringing yards, the radio station's arcades) and ambience layers that follow
+  you from zone to zone. Fury, boss entrances, radio lines and big explosions duck the music, slow motion
+  muffles the world, and a heartbeat sets in at low health. The nearest and loudest sounds win when a
+  fight gets busy (your own always do), and a limiter keeps the mix from clipping.
 
 ### Effects
 
@@ -390,7 +401,7 @@ hero are left out of the photos.
 
 ### Settings
 
-Main menu or pause menu: music and effects volume, mouse sensitivity, invert mouse Y, graphics quality
+Main menu or pause menu: music, effects and voice volume, mouse sensitivity, invert mouse Y, graphics quality
 (Low / Medium / High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
 numbers, controller vibration, touch controls (Auto / On / Off) and crowd detail (Low / Medium / High: how far
 out soldiers stay fully simulated, 26 / 34 / 46 m). Settings, the chosen fighter and the difficulty are
@@ -404,7 +415,11 @@ scenes/           main_menu.tscn, battle.tscn (stage 4), stage_foundry/prison/ra
 scripts/
   autoload/       game.gd (units, spatial queries, morale, input map), campaign.gd (stages, unlocks,
                   records), settings.gd (saved options,
-                  audio buses, graphics presets), sfx.gd (audio), fx.gd (particles, damage numbers)
+                  audio buses, graphics presets), sfx.gd (plays sounds: events, voice limits, ducking,
+                  acoustics, music and ambience), fx.gd (particles, damage numbers)
+  audio/          audio_buses.gd (the mixer: Combat / Voice / World / UI buses, reverbs, compressor,
+                  limiter), sound_events.gd (the sound design as data: events, layers, voice limits,
+                  weapons and voices per fighter, ground surfaces, stage acoustics)
   units/          unit.gd (base), player.gd (the three fighters, lock-on, sub-weapons), enemy.gd (grunt /
                   rifle / shield / officer / flamethrower / sniper / dog / riot police / duelist),
                   boss.gd (the four bosses and their phases), armored_car.gd, ally.gd, prisoner.gd,

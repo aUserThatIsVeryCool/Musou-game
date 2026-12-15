@@ -185,7 +185,7 @@ func _setup_stage() -> void:
 func _ambience() -> void:
 	Sfx.play_ambience("ambience_battle", -14.0)
 	Sfx.set_space("street", "plaza", [{"rect": Rect2(-60, -110, 120, 54)}, {"rect": Rect2(-28, -6, 56, 34)}],
-			{"city_night_loop": -22.0, "wind_city_loop": -25.0, "battle_distant_loop": -27.0})
+			{"city_night_loop": -22.0, "wind_city_loop": -20.0, "battle_distant_loop": -22.0})
 
 
 ## Called when the intro cut-scene is over (or skipped).

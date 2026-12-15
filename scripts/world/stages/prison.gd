@@ -92,15 +92,15 @@ func _burning_spots() -> Array:
 ## wetter still, and wettest in the gateways through the walls.
 func _ambience() -> void:
 	Sfx.play_ambience("ambience_battle", -18.0)
-	var inside := {"prison_interior_loop": -20.0, "prison_night_loop": -17.0, "battle_distant_loop": -34.0}
-	var gate := {"prison_interior_loop": -15.0, "prison_night_loop": -19.0, "battle_distant_loop": -36.0}
+	var inside := {"prison_interior_loop": -15.0, "prison_night_loop": -17.0, "battle_distant_loop": -29.0}
+	var gate := {"prison_interior_loop": -10.0, "prison_night_loop": -19.0, "battle_distant_loop": -31.0}
 	Sfx.set_space("prison", "stone_room", [
 		{"rect": Rect2(-8, 22, 16, 16), "send": 0.45, "loops": gate},          # the main gateway
 		{"rect": Rect2(-8, -70, 16, 12), "send": 0.45, "loops": gate},         # the work gate
 		{"rect": Rect2(-PrisonLevel.WALL_X, PrisonLevel.WALL_N, PrisonLevel.WALL_X * 2.0,
 				PrisonLevel.WALL_S - PrisonLevel.WALL_N), "send": 0.2, "loops": inside},   # the courtyard
 		{"rect": PrisonLevel.YARD, "send": 0.2, "loops": inside},              # the exercise yard
-	], {"prison_night_loop": -14.0, "wind_city_loop": -27.0, "battle_distant_loop": -29.0})
+	], {"prison_night_loop": -14.0, "wind_city_loop": -22.0, "battle_distant_loop": -24.0})
 
 
 func radio_speaker() -> String:
