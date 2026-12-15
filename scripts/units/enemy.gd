@@ -13,6 +13,7 @@ signal phase_changed(enemy: Enemy, phase: int)
 
 enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS, FLAMER, SNIPER, DOG, RIOT, DUELIST }
 
+static var barks := true          # shouts over soldiers' heads (off while filming the trailer)
 var kind := Kind.GRUNT
 var target: Unit
 var home := Vector3.ZERO
@@ -587,7 +588,7 @@ func _officer_orders() -> void:
 ## A shouted line floating above the soldier's head: only near the hero, one at a time.
 func bark(text: String) -> void:
 	var p = Game.player
-	if p == null or not is_instance_valid(p) or global_position.distance_to(p.global_position) > 30.0:
+	if not barks or p == null or not is_instance_valid(p) or global_position.distance_to(p.global_position) > 30.0:
 		return
 	var now := Game.clock()
 	if now - _last_bark < 2.5:

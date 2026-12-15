@@ -12,7 +12,7 @@ extends Node
 const TAKES := {
 	"kaldor": {"stage": "kaldor", "hero": "mara", "intro": true},
 	"foundry": {"stage": "foundry", "hero": "tomas"},
-	"prison": {"stage": "prison", "hero": "vesna", "rain": true},
+	"prison": {"stage": "prison", "hero": "vesna"},
 	"radio": {"stage": "radio", "hero": "mara"},
 }
 const PATTERNS := {
@@ -65,6 +65,7 @@ func _ready() -> void:
 	Settings.weather = 1 if cfg.get("rain", false) else 0
 	Settings.damage_numbers = false
 	Settings.gore = 2                 # blood and gore: Full
+	Enemy.barks = false               # no shouts written over the soldiers' heads
 	Settings.quality = 2
 	Game.skip_cutscenes = not cfg.get("intro", false)
 	Campaign.current = maxi(0, Campaign.index_of(cfg.stage))
@@ -103,6 +104,8 @@ func _process(delta: float) -> void:
 	if battle == null or not is_instance_valid(battle) or battle.hud == null:
 		return
 	battle.hud.visible = false
+	if battle.player and is_instance_valid(battle.player) and battle.player.marker:
+		battle.player.marker.visible = false   # the ring under the hero's feet is a gameplay aid
 	for r in _release.duplicate():
 		r[1] -= 1
 		if r[1] <= 0:
@@ -312,6 +315,13 @@ func crowd(c: Vector3, n: int, mix: Array = GRUNTS, aggro := true) -> Array:
 	return battle._spawn_squad(c, n, mix, aggro)
 
 
+## Sends the rebels (not the named ones) away from a point, so they don't walk through a shot.
+func clear_allies(c: Vector3, r: float) -> void:
+	for u in Game.units_near(c, r, Game.TEAM_REBEL):
+		if u is Ally and not u.named:
+			retire(u)
+
+
 ## Clears the regime's soldiers (not bosses) around a point, so a shot starts from a clean stage.
 ## They are retired like the dead, not freed: the stage's own lists may still point at them.
 func clear(c: Vector3, r: float) -> void:
@@ -399,10 +409,11 @@ func _take_kaldor() -> void:
 	p = Vector3(0, 0, 40)
 	clear(Vector3(0, 0, 20), 40.0)
 	place_hero(p, Vector3(0, 0, -1))
+	clear_allies(p, 30.0)
 	for row in 4:
 		for col in 3:
-			crowd(Vector3(-9.0 + col * 9.0, 0, 22.0 - row * 9.0), 11, GRUNTS if (row + col) % 2 == 0 else MIXED)
-	await prerun(2.2)
+			crowd(Vector3(-9.0 + col * 9.0, 0, 12.0 - row * 9.0), 11, GRUNTS if (row + col) % 2 == 0 else MIXED)
+	await prerun(0.3)
 	await film("army", 4.6, dolly(p + Vector3(2.2, 0.5, 4.5), p + Vector3(1.4, 3.6, 6.5),
 		p + Vector3(0, 1.6, -12), p + Vector3(0, 0.8, -22)))
 	clear(Vector3(0, 0, 20), 45.0)
@@ -435,10 +446,12 @@ func _take_kaldor() -> void:
 	officer.died.connect(func(_u):
 		mark("kill")
 		Dismember.force = "", CONNECT_ONE_SHOT)
+	clear_allies(fp, 25.0)
 	place_hero(fp, Vector3(0, 0, -1))
 	fight(true, officer)
 	await prerun(0.4)
-	await film("finisher", 4.4, orbit(4.6, 1.55, -35.0, -5.0, 1.35), {1.0: func():
+	# from the side, between the two of them, so neither hides the other
+	await film("finisher", 4.4, orbit_at(fp + Vector3(0, 0, -1.3), 4.4, 1.45, 72.0, 100.0, 1.35), {1.0: func():
 		if is_instance_valid(officer) and not officer.dead:
 			officer.hp = 1.0
 			Dismember.force = "head"})
@@ -448,6 +461,7 @@ func _take_kaldor() -> void:
 	# the plaza afterwards: blood on the stones, the hero alone
 	var ap := pl.global_position * Vector3(1, 0, 1)
 	clear(ap, 30.0)
+	clear_allies(ap, 30.0)
 	await prerun(0.3)
 	await film("aftermath", 4.6, dolly(ap + Vector3(-7.5, 0.55, 5.5), ap + Vector3(-3.5, 1.1, 6.0),
 		ap + Vector3(1.5, 0.2, -1.0), ap + Vector3(0, 1.2, 0)))

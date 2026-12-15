@@ -189,7 +189,8 @@ float char_blood(vec3 p, vec3 n, out float deep) {
 		float f = bl_noise(q) * 0.55 + bl_noise(q * 2.7 + 3.1) * 0.3 + nz * 0.15;
 		// sprays land on the front and low first; the weapon and the hands that hold it before anything
 		float bias = mix(0.6 + 0.3 * clamp(n.z, 0.0, 1.0) + 0.3 * (1.0 - clamp(p.y / 1.7, 0.0, 1.0)), 1.0, weapon);
-		float t = 1.0 - amt * bias;
+		// never a whole coat: however many kills, blood stays in patches and the clothes still read
+		float t = 1.0 - min(amt * bias, mix(0.47, 0.62, weapon));
 		cov = smoothstep(t, t + 0.04, f);
 		// a fine spatter shows before the big patches
 		float s = bl_noise(p * 61.0 + blood_amt.z * 9.0);
@@ -213,7 +214,7 @@ void char_bleed(vec3 p, vec3 n, inout vec3 alb, inout float rough, inout float m
 	float fresh = clamp(max(blood_amt.w, deep), 0.0, 1.0);
 	vec3 c = mix(BLOOD_DRY, BLOOD_WET, fresh) * mix(1.0, 0.45, deep) * mix(1.0, 0.55, smoothstep(0.26, 0.42, p.z));
 	alb = mix(alb, c, cov);
-	rough = mix(rough, mix(0.62, 0.16, fresh), cov);
+	rough = mix(rough, mix(0.62, 0.26, fresh), cov);
 	met = mix(met, 0.0, cov);
 }
 """
