@@ -604,6 +604,7 @@ class BakeJob:
 	var inst: Node3D
 	var ap: AnimationPlayer
 	var mi: MeshInstance3D
+	var skel: Skeleton3D
 	var src: ArrayMesh
 	var offsets: Array[int] = []
 	var width := 0
@@ -638,6 +639,7 @@ func _bake_start(mname: String) -> BakeJob:
 	job.inst = inst
 	job.ap = ap
 	job.mi = mis[0]
+	job.skel = job.mi.get_node_or_null(job.mi.skeleton) as Skeleton3D
 	job.src = job.mi.mesh
 	for s in job.src.get_surface_count():
 		job.offsets.append(job.width)
@@ -671,6 +673,10 @@ func _bake_step(job: BakeJob, usec: int) -> bool:
 		if job.frame == 0:
 			job.ap.play(an, 0.0)
 		job.ap.seek(anim.length * job.frame / frames, true)
+		# the bake reads the bone transforms the skeleton hands the renderer, which it otherwise only
+		# does once a frame (deferred): push this pose now, or every frame of the cycle gets the same one
+		if job.skel:
+			job.skel.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)
 		job.baked = job.mi.bake_mesh_from_current_skeleton_pose(job.baked)
 		if job.baked == null:
 			job.failed = true

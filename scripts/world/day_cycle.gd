@@ -108,7 +108,7 @@ func _apply(update_sky: bool) -> void:
 	# the characters' faint rim light from the sky, and how wet they are (CharShading)
 	var hz: Color = (k[6] as Color).lerp(grey * 1.2, r * 0.55)
 	var rim := hz.srgb_to_linear() * 0.7 + env.fog_light_color.srgb_to_linear() * 0.3
-	CharShading.set_sky(rim * (env.ambient_light_energy * RIM), r)
+	CharShading.set_sky(rim * (env.ambient_light_energy * RIM * (1.0 - 0.4 * r)), r)   # flat light in the rain
 	for l in lamps:
 		if is_instance_valid(l):
 			l.light_energy = 1.25 * k[12]

@@ -12,9 +12,11 @@ extends RefCounted
 ##   stays put on the skinned body.
 ## Per class: roughness, metallic, specular, a tileable detail (cloth weave, knit, denim, canvas,
 ## leather grain, brushed steel, wood, hair strands; none on skin), how it darkens in the rain. Skin
-## takes the light softly round the terminator with a warm scatter, hair gets a broad second sheen,
-## and a fresnel rim (lit by the scene's lights, plus a faint one from the sky: the char_rim global
-## that DayCycle sets) keeps the figures apart from a busy background, at dusk, by night and in the rain.
+## takes the light softly round the terminator with a warm scatter, hair gets a broad second sheen.
+## A thin rim along the silhouette keeps dark uniforms apart from the street: brighter on the side
+## that faces each light (sun, lamps), plus a little from the sky (the char_rim global that DayCycle
+## sets), relatively stronger on dark materials, soft on skin, and kept off seams and small ridges by
+## a mask baked with the model.
 ## Glowing parts (gas-mask lenses) keep the emission of their source material.
 ##
 ## Quality (Settings.quality): Low has the occlusion and the class values only (built-in lighting);
@@ -23,6 +25,12 @@ extends RefCounted
 ## material_overlay (the hit flash, the red danger glow) is untouched.
 
 const DETAIL_RANGE := [0.0, 14.0, 24.0]
+
+## Start of every character vertex(): splits the vertex colour's alpha (gen_character_shading.py).
+const CHAR_VERTEX := """
+	int char_code = int(COLOR.a * 255.0 + 0.5);
+	v_ov = char_code % 32;
+	v_mask = 1.0 - float(char_code / 32) / 7.0;"""
 
 ## The class tables, the class lookup and the lighting model, shared with the crowd shader.
 ## Classes (tools/gen_character_shading.py CLASSES): skin, hair, cloth, knit, denim, canvas, leather,
@@ -49,23 +57,27 @@ const vec4 CLS_A[18] = vec4[18](
 // x detail tile (m), y normal strength, z colour / roughness variation, w porosity (darkens when wet)
 const vec4 CLS_B[18] = vec4[18](
 	vec4(0.1, 0.0, 0.0, 0.3), vec4(0.05, 0.7, 0.8, 0.5), vec4(0.06, 0.8, 1.0, 1.0), vec4(0.07, 1.0, 1.0, 1.0),
-	vec4(0.05, 0.8, 1.0, 1.0), vec4(0.05, 0.8, 1.0, 1.0), vec4(0.08, 0.6, 1.0, 0.4), vec4(0.16, 0.35, 0.6, 0.1),
+	vec4(0.05, 0.8, 1.0, 1.0), vec4(0.05, 0.8, 1.0, 1.0), vec4(0.08, 0.45, 0.6, 0.4), vec4(0.16, 0.35, 0.6, 0.1),
 	vec4(0.06, 0.3, 0.5, 0.0), vec4(0.12, 0.3, 1.0, 0.0), vec4(0.1, 0.25, 0.8, 0.0), vec4(0.1, 0.2, 0.8, 0.0),
 	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.1, 0.0, 0.0, 0.0), vec4(0.2, 0.5, 1.0, 0.5), vec4(0.06, 0.15, 0.6, 0.0),
 	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.4, 1.0, 0.8));
 // x skin wrap, y hair sheen, z rim (0..1)
 const vec3 CLS_C[18] = vec3[18](
-	vec3(0.7, 0.0, 1.0), vec3(0.0, 1.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
-	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
+	vec3(0.7, 0.0, 0.35), vec3(0.0, 1.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
+	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.6),
 	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.8),
 	vec3(0.0, 0.0, 0.5), vec3(0.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
-	vec3(0.0, 0.0, 0.5), vec3(0.0, 0.0, 1.0));
+	vec3(0.0, 0.0, 0.3), vec3(0.0, 0.0, 1.0));
 
-// The class of this fragment: the vertex colour's alpha overrides the palette cell's class.
-int char_class(vec2 uv, float code) {
-	float ov = code * 255.0;
-	if (ov > 0.5) {
-		return clamp(int(ov + 0.5) - 1, 0, 17);
+// From the vertex colour's alpha (CHAR_VERTEX): the class override, constant over a triangle
+// (class + 1, 0 = the palette cell's), and where the rim may show (1 on broad surfaces, 0 on seams).
+varying flat int v_ov;
+varying float v_mask;
+
+// The class of this fragment: the palette cell's, or the override.
+int char_class(vec2 uv) {
+	if (v_ov > 0) {
+		return clamp(v_ov - 1, 0, 17);
 	}
 	ivec2 cell = ivec2(uv * vec2(textureSize(palette, 0))) / 8;
 	vec2 cv = texelFetch(classes, cell, 0).rg;
@@ -84,12 +96,28 @@ void char_wet(float porosity, inout vec3 alb, inout float rough) {
 	rough = mix(rough, max(0.22, rough * 0.55), w * (0.5 + 0.5 * porosity));
 }
 
-// A faint rim of sky light round the silhouette: less on dark cloth and on what faces up or down.
+// The rim: a thin edge along the silhouette (it keeps dark uniforms apart from the street). Its
+// colour leans a little to the surface's hue, and dark materials get relatively more of it than
+// bright ones, which read anyway.
+const float RIM_LIGHT = 2.0;   // from each light, on the side facing it
+const float RIM_SKY = 1.3;    // from the sky (char_rim), on edges that face up or sideways
+
+float char_rim_edge(float ndv) {
+	float e = 1.0 - smoothstep(0.0, 0.5, ndv);
+	return e * e;
+}
+
+vec3 char_rim_tint(vec3 alb) {
+	float lum = dot(alb, vec3(0.3, 0.59, 0.11));
+	vec3 hue = alb / max(max(alb.r, max(alb.g, alb.b)), 1e-3);
+	return mix(vec3(1.0), hue, 0.35) * mix(1.0, 0.3, sqrt(clamp(lum * 2.5, 0.0, 1.0)));
+}
+
 vec3 char_sky_rim(vec3 nrm, vec3 view, mat4 inv_view, vec3 alb, float k) {
 	float ndv = clamp(dot(nrm, view), 0.0, 1.0);
 	float up = (inv_view * vec4(nrm, 0.0)).y;
-	float f = pow(1.0 - ndv, 4.0) * (1.0 - 0.6 * up * up);
-	return char_rim.rgb * (f * k) * mix(vec3(0.3), vec3(1.0), sqrt(alb));
+	float sky = clamp(0.55 + 0.6 * up, 0.0, 1.0);
+	return char_rim.rgb * (char_rim_edge(ndv) * sky * k * RIM_SKY) * char_rim_tint(alb);
 }
 
 vec3 char_emission(vec2 uv, vec3 base) {
@@ -104,6 +132,7 @@ varying float v_spec;    // specular of the class (F0 of dielectrics)
 varying float v_wrap;    // skin: light wraps past the terminator
 varying float v_sheen;   // hair: a broad second highlight
 varying float v_rim;     // rim strength (class x occlusion)
+varying vec3 v_gn;       // the surface normal without the detail (the rim follows the silhouette)
 
 void light() {
 	float ndl_raw = dot(NORMAL, LIGHT);
@@ -133,10 +162,11 @@ void light() {
 	float ds = ndh * ndh * (0.3 - 1.0) + 1.0;
 	spec += v_sheen * ALBEDO * (0.09 / (PI * ds * ds)) * ndl;
 	SPECULAR_LIGHT += spec * lc * SPECULAR_AMOUNT;
-	// rim: the silhouette catches the light (most from behind and the side), half tinted by the surface
-	float fres = pow(1.0 - ndv, 4.0);
-	float rim = fres * clamp(ndl_raw * 0.7 + 0.3, 0.0, 1.0);
-	SPECULAR_LIGHT += lc * (rim * v_rim * 0.2) * mix(vec3(1.0), ALBEDO, 0.5);
+	// rim: the silhouette catches the light on the side that faces it (char_rim_edge)
+	float gdv = clamp(dot(v_gn, VIEW), 0.0, 1.0);
+	float facing = smoothstep(-0.1, 0.5, dot(v_gn, LIGHT));
+	float k = v_rim * RIM_LIGHT * (1.0 - 0.4 * char_rim.a) / PI;   // softer under the rain's flat sky
+	SPECULAR_LIGHT += lc * (char_rim_edge(gdv) * facing * k) * char_rim_tint(ALBEDO);
 }
 """
 
@@ -152,6 +182,7 @@ varying vec3 rest_p;
 varying vec3 rest_n;
 
 void vertex() {
+%s
 	rest_p = vec3(UV2, CUSTOM0.x);
 	float a = floor(CUSTOM0.y / 2048.0);
 	vec2 o = vec2(a, CUSTOM0.y - a * 2048.0) * (2.0 / 2047.0) - 1.0;
@@ -163,13 +194,14 @@ void vertex() {
 
 void fragment() {
 	vec4 base = texture(palette, UV) * tint;
-	int c = char_class(UV, COLOR.a);
+	int c = char_class(UV);
 	vec4 ca = CLS_A[c];
 	vec4 cb = CLS_B[c];
 	vec3 cc = CLS_C[c];
 	vec3 alb = base.rgb;
 	float rough = ca.x;
 	vec3 nrm = NORMAL;
+	v_gn = normalize(NORMAL);
 	float dist = length(VERTEX);
 	if (ca.w >= 0.0 && dist < detail_range) {
 		float fade = 1.0 - smoothstep(detail_range * 0.6, detail_range, dist);
@@ -206,11 +238,11 @@ void fragment() {
 	AO = occ;
 	AO_LIGHT_AFFECT = 0.75;
 	NORMAL = nrm;
-	EMISSION = char_emission(UV, base.rgb) + char_sky_rim(nrm, VIEW, INV_VIEW_MATRIX, alb, cc.z * occ);
 	v_spec = ca.z;
 	v_wrap = cc.x;
 	v_sheen = cc.y;
-	v_rim = cc.z * occ;
+	v_rim = cc.z * occ * v_mask;
+	EMISSION = char_emission(UV, base.rgb) + char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim);
 }
 %s
 """
@@ -221,9 +253,13 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 %s
 
+void vertex() {
+%s
+}
+
 void fragment() {
 	vec4 base = texture(palette, UV) * tint;
-	int c = char_class(UV, COLOR.a);
+	int c = char_class(UV);
 	vec4 ca = CLS_A[c];
 	vec3 alb = base.rgb;
 	float rough = ca.x;
@@ -334,7 +370,7 @@ static func crowd_code(vertex_code: String, uniforms: String, low: bool) -> Stri
 	var frag := """
 void fragment() {
 	vec4 base = texture(palette, UV) * tint;
-	int c = char_class(UV, COLOR.a);
+	int c = char_class(UV);
 	vec4 ca = CLS_A[c];
 	vec3 alb = base.rgb;
 	float rough = ca.x;
@@ -351,21 +387,24 @@ void fragment() {
 	if not low:
 		frag += """
 	vec3 cc = CLS_C[c];
-	EMISSION += char_sky_rim(NORMAL, VIEW, INV_VIEW_MATRIX, alb, cc.z * occ);
+	v_gn = normalize(NORMAL);
 	v_spec = ca.z;
 	v_wrap = cc.x;
 	v_sheen = cc.y;
-	v_rim = cc.z * occ;
+	v_rim = cc.z * occ * v_mask;
+	EMISSION += char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim);
 """
 	frag += "}\n"
-	return head + uniforms + COMMON + ("" if low else LIGHT) + vertex_code + frag
+	var vert := vertex_code.replace("void vertex() {", "void vertex() {" + CHAR_VERTEX)
+	assert(vert != vertex_code, "CharShading.crowd_code: no vertex() to extend")
+	return head + uniforms + COMMON + ("" if low else LIGHT) + vert + frag
 
 
 static func _shader(kind: String, both_sides: bool) -> Shader:
 	var key := "%s_%s" % [kind, both_sides]
 	if _shaders.has(key):
 		return _shaders[key]
-	var code := SHADER % [COMMON, LIGHT, ""] if kind == "full" else SHADER_LOW % COMMON
+	var code := SHADER % [COMMON, LIGHT, CHAR_VERTEX, ""] if kind == "full" else SHADER_LOW % [COMMON, CHAR_VERTEX]
 	if both_sides:
 		code = code.replace("cull_back", "cull_disabled")
 	var sh := Shader.new()

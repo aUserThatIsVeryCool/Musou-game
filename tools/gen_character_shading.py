@@ -139,8 +139,46 @@ def _pack_normal(n):
     return (a * 2048 + b).astype(np.float32)
 
 
+RIM_CELL = 0.015   # m: the normal is compared with the surface's around it, in a box of 3 cells
+
+
+def rim_mask(pos, nrm, grp):
+    """1 where the surface is broad, toward 0 on small ridges (seams, piping, folds, straps): how well
+    each corner's normal agrees with the area-weighted normal of the surface round it. The rim light
+    uses it, so it follows the silhouette instead of drawing every seam."""
+    tri = pos.reshape(-1, 3, 3)
+    area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 6.0
+    wn = nrm * np.repeat(area, 3)[:, None]
+    cell = np.floor(pos / RIM_CELL).astype(np.int64) + 512   # keys need 0..1023 per axis
+    key = ((grp.astype(np.int64) * 1024 + cell[:, 0]) * 1024 + cell[:, 1]) * 1024 + cell[:, 2]
+    uk, inv = np.unique(key, return_inverse=True)
+    inv = inv.reshape(-1)
+    sums = np.zeros((len(uk), 3))
+    np.add.at(sums, inv, wn)
+    wsum = np.zeros(len(uk))
+    np.add.at(wsum, inv, np.repeat(area, 3))
+    box = np.zeros_like(sums)
+    wbox = np.zeros_like(wsum)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                nk = uk + (dx * 1024 + dy) * 1024 + dz
+                i = np.clip(np.searchsorted(uk, nk), 0, len(uk) - 1)
+                hit = uk[i] == nk
+                box[hit] += sums[i[hit]]
+                wbox[hit] += wsum[i[hit]]
+    b = box[inv]
+    ln = np.linalg.norm(b, axis=1)
+    coherent = ln > 0.35 * wbox[inv]          # opposite sides of thin cloth cancel out: leave those be
+    d = np.einsum("ij,ij->i", nrm, b / np.maximum(ln, 1e-12)[:, None])
+    t = np.clip((d - 0.55) / 0.3, 0.0, 1.0)
+    return np.where(coherent, t * t * (3 - 2 * t), 1.0)
+
+
 def attributes(skel, geo):
-    """Extra vertex attributes for glb.GLTF.mesh, per material: {mat: {attr: (N, k) array}}."""
+    """Extra vertex attributes for glb.GLTF.mesh, per material: {mat: {attr: (N, k) array}}.
+    COLOR_0: rgb the baked occlusion; alpha the class override (class + 1, 0 = the palette's) plus
+    32 x (7 - the rim mask in eighths)."""
     import char_ao
     arrays = geo.arrays()
     mats = list(arrays)
@@ -150,6 +188,7 @@ def attributes(skel, geo):
     grp = char_ao.groups(skel.names, skel.parent)[np.clip(jnt, 0, len(skel.names) - 1)]
     ao, cav, feet = char_ao.bake(pos, nrm, grp)
     occ = char_ao.shade(ao, cav, feet)
+    rim = 7 - np.round(rim_mask(pos, nrm, grp) * 7)
     names = list(glb.PALETTE.keys())
     w, h = glb._PAL_SIZE
     out = {}
@@ -162,7 +201,7 @@ def attributes(skel, geo):
         cell = cell.astype(np.int64)
         pal = [names[c] if 0 <= c < len(names) else None for c in cell]
         ov = _override(skel.names, skel.parent, pal, m, j[0::3])
-        a = np.repeat(np.where(ov >= 0, (ov + 1) / 255.0, 0.0), 3)
+        a = (np.repeat(np.where(ov >= 0, ov + 1, 0), 3) + 32 * rim[o:o + k]) / 255.0
         col = np.stack([occ[o:o + k]] * 3 + [a], 1).astype(np.float32)
         rest = p.astype(np.float32)
         out[m] = {"COLOR_0": col,
@@ -260,25 +299,13 @@ def canvas():
 
 
 def leather():
-    """Leather (8 cm tile): a pebbled grain, fine creases, rubbed glossy and dull patches."""
-    rng = np.random.default_rng(441)
-    u, v = _grid()
-    # pebbles: distance to scattered seeds (wrapped)
-    n = 900
-    sx, sy = rng.uniform(0, S, n), rng.uniform(0, S, n)
-    d = np.full((S, S), 1e9, np.float32)
-    for x, y in zip(sx, sy):
-        du = np.abs(u - x)
-        du = np.minimum(du, S - du)
-        dv = np.abs(v - y)
-        dv = np.minimum(dv, S - dv)
-        d = np.minimum(d, du * du + dv * dv)
-    peb = 1.0 - D.smooth(0.0, 30.0, d)
-    crease = D.wrap_lines(D.T_cracks(__import__("random").Random(443), 18), 1)
-    rub = D.fbm(445, ((2, 0.5), (4, 0.3), (8, 0.2)), size=S)
-    h = peb * 0.3 - crease * 0.5 + (D.noise(40, 40, 447, S) - 0.5) * 0.3
-    return _pack(h, 2.2, alb=_norm(rub) * 0.05 - crease * 0.1 + (peb - 0.5) * 0.015,
-                 rough=_norm(rub) * 0.1 + crease * 0.08)
+    """Leather (8 cm tile): a fine, even grain, a few soft wrinkles and faint rubbed patches - low
+    contrast, so a big apron reads as worn leather, not as stains or studs."""
+    grain = D.noise(64, 64, 447, S) * 0.6 + D.noise(128, 128, 449, S) * 0.4
+    wrinkle = D.wrap_lines(D.T_cracks(__import__("random").Random(443), 5), 1)
+    rub = D.fbm(445, ((1, 0.6), (2, 0.4)), size=S)
+    h = grain * 0.35 - wrinkle * 0.12
+    return _pack(h, 1.6, alb=_norm(rub) * 0.03 - wrinkle * 0.02, rough=_norm(rub) * 0.07 + wrinkle * 0.03)
 
 
 def brushed():
