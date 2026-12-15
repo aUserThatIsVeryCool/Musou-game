@@ -1302,7 +1302,7 @@ func crowd_dps() -> float:
 
 func _footstep() -> void:
 	if kind != Kind.DOG:
-		Sfx.footstep(self, armored, false, 1.0 if kind == Kind.BOSS else -2.0)
+		Sfx.footstep(self, armored, false, 1.0 if kind == Kind.BOSS else -4.0)
 
 
 func _body_event() -> String:

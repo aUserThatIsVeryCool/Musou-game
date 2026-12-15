@@ -18,7 +18,7 @@ const CATS := {
 	"pain": {"max": 3, "prio": 2, "unit": 7.0, "far": 45.0, "cut": 7000.0, "bus": &"Voice"},
 	"death": {"max": 4, "prio": 3, "unit": 8.0, "far": 55.0, "cut": 7000.0, "bus": &"Voice"},
 	"shout": {"max": 3, "prio": 3, "unit": 12.0, "far": 110.0, "cut": 6000.0, "bus": &"Voice"},
-	"step": {"max": 6, "prio": 1, "unit": 4.0, "far": 22.0, "cut": 9000.0, "bus": &"Combat"},
+	"step": {"max": 6, "prio": 1, "unit": 3.0, "far": 18.0, "cut": 9000.0, "bus": &"Combat"},
 	"foley": {"max": 5, "prio": 1, "unit": 5.0, "far": 30.0, "cut": 8000.0, "bus": &"Combat"},
 	"gun": {"max": 5, "prio": 3, "unit": 14.0, "far": 140.0, "cut": 5000.0, "bus": &"Combat"},
 	"gun_far": {"max": 3, "prio": 1, "unit": 40.0, "far": 400.0, "cut": 3000.0, "bus": &"World"},
@@ -57,80 +57,88 @@ const FALLBACK := {
 	"ui_paper": ["ui_move", 1.0, 2.0], "ui_stamp": ["ui_confirm", 1.0, 4.0], "ui_type": ["hit", 1.3, -2.0],
 }
 
+## Single recordings that sit off the rest of their group: a volume trim (dB) by file name.
+const TRIM := {"gunshot_3": 4.5, "gunshot_4": 3.5, "gunshot_5": 3.5}
+
+## Groups made of some files of another group: [file names without extension].
+const SUBSETS := {"ui_type_key": ["ui_type_1", "ui_type_2"], "ui_type_bell": ["ui_type_3"]}
+
 ## Named events. cat: category (above); max: instances of this event at once; cd: seconds before it
 ## may play again; layers: g group, v volume dB, p pitch range, d delay (s), c chance (0..1), fb / fbp /
 ## fbv: a fallback for this layer only (group, pitch, volume). far: [event, metres] played instead
 ## beyond that distance. duck: [depth dB, hold s, release s] for the music and ambience (scaled by
 ## closeness for positional events).
+## Levels: the hero's hits lead (about -10 LUFS momentary at the source), swings sit some 8 dB under them,
+## efforts and pains under the hits, footsteps and cloth well under everything.
 const EVENTS := {
 	# --- weapons ---------------------------------------------------------------------------------------------
 	"swing_polearm": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
-		{"g": "swing_polearm", "v": -5.0, "p": [0.95, 1.05]}]},
+		{"g": "swing_polearm", "v": -7.5, "p": [0.95, 1.05]}]},
 	"swing_polearm_heavy": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
-		{"g": "swing_polearm", "v": -2.0, "p": [0.84, 0.92]}, {"g": "cloth", "v": -15.0, "p": [0.9, 1.0], "c": 0.6}]},
+		{"g": "swing_polearm", "v": -4.5, "p": [0.84, 0.92]}, {"g": "cloth", "v": -12.0, "p": [0.9, 1.0], "c": 0.6}]},
 	"swing_blunt": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
-		{"g": "swing_heavy_blunt", "v": -5.0, "p": [1.0, 1.1]}]},
+		{"g": "swing_heavy_blunt", "v": -8.0, "p": [1.0, 1.1]}]},
 	"swing_blunt_heavy": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
-		{"g": "swing_heavy_blunt", "v": -2.0, "p": [0.86, 0.95]}]},
+		{"g": "swing_heavy_blunt", "v": -5.0, "p": [0.86, 0.95]}]},
 	"swing_blade": {"cat": "swing", "max": 3, "cd": 0.025, "layers": [
-		{"g": "swing_blade", "v": -7.0, "p": [1.0, 1.14]}]},
+		{"g": "swing_blade", "v": -9.5, "p": [1.0, 1.14]}]},
 	"swing_blade_heavy": {"cat": "swing", "max": 3, "cd": 0.025, "layers": [
-		{"g": "swing_blade", "v": -4.0, "p": [0.9, 1.0]}, {"g": "cloth", "v": -15.0, "p": [1.0, 1.1], "c": 0.6}]},
+		{"g": "swing_blade", "v": -6.0, "p": [0.9, 1.0]}, {"g": "cloth", "v": -12.0, "p": [1.0, 1.1], "c": 0.6}]},
 	"hit_blade": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
-		{"g": "hit_blade", "v": -3.0, "p": [0.95, 1.07]}]},
+		{"g": "hit_blade", "v": 7.5, "p": [0.95, 1.07]}]},
 	"hit_blade_heavy": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
-		{"g": "hit_blade", "v": -1.0, "p": [0.88, 0.97]}, {"g": "hit_blunt", "v": -10.0, "p": [0.8, 0.9]}]},
+		{"g": "hit_blade", "v": 9.5, "p": [0.88, 0.97]}, {"g": "hit_blunt", "v": 0.0, "p": [0.8, 0.9]}]},
 	"hit_blunt": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
-		{"g": "hit_blunt", "v": -3.0, "p": [0.95, 1.06]}]},
+		{"g": "hit_blunt", "v": 8.5, "p": [0.95, 1.06]}]},
 	"hit_blunt_heavy": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
-		{"g": "hit_blunt", "v": 0.0, "p": [0.82, 0.92]}]},
+		{"g": "hit_blunt", "v": 11.0, "p": [0.82, 0.92]}]},
 	"hit_bite": {"cat": "hit", "max": 2, "cd": 0.05, "layers": [
-		{"g": "hit_blade", "v": -8.0, "p": [1.2, 1.35]}]},
+		{"g": "hit_blade", "v": 2.0, "p": [1.2, 1.35]}]},
 	"hit_armor": {"cat": "hit", "max": 3, "cd": 0.04, "layers": [
-		{"g": "hit_armor", "v": -5.0, "p": [0.92, 1.08]}]},
+		{"g": "hit_armor", "v": -1.0, "p": [0.92, 1.08]}]},
 	"hit_shield": {"cat": "block", "max": 3, "cd": 0.04, "layers": [
 		{"g": "hit_shield", "v": -2.0, "p": [0.92, 1.06]}]},
 	"parry": {"cat": "block", "max": 3, "cd": 0.04, "layers": [
-		{"g": "parry", "v": -3.0, "p": [0.95, 1.08]}, {"g": "clang", "v": -10.0, "p": [1.1, 1.25]}]},
+		{"g": "parry", "v": 3.0, "p": [0.95, 1.08]}, {"g": "clang", "v": -10.0, "p": [1.1, 1.25]}]},
 	"guard_break": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [
-		{"g": "parry", "v": 0.0, "p": [0.8, 0.9]}, {"g": "clang", "v": -1.0, "p": [0.75, 0.82]},
-		{"g": "hit_shield", "v": -5.0, "p": [0.85, 0.95]}]},
-	"hit_finisher": {"cat": "impact", "max": 3, "cd": 0.08, "layers": [
-		{"g": "hit_finisher", "v": -1.0, "p": [0.95, 1.05]}]},
-	"ground_slam": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [
-		{"g": "ground_slam", "v": 0.0, "p": [0.92, 1.05]}, {"g": "debris", "v": -11.0, "p": [0.95, 1.1], "d": 0.12, "c": 0.7}]},
-	"debris": {"cat": "impact", "max": 2, "cd": 0.15, "layers": [{"g": "debris", "v": -5.0, "p": [0.92, 1.06]}]},
+		{"g": "parry", "v": 4.0, "p": [0.8, 0.9]}, {"g": "clang", "v": -1.0, "p": [0.75, 0.82]},
+		{"g": "hit_shield", "v": -4.0, "p": [0.85, 0.95]}]},
+	"hit_finisher": {"cat": "impact", "max": 2, "cd": 0.2, "layers": [
+		{"g": "hit_finisher", "v": 4.0, "p": [0.95, 1.05]}]},
+	"ground_slam": {"cat": "impact", "max": 2, "cd": 0.25, "layers": [
+		{"g": "ground_slam", "v": 8.0, "p": [0.92, 1.05]}, {"g": "debris", "v": -9.0, "p": [0.95, 1.1], "d": 0.12, "c": 0.35}]},
+	"debris": {"cat": "impact", "max": 1, "cd": 0.5, "layers": [{"g": "debris", "v": -5.0, "p": [0.92, 1.06]}]},
 	"shockwave": {"cat": "impact", "max": 2, "cd": 0.08, "layers": [
 		{"g": "hit_heavy", "v": -1.0, "p": [0.78, 0.84]}]},
 	"kill_crowd": {"cat": "impact", "max": 2, "cd": 0.25, "layers": [
-		{"g": "kill_crowd", "v": -3.0, "p": [0.95, 1.05], "d": 0.08}]},
+		{"g": "kill_crowd", "v": 4.0, "p": [0.95, 1.05], "d": 0.08}]},
 	"crit": {"cat": "impact", "max": 2, "cd": 0.05, "layers": [
 		{"g": "clang", "v": -4.0, "p": [1.45, 1.55]}, {"g": "hit_heavy", "v": -2.0, "p": [1.2, 1.3]}]},
-	"musou_blast": {"cat": "blast", "max": 2, "cd": 0.3, "duck": [-8.0, 0.5, 1.2], "layers": [
-		{"g": "musou_blast", "v": 2.0, "p": [0.95, 1.02]}, {"g": "debris", "v": -7.0, "d": 0.25}]},
+	"musou_blast": {"cat": "blast", "max": 1, "cd": 0.6, "duck": [-8.0, 0.5, 1.2], "layers": [
+		{"g": "musou_blast", "v": 8.0, "p": [0.95, 1.02]}, {"g": "debris", "v": -3.0, "d": 0.25}]},
 	"fury_ready": {"cat": "ui", "max": 1, "cd": 1.0, "layers": [{"g": "whoosh_super", "v": -10.0, "p": [1.38, 1.42]}]},
 	"slowmo": {"cat": "ui", "max": 2, "cd": 0.2, "layers": [{"g": "slowmo_whoosh", "v": -4.0, "p": [0.98, 1.02]}]},
 	"counter": {"cat": "swing", "max": 1, "cd": 0.1, "layers": [{"g": "whoosh_super", "v": -6.0, "p": [1.35, 1.45]}]},
 	# --- the fighters' voices (wordless efforts) ---------------------------------------------------------------
-	"effort_fem": {"cat": "effort", "max": 1, "cd": 0.35, "layers": [{"g": "fem_attack", "v": -5.0, "p": [0.97, 1.03]}]},
-	"effort_male": {"cat": "effort", "max": 1, "cd": 0.35, "layers": [{"g": "male_attack", "v": -5.0, "p": [0.97, 1.03]}]},
-	"hurt_fem": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "fem_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
-	"hurt_male": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "male_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
-	"ko_fem": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "fem_ko", "v": 0.0}]},
-	"ko_male": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male_ko", "v": 0.0}]},
+	"effort_fem": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "fem_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"effort_male": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "male_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"hurt_fem": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "fem_hurt", "v": -4.5, "p": [0.97, 1.03]}]},
+	"hurt_male": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "male_hurt", "v": -3.5, "p": [0.97, 1.03]}]},
+	"ko_fem": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "fem_ko", "v": -2.0}]},
+	"ko_male": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male_ko", "v": 1.0}]},
 	"fury_fem": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
-		{"g": "fury_start", "v": 0.0}, {"g": "fem_cry", "v": 1.0, "p": [0.99, 1.01], "d": 0.05}]},
+		{"g": "fury_start", "v": 2.0}, {"g": "fem_cry", "v": -2.5, "p": [0.99, 1.01], "d": 0.05}]},
 	"fury_male": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
-		{"g": "fury_start", "v": 0.0}, {"g": "battle_cry", "v": 1.0, "p": [0.99, 1.01], "d": 0.05}]},
+		{"g": "fury_start", "v": 2.0}, {"g": "battle_cry", "v": 1.0, "p": [0.99, 1.01], "d": 0.05}]},
 	# --- soldiers' voices -------------------------------------------------------------------------------------
-	"pain": {"cat": "pain", "max": 3, "cd": 0.08, "layers": [{"g": "pain", "v": -8.0, "p": [0.92, 1.08]}]},
-	"death": {"cat": "death", "max": 4, "cd": 0.05, "layers": [{"g": "death", "v": -5.0, "p": [0.92, 1.08]}]},
-	"enemy_alert": {"cat": "shout", "max": 2, "cd": 0.9, "layers": [{"g": "enemy_alert", "v": -5.0, "p": [0.9, 1.08]}]},
-	"enemy_charge": {"cat": "shout", "max": 1, "cd": 4.0, "layers": [{"g": "enemy_charge", "v": -3.0, "p": [0.95, 1.05]}]},
+	"pain": {"cat": "pain", "max": 3, "cd": 0.1, "layers": [{"g": "pain", "v": -6.0, "p": [0.92, 1.08]}]},
+	"death": {"cat": "death", "max": 3, "cd": 0.1, "layers": [{"g": "death", "v": -7.0, "p": [0.92, 1.08]}]},
+	"enemy_alert": {"cat": "shout", "max": 2, "cd": 0.9, "layers": [{"g": "enemy_alert", "v": -6.0, "p": [0.9, 1.08]}]},
+	"enemy_charge": {"cat": "shout", "max": 1, "cd": 6.0, "layers": [{"g": "enemy_charge", "v": -6.0, "p": [0.95, 1.05]}]},
 	# --- foley ---------------------------------------------------------------------------------------------------
-	"step_stone": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_stone", "v": -13.0, "p": [0.92, 1.08]}]},
-	"step_dirt": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_dirt", "v": -13.0, "p": [0.92, 1.08]}]},
-	"step_metal": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_metal", "v": -14.0, "p": [0.92, 1.08]}]},
+	"step_stone": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_stone", "v": -11.0, "p": [0.92, 1.08]}]},
+	"step_dirt": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_dirt", "v": -12.0, "p": [0.92, 1.08]}]},
+	"step_metal": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_metal", "v": -12.0, "p": [0.92, 1.08]}]},
 	"armor_step": {"cat": "step", "max": 3, "cd": 0.05, "layers": [{"g": "armor_step", "v": -15.0, "p": [0.9, 1.05]}]},
 	"cloth": {"cat": "foley", "max": 3, "cd": 0.08, "layers": [{"g": "cloth", "v": -10.0, "p": [0.95, 1.1]}]},
 	"dodge": {"cat": "foley", "max": 1, "cd": 0.1, "layers": [
@@ -142,17 +150,18 @@ const EVENTS := {
 	# --- guns and explosions ------------------------------------------------------------------------------------
 	"gunshot": {"cat": "gun", "max": 5, "cd": 0.03, "far": ["gun_far", 48.0], "layers": [
 		{"g": "gunshot", "v": -3.0, "p": [0.94, 1.06]}]},
-	"gun_far": {"cat": "gun_far", "max": 3, "cd": 0.12, "layers": [{"g": "gun_distant", "v": -6.0, "p": [0.94, 1.06]}]},
+	"gun_far": {"cat": "gun_far", "max": 3, "cd": 0.12, "layers": [{"g": "gun_distant", "v": -1.0, "p": [0.94, 1.06]}]},
 	"explosion": {"cat": "blast", "max": 3, "cd": 0.06, "duck": [-5.0, 0.25, 0.9], "layers": [
-		{"g": "explosion", "v": 2.0, "p": [0.95, 1.05]}, {"g": "debris", "v": -8.0, "p": [0.95, 1.08], "d": 0.35, "c": 0.8}]},
+		{"g": "explosion", "v": 2.0, "p": [0.95, 1.05]}, {"g": "debris", "v": -8.0, "p": [0.95, 1.08], "d": 0.35, "c": 0.6}]},
 	# --- UI -------------------------------------------------------------------------------------------------------
-	"ui_move": {"cat": "ui", "max": 2, "cd": 0.03, "layers": [{"g": "ui_paper", "v": -15.0, "p": [0.95, 1.08]}]},
-	"ui_open": {"cat": "ui", "max": 2, "cd": 0.08, "layers": [{"g": "ui_paper", "v": -9.0, "p": [0.9, 1.0]}]},
-	"ui_confirm": {"cat": "ui", "max": 2, "cd": 0.05, "layers": [{"g": "ui_stamp", "v": -10.0, "p": [1.0, 1.08]}]},
+	"ui_move": {"cat": "ui", "max": 2, "cd": 0.03, "layers": [{"g": "ui_paper", "v": -16.0, "p": [0.95, 1.08]}]},
+	"ui_open": {"cat": "ui", "max": 2, "cd": 0.08, "layers": [{"g": "ui_paper", "v": -12.0, "p": [0.9, 1.0]}]},
+	"ui_confirm": {"cat": "ui", "max": 2, "cd": 0.05, "layers": [{"g": "ui_stamp", "v": -8.0, "p": [1.0, 1.08]}]},
 	"ui_stamp": {"cat": "ui", "max": 2, "cd": 0.1, "layers": [
-		{"g": "ui_stamp", "v": -4.0, "p": [0.95, 1.02], "fb": "hit_heavy", "fbp": 0.75, "fbv": -2.0}]},
+		{"g": "ui_stamp", "v": -1.0, "p": [0.95, 1.02], "fb": "hit_heavy", "fbp": 0.75, "fbv": -2.0}]},
 	"ui_type": {"cat": "ui", "max": 3, "cd": 0.03, "layers": [
-		{"g": "ui_type", "v": -9.0, "p": [0.95, 1.08], "fb": "hit", "fbp": 1.3, "fbv": -1.0}]},
+		{"g": "ui_type_key", "v": -4.0, "p": [0.95, 1.08], "fb": "hit", "fbp": 1.3, "fbv": -6.0}]},
+	"ui_bell": {"cat": "ui", "max": 1, "cd": 0.5, "layers": [{"g": "ui_type_bell", "v": -2.0, "p": [0.99, 1.01]}]},
 }
 
 ## The fighters: swing / hit events for light and heavy blows, and their voices (pitch sets Mara and

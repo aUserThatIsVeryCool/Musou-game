@@ -21,6 +21,7 @@ const MAX_ZONES := 5
 const OWN_BONUS := 60.0        # score bonus of the hero's own sounds: never stolen by anything else
 const AGE_FADE := 10.0         # a voice's score drops this much per second it has played
 const LOW_HP := 0.35           # the heartbeat starts below this share of health (as the HUD's vignette)
+const FOLEY_UNITS := 4         # footsteps of this many units nearest the hero (and the hero's own)
 
 var master_volume := 1.0   # internal mix levels; the player's volumes are the
 var music_volume := 0.7    # "Music" / "SFX" / "Voice" buses (see Settings)
@@ -49,6 +50,7 @@ var _slow_k := 0.0
 var _slow_pitch := 1.0
 var _cutoff := 20000.0
 var _heart := false
+var _foley: Dictionary = {}       # unit id -> [squared distance from the hero, clock] (foley_slot)
 # the stage's acoustics (set_space)
 var _areas: Array[Area3D] = []
 var _zones: Array = []            # [{rect, loops, place}]
@@ -82,8 +84,15 @@ func _ready() -> void:
 func _group(g: String) -> PackedStringArray:
 	if _groups.has(g):
 		return _groups[g]
-	var n := String(SoundEvents.ALIAS.get(g, g))
 	var list := PackedStringArray()
+	if SoundEvents.SUBSETS.has(g):   # some files of another group
+		for f in SoundEvents.SUBSETS[g]:
+			var path := _find(String(f))
+			if path != "":
+				list.append(path)
+		_groups[g] = list
+		return list
+	var n := String(SoundEvents.ALIAS.get(g, g))
 	var miss := 0
 	for i in range(1, MAX_VARIANTS + 1):
 		var path := _find("%s_%d" % [n, i])
@@ -139,7 +148,7 @@ func stream(sound: String) -> AudioStream:
 func _resolve(g: String, layer: Dictionary = {}) -> Array:
 	var s := stream(g)
 	if s != null:
-		return [s, 1.0, 0.0]
+		return [s, 1.0, _trim(s)]
 	if layer.has("fb"):
 		var r := _resolve(String(layer.fb))
 		if not r.is_empty():
@@ -150,6 +159,11 @@ func _resolve(g: String, layer: Dictionary = {}) -> Array:
 		if not r.is_empty():
 			return [r[0], r[1] * float(fb[1]), r[2] + float(fb[2])]
 	return []
+
+
+## A recording's own volume trim (SoundEvents.TRIM), for the odd file that sits off its group.
+func _trim(s: AudioStream) -> float:
+	return float(SoundEvents.TRIM.get(s.resource_path.get_file().get_basename(), 0.0))
 
 
 ## Loads every sample the events can play (call while a stage loads, not in the middle of a fight).
@@ -236,7 +250,7 @@ func play(sound: String, pos = null, volume_db: float = 0.0, pitch: float = 1.0,
 	var s := stream(sound)
 	if s == null:
 		return
-	_start(cat, sound, 0, s, pos, volume_db + linear_to_db(master_volume),
+	_start(cat, sound, 0, s, pos, volume_db + _trim(s) + linear_to_db(master_volume),
 			pitch * randf_range(1.0 - pitch_rand, 1.0 + pitch_rand), false)
 
 
@@ -329,6 +343,22 @@ func footstep(u: Node3D, armored := false, own := false, vol_db := 0.0) -> void:
 		event("armor_step", pos, vol_db, 1.0, own)
 
 
+## Whether unit `u` (`d2`: its squared distance from the hero) is among the FOLEY_UNITS nearest ones that
+## play footsteps. Units ask with their level-of-detail update, so the ranking is at most half a second old.
+func foley_slot(u: Node, d2: float) -> bool:
+	var now := Game.clock()
+	var id := u.get_instance_id()
+	_foley[id] = [d2, now]
+	var closer := 0
+	for k in _foley.keys():
+		var e: Array = _foley[k]
+		if now - float(e[1]) > 0.75:
+			_foley.erase(k)   # gone, dead or out of range
+		elif k != id and float(e[0]) < d2:
+			closer += 1
+	return closer < FOLEY_UNITS
+
+
 # --- mix: ducking, slow motion, low health ----------------------------------------------------------------------
 
 ## Lowers the music (and the ambience a little less) by depth_db for `hold` seconds, then lets it back
@@ -390,7 +420,7 @@ func _update_mix(now: float) -> void:
 			and not Game.cinematic:
 		low = clampf((LOW_HP - pl.hp / pl.max_hp) / 0.25, 0.0, 1.0)
 	if low > 0.0:
-		set_loop("heartbeat_loop", lerpf(-26.0, -8.0, low), 0.6, &"Voice")
+		set_loop("heartbeat_loop", lerpf(-18.0, -5.0, low), 0.6, &"Voice")
 		_heart = true
 	elif _heart:
 		_heart = false

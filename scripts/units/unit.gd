@@ -253,8 +253,8 @@ func _tick(_delta: float) -> void:
 func _update_lod() -> void:
 	if Game.player == null or not is_instance_valid(Game.player) or self == Game.player:
 		return
-	_foley_near = not crowd and global_position.distance_squared_to(Game.player.global_position) \
-			< FOLEY_RANGE * FOLEY_RANGE
+	var d2 := global_position.distance_squared_to(Game.player.global_position)
+	_foley_near = not crowd and d2 < FOLEY_RANGE * FOLEY_RANGE and Sfx.foley_slot(self, d2)
 	var c := Game.crowd_lod()
 	if c != null and c.can_batch(self):
 		if c.far(global_position) and _crowd_ready():
@@ -638,7 +638,7 @@ func _foot_tick() -> void:
 
 ## One footstep. Override for a different gait (paws) or volume.
 func _footstep() -> void:
-	Sfx.footstep(self, armored, false, -2.0)
+	Sfx.footstep(self, armored, false, -4.0)
 
 
 ## The body hits the ground (now, or `delay` seconds into a fall).

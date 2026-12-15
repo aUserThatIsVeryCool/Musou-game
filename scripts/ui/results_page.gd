@@ -135,6 +135,9 @@ func play() -> void:
 		t2.tween_interval(delay)
 		t2.tween_property(gl, "modulate:a", 1.0, 0.15)
 		t2.tween_callback(func(): Sfx.event("ui_type"))
+		if gl == _reveal[-1]:   # the typewriter's bell at the end of the line
+			t2.tween_interval(0.15)
+			t2.tween_callback(func(): Sfx.event("ui_bell"))
 		delay += 0.3
 	if _rank_stamp:
 		_rank_stamp.slam(delay + 0.3, -1.0)
