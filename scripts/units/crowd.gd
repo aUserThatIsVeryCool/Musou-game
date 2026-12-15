@@ -18,9 +18,9 @@ extends Node3D
 ## textures; a model first seen in mid-battle is baked a little each frame (its units stay fully
 ## simulated meanwhile). A crowd unit is one instance of the model's MultiMesh: its shader plays the flipbook
 ## (blending between frames, each instance at its own phase and tempo) and extrapolates the march,
-## so an instance only changes when its unit is updated. Same palette textures and material values
-## as the full model, reduced-detail levels of its mesh (a coarser one beyond MESH_FAR), shadows
-## only within shadow_range().
+## so an instance only changes when its unit is updated. Same palette textures, baked occlusion and
+## material classes as the full model (CharShading, without the close-up detail), reduced-detail
+## levels of its mesh (a coarser one beyond MESH_FAR), shadows only within shadow_range().
 
 const THINK := 0.25            # seconds between updates of a crowd unit ...
 const THINK_FAR := 0.5         # ... and beyond FAR from the hero and the camera
@@ -42,26 +42,17 @@ static var enabled := true
 ## Benchmarks: full-simulation radius instead of the setting's (0 = use the setting).
 static var radius_override := 0.0
 
-const SHADER := """
-shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-
+## The flipbook part of the crowd shaders: uniforms and vertex().
+const VAT_UNIFORMS := """
 global uniform float crowd_time;
 global uniform vec3 crowd_eye;
 uniform sampler2D vat_pos : filter_nearest;
 uniform sampler2D vat_nrm : filter_nearest;
 uniform int vert_offset = 0;
 uniform float draw_range = 160.0;
-uniform sampler2D albedo_tex : source_color, filter_nearest_mipmap, hint_default_white;
-uniform vec4 albedo_color : source_color = vec4(1.0);
-uniform float roughness = 1.0;
-uniform float metallic = 0.0;
-uniform float specular = 0.5;
-uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-uniform float emission_energy = 0.0;
-uniform sampler2D emission_tex : source_color, filter_nearest_mipmap, hint_default_black;
-uniform bool emission_add = true;
+"""
 
+const VAT_VERTEX := """
 void vertex() {
 	// INSTANCE_CUSTOM: x = 64 * first frame row + frame count, plus the phase at the last update
 	// in the fraction; y = cycles per second; z = march speed along +Z; w = crowd_time of the update
@@ -85,7 +76,23 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	}
 }
+"""
 
+## For a model without the characters' shading data: Godot's material values.
+const SHADER_PLAIN := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+%s
+uniform sampler2D albedo_tex : source_color, filter_nearest_mipmap, hint_default_white;
+uniform vec4 albedo_color : source_color = vec4(1.0);
+uniform float roughness = 1.0;
+uniform float metallic = 0.0;
+uniform float specular = 0.5;
+uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float emission_energy = 0.0;
+uniform sampler2D emission_tex : source_color, filter_nearest_mipmap, hint_default_black;
+uniform bool emission_add = true;
+%s
 void fragment() {
 	ALBEDO = albedo_color.rgb * texture(albedo_tex, UV).rgb;
 	ROUGHNESS = roughness;
@@ -96,7 +103,7 @@ void fragment() {
 }
 """
 
-static var _shader: Shader
+static var _shaders := {}         # "plain" / "char_low" / "char" -> Shader
 static var _globals := false
 
 
@@ -131,6 +138,7 @@ var _player_pos := Vector3.INF
 var _cam_pos := Vector3.INF
 var _radius := 34.0
 var _shadow_r := 60.0
+var _char_mats: Array[ShaderMaterial] = []   # crowd materials with the character shading
 
 
 func _ready() -> void:
@@ -156,6 +164,24 @@ func _apply_settings() -> void:
 	var q := clampi(Settings.crowd_detail, 0, RADII.size() - 1)
 	_radius = RADII[q] if radius_override <= 0.0 else radius_override
 	_shadow_r = SHADOWS[q]
+	for mat in _char_mats:
+		mat.shader = _shader_for(true)
+
+
+## The crowd shader: the character shading (the same look as the full models beyond their detail
+## range, CharShading) or, for a model without its data, Godot's material values.
+static func _shader_for(char_shading: bool) -> Shader:
+	var kind := "plain"
+	if char_shading:
+		kind = "char_low" if Settings.quality < 1 else "char"
+	if not _shaders.has(kind):
+		var sh := Shader.new()
+		if kind == "plain":
+			sh.code = SHADER_PLAIN % [VAT_UNIFORMS, VAT_VERTEX]
+		else:
+			sh.code = CharShading.crowd_code(VAT_VERTEX, VAT_UNIFORMS, kind == "char_low")
+		_shaders[kind] = sh
+	return _shaders[kind]
 
 
 func _on_focus(u: Node) -> void:
@@ -686,19 +712,21 @@ func _bake_finish(job: BakeJob) -> Model:
 		nimg.convert(Image.FORMAT_RGBAH)
 		ptex = ImageTexture.create_from_image(pimg)
 		ntex = ImageTexture.create_from_image(nimg)
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER
 	var mats: Array[ShaderMaterial] = []
 	for s in ns:
 		var mat := ShaderMaterial.new()
-		mat.shader = _shader
+		var sm := CharShading.source(src_mats[s])
+		var char_shading := sm != null and sm.albedo_texture != null and CharShading.has_data(src, s) \
+				and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.shader = _shader_for(char_shading)
 		mat.set_shader_parameter("vat_pos", ptex)
 		mat.set_shader_parameter("vat_nrm", ntex)
 		mat.set_shader_parameter("vert_offset", job.offsets[s])
 		mat.set_shader_parameter("draw_range", DRAW_RANGE)
-		var sm := src_mats[s] as BaseMaterial3D
-		if sm != null:
+		if char_shading:
+			CharShading.set_source_params(mat, sm)
+			_char_mats.append(mat)
+		elif sm != null:
 			mat.set_shader_parameter("albedo_tex", sm.albedo_texture)
 			mat.set_shader_parameter("albedo_color", sm.albedo_color)
 			mat.set_shader_parameter("roughness", sm.roughness)
@@ -722,8 +750,8 @@ func _bake_finish(job: BakeJob) -> Model:
 	return m
 
 
-## The model's mesh for the crowd shader: rest-pose vertices (the shader replaces them), UVs and
-## the indices of a reduced level of detail. Counts triangles into tris (full model, near, far).
+## The model's mesh for the crowd shader: rest-pose vertices (the shader replaces them), UVs,
+## vertex colours (the characters' baked occlusion) and the indices of a reduced level of detail. Counts triangles into tris (full model, near, far).
 func _crowd_mesh(src: ArrayMesh, mats: Array[ShaderMaterial], share: float, tris: Array) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for s in src.get_surface_count():
@@ -733,6 +761,7 @@ func _crowd_mesh(src: ArrayMesh, mats: Array[ShaderMaterial], share: float, tris
 		out[Mesh.ARRAY_VERTEX] = arr[Mesh.ARRAY_VERTEX]
 		out[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
 		out[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
+		out[Mesh.ARRAY_COLOR] = arr[Mesh.ARRAY_COLOR]   # baked occlusion and class overrides (or null)
 		var idx := _lod_indices(src, s, arr[Mesh.ARRAY_INDEX], share)
 		out[Mesh.ARRAY_INDEX] = idx
 		tris[0] += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3

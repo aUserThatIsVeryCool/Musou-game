@@ -8,7 +8,7 @@
 
 Outputs:
     assets/models/*.glb          characters (skinned + animated) and props
-    assets/textures/*.png        ground, posters, graffiti, flags, UI icons
+    assets/textures/*.png        ground, posters, graffiti, flags, UI icons, the characters' material classes
     scripts/data/asset_meta.gd   animation lengths, hit timings and collision boxes for the game code
     tools/cache/*.json           the same data, so a partial rebuild keeps the other entries
 """
@@ -73,11 +73,19 @@ def main():
         import gen_detail_textures as D
         D.write_layers(TEXTURES)
         D.write_classes(TEXTURES)
+        import gen_character_shading as CS
+        CS.write_detail(TEXTURES)
+        CS.write_classes(TEXTURES)
         print("textures ->", TEXTURES)
 
+    shaded = False
     for name, (build, anims) in characters().items():
         if only and only not in name:
             continue
+        if not shaded:  # the material classes follow the palette (tools/gen_character_shading.py)
+            import gen_character_shading as CS
+            CS.write_classes(TEXTURES)
+            shaded = True
         sk, geo = build()
         m = write_character(os.path.join(MODELS, f"{name}.glb"), sk, geo, anims())
         meta[name] = m
@@ -88,7 +96,8 @@ def main():
         if only and only not in name:
             continue
         sk, geo, anims = C.build_flag(name)
-        write_character(os.path.join(MODELS, f"{name}.glb"), sk, geo, anims, textures={"flag": T.png_bytes(tex)})
+        write_character(os.path.join(MODELS, f"{name}.glb"), sk, geo, anims, textures={"flag": T.png_bytes(tex)},
+                        shade=False)
         print(name)
 
     props_path = os.path.join(CACHE, "props_meta.json")

@@ -30,6 +30,7 @@ func _ready() -> void:
 		for view in 2:
 			for f in frames:
 				var inst: Node3D = packed.instantiate()
+				CharShading.apply(inst)
 				add_child(inst)
 				inst.position = Vector3(f * 1.6, -row * 2.3, 0)
 				inst.rotation_degrees.y = 35.0 if view == 0 else 90.0
