@@ -65,6 +65,7 @@ func _ready() -> void:
 	_movie = not Engine.get_write_movie_path().is_empty()
 	if _movie:
 		# --fixed-fps is not visible to scripts: recorders that pass it set movie_step themselves
+		# (tools/autotest.gd takes fps=N for this)
 		movie_step = 1.0 / maxf(1.0, float(ProjectSettings.get_setting("editor/movie_writer/fps", 60)))
 	process_priority = -1000   # the clock ticks before anything reads it
 

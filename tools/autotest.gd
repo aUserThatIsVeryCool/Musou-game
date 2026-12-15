@@ -72,6 +72,10 @@ func _ready() -> void:
 			Crowd.radius_override = float(String(a).substr(7))
 		elif String(a).begins_with("detail="):
 			Settings.crowd_detail = int(String(a).substr(7))
+		elif String(a).begins_with("fps="):
+			# Movie Maker: --fixed-fps is hidden from scripts, so a recording made with it passes the same
+			# rate here, or the unscaled clock (sound spacing, trails, zoom punches) runs at the wrong speed
+			Game.movie_step = 1.0 / maxf(1.0, float(String(a).substr(4)))
 	if "nolod" in args:
 		Crowd.enabled = false
 	stress_shots = "shots" in args
