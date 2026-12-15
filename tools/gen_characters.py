@@ -15,7 +15,7 @@ import math
 import numpy as np
 
 import glb
-from glb import Anim, Geo, Skeleton, Track, normalize, rot_x, rot_z, v3
+from glb import Anim, Geo, Skeleton, Track, normalize, rot_x, rot_y, rot_z, v3
 
 # ---------------------------------------------------------------------------
 # Skeleton
@@ -220,33 +220,37 @@ class Shape:
 
 
 TORSO = [  # y, rx, rz front, rz back, z centre, n front, n back
-    (0.835, 0.098, 0.054, 0.08, -0.004, 2.2, 2.4),
-    (0.860, 0.136, 0.076, 0.1, 0.000, 2.4, 2.5),
-    (0.890, 0.158, 0.088, 0.11, 0.000, 2.6, 2.5),
-    (0.950, 0.164, 0.098, 0.114, 0.000, 2.6, 2.5),
-    (1.020, 0.154, 0.100, 0.104, 0.000, 2.6, 2.6),
-    (1.090, 0.146, 0.097, 0.098, 0.002, 2.6, 2.6),
-    (1.170, 0.152, 0.103, 0.100, 0.004, 2.6, 2.6),
-    (1.250, 0.164, 0.111, 0.104, 0.004, 2.7, 2.6),
-    (1.330, 0.175, 0.117, 0.108, 0.004, 2.8, 2.6),
-    (1.400, 0.184, 0.115, 0.108, 0.000, 2.8, 2.6),
-    (1.452, 0.21, 0.104, 0.100, -0.004, 2.8, 2.6),
-    (1.484, 0.198, 0.092, 0.092, -0.008, 2.7, 2.6),
-    (1.505, 0.152, 0.076, 0.080, -0.010, 2.5, 2.5),
-    (1.518, 0.092, 0.061, 0.065, -0.010, 2.2, 2.2),
+    # a heroic trunk: broad, deep chest and back over a defined waist, solid hips, the trapezius
+    # rising in a slope to the neck (clothing is part of this surface, so it is sized for cloth)
+    (0.835, 0.104, 0.06, 0.086, -0.004, 2.2, 2.4),
+    (0.860, 0.146, 0.084, 0.108, 0.000, 2.4, 2.5),
+    (0.890, 0.170, 0.096, 0.120, 0.000, 2.6, 2.5),
+    (0.950, 0.176, 0.106, 0.124, 0.000, 2.6, 2.5),
+    (1.020, 0.163, 0.106, 0.112, 0.000, 2.6, 2.6),
+    (1.090, 0.150, 0.102, 0.104, 0.002, 2.6, 2.6),
+    (1.170, 0.164, 0.114, 0.110, 0.004, 2.6, 2.6),
+    (1.250, 0.186, 0.128, 0.120, 0.006, 2.7, 2.6),
+    (1.330, 0.202, 0.136, 0.128, 0.006, 2.8, 2.7),
+    (1.400, 0.212, 0.132, 0.128, 0.002, 2.9, 2.7),
+    (1.452, 0.228, 0.118, 0.118, -0.004, 2.9, 2.7),
+    (1.484, 0.214, 0.102, 0.104, -0.008, 2.7, 2.6),
+    (1.505, 0.168, 0.084, 0.090, -0.010, 2.5, 2.5),
+    (1.518, 0.100, 0.066, 0.070, -0.010, 2.2, 2.2),
 ]
 
 HEAD = [  # y, rx, rz front, rz back, z centre, n front, n back
-    (1.578, 0.022, 0.014, 0.014, 0.074, 2.0, 2.0),
-    (1.590, 0.044, 0.034, 0.028, 0.054, 2.2, 2.0),
-    (1.610, 0.063, 0.064, 0.046, 0.030, 2.4, 2.0),
-    (1.640, 0.074, 0.084, 0.074, 0.016, 2.5, 2.0),
-    (1.672, 0.082, 0.094, 0.094, 0.008, 2.6, 2.0),
-    (1.705, 0.085, 0.098, 0.104, 0.004, 2.6, 2.0),
-    (1.738, 0.086, 0.095, 0.106, 0.000, 2.4, 2.0),
-    (1.772, 0.080, 0.084, 0.099, -0.004, 2.2, 2.0),
-    (1.800, 0.061, 0.060, 0.076, -0.008, 2.0, 2.0),
-    (1.815, 0.030, 0.027, 0.036, -0.010, 2.0, 2.0),
+    # strong planes that hold up at a distance: a square chin, a defined jaw line turning a corner
+    # under the ears, broad cheekbones, a flat forehead, a full skull behind
+    (1.576, 0.030, 0.014, 0.016, 0.074, 2.6, 2.0),
+    (1.590, 0.052, 0.036, 0.030, 0.054, 3.0, 2.2),
+    (1.610, 0.068, 0.064, 0.050, 0.030, 3.0, 2.2),
+    (1.640, 0.076, 0.084, 0.076, 0.016, 2.7, 2.0),
+    (1.672, 0.084, 0.094, 0.096, 0.008, 2.8, 2.0),
+    (1.705, 0.086, 0.098, 0.106, 0.004, 2.8, 2.0),
+    (1.738, 0.087, 0.096, 0.108, 0.000, 2.7, 2.0),
+    (1.772, 0.081, 0.086, 0.101, -0.004, 2.4, 2.0),
+    (1.800, 0.062, 0.062, 0.078, -0.008, 2.1, 2.0),
+    (1.815, 0.031, 0.028, 0.037, -0.010, 2.0, 2.0),
     (1.820, 0.002, 0.002, 0.002, -0.010, 2.0, 2.0),
 ]
 
@@ -456,33 +460,33 @@ class Prof:
 # 1..2 forearm (elbow -> wrist); for the leg 0..1 thigh, 1..2 shin. rx is the width across the
 # body, rz the depth, (ox, oz) shift the section outwards / forwards (ox is mirrored per side).
 ARM = Prof([
-    (-0.05, 0.036, 0.046, -0.02, 0.000),  # top of the shoulder, rounding into the trapezius
-    (0.05, 0.05, 0.058, -0.004, 0.002),   # deltoid
-    (0.22, 0.058, 0.062, 0.006, 0.003),
-    (0.45, 0.050, 0.057, 0.001, 0.005),   # biceps / triceps
-    (0.68, 0.046, 0.053, -0.001, 0.005),
-    (0.90, 0.043, 0.046, 0.000, 0.001),
-    (1.00, 0.042, 0.043, 0.000, -0.003),  # elbow
-    (1.14, 0.045, 0.046, 0.000, -0.001),
-    (1.32, 0.046, 0.047, 0.000, 0.000),   # forearm muscles
-    (1.60, 0.039, 0.043, 0.000, 0.000),
-    (1.88, 0.031, 0.037, 0.000, 0.000),
-    (2.00, 0.029, 0.035, 0.000, 0.000),   # wrist (flatter than deep)
-    (2.08, 0.028, 0.034, 0.000, 0.000),
+    (-0.06, 0.046, 0.056, -0.012, 0.000),  # top of the shoulder, rounding into the trapezius
+    (0.04, 0.066, 0.072, 0.008, 0.002),    # deltoid cap, standing out past the shoulder line
+    (0.20, 0.074, 0.075, 0.016, 0.004),
+    (0.42, 0.062, 0.067, 0.008, 0.006),    # biceps / triceps
+    (0.66, 0.058, 0.064, 0.004, 0.006),
+    (0.88, 0.052, 0.056, 0.002, 0.001),
+    (1.00, 0.050, 0.052, 0.000, -0.004),   # elbow
+    (1.14, 0.056, 0.057, 0.000, -0.002),
+    (1.32, 0.058, 0.057, 0.002, 0.000),    # forearm muscles
+    (1.60, 0.048, 0.051, 0.000, 0.000),
+    (1.88, 0.038, 0.044, 0.000, 0.000),
+    (2.00, 0.035, 0.041, 0.000, 0.000),    # wrist (flatter than deep)
+    (2.08, 0.034, 0.040, 0.000, 0.000),
 ])
 LEG = Prof([
-    (-0.11, 0.068, 0.074, 0.004, 0.000),
-    (0.00, 0.088, 0.088, 0.008, 0.004),   # hip / greater trochanter
-    (0.22, 0.087, 0.088, 0.004, 0.004),
-    (0.46, 0.079, 0.082, 0.000, 0.006),   # quadriceps
-    (0.70, 0.069, 0.072, 0.000, 0.006),
-    (0.90, 0.060, 0.062, 0.000, 0.004),
-    (1.00, 0.057, 0.060, 0.000, 0.006),   # knee (kneecap in front)
-    (1.12, 0.054, 0.057, 0.000, 0.000),
-    (1.30, 0.056, 0.063, 0.000, -0.010),  # calf
-    (1.55, 0.048, 0.054, 0.000, -0.007),
-    (1.80, 0.042, 0.045, 0.000, -0.002),
-    (2.00, 0.038, 0.042, 0.000, 0.000),   # ankle
+    (-0.11, 0.076, 0.082, 0.004, 0.000),
+    (0.00, 0.098, 0.098, 0.010, 0.004),    # hip / greater trochanter
+    (0.22, 0.100, 0.100, 0.006, 0.006),
+    (0.46, 0.092, 0.094, 0.002, 0.008),    # quadriceps
+    (0.70, 0.080, 0.083, 0.000, 0.008),
+    (0.90, 0.071, 0.073, 0.000, 0.006),
+    (1.00, 0.068, 0.071, 0.000, 0.008),    # knee (kneecap in front)
+    (1.12, 0.066, 0.068, 0.000, 0.000),
+    (1.30, 0.069, 0.077, 0.000, -0.012),   # calf
+    (1.55, 0.061, 0.066, 0.000, -0.008),
+    (1.80, 0.054, 0.057, 0.000, -0.002),
+    (2.00, 0.050, 0.052, 0.000, 0.000),    # ankle: the trouser leg, not the bone
 ])
 
 # the old radius tables, now the outer extent of the profiles (bands and armour use them)
@@ -506,15 +510,26 @@ def thigh_flare(t, thigh_r):
     return 1.0 + (thigh_r - 1.0) * math.exp(-((t - 0.38) / 0.3) ** 2)
 
 
-# Boot upper: sections along the foot (z, half width, height of the arch above the sole)
-BOOT = [(-0.103, 0.024, 0.05), (-0.094, 0.039, 0.092), (-0.07, 0.046, 0.132), (-0.035, 0.047, 0.152),
-        (0.0, 0.047, 0.156), (0.035, 0.049, 0.134), (0.075, 0.053, 0.097), (0.118, 0.052, 0.071),
-        (0.158, 0.046, 0.057), (0.183, 0.035, 0.047), (0.197, 0.02, 0.036)]
-# Sole: (z, half width, thickness) - the heel block is thicker
+# Boot upper: sections along the foot (z, half width, height of the arch above the sole). Chunky
+# work / service boots: a broad, high toe box and a solid heel. The length must not change (the
+# exporter measures the ground speed of a run from the soles).
+BOOT = [(-0.103, 0.032, 0.056), (-0.094, 0.050, 0.100), (-0.07, 0.058, 0.146), (-0.035, 0.060, 0.168),
+        (0.0, 0.060, 0.172), (0.035, 0.062, 0.150), (0.075, 0.066, 0.112), (0.118, 0.065, 0.088),
+        (0.158, 0.058, 0.074), (0.183, 0.046, 0.062), (0.197, 0.028, 0.048)]
+# Sole: (z, half width, thickness) - the heel block is thicker. This is the tread the feet stand on
+# (the exporter grounds the runs and measures their speed from it), so it keeps its shape.
 SOLE_SECS = [(-0.107, 0.026, 0.04), (-0.098, 0.041, 0.042), (-0.072, 0.047, 0.042), (-0.042, 0.046, 0.041),
              (-0.024, 0.044, 0.027), (0.02, 0.046, 0.022), (0.08, 0.056, 0.022), (0.13, 0.054, 0.022),
              (0.17, 0.047, 0.021), (0.192, 0.035, 0.02), (0.204, 0.018, 0.018)]
+# Welt: a thick sole standing out round the upper, seated WELT_Y above the tread (so it never
+# touches the floor first, however the foot rolls in a stride): what makes the boots read chunky
+WELT_Y = 0.014
+WELT_SECS = [(-0.107, 0.036, 0.044), (-0.098, 0.054, 0.046), (-0.072, 0.062, 0.046), (-0.042, 0.061, 0.045),
+             (-0.024, 0.058, 0.026), (0.02, 0.060, 0.02), (0.08, 0.071, 0.02), (0.13, 0.070, 0.02),
+             (0.17, 0.062, 0.019), (0.192, 0.048, 0.017), (0.204, 0.026, 0.014)]
 
+
+HAND_K = 1.18  # hands drawn bigger than life, so they read at a distance
 
 RIBBON = [(1.0, 0.0), (0.8, 1.0), (-0.8, 1.0), (-1.0, 0.0), (-0.8, -1.0), (0.8, -1.0)]  # strap section
 
@@ -566,14 +581,48 @@ def skirt_point(rows, sx, y, ang, out=0.0):
     return v3(sx * cx + (rx + out) * _spow(c, 2 / n), y, ((rzf if s >= 0 else rzb) + out) * _spow(s, 2 / n))
 
 
+class CharGeo(Geo):
+    """Geo that warps the vertices bound to some joints as they are added: warps[joint index] =
+    fn(position) -> position. Used to draw every head (hair, hats and masks included) a little
+    larger than life about the head joint, so faces and headgear read at a distance."""
+
+    def __init__(self):
+        super().__init__()
+        self.warps = {}
+
+    def tri(self, a, b, c, color, joint=0, mat="cloth", uvs=None, normals=None):
+        if not self.warps:
+            return super().tri(a, b, c, color, joint, mat, uvs, normals)
+        R = self.xf_stack[-1][0]
+        a, b, c = self._xf(a), self._xf(b), self._xf(c)
+        joints = joint if isinstance(joint, (list, tuple)) else (joint, joint, joint)
+        js = tuple(jt(p) if callable(jt) else jt for p, jt in zip((a, b, c), joints))
+        pts = [self.warps[j](p) if j in self.warps else p for p, j in zip((a, b, c), js)]
+        if normals is not None:
+            normals = tuple(R @ v3(x) for x in normals)
+        self.xf_stack.append((np.eye(3), np.zeros(3)))
+        try:
+            super().tri(pts[0], pts[1], pts[2], color, js, mat, uvs, normals)
+        finally:
+            self.xf_stack.pop()
+
+
+HEAD_K = 1.1  # heads (and everything worn on them) a tenth larger than life
+
+
 class Body:
     """Helper that places geometry relative to (scaled) joint positions."""
 
-    def __init__(self, sk: Skeleton, scale=1.0, hi=False):
+    def __init__(self, sk: Skeleton, scale=1.0, hi=False, head_k=None):
         self.sk = sk
         self.s = scale
         self.hi = hi  # heroes and bosses get rounder silhouettes (more segments)
-        self.g = Geo()
+        self.g = CharGeo()
+        self.head_k = HEAD_K if head_k is None else head_k
+        if "head" in sk.gpos and "upperarm_L" in sk.gpos and self.head_k != 1.0:
+            pivot = v3(0.0, float(sk.gpos["head"][1]), 0.0)
+            k = self.head_k
+            self.g.warps[sk.idx("head")] = lambda p, c=pivot, k=k: c + (p - c) * k
         self.ts = torso_shape()
         self.hs = head_shape()
         self.arm_r = self.leg_r = self.thigh_r = 1.0
@@ -581,6 +630,12 @@ class Body:
 
     def J(self, name):
         return self.sk.idx(name)
+
+    def head_warp(self, p):
+        """Where a point modelled on the head (unscaled coordinates) ends up once the head is
+        drawn larger: for items on other bones that must meet the face (a whistle at the lips)."""
+        fn = self.g.warps.get(self.J("head")) if "head" in self.sk.gpos else None
+        return fn(self.sc(p)) / self.s if fn else v3(p)
 
     def P(self, name):
         return self.sk.gpos[name]
@@ -728,19 +783,25 @@ class Body:
                               * radii[i] for k in range(sides)])
         self.loft(rings, color, joint, mat, cap0=cap0, cap1=not tip, colors=colors)
 
-    def sheet(self, rows, color, joint, thick=0.012, segs=8, mat="cloth", hem=True, top=False, span=None):
+    def sheet(self, rows, color, joint, thick=0.012, segs=8, mat="cloth", hem=True, top=False, span=None,
+              folds=0, fold_amp=0.0):
         """Curved cloth panel (apron, cape): rows of elliptical arcs (y, cx, cz, rx, rz, a0, a1),
-        angles in degrees with 90 = +Z (front), 270 = back. Smooth, with soft edges."""
+        angles in degrees with 90 = +Z (front), 270 = back. Smooth, with soft edges.
+        folds: how many deep vertical folds the cloth falls in across its width, fold_amp their depth
+        at the bottom row (they open out from nothing at the top)."""
         arc = max(math.radians(abs(a1 - a0)) * max(rx, rz) for _, _, _, rx, rz, a0, a1 in rows)
-        segs = max(segs, int(math.ceil(arc / 0.045)))
+        segs = max(segs, int(math.ceil(arc / 0.045)), folds * 4)
         rings = []
+        y_top, y_bot = rows[0][0], rows[-1][0]
         for y, cx, cz, rx, rz, a0, a1 in rows:
             outer, inner = [], []
+            f = min(1.0, max(0.0, (y_top - y) / max(abs(y_top - y_bot), 1e-6))) ** 1.1
             for k in range(segs + 1):
                 a = math.radians(a0 + (a1 - a0) * k / segs)
                 c, s = math.cos(a), math.sin(a)
-                outer.append(v3(cx + (rx + thick) * c, y, cz + (rz + thick) * s))
-                inner.append(v3(cx + rx * c, y, cz + rz * s))
+                w = fold_amp * f * (0.5 - 0.5 * math.cos(2 * math.pi * folds * k / segs)) if folds else 0.0
+                outer.append(v3(cx + (rx + thick + w) * c, y, cz + (rz + thick + w) * s))
+                inner.append(v3(cx + (rx + w) * c, y, cz + (rz + w) * s))
             rings.append(outer + inner[::-1])
         self.loft(rings, color, joint, mat, span=span or (0.06 if self.hi else 0.08))
         self._ends(rings, segs, color, joint, mat, top, hem)
@@ -893,38 +954,96 @@ class Body:
             out.append(q)
         return out
 
-    def skirt(self, rows, color, segs=10, hem=None, hem_h=0.03, mat="cloth", folds=True):
+    def fit_skirt(self, rows, s, margin=0.016):
+        """Widen the rows of one skirt half (side s) so it stands clear of the trunk and the thigh it
+        swings with, by `margin` at least: cloth with some air under it, never a thigh poking through."""
+        hip_y = self.P(f"thigh_{s}")[1] / self.s
+        knee_y = self.P(f"shin_{s}")[1] / self.s
+        ts = self.ts
+        out = []
+        for y, cx, rx, rzf, rzb in rows:
+            if y > hip_y - 0.06:  # round the hips and the seat
+                _, trx, trf, trb, tzc, _, _ = ts.at(y)
+                rx = max(rx, trx + margin * 0.6 - cx)
+                rzf = max(rzf, tzc + trf + margin * 0.6)
+                rzb = max(rzb, trb - tzc + margin * 0.6)
+            if y < hip_y + 0.02:  # round the thigh
+                t = min(1.0, max(0.0, (hip_y - y) / (hip_y - knee_y)))
+                c, d, x, z, lrx, lrz = self.limb_sec(s, "thigh", t)
+                rx = max(rx, abs(c[0]) + lrx + margin - cx)
+                rzf = max(rzf, c[2] + lrz + margin)
+                rzb = max(rzb, lrz - c[2] + margin)
+            out.append((y, cx, rx, rzf, rzb))
+        return out
+
+    def skirt(self, rows, color, segs=10, hem=None, hem_h=0.03, mat="cloth", folds=True, pleats=1.0):
         """Coat/tunic skirt in two halves round the thighs, overlapping at the front and back like
         the vents of a coat. rows: (y, centre x, rx, rz front, rz back), top to bottom. The waist
-        stays with the hips; below the hip joint each half swings with its thigh."""
+        stays with the hips; below the hip joint each half swings with its thigh. Each half is fitted
+        round its thigh (fit_skirt) and falls in deep pleats that open towards the hem (pleats: their
+        depth, 0 for none); the hem is a thick rolled band."""
         segs = max(segs, 20 if self.hi else 14)
         hip_y = self.P("thigh_L")[1] / self.s
+        y_top, y_bot = rows[0][0], rows[-1][0]
+        cyc = max(3, segs // 4)
         for s, sx in (("L", 1), ("R", -1)):
             jh, jt = self.J("hips"), self.J(f"thigh_{s}")
             cut = (hip_y + 0.035) * self.s
             jfn = lambda p, jh=jh, jt=jt, cut=cut: jh if p[1] > cut else jt
-            rings = [self._clear_torso(skirt_ring(sx, cx, y, rx, rzf, rzb, segs)) for y, cx, rx, rzf, rzb in rows]
-            self.loft(rings, color, jfn, mat, cap1=hem is None, span=0.055 if self.hi else 0.065)
+            fr = self.fit_skirt(rows, s)
+
+            def pleated(y, cx, rx, rzf, rzb, g=0.0, sx=sx):
+                f = min(1.0, max(0.0, (y_top - y) / max(y_top - y_bot, 1e-6))) ** 1.2
+                amp = 0.022 * pleats * f
+                ring = skirt_ring(sx, cx, y, rx + g, rzf + g, rzb + g, segs)
+                out = []
+                for j, q in enumerate(ring):
+                    a = 2 * math.pi * j / segs
+                    c = math.cos(a)
+                    w = 1.0 if c * sx >= -0.2 else max(0.0, 1.0 + (c * sx + 0.2) * 2.5)  # none on the inner side
+                    dr = amp * w * (0.5 + 0.5 * math.cos(cyc * a + (0.6 if sx > 0 else 2.2)))
+                    rad = v3(q[0] - sx * cx, 0.0, q[2])
+                    rad = rad / max(float(np.linalg.norm(rad)), 1e-9)
+                    out.append(q + rad * dr)
+                return out
+            rings = [self._clear_torso(pleated(*r)) for r in fr]
+            self.loft(rings, color, jfn, mat, span=0.055 if self.hi else 0.065)
+            y, cx, rx, rzf, rzb = fr[-1]
             if hem:
-                y, cx, rx, rzf, rzb = rows[-1]
-                hr = [(y + hem_h, 0.004), (y + 0.003, 0.0055), (y - 0.002, 0.003)]
-                self.loft([skirt_ring(sx, cx, yy, rx + g, rzf + g, rzb + g, segs) for yy, g in hr],
-                          hem, jfn, mat, cap1=True, subdiv=0)
+                hr = [(y + hem_h, 0.0035), (y + hem_h - 0.004, 0.0075), (y + 0.003, 0.0085), (y - 0.003, 0.004)]
+                self.loft([pleated(yy, cx, rx, rzf, rzb, g) for yy, g in hr], hem, jfn, mat, subdiv=0)
+                edge = pleated(y - 0.003, cx, rx, rzf, rzb, 0.004)
+            else:
+                edge = rings[-1]
+            self._lining(fr, pleated, edge, hem or color, jfn, mat, sx)
             fc = FOLD.get(color) if folds else None
-            if fc and len(rows) > 1:  # drape: soft vertical folds falling from the waist, the front edge
-                y0, y1 = rows[0][0] - 0.06, rows[-1][0] + (hem_h if hem else 0.0) + 0.01
-                for a, w, lo in ((62 if sx > 0 else 118, 0.007, 0.35), (100 if sx > 0 else 80, 0.006, 0.0),
-                                 (250 if sx > 0 else 290, 0.007, 0.2)):
-                    y_top = y0 - (y0 - y1) * lo
-                    pts = [skirt_point(rows, sx, y_top + (y1 - y_top) * f, a, 0.002) for f in (0.0, 0.35, 0.7, 1.0)]
-                    cm = v3(sx * rows[-1][1], (y_top + y1) / 2, 0.0)
-                    self.lock(pts, [w * 0.2, w * 0.8, w, w * 0.9], 0.003, fc, jfn, centre=cm,
-                              sides=5 if self.hi else 4, tip=False, span=0.06 if self.hi else 0.1)
-                if sx > 0:  # the edge of the front panel lapping over the other half
-                    pts = [skirt_point(rows, sx, rows[0][0] + (y1 - rows[0][0]) * f, 92 + 2 * f, 0.0015)
-                           for f in (0.0, 0.5, 1.0)]
-                    cm = v3(0, (pts[0][1] + pts[-1][1]) / 2, -0.05)
-                    self.lock(pts, [0.005, 0.005, 0.005], 0.0025, fc, jfn, centre=cm, sides=4, tip=False, span=0.12)
+            if fc and len(rows) > 1 and sx > 0:  # the edge of the front panel lapping over the other half
+                y1 = fr[-1][0] + (hem_h if hem else 0.0) + 0.01
+                pts = [skirt_point(fr, sx, fr[0][0] + (y1 - fr[0][0]) * f, 92 + 2 * f, 0.004)
+                       for f in (0.0, 0.5, 1.0)]
+                cm = v3(0, (pts[0][1] + pts[-1][1]) / 2, -0.05)
+                self.lock(pts, [0.008, 0.008, 0.008], 0.004, fc, jfn, centre=cm, sides=4, tip=False, span=0.12)
+
+    def _lining(self, fr, pleated, edge, color, jfn, mat, sx, inset=0.006):
+        """Inside of a skirt half: the hem turns in under the edge ring and a lining runs back up
+        inside the cloth, facing inwards - what shows when a body lies on the ground with its legs
+        towards the camera (instead of a flat lid across the opening, or a hole)."""
+        cx = fr[-1][1]
+        lin = [self._clear_torso(pleated(r[0], r[1], r[2], r[3], r[4], -inset), gap=0.002) for r in fr[::-1]]
+        lin[0] = [v3(q) + v3(0, 0.004, 0) for q in lin[0]]
+        n = len(edge)
+        S = self.sc
+        for j in range(n):  # the turned edge, facing down
+            k = (j + 1) % n
+            self.g._oriented([S(edge[j]), S(edge[k]), S(lin[0][k]), S(lin[0][j])], v3(0, -1, 0), color, jfn, mat)
+        for a, b in zip(lin, lin[1:]):  # the lining, facing the leg inside
+            for j in range(n):
+                k = (j + 1) % n
+                quad = [a[j], a[k], b[k], b[j]]
+                c = sum(quad) / 4
+                inward = v3(sx * cx, c[1], 0.0) - c
+                inward[1] = 0.0
+                self.g._oriented([S(q) for q in quad], inward, color, jfn, mat)
 
     def neck_loft(self, rows, r_top, color, joint, base_y=1.512, inflate=0.006, z_top=-0.008, segs=None,
                   mat="cloth"):
@@ -953,8 +1072,8 @@ class Body:
     # -- body parts ------------------------------------------------------------
     def res(self, key):
         """Tessellation of the body parts: heroes and bosses are rounder than the rank and file."""
-        hi = {"arm": 12, "leg": 14, "torso": 24, "head": 24, "hand": 10, "foot": 12, "ds": 0.04, "dy": 0.028,
-              "hy": 0.0105}
+        hi = {"arm": 14, "leg": 14, "torso": 28, "head": 28, "hand": 12, "foot": 12, "ds": 0.04, "dy": 0.024,
+              "hy": 0.0095}
         lo = {"arm": 10, "leg": 12, "torso": 18, "head": 18, "hand": 8, "foot": 10, "ds": 0.05, "dy": 0.035,
               "hy": 0.0145}
         return (hi if self.hi else lo)[key]
@@ -1018,12 +1137,17 @@ class Body:
         cols = [sleeve if (rs[i] + rs[i + 1]) / 2 < sb else forearm for i in range(len(rings) - 1)]
         self.loft(rings, sleeve, self._plane_joint("upperarm", "forearm", s), colors=cols, subdiv=0, cap1=True)
 
-    def leg(self, s, pants, shin, lr=1.0, thigh_r=1.0, end_y=None):
+    def leg(self, s, pants, shin, lr=1.0, thigh_r=1.0, end_y=None, blouse=None):
         """One continuous leg from inside the pelvis to the ankle: hip, quadriceps, kneecap, calf.
-        end_y: stop there (hidden inside a tall boot shaft)."""
+        end_y: stop there (hidden inside a tall boot shaft). blouse: height of a boot top the
+        trouser leg bunches over (it balloons out just above it)."""
         sx = 1 if s == "L" else -1
         H, K, F = [self.P(f"{q}_{s}") / self.s for q in ("thigh", "shin", "foot")]
         us = sorted(set([r[0] for r in LEG.rows] + ([0.15, 0.3, 0.45, 0.6] if thigh_r != 1.0 else [])))
+        uy = lambda y: 1.0 + (K[1] - y) / (K[1] - F[1])  # u of the shin at rest height y
+        if blouse is not None:
+            extra = [uy(blouse + dy) for dy in (0.0, 0.03, 0.06, 0.1, 0.15)]
+            us = sorted(set(us + [u for u in extra if 1.0 < u < 2.0]))
         if end_y is not None:
             ue = 1.0 + min(1.0, max(0.2, (K[1] - end_y) / (K[1] - F[1])))
             us = [u for u in us if u < ue - 0.04] + [ue]
@@ -1031,6 +1155,9 @@ class Body:
         for u in us:
             rx, rz, ox, oz = LEG.at(u)
             f = thigh_flare(u, thigh_r) if u < 1.0 else 1.0
+            if blouse is not None and u > 1.0:
+                y = K[1] - (u - 1.0) * (K[1] - F[1])
+                f *= 1.0 + 0.2 * math.exp(-((y - blouse - 0.05) / 0.045) ** 2)
             a, b, t = (H, K, u) if u < 1.0 else (K, F, u - 1.0)
             p = a + (b - a) * t
             if secs:
@@ -1049,8 +1176,9 @@ class Body:
         sx = 1 if s == "L" else -1
         hd = self.P(f"hand_{s}") / self.s
         J = f"hand_{s}"
-        k = 0.82 + 0.18 * ar
-        H = lambda x, y, z: hd + v3(sx * x * k, y * k, z * k)
+        k = (0.82 + 0.18 * ar) * HAND_K
+        g0 = hd + v3(0.0, -0.058, 0.002)  # the grip the fist closes round: the hand grows about it
+        H = lambda x, y, z: g0 + v3(sx * x * k, (y + 0.058) * k, (z - 0.002) * k)
         fingers, thumb = fingers or back, thumb or fingers or back
         secs = [(H(0.0, 0.014, 0.0), 0.026 * k, 0.033 * k, 0, 0, 2.2),
                 (H(0.001, -0.01, 0.002), 0.029 * k, 0.039 * k, 0, 0, 2.4),
@@ -1084,7 +1212,7 @@ class Body:
     def hand(self, s, color, ar=1.0):
         self.fist(s, color, ar=ar)
 
-    def boot(self, s, color, top, style="jack", lr=1.0, laces=None, sole="black", worn=False):
+    def boot(self, s, color, top, style="jack", lr=1.0, laces=None, sole="black", worn=False, tread_r=None):
         """Boot (or shoe) on the foot bone: a lofted upper with a rounded toe cap, a firm heel and
         the ankle, a sole with a raised heel block; a shaft up the shin for tall boots."""
         x = self.P(f"foot_{s}")[0] / self.s
@@ -1092,15 +1220,17 @@ class Body:
         k = 0.9 + 0.1 * lr
         segs = self.res("foot")
         y0 = 0.02
-        rings = [[v3(x, 0.044, -0.109 * k)] * segs]
+        rings = [[v3(x, 0.05, -0.109 * k)] * segs]
         rings += [dring(x, y0, z * k, hw * k, h, segs) for z, hw, h in BOOT]
-        rings.append([v3(x, 0.036, 0.203 * k)] * segs)
+        rings.append([v3(x, 0.042, 0.203 * k)] * segs)
         self.loft(rings, color, J, subdiv=0)
         # sole: heel block and the forefoot, rounded all round
-        ssecs = [((x, t / 2, z * k), hw * k, t / 2, 0, 0, 5.0) for z, hw, t in SOLE_SECS]
-        rings, _ = axis_rings(ssecs, 8, 0.07, cap0="round", cap1="round", depth0=0.006, depth1=0.006,
-                              n_cap=1, breaks=(0.065 * k, 0.083 * k))
-        self.loft(rings, sole, J, subdiv=0)
+        kt = k if tread_r is None else 0.9 + 0.1 * tread_r
+        for secs, lift, kk in ((SOLE_SECS, 0.0, kt), (WELT_SECS, WELT_Y, k)):
+            ssecs = [((x, lift + t / 2, z * kk), hw * kk, t / 2, 0, 0, 5.0) for z, hw, t in secs]
+            rings, _ = axis_rings(ssecs, 8, 0.07, cap0="round", cap1="round", depth0=0.006, depth1=0.006,
+                                  n_cap=1, breaks=(0.065 * kk, 0.083 * kk))
+            self.loft(rings, sole, J, subdiv=0)
         hz = lambda z: float(np.interp(z, [b[0] * k for b in BOOT], [b[2] for b in BOOT]))
         hwz = lambda z: float(np.interp(z, [b[0] * k for b in BOOT], [b[1] * k for b in BOOT]))
         seam = FOLD.get(color, "black_sheen")
@@ -1177,7 +1307,7 @@ class Body:
                               laces, f"shin_{s}", sides=4, phase=math.pi / 4)
                     y += 0.04
 
-    def crease(self, s, part, t0, t1, a0, a1, color, k=None, w=0.0055, th=0.0026, gap=0.0025, n=5):
+    def crease(self, s, part, t0, t1, a0, a1, color, k=None, w=0.0055, th=0.0026, gap=0.0025, n=5, big=1.7):
         """A fold in the cloth of a limb: a short, soft ridge in the fold's darker shade round part of
         the limb, from angle a0 to a1 (degrees round the limb: 90 = front, 270 = back, 0 = the outside),
         drifting from t0 to t1 along it."""
@@ -1191,11 +1321,13 @@ class Body:
             c, d, x, z, rx, rz = self.limb_sec(s, part, t0 + (t1 - t0) * f, k)
             pts.append(c + x * sx * (rx + gap) * math.cos(a) + z * (rz + gap) * math.sin(a))
         cm = self.limb_sec(s, part, (t0 + t1) / 2, k)[0]
+        w, th = w * big, th * big  # folds big enough to catch the light
         wd = [w * 0.35] + [w * (0.8 + 0.2 * math.sin(math.pi * i / (n - 1))) for i in range(1, n - 1)] + [w * 0.35]
         self.lock(pts, wd, th, color, f"{part}_{s}", centre=cm, sides=5 if self.hi else 3, tip=False,
                   span=0.025 if self.hi else 0.042)
 
-    def limb_folds(self, s, sleeve, forearm, pants, shin, arm_r, leg_r, boot_top, rolled=None, cuff=None):
+    def limb_folds(self, s, sleeve, forearm, pants, shin, arm_r, leg_r, boot_top, rolled=None, cuff=None,
+                   boot_folds=True):
         """Where cloth bunches when a limb bends: the inside of the elbow, the front of the hip, the
         back of the knee, the trouser leg above the boot; the seam round the top of the sleeve."""
         fs, ff, fp, fh = FOLD.get(sleeve), FOLD.get(forearm), FOLD.get(pants), FOLD.get(shin)
@@ -1212,7 +1344,7 @@ class Body:
         if fp:
             self.crease(s, "thigh", 0.08, 0.16, 62, 142, fp, leg_r, w=0.006)
             self.crease(s, "thigh", 0.9, 0.94, 228, 312, fp, leg_r)
-        if fh and boot_top < 0.44:
+        if fh and boot_top < 0.44 and boot_folds:
             self.crease(s, "shin", 0.05, 0.09, 222, 300, fh, leg_r)
             shin_y, foot_y = self.P(f"shin_{s}")[1] / self.s, self.P(f"foot_{s}")[1] / self.s
             for dy, (a0, a1), wob in ((0.014, (-30, 210), 0.035), (0.042, (20, 250), -0.03)):
@@ -1222,29 +1354,36 @@ class Body:
 
     def limbs(self, sleeve, forearm, glove, pants, shin, boots, arm_r=1.0, leg_r=1.0, boot_top=0.34,
               boot="jack", cuff=None, rolled=None, laces=None, sole="black", thigh_r=1.0, sides=8, folds=True,
-              worn=False):
-        """worn: a hard-used outfit (rebels, workers): knees rubbed pale, scuffed toe caps, mud on the boots."""
+              worn=False, blouse=True, tread_r=None):
+        """worn: a hard-used outfit (rebels, workers): knees rubbed pale, scuffed toe caps, mud on the boots.
+        blouse: the trouser legs bunch over the boot tops (False for breeches in riding boots).
+        tread_r: the leg size the tread of the soles is cut for (default leg_r). The exporter grounds
+        the runs on the treads and measures their speed from them, so a character whose legs were
+        made heavier keeps the tread it had."""
         self.arm_r, self.leg_r, self.thigh_r = arm_r, leg_r, thigh_r
         for s in ("L", "R"):
             self.arm(s, sleeve, forearm, arm_r, colour_at=1.08 if rolled else 1.0)
-            if cuff:  # sleeve cuff at the wrist
-                self.limb_band(s, "forearm", 0.73, 0.97, cuff, arm_r, gap=0.003, lip=0.004, grow=0.002)
+            if cuff:  # sleeve gathered into a deep cuff at the wrist
+                self.limb_band(s, "forearm", 0.7, 0.98, cuff, arm_r, gap=0.006, lip=0.006, grow=0.007)
                 fc = FOLD.get(cuff)
                 if fc:  # its seam and a button
-                    self.limb_band(s, "forearm", 0.725, 0.74, fc, arm_r, gap=0.0045, lip=0.001)
+                    self.limb_band(s, "forearm", 0.695, 0.715, fc, arm_r, gap=0.0075, lip=0.0015)
             if rolled:  # sleeve rolled up round the elbow: a soft, thick roll
                 self.limb_band(s, "forearm", -0.08, 0.13, rolled, arm_r, gap=0.006, lip=0.006, grow=0.003)
                 fr = FOLD.get(rolled)
                 if fr:  # the turn of the cloth along the middle of the roll
                     self.limb_band(s, "forearm", 0.02, 0.035, fr, arm_r, gap=0.0105, lip=0.002, grow=0.003)
             self.hand(s, glove, arm_r)
-            self.leg(s, pants, shin, leg_r, thigh_r, end_y=boot_top - 0.045 if boot_top > 0.16 else None)
-            self.boot(s, boots, boot_top, style=boot, lr=leg_r, laces=laces, sole=sole, worn=worn)
+            self.leg(s, pants, shin, leg_r, thigh_r, end_y=boot_top - 0.045 if boot_top > 0.16 else None,
+                     blouse=boot_top if blouse else None)
+            self.boot(s, boots, boot_top, style=boot, lr=leg_r, laces=laces, sole=sole, worn=worn,
+                      tread_r=tread_r)
             if worn and WORN.get(shin):  # knee rubbed pale
                 self.crease(s, "shin", -0.04, 0.06, 54, 126, WORN[shin], leg_r, w=0.05, th=0.0016, gap=0.0014,
-                            n=4)
+                            n=4, big=1.15)
             if folds:
-                self.limb_folds(s, sleeve, forearm, pants, shin, arm_r, leg_r, boot_top, rolled, cuff)
+                self.limb_folds(s, sleeve, forearm, pants, shin, arm_r, leg_r, boot_top, rolled, cuff,
+                                boot_folds=not blouse)
 
     def torso(self, chest_col, belly_col, pelvis_col, width=1.0, depth=1.0, bust=False, chest_colors=None,
               female=None, belly=0.0, segs=None):
@@ -1280,18 +1419,18 @@ class Body:
 
     # -- head ------------------------------------------------------------------
     def _face_bumps(self, female, jaw, gaunt=0.0):
-        f = 0.6 if female else 1.0
+        f = 0.7 if female else 1.0
         m = 0.0 if female else 1.0
         return [  # x, y, size x, size y, height (mirrored for x != 0)
-            (0.032, 1.722, 0.022, 0.009, 0.0045 * f),   # brow ridge
-            (0.0, 1.716, 0.012, 0.01, 0.002),           # between the brows
-            (0.034, 1.699, 0.015, 0.0105, -0.0065),     # eye sockets
-            (0.054, 1.674, 0.017, 0.012, 0.0058 - 0.001 * (1 - f)),   # cheekbones
-            (0.05, 1.643, 0.016, 0.014, -0.0024 * f - 0.004 * gaunt),  # hollows under the cheekbones
-            (0.0, 1.637, 0.024, 0.014, 0.003),          # muzzle round the mouth
-            (0.0, 1.598, 0.016, 0.011, 0.004 * f * jaw),  # chin
-            (0.064, 1.614, 0.012, 0.014, 0.0026 * m * jaw),  # angle of the jaw
-            (0.074, 1.73, 0.014, 0.02, -0.003),         # temples
+            (0.032, 1.723, 0.024, 0.0095, 0.0085 * f),  # brow ridge: a ledge over the eyes
+            (0.0, 1.716, 0.012, 0.011, 0.004),          # between the brows (the top of the bridge)
+            (0.034, 1.701, 0.017, 0.0115, -0.0115),     # eye sockets, deep in its shadow
+            (0.058, 1.674, 0.018, 0.012, 0.0095 - 0.002 * (1 - f)),   # cheekbones
+            (0.05, 1.643, 0.016, 0.014, -0.0035 * f - 0.005 * gaunt),  # hollows under the cheekbones
+            (0.0, 1.637, 0.024, 0.014, 0.004),          # muzzle round the mouth
+            (0.0, 1.598, 0.018, 0.011, 0.0075 * f * jaw),  # chin
+            (0.064, 1.612, 0.013, 0.014, 0.0065 * m * jaw),  # angle of the jaw
+            (0.074, 1.73, 0.014, 0.02, -0.004),         # temples
         ]
 
     def _bump(self, x, y):
@@ -1329,7 +1468,7 @@ class Body:
         (a stern look). gaunt: hollow cheeks."""
         hs = self.hs = head_shape(jaw, female)
         self._bumps = self._face_bumps(female, jaw, gaunt) if face else []
-        nr = neck_r * (0.94 if female else 1.0)
+        nr = neck_r * (1.0 if female else 1.12)  # a clear, strong neck
         # neck: leaning a little forward, wider at the base, with the throat in front
         nsecs = [((0, 1.43, -0.016), 0.072 * nr, 0.066 * nr, 0, 0), ((0, 1.5, -0.01), 0.056 * nr, 0.058 * nr, 0, 0),
                  ((0, 1.57, -0.002), 0.05 * nr, 0.054 * nr, 0, 0), ((0, 1.645, 0.0), 0.048 * nr, 0.052 * nr, 0, 0)]
@@ -1412,8 +1551,8 @@ class Body:
                 if female:
                     yy += 0.0012 * (xx > 0.025)
                 pts.append(v3(sx * xx, yy, self.fz(sx * xx, yy) + 0.0012))
-            wd = [x * weight * k for x in (0.0062, 0.0066, 0.0058, 0.0044, 0.0016)]
-            self.lock(pts, wd, 0.0034 * weight, brows, centre=(0, 1.7, -0.02), sides=6 if self.hi else 5)
+            wd = [x * weight * k for x in (0.0084, 0.009, 0.008, 0.006, 0.0022)]
+            self.lock(pts, wd, 0.0048 * weight, brows, centre=(0, 1.7, -0.02), sides=6 if self.hi else 5)
         self.nose_mesh(skin, nose * (0.85 if female else 1.0))
         if age > 0:
             self.age_lines(tone["crease"], age, female)
@@ -1512,20 +1651,21 @@ class Body:
             self.capsule(p0, p1, 0.0011, 0.0013, skin, "head", sides=5, rings=1)
 
     def nose_mesh(self, skin, k=1.0):
-        """Bridge, rounded tip and nostril wings with dark nostrils underneath."""
+        """Bridge running down from between the brows, a broad rounded tip and nostril wings with
+        dark nostrils underneath: a nose that casts its own shadow."""
         fz = self.fz
-        path = [(0.0, 1.709, -0.0085), (0.0, 1.694, -0.0046 * k), (0.0, 1.679, 0.0002 * k), (0.0, 1.6672, 0.0082 * k),
-                (0.0, 1.6585, 0.0082 * k), (0.0, 1.6535, 0.0034 * k)]
-        rad = [(0.0085, 0.0085), (0.0098, 0.0125), (0.0102, 0.0138), (0.0088 * k, 0.0108 * k), (0.0078 * k, 0.0074 * k),
-               (0.0045 * k, 0.0032 * k)]
+        path = [(0.0, 1.713, -0.0055), (0.0, 1.697, 0.0006 * k), (0.0, 1.681, 0.0062 * k), (0.0, 1.6675, 0.0128 * k),
+                (0.0, 1.6585, 0.0122 * k), (0.0, 1.6525, 0.0046 * k)]
+        rad = [(0.0085, 0.0085), (0.0098, 0.0128), (0.0108, 0.0145), (0.0108 * k, 0.0124 * k),
+               (0.0094 * k, 0.0086 * k), (0.0056 * k, 0.0038 * k)]
         pw = (1.55, 1.55, 1.7, 2.2, 2.3, 2.3)  # a ridge with sloping sides down the bridge, a round tip
         secs = [((x, y, fz(x, y) + dz), rx, rz, 0, 0, n) for (x, y, dz), (rx, rz), n in zip(path, rad, pw)]
         rings, _ = axis_rings(secs, 10 if self.hi else 8, 0.006 if self.hi else 0.009)
         self.loft(rings, skin, "head", subdiv=0, cap1=True)
         for sx in (1, -1):  # nostril wings and the nostrils under them
-            self.ball((sx * 0.0104 * k, 1.6592, fz(0.0104 * k, 1.6592) + 0.0030 * k), (0.0062 * k, 0.0056, 0.0068 * k),
+            self.ball((sx * 0.0118 * k, 1.6592, fz(0.0118 * k, 1.6592) + 0.0042 * k), (0.0074 * k, 0.0066, 0.0078 * k),
                       skin, "head", rings=3, segs=8)
-            self.ball((sx * 0.0056 * k, 1.6555, fz(0.0056 * k, 1.6555) + 0.0078 * k), (0.0032 * k, 0.0015, 0.0042 * k),
+            self.ball((sx * 0.0064 * k, 1.6548, fz(0.0064 * k, 1.6548) + 0.0102 * k), (0.0036 * k, 0.0017, 0.0048 * k),
                       "nostril", "head", rings=2, segs=6)
 
     def hair_cap(self, color, front=1.765, side=1.67, back=1.63, thick=0.012, puff=0.0, rows=4, segs=None,
@@ -1551,9 +1691,14 @@ class Body:
         shades = HAIR_SHADES.get(color)
         ridges = (0.6 if shades else 0.0) if ridges is None else ridges
         jag = (0.006 if shades else 0.0) if jag is None else jag
+        if shades:  # real hair: a thick mass with volume over the crown and big, readable clumps
+            thick = thick * 1.45 + 0.005
+            puff += 0.007
+            ridges = min(1.1, ridges * 1.5 + 0.1)
+            jag = jag * 1.6 + 0.003
         segs = max(segs or 0, self.res("head") - (0 if (shape is None or shape is self.hs) else 4))
         if ridges:
-            clumps = clumps or (16 if self.hi else 11)
+            clumps = clumps or (12 if self.hi else 9)
             segs = clumps * 4
         thick = max(thick, 0.009)
         rows = max(rows * 2, 7)
@@ -1661,20 +1806,37 @@ class Body:
         self.loft(rings, color, joint, mat, cap0=True, cap1=True, span=0.03)
 
     def peaked_cap(self, crown, band, visor="black", badge="steel", base_y=1.752, r=0.104, top_r=0.138,
-                   h=0.112, tilt=-6.0, piping=None, joint="head"):
-        """Peaked service cap: band, wide crown, visor and badge."""
-        ax = rot_x(math.radians(tilt)) @ v3(0, 1, 0)
+                   h=0.112, tilt=-6.0, piping=None, joint="head", saddle=0.0):
+        """Peaked service cap: band, wide crown, visor and badge. saddle: how far the front of the
+        crown is swept up above the back (a tall parade cap)."""
+        r, top_r, h = r + 0.017, top_r + 0.021, h * 1.12  # sized over the fuller hair, a crown that reads
+        R = rot_x(math.radians(tilt))
+        ax = R @ v3(0, 1, 0)
         base = v3(0, base_y, -0.006)
         prof = [(r - 0.008, 0.0), (r, 0.002), (r + 0.003, 0.046), (r + 0.004, 0.05), (top_r - 0.012, h * 0.74),
                 (top_r, h * 0.86), (top_r - 0.006, h * 0.97), (top_r - 0.03, h), (0.0, h + 0.002)]
         cols = [band, band, piping or band, crown, crown, crown, crown, crown]
-        self.revolve(base, ax, prof, crown, joint, segs=22 if self.hi else 18, colors=cols)
+        segs = 22 if self.hi else 18
+        if saddle:
+            rings = []
+            for rad, hh in prof:
+                k = min(1.0, max(0.0, (hh - 0.05) / (h * 0.86 - 0.05)))
+                ring = []
+                for j in range(segs):
+                    a = 2 * math.pi * j / segs
+                    lift = max(0.0, math.sin(a)) ** 1.5  # sin(a) = 1 at the front
+                    q = v3(rad * math.cos(a) * (1 + 0.04 * lift * k), hh + saddle * lift * k,
+                           rad * math.sin(a) + 0.35 * saddle * lift * k)
+                    ring.append(base + R @ q)
+                rings.append(ring)
+            self.loft(rings, crown, joint, colors=cols, subdiv=0)
+        else:
+            self.revolve(base, ax, prof, crown, joint, segs=segs, colors=cols)
         # visor: a stiff curved peak over the eyes
-        R = rot_x(math.radians(tilt))
-        bill(self, base + R @ v3(0, 0.01, 0), R, r + 0.001, 0.068, visor, span=70.0, drop=0.028, thick=0.007,
+        bill(self, base + R @ v3(0, 0.01, 0), R, r + 0.001, 0.078, visor, span=72.0, drop=0.03, thick=0.009,
              joint=joint, mat="metal")
         if badge:
-            p = base + R @ v3(0, 0.068, r + 0.017)
+            p = base + R @ v3(0, 0.068 + saddle * 0.4, r + 0.017 + saddle * 0.12)
             self.rbox(p, (0.034, 0.03, 0.008), badge, joint, "metal", bevel=0.003, rot=R @ rot_x(-0.45))
 
     def visor_strip(self, base, r, a0, a1, y0, y1, color, joint, mat="metal", segs=8, thick=0.008, axis_r=None,
@@ -1748,11 +1910,11 @@ def glaive(b: Body):
     W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
     Z = (0, 0, 1)
     # ash haft, very slightly swelling in the middle
-    b.lathe(W(-0.79), Z, [(0.0205, 0.0), (0.0225, 0.9), (0.0215, 1.6), (0.0205, 1.9)], "wood_dark", "weapon",
+    b.lathe(W(-0.79), Z, [(0.025, 0.0), (0.0275, 0.9), (0.0265, 1.6), (0.025, 1.9)], "wood_dark", "weapon",
             sides=10, caps=False)
     for z0, z1 in ((-0.13, 0.13), (0.42, 0.74)):  # leather grips where the hands hold it
-        wrap(b, o, z0, z1, 0.0245, "leather", sides=10, step=0.05)
-        collar(b, o, z1 + 0.004, 0.026, 0.014, "steel_dark", sides=10)
+        wrap(b, o, z0, z1, 0.029, "leather", sides=10, step=0.05)
+        collar(b, o, z1 + 0.004, 0.031, 0.016, "steel_dark", sides=10)
     # butt spike
     b.lathe(W(-0.96), Z, [(0.0, 0.0), (0.024, 0.1), (0.029, 0.112), (0.029, 0.125), (0.022, 0.185)], "steel_dark",
             "weapon", "metal", sides=10, caps=False, crease=35)
@@ -1765,10 +1927,10 @@ def glaive(b: Body):
     for sy in (1, -1):
         b.ball(W(1.268, 0, sy * 0.082), 0.024, "gold", "weapon", "metal", rings=4, segs=8)
     # broad single-edged blade: straight back, bellied edge sweeping up into the point
-    st = [(1.285, 0.034, -0.028, 0.02), (1.40, 0.058, -0.033, 0.021), (1.56, 0.085, -0.032, 0.019),
-          (1.72, 0.09, -0.02, 0.016), (1.84, 0.074, 0.004, 0.012), (1.925, 0.052, 0.026, 0.008)]
+    st = [(1.285, 0.044, -0.036, 0.024), (1.40, 0.08, -0.042, 0.025), (1.56, 0.118, -0.041, 0.023),
+          (1.74, 0.124, -0.026, 0.019), (1.88, 0.1, 0.006, 0.014), (1.98, 0.07, 0.036, 0.009)]
     rings = [place(o, t, blade_sec(e, bk, th), u=(0, 1, 0), v=(1, 0, 0)) for t, e, bk, th in st]
-    rings.append([W(1.975, 0, 0.044)] * len(rings[0]))
+    rings.append([W(2.04, 0, 0.058)] * len(rings[0]))
     b.loft(rings, "steel", "weapon", "metal", smooth=False, cap0=True, colors=edged("steel", SINGLE_EDGE))
     # langets: steel straps from the socket down the haft, riveted through
     for sx in (1, -1):
@@ -1779,7 +1941,7 @@ def glaive(b: Body):
                    rings=2, segs=6)
     # fuller (blood groove) on both faces
     for sx in (1, -1):
-        b.seg(W(1.33, sx * 0.0085, -0.006), W(1.68, sx * 0.0075, 0.0), 0.012, 0.003, "steel_dark", "weapon",
+        b.seg(W(1.33, sx * 0.0105, -0.008), W(1.72, sx * 0.009, 0.0), 0.016, 0.004, "steel_dark", "weapon",
               out=(sx, 0, 0), mat="metal", bevel=0.001)
     # back spike
     ax = normalize(v3(0, -0.11, 0.17))
@@ -1803,13 +1965,13 @@ def rifle(b: Body, cloth=None, sling="leather"):
     W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
     Z = (0, 0, 1)
     X, Y = (1, 0, 0), (0, 1, 0)
-    stock(b, o, [  # z, width, bottom, top: butt, comb, the slim wrist, the fore-end
-        (-0.395, 0.04, -0.124, 0.024), (-0.33, 0.043, -0.116, 0.026), (-0.24, 0.043, -0.098, 0.025),
-        (-0.15, 0.039, -0.076, 0.022), (-0.09, 0.034, -0.058, 0.019), (-0.03, 0.032, -0.05, 0.018),
-        (0.02, 0.04, -0.046, 0.028), (0.22, 0.042, -0.042, 0.031), (0.5, 0.036, -0.03, 0.03),
-        (0.62, 0.03, -0.02, 0.027)], "wood", butt="gunmetal")
+    stock(b, o, [  # z, width, bottom, top: butt, comb, the wrist, the fore-end (chunky, to read at a distance)
+        (-0.395, 0.05, -0.136, 0.026), (-0.33, 0.054, -0.128, 0.028), (-0.24, 0.054, -0.108, 0.027),
+        (-0.15, 0.049, -0.084, 0.024), (-0.09, 0.042, -0.062, 0.02), (-0.03, 0.04, -0.054, 0.019),
+        (0.02, 0.05, -0.05, 0.03), (0.22, 0.052, -0.046, 0.033), (0.5, 0.045, -0.034, 0.032),
+        (0.62, 0.038, -0.024, 0.029)], "wood", butt="gunmetal", butt_t=0.02)
     # upper hand guard over the barrel
-    b.lathe(W(0.24, 0, 0.044), Z, [(0.011, 0.0), (0.0155, 0.01), (0.0158, 0.13), (0.0155, 0.25), (0.011, 0.262)],
+    b.lathe(W(0.24, 0, 0.046), Z, [(0.013, 0.0), (0.0185, 0.01), (0.019, 0.13), (0.0185, 0.25), (0.013, 0.262)],
             "wood", "weapon", sides=10, caps=True, crease=60)
     # receiver, bolt and bolt handle (on the right side = -X)
     b.lathe(W(-0.06, 0, 0.042), Z, [(0.0, -0.004), (0.011, 0.0), (0.012, 0.006), (0.012, 0.06), (0.016, 0.066),
@@ -1817,7 +1979,7 @@ def rifle(b: Body, cloth=None, sling="leather"):
     b.tube(W(0.02, -0.01, 0.046), W(0.03, -0.046, 0.026), 0.0045, 0.0045, "steel", "weapon", "metal", sides=6)
     b.ball(W(0.03, -0.05, 0.024), 0.011, "steel", "weapon", "metal", rings=4, segs=8)
     # barrel, muzzle and sights
-    b.lathe(W(0.2, 0, 0.042), Z, [(0.012, 0.0), (0.0105, 0.58), (0.012, 0.585), (0.012, 0.605), (0.006, 0.606)],
+    b.lathe(W(0.2, 0, 0.042), Z, [(0.0135, 0.0), (0.012, 0.58), (0.014, 0.585), (0.014, 0.605), (0.007, 0.606)],
             "gunmetal", "weapon", "metal", sides=10, caps=True)
     b.rbox(W(0.785, 0, 0.058), (0.006, 0.018, 0.012), "gunmetal", "weapon", "metal", bevel=0.0025)
     b.rbox(W(0.21, 0, 0.058), (0.024, 0.012, 0.03), "gunmetal", "weapon", "metal", bevel=0.004)
@@ -1837,8 +1999,8 @@ def rifle(b: Body, cloth=None, sling="leather"):
     # knife bayonet under the muzzle: handle, cross guard and a bevelled blade
     b.rbox(W(0.77, 0, 0.012), (0.02, 0.022, 0.062), "steel_dark", "weapon", "metal", bevel=0.006)
     b.rbox(W(0.80, 0, 0.026), (0.012, 0.05, 0.01), "steel_dark", "weapon", "metal", bevel=0.004)
-    rings = [place(o, z, diamond(w, th, cu=0.012), u=Y, v=X) for z, w, th in ((0.805, 0.026, 0.007),
-                                                                            (0.96, 0.022, 0.006))]
+    rings = [place(o, z, diamond(w, th, cu=0.012), u=Y, v=X) for z, w, th in ((0.805, 0.032, 0.008),
+                                                                            (0.96, 0.027, 0.007))]
     rings.append([W(1.04, 0, 0.012)] * len(rings[0]))
     b.loft(rings, "steel", "weapon", "metal", smooth=False, cap0=True, colors=edged("steel", DOUBLE_EDGE))
     # rear sight leaf on the receiver ring, the sling swivels
@@ -1859,22 +2021,22 @@ def saber(b: Body):
     W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
     Z = (0, 0, 1)
     # leather grip with gilt wire, pommel cap
-    b.lathe(W(-0.115), Z, [(0.014, 0.0), (0.018, 0.02), (0.0195, 0.1), (0.0175, 0.18), (0.016, 0.19)], "black",
+    b.lathe(W(-0.115), Z, [(0.016, 0.0), (0.02, 0.02), (0.022, 0.1), (0.0195, 0.18), (0.018, 0.19)], "black",
             "weapon", sides=8, caps=False)
     for z in (-0.07, -0.02, 0.03):
-        collar(b, o, z, 0.0205, 0.006, "gold")
-    b.lathe(W(-0.155), Z, [(0.0, 0.0), (0.016, 0.006), (0.022, 0.022), (0.019, 0.036), (0.014, 0.042)], "gold",
+        collar(b, o, z, 0.023, 0.007, "gold")
+    b.lathe(W(-0.16), Z, [(0.0, 0.0), (0.019, 0.006), (0.026, 0.024), (0.022, 0.04), (0.016, 0.047)], "gold",
             "weapon", "metal", sides=8, caps=False)
     # guard plate and knuckle bow (on the edge side, -Y)
-    b.rbox(W(0.083, 0, -0.016), (0.034, 0.08, 0.012), "gold", "weapon", "metal", bevel=0.004)
+    b.rbox(W(0.083, 0, -0.018), (0.042, 0.096, 0.015), "gold", "weapon", "metal", bevel=0.005)
     pts = [W(0.083, 0, -0.05), W(0.06, 0, -0.078), W(0.01, 0, -0.09), W(-0.05, 0, -0.086), W(-0.105, 0, -0.06),
            W(-0.135, 0, -0.022)]
     outs = [(0, -1, 0.5), (0, -1, 0.2), (0, -1, 0), (0, -1, -0.3), (0, -0.6, -1)]
-    b.strap(pts, 0.012, 0.005, "gold", "weapon", outs=outs, mat="metal")
-    # curved single-edged blade (edge towards -Y, the back curving up)
+    b.strap(pts, 0.015, 0.006, "gold", "weapon", outs=outs, mat="metal")
+    # curved single-edged blade (edge towards -Y, the back curving up): broad, to read at a distance
     st = []
-    for t, w, th in ((0.09, 0.033, 0.009), (0.3, 0.031, 0.008), (0.6, 0.029, 0.007), (0.84, 0.026, 0.006),
-                     (0.925, 0.02, 0.005)):
+    for t, w, th in ((0.09, 0.044, 0.011), (0.3, 0.043, 0.01), (0.6, 0.04, 0.009), (0.84, 0.035, 0.0075),
+                     (0.925, 0.027, 0.006)):
         yc = 0.045 * ((t - 0.09) / 0.88) ** 2
         st.append((t, yc - w / 2, yc + w / 2, th))
     rings = [place(o, t, blade_sec(e, bk, th), u=(0, 1, 0), v=(1, 0, 0)) for t, e, bk, th in st]
@@ -1937,6 +2099,7 @@ def buckle(b: Body, y, color, joint, inflate, w=0.05, h=0.042, x=0.0):
 
 def pouch(b: Body, x, y, color, joint, inflate, w=0.06, h=0.065, d=0.04, flap=None, side=1):
     """Belt pouch: a soft-cornered box, a rounded lid over the top and a press stud."""
+    w, h, d = w * 1.25, h * 1.2, d * 1.35  # bulky enough to read at a distance
     p, R = b.on(x, y, side, inflate)
     b.rbox(p + R @ v3(0, -0.003, d / 2), (w, h - 0.006, d), color, joint, bevel=min(w, h, d) * 0.24, rot=R,
            taper=(1.0, 0.94))
@@ -1947,24 +2110,26 @@ def pouch(b: Body, x, y, color, joint, inflate, w=0.06, h=0.065, d=0.04, flap=No
 
 def shoulder_boards(b: Body, color, pip=None, mat="cloth", w=1.0):
     for sx in (1, -1):
-        R = rot_z(-sx * 0.42)
-        b.rbox((sx * 0.158 * w, 1.503, -0.008), (0.09 * w, 0.012, 0.054), color, "chest", mat, bevel=0.0055, rot=R)
+        R = rot_z(-sx * 0.36)
+        b.rbox((sx * 0.176 * w, 1.512, -0.008), (0.11 * w, 0.018, 0.066), color, "chest", mat, bevel=0.007, rot=R)
         if pip:
-            b.ball((sx * 0.169 * w, 1.499, -0.008), (0.009, 0.006, 0.009), pip, "chest", "metal", rings=3, segs=8)
+            b.ball((sx * 0.19 * w, 1.513, -0.008), (0.011, 0.008, 0.011), pip, "chest", "metal", rings=3, segs=8)
 
 
 def stand_collar(b: Body, color, r=0.066, h=0.05, y=1.498, piping=None):
     """Stand-up collar seated on the shoulders, closing round the neck (radius r at its top,
     y + h), with a rolled upper edge; piping: colour of a cord along the top edge."""
     base = 1.512
+    r = r * 1.12 + 0.006  # standing off the (thicker) neck, with air inside it
+    h = h * 1.2
     top = max(y + h, base + 0.022)
     H = top - base
-    b.neck_loft([(base - 0.014, 0.0, -0.01), (base, 0.0, 0.0), (base + 0.35 * H, 0.6, 0.004),
-                 (base + 0.8 * H, 0.97, 0.003), (top, 1.0, 0.0), (top - 0.004, 1.0, -0.006),
-                 (top - 0.014, 1.0, -0.009)], r, color, "chest")
+    b.neck_loft([(base - 0.014, 0.0, -0.01), (base, 0.0, 0.0), (base + 0.35 * H, 0.6, 0.007),
+                 (base + 0.8 * H, 0.97, 0.006), (top, 1.0, 0.0), (top - 0.005, 1.0, -0.01),
+                 (top - 0.018, 1.0, -0.014)], r, color, "chest")
     if piping:
-        b.neck_loft([(top - 0.007, 1.0, 0.0), (top - 0.005, 1.0, 0.003), (top + 0.0005, 1.0, 0.0025),
-                     (top + 0.001, 1.0, -0.004)], r, piping, "chest")
+        b.neck_loft([(top - 0.008, 1.0, 0.0), (top - 0.006, 1.0, 0.0045), (top + 0.0008, 1.0, 0.004),
+                     (top + 0.0015, 1.0, -0.005)], r, piping, "chest")
 
 
 def shirt_collar(b: Body, color, open_=0.03, r=0.064):
@@ -1999,8 +2164,25 @@ def torso_strap(b: Body, x0, y0, x1, y1, width, color, inflate=0.01, thick=0.006
         # over the shoulder
         f, _ = b.on(x0, y0, 1, inflate)
         bk, _ = b.on(x0, y0, -1, inflate)
-        top = v3(x0 * 1.02, 1.5 + inflate + 0.004, -0.01)
+        top = v3(x0 * 1.02, 1.512 + inflate + 0.004, -0.01)
         b.strap([f, top, bk], width, thick, color, "chest", outs=[(0, 1, 0.5), (0, 1, -0.5)])
+
+
+def bandolier(b: Body, x0, y0, x1, y1, color="leather", loops="brown_dark", tips="bronze", n=7, inflate=0.014,
+              width=0.05, t0=0.2, t1=0.8):
+    """Cartridge bandolier across the chest: a broad strap over the shoulder with a row of fat
+    leather loops along the front, the brass noses of the rounds showing above them."""
+    torso_strap(b, x0, y0, x1, y1, width, color, inflate=inflate, thick=0.008, n=4)
+    ang = math.atan2(y1 - y0, x1 - x0) + math.pi / 2  # loops stand across the strap
+    for i in range(n):
+        t = t0 + (t1 - t0) * i / max(1, n - 1)
+        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        p, R = b.on(x, y, 1, inflate + 0.008)
+        j = "chest" if y > 1.22 else "spine"
+        Rl = R @ rot_z(ang - math.pi / 2 if ang > 0 else ang + math.pi / 2)
+        b.rbox(p + R[:, 2] * 0.004, (0.019, 0.042, 0.016), loops, j, bevel=0.004, rot=Rl)
+        b.ball(p + R[:, 2] * 0.006 + Rl @ v3(0, 0.026, 0), (0.0075, 0.012, 0.0075), tips, j, "metal", rings=2,
+               segs=5)
 
 
 def y_straps(b: Body, color, inflate=0.008, back=True):
@@ -2021,11 +2203,12 @@ def y_straps(b: Body, color, inflate=0.008, back=True):
 def tunic_skirt(b: Body, color, length=0.82, w=1.0, d=1.0, hem=None, flare=0.0):
     """Tunic / coat skirt below the belt, flaring a little towards the hem."""
     yb = length
-    rows = [(1.05, 0.074 * w, 0.084 * w, 0.098 * d, 0.102 * d),
-            (0.96, 0.082 * w, 0.1 * w, 0.116 * d, 0.122 * d)]
+    flare += 0.01  # every skirt flares out from the waist
+    rows = [(1.05, 0.08 * w, 0.09 * w, 0.106 * d, 0.11 * d),
+            (0.96, 0.088 * w, 0.108 * w, 0.124 * d, 0.13 * d)]
     if yb < 0.8:
-        rows.append((0.78, 0.09 * w, 0.106 * w + flare * 0.5, 0.124 * d + flare * 0.5, 0.13 * d + flare * 0.5))
-    rows.append((yb, 0.094 * w, 0.108 * w + flare, 0.126 * d + flare, 0.132 * d + flare))
+        rows.append((0.78, 0.096 * w, 0.114 * w + flare * 0.5, 0.132 * d + flare * 0.5, 0.138 * d + flare * 0.5))
+    rows.append((yb, 0.1 * w, 0.116 * w + flare, 0.134 * d + flare, 0.14 * d + flare))
     b.skirt(rows, color, hem=hem)
 
 
@@ -2093,7 +2276,7 @@ def collar_tabs(b: Body, color, pip="steel", stripe=None, y=1.53, ang=0.62, dist
         a = sx * ang
         d = v3(math.sin(a), 0, math.cos(a))
         F = frame(d + v3(0, 0.38, 0), (0, 1, 0))
-        p = v3(0, y, -0.012) + d * dist
+        p = v3(0, y + 0.006, -0.012) + d * (dist * 1.12 + 0.01)
         b.rbox(p, (0.034, 0.03, 0.006), color, "chest", bevel=0.002, rot=F)
         if stripe:
             b.box(p + F @ v3(0, 0, 0.003), (0.008, 0.028, 0.004), stripe, "chest", rot=F)
@@ -2132,25 +2315,25 @@ def soldier_helmet(b: Body, color="steel_dark", decal="white", base_y=1.738, til
     """Pressed-steel helmet: a smooth dome flaring into a short brim with a rolled edge."""
     R = rot_x(math.radians(tilt))
     base = v3(0, base_y, -0.01)
-    prof = [(0.116, 0.002), (0.13, -0.01), (0.147, -0.016), (0.151, -0.011), (0.14, 0.003), (0.131, 0.024),
-            (0.128, 0.056), (0.113, 0.09), (0.08, 0.115), (0.04, 0.127), (0.0, 0.13)]
+    prof = [(0.124, 0.004), (0.142, -0.012), (0.166, -0.026), (0.171, -0.02), (0.156, -0.002), (0.144, 0.024),
+            (0.141, 0.062), (0.125, 0.1), (0.09, 0.128), (0.045, 0.141), (0.0, 0.144)]
     b.revolve(base, R @ v3(0, 1, 0), prof, color, "head", "metal", segs=24 if b.hi else 20)
     if decal:  # unit badge
         n = R @ normalize(v3(0, 0.62, 1))
         F = frame(n, R @ v3(0, 1, 0))
-        b.rbox(base + R @ v3(0, 0.07, 0.121), (0.036, 0.03, 0.005), decal, "head", bevel=0.002, rot=F)
-        b.rbox(base + R @ v3(0, 0.07, 0.1235), (0.014, 0.02, 0.004), "red", "head", bevel=0.0015, rot=F)
+        b.rbox(base + R @ v3(0, 0.076, 0.134), (0.04, 0.034, 0.006), decal, "head", bevel=0.002, rot=F)
+        b.rbox(base + R @ v3(0, 0.076, 0.137), (0.016, 0.022, 0.005), "red", "head", bevel=0.0015, rot=F)
 
 
 def flat_cap(b: Body, color, base_y=1.765, tilt=10.0):
     """Worker's flat cap: a soft crown pulled forward and a short stiff bill."""
     R = rot_x(math.radians(tilt))
     base = v3(0, base_y, -0.002)
-    b.revolve(base, R @ v3(0, 1, 0), [(0.095, -0.012), (0.1, -0.006), (0.108, 0.006), (0.117, 0.022), (0.119, 0.032),
-                                      (0.112, 0.043), (0.09, 0.052), (0.05, 0.058), (0.0, 0.059)], color, "head",
-              segs=22 if b.hi else 18)
-    bill(b, base, R, 0.098, 0.058, color)
-    b.ball(base + R @ v3(0, 0.058, 0.0), (0.012, 0.006, 0.012), color, "head", rings=3, segs=8)  # button
+    b.revolve(base, R @ v3(0, 1, 0), [(0.104, -0.014), (0.11, -0.006), (0.123, 0.008), (0.135, 0.024),
+                                      (0.138, 0.036), (0.129, 0.05), (0.102, 0.062), (0.056, 0.069), (0.0, 0.07)],
+              color, "head", segs=22 if b.hi else 18)
+    bill(b, base, R, 0.106, 0.07, color, drop=0.024, thick=0.008)
+    b.ball(base + R @ v3(0, 0.069, 0.0), (0.014, 0.007, 0.014), color, "head", rings=3, segs=8)  # button
 
 
 def bill(b: Body, base, R, r, reach, color, span=62.0, n=6, drop=0.02, thick=0.006, joint="head", mat="cloth"):
@@ -2173,13 +2356,15 @@ def bill(b: Body, base, R, r, reach, color, span=62.0, n=6, drop=0.02, thick=0.0
 
 def neckerchief(b: Body, color, knot=True, r=1.0):
     """Kerchief wound round the neck: a soft roll on the shoulders, knotted at the front."""
-    b.neck_loft([(1.498, 0.0, -0.01), (1.51, 0.0, 0.006), (1.524, 0.45, 0.016 * r), (1.542, 0.85, 0.014 * r),
-                 (1.556, 1.0, 0.004), (1.558, 1.0, -0.006)], 0.058 * r, color, ("chest", "neck", 1.535))
+    b.neck_loft([(1.498, 0.0, -0.01), (1.51, 0.0, 0.009), (1.526, 0.45, 0.026 * r), (1.546, 0.85, 0.024 * r),
+                 (1.562, 1.0, 0.008), (1.564, 1.0, -0.008)], 0.066 * r, color, ("chest", "neck", 1.535))
     if knot:
-        p, R = b.on(0.0, 1.47, 1, 0.012)
-        b.ball(p, (0.026, 0.02, 0.018), color, "chest", rings=3, segs=6)
-        q, R2 = b.on(0.014, 1.39, 1, 0.006)
-        b.seg(p, q, 0.05, 0.008, color, "chest", out=R2[:, 2], taper=(0.3, 1))
+        p, _ = b.on(0.0, 1.47, 1, 0.02)
+        b.ball(p, (0.036, 0.03, 0.026), color, "chest", rings=4, segs=8)
+        for dx, ln, w in ((-0.016, 0.1, 0.062), (0.024, 0.085, 0.056)):  # two tails hanging from the knot
+            q, R2 = b.on(dx, 1.47 - ln, 1, 0.012)
+            m, _ = b.on(dx * 0.6, 1.47 - ln * 0.5, 1, 0.018)
+            b.strap([p, m, q], w, 0.01, color, "chest", outs=[R2[:, 2]], widths=[0.03, w, w * 0.9])
 
 
 def moustache(b: Body, color, w=1.0, droop=0.012, thick=1.0):
@@ -2193,16 +2378,20 @@ def moustache(b: Body, color, w=1.0, droop=0.012, thick=1.0):
                 x = sx * (0.0025 + 0.03 * w * f)
                 y = 1.6425 + dy - droop * f ** 1.5 + 0.0015 * (1 - f)
                 pts.append(v3(x, y, b.fz(x, y) + 0.0035 * (1 - f) + 0.0022 + dz))
-            wd = [x * thick * k for x in (0.0105, 0.0118, 0.0088, 0.0)]
-            b.lock(pts, wd, 0.0062 * thick * k, col, centre=(0, 1.645, -0.06), sides=6 if b.hi else 5)
+            wd = [x * thick * k for x in (0.0135, 0.0152, 0.0115, 0.0)]
+            b.lock(pts, wd, 0.0082 * thick * k, col, centre=(0, 1.645, -0.06), sides=6 if b.hi else 5)
 
 
-def beard(b: Body, color, y0=1.562, inflate=0.012, segs=12):
+def beard(b: Body, color, y0=1.562, inflate=0.012, segs=12, jut=0.0, chin=0.0):
     """Full beard over the jaw: the front half follows the face, the back closes inside the head.
-    Combed into clumps that end in a ragged lower edge, darker between the clumps."""
+    Combed into clumps that end in a ragged lower edge, darker between the clumps. jut: how far the
+    beard juts forward below the chin; chin: extra fullness over the chin (a beard with mass, not a
+    film over the jaw)."""
     hs = b.hs
     segs = 30 if b.hi else 18
     ys = [y0, 1.572, 1.585, 1.6, 1.625, 1.648, 1.668]
+    if y0 < 1.56:  # a long beard: more rows on the way down to the rounded end
+        ys = [y0, y0 + (1.572 - y0) * 0.35, y0 + (1.572 - y0) * 0.7] + ys[1:]
     c = v3(0, 1.6, 0.03)
     nf = segs - 2
 
@@ -2214,13 +2403,18 @@ def beard(b: Body, color, y0=1.562, inflate=0.012, segs=12):
         ring = []
         for j in range(nf):
             a = math.radians(-14 + 208 * j / (nf - 1))
+            front = max(0.0, math.sin(a))
             wv = wave(j) if 0 < j < nf - 1 else -1.0
             yy = y - (0.012 * (0.5 + 0.5 * wv) * math.sin(math.pi * j / (nf - 1)) if i == 0 else 0.0)
             ii = inf * (1 + 0.35 * wv * (1.0 if i < len(ys) - 2 else 0.3))
+            if i < len(ys) - 2:
+                ii += chin * front ** 2 * min(1.0, (1.65 - y) / 0.05)
             if yy < 1.6:
-                k = 0.5 + 0.5 * (yy - y0) / (1.6 - y0)
+                q = (yy - y0) / (1.6 - y0)
+                k = 0.4 + 0.6 * min(1.0, max(0.0, q)) ** 0.55  # a rounded end, not a wedge
                 p = c + (hs.point(a, 1.6, ii) - c) * k
                 p[1] = yy
+                p[2] += jut * (1.0 - min(1.0, max(0.0, q))) * front
             else:
                 p = hs.point(a, yy, ii)
             ring.append(p)
@@ -2327,66 +2521,74 @@ def build_hero():
     sk = make_skeleton(extra=[("scarf_1", "chest", (0.05, 1.47, -0.13)),
                               ("scarf_2", "scarf_1", (0.06, 1.18, -0.17))])
     b = Body(sk, hi=True)
-    b.torso("olive", "olive", "brown", width=0.94, bust=True)
-    b.limbs("olive", "olive", "leather", "brown", "brown", "black", arm_r=0.92, leg_r=0.95, boot_top=0.36, worn=True,
-            boot="laced", laces="brown_dark", cuff="olive_dark")
-    # field jacket: skirt over the hips with a hem, zip, chest pockets, belt
-    b.loft([b.ts.ring(y, b.res("torso"), d) for y, d in ((0.945, 0.016), (1.0, 0.012), (1.07, 0.008))], "olive",
-           "hips", cap0=True)
-    b.band(0.94, 0.968, 0.02, "olive_dark", "hips")
-    b.applique([(-0.007, 1.06), (0.007, 1.06), (0.007, 1.25), (-0.007, 1.25)], "olive_dark", "spine", thick=0.004)
-    b.applique([(-0.007, 1.22), (0.007, 1.22), (0.007, 1.47), (-0.007, 1.47)], "olive_dark", "chest", thick=0.004)
+    b.torso("olive", "olive", "brown", width=0.95, bust=True)
+    b.limbs("olive", "olive", "leather", "brown", "brown", "black", arm_r=0.96, leg_r=0.98, tread_r=0.95,
+            boot_top=0.36, worn=True, boot="laced", laces="brown_dark", cuff="olive_dark")
+    # field jacket: a hem that flares over the hips, zip, chest pockets, a turned-up collar, belt
+    b.loft([b.ts.ring(y, b.res("torso"), d) for y, d in ((0.918, 0.03), (0.932, 0.036), (0.96, 0.03), (1.0, 0.02),
+                                                         (1.07, 0.01))], "olive", "hips", cap0=True)
+    b.loft([b.ts.ring(y, b.res("torso"), d) for y, d in ((0.912, 0.028), (0.916, 0.04), (0.94, 0.042),
+                                                         (0.944, 0.03))], "olive_dark", "hips")
+    b.applique([(-0.008, 1.07), (0.008, 1.07), (0.008, 1.25), (-0.008, 1.25)], "olive_dark", "spine", thick=0.005)
+    b.applique([(-0.008, 1.22), (0.008, 1.22), (0.008, 1.47), (-0.008, 1.47)], "olive_dark", "chest", thick=0.005)
     for sx in (1, -1):
-        b.pocket(sx * 0.078, 1.39, 0.06, 0.07, "olive", "olive_dark", "chest", inflate=0.012, button=None)
-    b.band(1.01, 1.05, 0.016, "leather", "spine")
-    buckle(b, 1.03, "gold", "spine", 0.02, w=0.042, h=0.036)
+        b.pocket(sx * 0.086, 1.385, 0.074, 0.084, "olive", "olive_dark", "chest", inflate=0.016, button=None)
+    stand_collar(b, "olive_dark", r=0.07, h=0.06)
+    b.band(1.0, 1.05, 0.018, "leather", "spine")
+    for y0, y1 in ((0.976, 1.0), (1.05, 1.072)):  # the jacket bunching above and below the belt
+        b.loft([b.ts.ring(y, b.res("torso"), d) for y, d in ((y0, 0.0), ((y0 + y1) / 2, 0.012), (y1, 0.0))],
+               "olive", "spine", subdiv=0)
+    buckle(b, 1.026, "gold", "spine", 0.022, w=0.048, h=0.04)
     for sx in (1, -1):
-        pouch(b, sx * 0.115, 1.0, "leather", "spine", 0.02, w=0.058, h=0.062, d=0.04, flap="brown_dark")
-    armband(b, "red", arm_r=0.92)
-    # scarf: thick wrap round the neck, tails on the scarf bones
-    b.neck_loft([(1.498, 0.0, -0.01), (1.51, 0.0, 0.004), (1.52, 0.35, 0.018), (1.538, 0.75, 0.024),
-                 (1.556, 1.0, 0.017), (1.57, 1.0, 0.005), (1.565, 1.0, -0.008)], 0.06, "red", ("chest", "neck", 1.535))
-    b.ball((0.045, 1.465, -0.088), (0.03, 0.028, 0.024), "red", "chest", rings=5, segs=10)  # the knot at the back
-    b.strap([(0.05, 1.475, -0.108), (0.054, 1.33, -0.14), (0.058, 1.19, -0.165)], 0.1, 0.016, "red", "scarf_1",
-            outs=[(0, 0.1, -1)], widths=[0.06, 0.095, 0.09])
-    b.strap([(0.058, 1.21, -0.166), (0.062, 1.07, -0.18), (0.064, 0.93, -0.19)], 0.09, 0.014, "red_dark",
-            "scarf_2", outs=[(0, 0.05, -1)], widths=[0.085, 0.08, 0.07])
-    for i in range(3):  # frayed ends
-        b.strap([(0.04 + i * 0.024, 0.945, -0.19), (0.04 + i * 0.026, 0.9, -0.192)], 0.016, 0.009, "red_dark",
-                "scarf_2", outs=[(0, 0, -1)], widths=[0.018, 0.008])
-    # head: freckled young woman, red hair in a ponytail, red headband
-    b.neck_head("skin", eyes="iris_green", jaw=0.92, female=True, brows="hair_red", lips="lip",
+        pouch(b, sx * 0.118, 1.0, "leather", "spine", 0.022, w=0.058, h=0.062, d=0.04, flap="brown_dark")
+    armband(b, "red", arm_r=0.96)
+    # scarf: a fat wrap round the neck, a knot at the back and two long, wide tails on the scarf bones
+    b.neck_loft([(1.498, 0.0, -0.01), (1.51, 0.0, 0.008), (1.522, 0.35, 0.03), (1.544, 0.75, 0.036),
+                 (1.566, 1.0, 0.026), (1.582, 1.0, 0.008), (1.576, 1.0, -0.01)], 0.068, "red",
+                ("chest", "neck", 1.535))
+    b.ball((0.046, 1.47, -0.104), (0.044, 0.04, 0.034), "red", "chest", rings=5, segs=10)  # the knot at the back
+    b.strap([(0.05, 1.475, -0.118), (0.054, 1.33, -0.146), (0.058, 1.19, -0.168)], 0.13, 0.024, "red", "scarf_1",
+            outs=[(0, 0.1, -1)], widths=[0.08, 0.13, 0.125])
+    b.strap([(0.058, 1.21, -0.17), (0.062, 1.03, -0.184), (0.066, 0.84, -0.196)], 0.12, 0.02, "red_dark",
+            "scarf_2", outs=[(0, 0.05, -1)], widths=[0.12, 0.112, 0.1])
+    for i in range(4):  # frayed ends
+        b.strap([(0.026 + i * 0.026, 0.855, -0.196), (0.024 + i * 0.028, 0.79, -0.198)], 0.022, 0.012, "red_dark",
+                "scarf_2", outs=[(0, 0, -1)], widths=[0.024, 0.01])
+    # head: freckled young woman, a big mass of red hair in a ponytail, a red headband over it
+    b.neck_head("skin", eyes="iris_green", jaw=0.94, female=True, brows="hair_red", lips="lip",
                 brow=(-0.0008, 0.0012, 0.95))
     freckles(b, "skin_crease", n=16)
     hs = b.hs
-    b.hair_cap("hair_red", front=1.772, side=1.665, back=1.63, thick=0.013, puff=0.012, twist=0.08)
-    for x0, x1, y1, w in ((0.035, -0.04, 1.748, 0.034), (0.0, -0.066, 1.738, 0.03), (0.05, 0.074, 1.738, 0.03)):
+    b.hair_cap("hair_red", front=1.772, side=1.66, back=1.62, thick=0.014, puff=0.016, twist=0.08, ridges=0.4)
+    for x0, x1, y1, w in ((0.04, -0.045, 1.744, 0.046), (0.0, -0.072, 1.734, 0.042), (0.055, 0.08, 1.734, 0.042),
+                          (-0.03, -0.088, 1.72, 0.036)):
         pts = []
-        for f in (0.0, 0.35, 0.7, 1.0):  # fringe: locks sweeping from under the headband over the brow
+        for f in (0.0, 0.35, 0.7, 1.0):  # fringe: thick locks sweeping from under the headband over the brow
             x = x0 + (x1 - x0) * f
-            y = 1.79 + (y1 - 1.79) * f
-            pts.append(v3(x, y, hs.z(x, y) + 0.012 - 0.004 * f))
-        b.lock(pts, [w, w * 0.95, w * 0.7, 0.0], 0.014, "hair_red")
-    for sx in (1, -1):  # locks framing the face
-        b.lock([(sx * 0.08, 1.755, 0.022), (sx * 0.087, 1.71, 0.036), (sx * 0.088, 1.66, 0.044),
-                (sx * 0.08, 1.608, 0.048)], [0.034, 0.032, 0.024, 0.0], 0.016, "hair_red")
-    tail = [v3(0, 1.76, -0.085), v3(0, 1.73, -0.115), v3(0, 1.67, -0.152), v3(0, 1.58, -0.172), v3(0, 1.49, -0.168),
-            v3(0.006, 1.42, -0.15)]
-    b.tube_path(tail, [0.03, 0.036, 0.04, 0.034, 0.022, 0.0], "hair_red", "head", sides=10, tip=True)  # ponytail
-    ponytail_strands(b, tail, [0.03, 0.036, 0.04, 0.034, 0.022, 0.0], ("hair_red", "hair_red_hi", "hair_red_lo"))
-    b.lathe(v3(0, 1.735, -0.112), normalize(v3(0, -0.55, -0.83)), [(0.036, -0.002), (0.045, 0.004), (0.046, 0.014),
-                                                                  (0.045, 0.024), (0.036, 0.03)], "red", "head",
+            y = 1.795 + (y1 - 1.795) * f
+            pts.append(v3(x, y, hs.z(x, y) + 0.026 - 0.008 * f))
+        b.lock(pts, [w, w * 0.95, w * 0.7, 0.0], 0.022, "hair_red")
+    for sx in (1, -1):  # heavy locks framing the face, down past the jaw
+        b.lock([(sx * 0.082, 1.765, 0.02), (sx * 0.094, 1.71, 0.034), (sx * 0.096, 1.65, 0.04),
+                (sx * 0.088, 1.585, 0.042)], [0.046, 0.044, 0.034, 0.0], 0.024, "hair_red")
+    tail = [v3(0, 1.77, -0.09), v3(0, 1.74, -0.13), v3(0, 1.67, -0.168), v3(0, 1.57, -0.19), v3(0, 1.47, -0.188),
+            v3(0.008, 1.38, -0.17)]
+    rad = [0.046, 0.056, 0.062, 0.054, 0.036, 0.0]
+    b.tube_path(tail, rad, "hair_red", "head", sides=12, tip=True)  # ponytail
+    ponytail_strands(b, tail, rad, ("hair_red", "hair_red_hi", "hair_red_lo"))
+    b.lathe(v3(0, 1.745, -0.122), normalize(v3(0, -0.55, -0.83)), [(0.05, -0.002), (0.06, 0.004), (0.062, 0.016),
+                                                                  (0.06, 0.028), (0.05, 0.034)], "red", "head",
             sides=12, caps=False)
-    # headband with soft rolled edges, its knot and tails at the back
+    # headband: a broad band with rolled edges standing proud of the hair, its knot and tails at the back
     rows = []
-    for dy, inf in ((-0.003, 0.021), (0.002, 0.028), (0.028, 0.028), (0.033, 0.021)):
+    for dy, inf in ((-0.003, 0.03), (0.003, 0.046), (0.034, 0.046), (0.04, 0.03)):
         rows.append([hs.point(2 * math.pi * j / 24, 1.742 + dy + 0.03 * max(0.0, math.sin(2 * math.pi * j / 24)),
                               inf) for j in range(24)])
     b.loft(rows, "red", "head", subdiv=0)
-    b.ball(v3(0.0, 1.757, -0.13), (0.022, 0.018, 0.014), "red", "head", rings=4, segs=8)
+    b.ball(v3(0.0, 1.762, -0.15), (0.03, 0.026, 0.02), "red", "head", rings=4, segs=8)
     for sx in (1, -1):
-        b.strap([(sx * 0.008, 1.75, -0.135), (sx * 0.03, 1.7, -0.145), (sx * 0.05, 1.64, -0.14)], 0.03, 0.006, "red",
-                "head", outs=[(sx * 0.3, 0, -1)], widths=[0.026, 0.028, 0.022])
+        b.strap([(sx * 0.01, 1.755, -0.155), (sx * 0.036, 1.7, -0.166), (sx * 0.06, 1.63, -0.16)], 0.042, 0.009,
+                "red", "head", outs=[(sx * 0.3, 0, -1)], widths=[0.036, 0.042, 0.032])
     glaive(b)
     return sk, b.g
 
@@ -2408,19 +2610,24 @@ def build_soldier():
     buckle(b, 1.028, "steel", "spine", 0.016)
     for sx in (1, -1):
         pouch(b, sx * 0.1, 1.0, "black", "spine", 0.016, w=0.075, h=0.06, d=0.038)
-    # rucksack with a rolled blanket
-    p, R = b.on(0, 1.3, -1, 0.0)
-    b.rbox(p + R @ v3(0, 0, 0.05), (0.24, 0.25, 0.1), "army", "chest", bevel=0.025, rot=R)
-    b.box(p + R @ v3(0, 0.07, 0.1), (0.25, 0.12, 0.012), "olive_dark", "chest", rot=R)
+    # field pack: a deep canvas rucksack riding high on the back, a fat blanket roll strapped over
+    # its top and a mess tin on the flap - the hump that makes the trooper's silhouette
+    p, R = b.on(0, 1.29, -1, 0.0)
+    b.rbox(p + R @ v3(0, 0, 0.082), (0.31, 0.3, 0.17), "army", "chest", bevel=0.045, rot=R, taper=(0.94, 0.9))
+    b.rbox(p + R @ v3(0, 0.08, 0.158), (0.3, 0.15, 0.03), "army_fold", "chest", bevel=0.012, rot=R)  # lid
     for sx in (1, -1):
-        b.box(p + R @ v3(sx * 0.06, 0.0, 0.107), (0.022, 0.2, 0.006), "black", "chest", rot=R)
-    b.lathe(p + R @ v3(-0.135, 0.15, 0.045), R @ v3(1, 0, 0), [(0.0, 0.0), (0.036, 0.008), (0.038, 0.135),
-                                                             (0.036, 0.262), (0.0, 0.27)], "grey", "chest", sides=7,
-            caps=False)
-    for dx in (-0.08, 0.08):  # straps round the blanket roll
-        b.lathe(p + R @ v3(dx, 0.15, 0.045), R @ v3(1, 0, 0), [(0.0405, 0.0), (0.0405, 0.016)], "black", "chest",
-                sides=7, caps=False)
-    b.rbox(p + R @ v3(0, -0.02, 0.103), (0.15, 0.09, 0.012), "army_fold", "chest", bevel=0.004, rot=R)  # outer pocket
+        b.rbox(p + R @ v3(sx * 0.17, -0.04, 0.075), (0.06, 0.15, 0.11), "army", "chest", bevel=0.02, rot=R)
+        b.box(p + R @ v3(sx * 0.07, -0.01, 0.17), (0.026, 0.24, 0.008), "black", "chest", rot=R)
+        b.box(p + R @ v3(sx * 0.07, -0.085, 0.176), (0.034, 0.026, 0.008), "steel_dark", "chest", rot=R)
+    roll = p + R @ v3(-0.21, 0.2, 0.07)
+    b.lathe(roll, R @ v3(1, 0, 0), [(0.0, 0.0), (0.05, 0.004), (0.066, 0.03), (0.068, 0.21), (0.066, 0.39),
+                                    (0.05, 0.416), (0.0, 0.42)], "grey", "chest", sides=10, caps=False)
+    for dx in (0.11, 0.31):  # straps round the blanket roll
+        b.lathe(roll + R @ v3(dx, 0, 0), R @ v3(1, 0, 0), [(0.0685, 0.0), (0.0705, 0.004), (0.0705, 0.018),
+                                                          (0.0685, 0.022)], "black", "chest", sides=10, caps=False)
+    b.revolve(p + R @ v3(0, -0.05, 0.172), R @ v3(0, 0, 1), [(0.0, 0.0), (0.07, 0.0), (0.072, 0.006),
+                                                             (0.07, 0.03), (0.0, 0.032)], "steel_dark", "chest",
+              "metal", segs=10)  # mess tin
     # field kit on the belt: fluted gas-mask case, canteen, the empty bayonet scabbard
     mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
     canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
@@ -2441,49 +2648,65 @@ def build_soldier():
 def build_shield_trooper():
     sk = make_skeleton()
     b = Body(sk)
-    b.torso("charcoal", "charcoal", "black", width=1.08, depth=1.1)
-    b.limbs("uniform_dark", "uniform_dark", "black", "black", "black", "black", arm_r=1.08, leg_r=1.08,
-            boot_top=0.42, boot="laced", laces="charcoal")
-    tunic_skirt(b, "charcoal", w=1.06, d=1.08)
-    # body armour: moulded chest and back plates, segmented belly guard, plated shoulders, knee pads
-    plate = [(-0.15, 1.22), (0.15, 1.22), (0.175, 1.31), (0.17, 1.43), (0.1, 1.5), (-0.1, 1.5), (-0.17, 1.43),
-             (-0.175, 1.31)]
-    b.applique(plate, "steel_dark", "chest", inflate=0.006, thick=0.03, mat="metal")
-    b.applique(plate, "steel_dark", "chest", inflate=0.006, thick=0.026, side=-1, mat="metal")
-    for y0, y1 in ((1.15, 1.215), (1.075, 1.14)):
-        b.applique([(-0.13, y0), (0.13, y0), (0.14, y1), (-0.14, y1)], "gunmetal", "spine", inflate=0.008,
-                   thick=0.022, mat="metal")
-    b.applique([(-0.05, 1.33), (0.05, 1.33), (0.05, 1.41), (-0.05, 1.41)], "white", "chest", inflate=0.036,
+    b.torso("charcoal", "charcoal", "black", width=1.16, depth=1.16)
+    b.limbs("uniform_dark", "uniform_dark", "black", "black", "black", "black", arm_r=1.14, leg_r=1.12,
+            tread_r=1.08, boot_top=0.42, boot="laced", laces="charcoal")
+    tunic_skirt(b, "charcoal", w=1.14, d=1.14)
+    # body armour: thick moulded chest and back plates, a segmented belly guard, a gorget, layered
+    # pauldrons, tassets over the thighs and big knee guards - a walking wall of steel
+    plate = [(-0.16, 1.21), (0.16, 1.21), (0.19, 1.31), (0.185, 1.44), (0.11, 1.51), (-0.11, 1.51), (-0.185, 1.44),
+             (-0.19, 1.31)]
+    b.applique(plate, "steel_dark", "chest", inflate=0.008, thick=0.04, mat="metal")
+    b.applique(plate, "steel_dark", "chest", inflate=0.008, thick=0.034, side=-1, mat="metal")
+    b.applique([(-0.03, 1.24), (0.03, 1.24), (0.03, 1.48), (-0.03, 1.48)], "gunmetal", "chest", inflate=0.046,
+               thick=0.008, mat="metal")  # raised keel down the breastplate
+    for y0, y1 in ((1.15, 1.215), (1.08, 1.145), (1.01, 1.075)):
+        b.applique([(-0.145, y0), (0.145, y0), (0.155, y1), (-0.155, y1)], "gunmetal", "spine", inflate=0.01,
+                   thick=0.026, mat="metal")
+    b.applique([(-0.05, 1.33), (0.05, 1.33), (0.05, 1.41), (-0.05, 1.41)], "white", "chest", inflate=0.054,
                thick=0.004)
-    b.applique([(-0.032, 1.35), (0.032, 1.35), (0.032, 1.39), (-0.032, 1.39)], "red", "chest", inflate=0.04,
+    b.applique([(-0.032, 1.35), (0.032, 1.35), (0.032, 1.39), (-0.032, 1.39)], "red", "chest", inflate=0.058,
                thick=0.004)
-    b.band(0.995, 1.05, 0.014, "black", "spine")
-    buckle(b, 1.022, "steel_dark", "spine", 0.018)
+    # gorget: a steel collar standing round the neck over the top of the plates
+    b.neck_loft([(1.47, 0.0, 0.044), (1.5, 0.15, 0.05), (1.535, 0.6, 0.032), (1.56, 0.9, 0.018),
+                 (1.566, 0.95, 0.008)], 0.07, "gunmetal", "chest", inflate=0.01, mat="metal")
+    b.band(0.985, 1.045, 0.024, "black", "spine")
+    buckle(b, 1.015, "steel_dark", "spine", 0.03)
     for sx in (1, -1):
-        pouch(b, sx * 0.12, 1.0, "black", "spine", 0.018, w=0.06, h=0.065, d=0.045)
-        ua = b.P("upperarm_L" if sx > 0 else "upperarm_R") / b.s
+        pouch(b, sx * 0.13, 0.99, "black", "spine", 0.03, w=0.06, h=0.065, d=0.045)
+        side = "L" if sx > 0 else "R"
+        ua = b.P("upperarm_" + side) / b.s
         ax = normalize(v3(sx * 0.55, 1, 0))
-        b.revolve(ua + v3(0, -0.005, 0), ax, [(0.082, -0.078), (0.09, -0.072), (0.095, -0.035), (0.088, 0.008),
-                                             (0.064, 0.046), (0.032, 0.062), (0.0, 0.066)], "steel_dark",
-                  "upperarm_L" if sx > 0 else "upperarm_R", "metal", segs=16)
-        sh = b.P("shin_L" if sx > 0 else "shin_R") / b.s
-        b.ball(sh + v3(0, -0.01, 0.048), (0.058, 0.07, 0.032), "gunmetal", "shin_L" if sx > 0 else "shin_R",
-               "metal", rings=5, segs=10)
-    armband(b, "red", arm_r=1.08 * 1.16)
+        for k, col, dy in ((1.0, "steel_dark", 0.0), (0.86, "gunmetal", -0.07)):  # pauldron and its lower lame
+            b.revolve(ua + v3(sx * 0.01, -0.005 + dy, 0), ax,
+                      [(0.104 * k, -0.084), (0.116 * k, -0.078), (0.122 * k, -0.04), (0.114 * k, 0.01),
+                       (0.084 * k, 0.054), (0.042 * k, 0.074), (0.0, 0.078)], col, "upperarm_" + side, "metal",
+                      segs=16)
+        # tassets: two hinged plates hanging from the belt over the front of each thigh
+        for i, t in enumerate((0.05, 0.2)):
+            c, d, x, z, rx, rz = b.limb_sec(side, "thigh", t)
+            b.rbox(c + z * (rz + 0.018 + i * 0.006), (rx * 1.9, 0.1, 0.018), "gunmetal" if i else "steel_dark",
+                   "thigh_" + side, "metal", bevel=0.007, rot=np.column_stack([x, -d, z]) @ rot_x(0.18))
+        c, d, x, z, rx, rz = b.limb_sec(side, "shin", 0.02)
+        b.ball(c + z * (rz + 0.012), (0.072, 0.084, 0.04), "gunmetal", "shin_" + side, "metal", rings=5, segs=10)
+        c, d, x, z, rx, rz = b.limb_sec(side, "shin", 0.36)
+        b.visor_strip(c + v3(0, 0, 0.004), rz + 0.02, -58, 58, -0.1, 0.11, "steel_dark", "shin_" + side,
+                      thick=0.014, segs=6, smooth=True)  # greave curving round the front of the boot
+    armband(b, "red", arm_r=1.14 * 1.16)
     mask_case(b, (0.18, 0.89, -0.1), "hips", "steel_dark", r=0.04, h=0.18)
     # riot helmet with a glowing visor slit and a neck guard
-    b.neck_head("rubber", face=False, ears=False)
+    b.neck_head("rubber", face=False, ears=False, neck_r=1.12)
     base = v3(0, 1.632, -0.01)
-    b.revolve(base, (0, 1, 0), [(0.118, -0.074), (0.134, -0.07), (0.144, -0.06), (0.147, -0.03), (0.146, 0.05),
-                                (0.137, 0.11), (0.106, 0.16), (0.056, 0.19), (0.0, 0.198)], "gunmetal", "head", "metal",
-              segs=20)
-    b.visor_strip(base, 0.149, -64, 64, -0.05, 0.104, "steel_dark", "head", thick=0.012)
-    b.visor_strip(base, 0.16, -50, 50, 0.048, 0.07, "glow_red", "head", mat="glow", thick=0.004)
+    b.revolve(base, (0, 1, 0), [(0.13, -0.082), (0.148, -0.078), (0.156, -0.066), (0.158, -0.03), (0.156, 0.05),
+                                (0.146, 0.112), (0.112, 0.164), (0.058, 0.194), (0.0, 0.202)], "gunmetal", "head",
+              "metal", segs=20)
+    b.visor_strip(base, 0.16, -64, 64, -0.05, 0.104, "steel_dark", "head", thick=0.012)
+    b.visor_strip(base, 0.171, -50, 50, 0.048, 0.07, "glow_red", "head", mat="glow", thick=0.004)
     for i in range(3):
-        b.visor_strip(base, 0.16, -22, 22, -0.03 + i * 0.017, -0.022 + i * 0.017, "black", "head", thick=0.003,
+        b.visor_strip(base, 0.171, -22, 22, -0.03 + i * 0.017, -0.022 + i * 0.017, "black", "head", thick=0.003,
                       segs=4)
     for sx in (1, -1):
-        b.ball(base + v3(sx * 0.15, 0.03, -0.01), (0.012, 0.018, 0.018), "steel", "head", "metal", rings=2, segs=6)
+        b.ball(base + v3(sx * 0.161, 0.03, -0.01), (0.012, 0.018, 0.018), "steel", "head", "metal", rings=2, segs=6)
     b.rbox(base + v3(0, 0.165, -0.02), (0.03, 0.04, 0.2), "steel_dark", "head", "metal", bevel=0.01,
            rot=rot_x(-0.25))
     # curved riot shield strapped to the left forearm (faces +Z in the rest pose)
@@ -2513,8 +2736,8 @@ def build_shield_trooper():
     b.lathe(o + v3(0, 0, -0.15), Z, [(0.0, 0.0), (0.02, 0.003), (0.027, 0.012), (0.027, 0.024), (0.02, 0.032)],
             "black", "weapon", sides=8, caps=False)
     wrap(b, o, -0.12, 0.1, 0.022, "black", step=0.018)
-    b.lathe(o + v3(0, 0, 0.1), Z, [(0.0, 0.0), (0.04, 0.0), (0.04, 0.008), (0.022, 0.012), (0.021, 0.45),
-                                   (0.019, 0.5), (0.0, 0.52)], "charcoal", "weapon", "metal", sides=8, caps=False,
+    b.lathe(o + v3(0, 0, 0.1), Z, [(0.0, 0.0), (0.046, 0.0), (0.046, 0.009), (0.026, 0.013), (0.025, 0.45),
+                                   (0.023, 0.5), (0.0, 0.52)], "charcoal", "weapon", "metal", sides=8, caps=False,
             crease=40, colors=["steel", "steel", "steel", "charcoal", "charcoal", "steel"])
     return sk, b.g
 
@@ -2525,12 +2748,12 @@ def build_officer():
     b.torso("black", "black", "black")
     b.limbs("black", "black", "black", "black", "black", "black", boot_top=0.45, cuff="red_dark")
     # long black leather coat down to the knees, red hem
-    b.skirt([(1.05, 0.074, 0.084, 0.098, 0.104), (0.94, 0.083, 0.102, 0.12, 0.126), (0.7, 0.094, 0.112, 0.13, 0.136),
-             (0.46, 0.104, 0.12, 0.14, 0.146)], "black", hem="red_dark")
-    stand_collar(b, "black", h=0.05, piping="red_dark")
-    for sx in (1, -1):  # lapels with red piping, double row of gilt buttons
-        b.applique([(sx * 0.02, 1.27), (sx * 0.085, 1.36), (sx * 0.13, 1.47), (sx * 0.06, 1.5), (sx * 0.035, 1.46)][::sx],
-                   "black", "chest", inflate=0.002, thick=0.008)
+    b.skirt([(1.05, 0.08, 0.09, 0.106, 0.112), (0.94, 0.09, 0.11, 0.128, 0.134), (0.7, 0.1, 0.124, 0.142, 0.148),
+             (0.4, 0.112, 0.142, 0.162, 0.168)], "black", hem="red_dark", hem_h=0.036)
+    stand_collar(b, "black", h=0.056, piping="red_dark")
+    for sx in (1, -1):  # broad lapels with red piping, double row of gilt buttons
+        lapel = [(sx * 0.02, 1.27), (sx * 0.095, 1.36), (sx * 0.15, 1.47), (sx * 0.07, 1.51), (sx * 0.04, 1.46)]
+        b.applique(lapel[::sx], "black", "chest", inflate=0.003, thick=0.014)
         for y, j in ((1.12, "spine"), (1.21, "spine"), (1.31, "chest")):
             b.button(sx * 0.055, y, "gold", j, 0.008)
     b.band(1.0, 1.05, 0.012, "charcoal", "spine")
@@ -2552,7 +2775,7 @@ def build_officer():
     b.eyepiece(-0.034, 1.7, "gold", "glow_white", r=0.018, depth=0.006, out=(-0.15, 0, 1))
     b.seg((-0.05, 1.69, b.hs.z(-0.05, 1.69) + 0.004), (-0.07, 1.56, 0.07), 0.003, 0.003, "gold", "head",
           mat="metal", bevel=0.001, out=(-1, 0, 0.3))
-    b.peaked_cap("black", "red", "black", "steel")
+    b.peaked_cap("black", "red", "black", "steel", h=0.13, top_r=0.146, saddle=0.04, tilt=-8.0)
     saber(b)
     return sk, b.g
 
@@ -2561,7 +2784,7 @@ def build_general():
     S = 1.32
     sk = make_skeleton(scale=S)
     b = Body(sk, scale=S, hi=True)
-    b.torso("uniform_dark", "uniform_dark", "uniform_dark", width=1.18, depth=1.28, belly=0.035)
+    b.torso("uniform_dark", "uniform_dark", "uniform_dark", width=1.22, depth=1.3, belly=0.035)
     b.limbs("uniform_dark", "uniform_dark", "black", "uniform_dark", "uniform_dark", "black", arm_r=1.35,
             leg_r=1.3, boot_top=0.45, cuff="red_dark")
     # greatcoat to the shins with a red hem
@@ -2569,8 +2792,8 @@ def build_general():
              (0.34, 0.108, 0.132, 0.166, 0.174)], "uniform_dark", hem="red_dark", hem_h=0.04)
     stand_collar(b, "red_dark", r=0.075, h=0.05)
     for sx in (1, -1):  # broad red lapels, double row of gilt buttons
-        b.applique([(sx * 0.03, 1.22), (sx * 0.12, 1.33), (sx * 0.175, 1.46), (sx * 0.08, 1.505), (sx * 0.045, 1.47)][::sx],
-                   "red_dark", "chest", inflate=0.002, thick=0.01)
+        lapel = [(sx * 0.03, 1.22), (sx * 0.13, 1.33), (sx * 0.19, 1.46), (sx * 0.09, 1.51), (sx * 0.05, 1.47)]
+        b.applique(lapel[::sx], "red_dark", "chest", inflate=0.003, thick=0.016)
         for y, j in ((1.08, "spine"), (1.17, "spine"), (1.26, "chest")):
             b.button(sx * 0.07, y, "gold", j, 0.01)
     b.band(0.99, 1.06, 0.016, "black", "spine")
@@ -2583,29 +2806,30 @@ def build_general():
             if i == 2:
                 b.ball(p + R @ v3(0, -0.036, 0.006), (0.014, 0.014, 0.005), "gold", "chest", "metal", rings=2, segs=8)
     # gold epaulettes with bullion fringe
-    for sx in (1, -1):
-        c = v3(sx * 0.205, 1.508, -0.004)
-        ax = normalize(v3(sx * 0.3, 1, 0))
-        b.revolve(c - ax * 0.012, ax, [(0.0, 0.0), (0.06, 0.001), (0.084, 0.008), (0.09, 0.016), (0.078, 0.027),
-                                       (0.045, 0.033), (0.0, 0.035)], "gold", "chest", "metal", segs=16)
-        for k in range(6):
-            a = math.radians(-75 + 150 * k / 5)
-            p = c + v3(sx * 0.078 * math.cos(a), -0.006 - sx * 0.0, 0.07 * math.sin(a))
-            b.capsule(p, p + v3(sx * 0.012, -0.07, 0), 0.009, 0.008, "gold_dark", "chest", "metal", sides=5, rings=1)
+    for sx in (1, -1):  # massive bullion epaulettes that square off the shoulders
+        c = v3(sx * 0.222, 1.522, -0.004)
+        ax = normalize(v3(sx * 0.32, 1, 0))
+        b.revolve(c - ax * 0.014, ax, [(0.0, 0.0), (0.075, 0.001), (0.106, 0.01), (0.114, 0.02), (0.1, 0.034),
+                                       (0.058, 0.042), (0.0, 0.045)], "gold", "chest", "metal", segs=18)
+        for k in range(8):
+            a = math.radians(-80 + 160 * k / 7)
+            p = c + v3(sx * 0.1 * math.cos(a), -0.008, 0.09 * math.sin(a))
+            b.capsule(p, p + v3(sx * 0.018, -0.1, 0), 0.012, 0.011, "gold_dark", "chest", "metal", sides=5, rings=1)
     # cape hanging from behind the shoulders (under the epaulettes), held by a gold cord across the chest
-    b.sheet([(1.505, 0, -0.004, 0.172, 0.112, 206, 334), (1.44, 0, -0.01, 0.3, 0.152, 202, 338),
-             (1.3, 0, -0.01, 0.292, 0.172, 205, 335), (1.0, 0, -0.012, 0.292, 0.2, 209, 331),
-             (0.74, 0, -0.014, 0.3, 0.226, 212, 328)], "red_dark", "chest", thick=0.014, segs=8, top=True, span=0.1)
-    cord = [b.on(x, y, 1, 0.022)[0] for x, y in ((0.14, 1.488), (0.075, 1.468), (0.0, 1.46))]
-    cord = [v3(0.158, 1.505, -0.07)] + cord + [v3(-p[0], p[1], p[2]) for p in cord[-2::-1]] + [v3(-0.158, 1.505, -0.07)]
-    b.tube_path(cord, [0.006] * len(cord), "gold_dark", "chest", "metal", sides=5)
-    b.ball(cord[3], (0.02, 0.02, 0.01), "gold", "chest", "metal", rings=2, segs=8)  # clasp
+    b.sheet([(1.515, 0, -0.004, 0.19, 0.126, 206, 334), (1.45, 0, -0.01, 0.32, 0.17, 202, 338),
+             (1.3, 0, -0.01, 0.316, 0.19, 205, 335), (1.0, 0, -0.012, 0.33, 0.226, 209, 331),
+             (0.66, 0, -0.014, 0.35, 0.26, 213, 327)], "red_dark", "chest", thick=0.018, segs=8, top=True, span=0.1,
+            folds=6, fold_amp=0.04)
+    cord = [b.on(x, y, 1, 0.03)[0] for x, y in ((0.15, 1.488), (0.08, 1.468), (0.0, 1.46))]
+    cord = [v3(0.17, 1.515, -0.08)] + cord + [v3(-p[0], p[1], p[2]) for p in cord[-2::-1]] + [v3(-0.17, 1.515, -0.08)]
+    b.tube_path(cord, [0.009] * len(cord), "gold_dark", "chest", "metal", sides=5)
+    b.ball(cord[3], (0.026, 0.026, 0.013), "gold", "chest", "metal", rings=2, segs=8)  # clasp
     # head: heavy jaw, grey beard, peaked cap with a gold band
     b.neck_head("skin_pale", jaw=1.2, brows="hair_grey", eyes="iris_grey", lips=None, age=2,
                 brow=(-0.0016, 0.0005, 1.35))
     b.hair_cap("hair_grey", front=1.75, side=1.665, back=1.63, thick=0.006, rows=4, jag=0.003)
-    beard(b, "hair_grey")
-    moustache(b, "hair_grey", 1.3, 0.014)
+    beard(b, "hair_grey", y0=1.548, inflate=0.018, jut=0.014, chin=0.01)
+    moustache(b, "hair_grey", 1.4, 0.016, thick=1.1)
     b.peaked_cap("uniform_dark", "gold", "black", "gold", r=0.108, top_r=0.146, h=0.118)
     gear_mace(b)
     return sk, b.g
@@ -2618,18 +2842,22 @@ def build_rebel(variant=0):
         b.torso("cream", "cream", "denim")
         b.limbs("cream", "skin_dark", "skin_dark", "denim", "denim", "brown_dark", boot_top=0.3, boot="laced",
                 worn=True, laces="black", rolled="cream", sole="brown_dark")
-        b.loft([b.ts.ring(y, 10, d) for y, d in ((1.06, 0.014), (1.11, 0.012), (1.19, 0.01), (1.27, 0.01))],
-               "brown", "spine", cap0=True)
-        b.loft([b.ts.ring(y, 10, d) for y, d in ((1.22, 0.012), (1.33, 0.01), (1.40, 0.01), (1.45, 0.01),
-                                                  (1.488, 0.008))], "brown", "chest", cap1=True)
-        b.applique([(-0.024, 1.07), (0.024, 1.07), (0.06, 1.49), (-0.06, 1.49)], "cream", "chest", inflate=0.012,
+        sg = b.res("torso")
+        b.loft([b.ts.ring(y, sg, d) for y, d in ((1.04, 0.026), (1.06, 0.022), (1.11, 0.018), (1.16, 0.016),
+                                                  (1.21, 0.016), (1.27, 0.016))], "brown", "spine", cap0=True,
+               subdiv=0)
+        b.loft([b.ts.ring(y, sg, d) for y, d in ((1.22, 0.018), (1.27, 0.017), (1.31, 0.016), (1.35, 0.016),
+                                                  (1.385, 0.016), (1.415, 0.016), (1.44, 0.016), (1.465, 0.015),
+                                                  (1.488, 0.013))], "brown", "chest", cap1=True, subdiv=0)
+        b.applique([(-0.024, 1.05), (0.024, 1.05), (0.06, 1.49), (-0.06, 1.49)], "cream", "chest", inflate=0.018,
                    thick=0.003)
         for y, j in ((1.1, "spine"), (1.17, "spine"), (1.24, "chest"), (1.31, "chest")):
-            b.button(0.032 if y > 1.2 else 0.028, y, "brown_dark", j, 0.007, inflate=0.014)
+            b.button(0.032 if y > 1.2 else 0.028, y, "brown_dark", j, 0.0085, inflate=0.02)
         for sx in (1, -1):
-            b.patch(sx * 0.085, 1.14, 0.055, 0.012, "brown_dark", "spine", inflate=0.014, thick=0.006)
-        b.band(1.0, 1.045, 0.012, "leather", "spine")
-        buckle(b, 1.022, "steel", "spine", 0.016, w=0.04, h=0.034)
+            b.patch(sx * 0.085, 1.14, 0.06, 0.014, "brown_dark", "spine", inflate=0.02, thick=0.007)
+        b.band(1.0, 1.045, 0.026, "leather", "spine")
+        buckle(b, 1.022, "steel", "spine", 0.03, w=0.044, h=0.036)
+        bandolier(b, -0.12, 1.46, 0.15, 1.07, inflate=0.026, n=7)
         neckerchief(b, "red")
         b.neck_head("skin_dark", eyes="iris_brown", lips=None, brow=(0.0, 0.0012, 1.1))
         stubble(b, "stubble_dark")
@@ -2642,11 +2870,8 @@ def build_rebel(variant=0):
                 worn=True, laces="brown_dark", cuff="khaki")
         for sx in (1, -1):
             b.pocket(sx * 0.08, 1.37, 0.06, 0.07, "khaki", "khaki", "chest", button="brown_dark")
-        torso_strap(b, 0.12, 1.46, -0.15, 1.07, 0.045, "leather", inflate=0.012, n=4)
-        for i in range(3):  # cartridge loops on the bandolier
-            t = 0.3 + i * 0.15
-            p, R = b.on(0.12 + (-0.27) * t, 1.46 - 0.39 * t, 1, 0.02)
-            b.box(p, (0.014, 0.036, 0.012), "brown_dark", "chest" if p[1] > 1.22 else "spine", rot=R)
+        bandolier(b, 0.12, 1.46, -0.15, 1.07, inflate=0.012, n=6, t0=0.16, t1=0.42)
+        bandolier(b, -0.12, 1.46, 0.15, 1.07, inflate=0.024, n=6, t0=0.58, t1=0.84)
         b.band(1.0, 1.045, 0.012, "leather", "spine")
         buckle(b, 1.022, "steel", "spine", 0.016, w=0.04, h=0.034)
         pouch(b, -0.12, 1.0, "leather", "spine", 0.016, flap="brown_dark")
@@ -2657,15 +2882,17 @@ def build_rebel(variant=0):
         nose = lambda x, y: 0.024 * max(0.0, 1 - (x / 0.034) ** 2) * min(1.0, max(0.0, (y - 1.6) / 0.06))
         b.panel([(1.552, -0.036, 0.036), (1.588, -0.05, 0.05), (1.615, -0.076, 0.076), (1.642, -0.086, 0.086), (1.672, -0.09, 0.09)], "red",
                 "head", 0.006, 0.008, nx=4, shape=hs, bump=nose)
-        b.neck_loft([(1.498, 0.0, -0.01), (1.51, 0.0, 0.008), (1.524, 0.45, 0.02), (1.55, 0.9, 0.016),
-                     (1.575, 1.0, 0.006), (1.58, 1.0, -0.006)], 0.058, "red", ("chest", "neck", 1.535))
-        # beret worn to the side
-        R = rot_z(math.radians(14)) @ rot_x(math.radians(-6))
+        b.neck_loft([(1.498, 0.0, -0.006), (1.51, 0.0, 0.016), (1.524, 0.45, 0.032), (1.55, 0.9, 0.026),
+                     (1.575, 1.0, 0.012), (1.58, 1.0, -0.004)], 0.068, "red", ("chest", "neck", 1.535))
+        # big floppy beret pulled down to the side
+        R = rot_z(math.radians(16)) @ rot_x(math.radians(-6))
         base = v3(0.0, 1.766, -0.01)
-        b.lathe(base, R @ v3(0, 1, 0), [(0.094, -0.004), (0.1, 0.0), (0.106, 0.014), (0.13, 0.034), (0.132, 0.046),
-                                        (0.112, 0.06), (0.05, 0.07), (0.0, 0.072)], "red", "head", sides=10,
+        b.lathe(base, R @ v3(0, 1, 0), [(0.1, -0.006), (0.108, 0.0), (0.114, 0.014), (0.148, 0.036), (0.156, 0.05),
+                                        (0.136, 0.068), (0.064, 0.082), (0.0, 0.085)], "red", "head", sides=14,
                 caps=True, crease=50, colors=["red_dark", "red_dark", "red", "red", "red", "red", "red"])
-        b.ball(base + R @ v3(-0.07, 0.036, 0.08), (0.012, 0.012, 0.006), "gold", "head", "metal", rings=2, segs=6)
+        b.ball(base + R @ v3(-0.082, 0.042, 0.094), (0.015, 0.015, 0.007), "gold", "head", "metal", rings=2, segs=6)
+        b.capsule(base + R @ v3(0, 0.083, 0), base + R @ v3(0.004, 0.1, 0.0), 0.006, 0.004, "red_dark", "head",
+                  sides=5, rings=1)  # stalk on the crown
         rifle(b, cloth="red_dark")
     armband(b, "red")
     return sk, b.g
@@ -3659,33 +3886,33 @@ def sledgehammer(b: Body):
     W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
     Z = (0, 0, 1)
     # hickory haft: knob at the end, slim neck under the head
-    b.lathe(W(-0.52), Z, [(0.0, 0.0), (0.028, 0.004), (0.037, 0.022), (0.036, 0.05), (0.03, 0.1), (0.029, 0.7),
-                          (0.026, 1.3), (0.028, 1.66)], "wood_dark", "weapon", sides=8, caps=False)
-    wrap(b, o, -0.12, 0.12, 0.033, "leather", step=0.05, sides=8)
-    wrap(b, o, 0.42, 0.66, 0.031, "leather", step=0.05, sides=8)
-    collar(b, o, 1.04, 0.036, 0.07, "steel_dark", sides=8)  # overstrike collar
+    b.lathe(W(-0.52), Z, [(0.0, 0.0), (0.032, 0.004), (0.042, 0.022), (0.041, 0.05), (0.034, 0.1), (0.033, 0.7),
+                          (0.03, 1.3), (0.032, 1.66)], "wood_dark", "weapon", sides=8, caps=False)
+    wrap(b, o, -0.12, 0.12, 0.037, "leather", step=0.05, sides=8)
+    wrap(b, o, 0.42, 0.66, 0.035, "leather", step=0.05, sides=8)
+    collar(b, o, 1.02, 0.042, 0.08, "steel_dark", sides=8)  # overstrike collar
     # forged double-faced head: striking faces point along +-Y of the weapon (the swing direction)
-    h = W(1.24)
-    b.rbox(h, (0.19, 0.27, 0.23), "iron", "weapon", "metal", bevel=0.03)
+    h = W(1.25)
+    b.rbox(h, (0.23, 0.32, 0.27), "iron", "weapon", "metal", bevel=0.034)
     for sy in (1, -1):
-        b.lathe(h + v3(0, sy * 0.12, 0), (0, sy, 0), [(0.1, 0.0), (0.12, 0.08), (0.116, 0.142), (0.1, 0.162),
-                                                      (0.0, 0.166)], "iron", "weapon", "metal", sides=8,
+        b.lathe(h + v3(0, sy * 0.14, 0), (0, sy, 0), [(0.12, 0.0), (0.145, 0.09), (0.14, 0.16), (0.122, 0.184),
+                                                      (0.0, 0.19)], "iron", "weapon", "metal", sides=8,
                 phase=math.pi / 8, smooth=False, caps=False, colors=["iron", "iron", "steel", "steel"])
-    b.rbox(h, (0.198, 0.1, 0.238), "red", "weapon", bevel=0.028)  # painted band
-    b.lathe(h + v3(0.099, 0, 0), (1, 0, 0), [(0.0, 0.0), (0.03, 0.0), (0.03, 0.006), (0.0, 0.009)], "glow_orange",
+    b.rbox(h, (0.238, 0.12, 0.278), "red", "weapon", bevel=0.032)  # painted band
+    b.lathe(h + v3(0.119, 0, 0), (1, 0, 0), [(0.0, 0.0), (0.036, 0.0), (0.036, 0.007), (0.0, 0.01)], "glow_orange",
             "weapon", "glow", sides=8, caps=False)  # rebel mark (hot rivet)
     # haft end and wedge showing through the eye
-    b.box(W(1.357), (0.05, 0.075, 0.01), "wood_dark", "weapon")
-    b.box(W(1.361), (0.012, 0.07, 0.008), "steel", "weapon", "metal")
+    b.box(W(1.387), (0.06, 0.085, 0.01), "wood_dark", "weapon")
+    b.box(W(1.391), (0.014, 0.08, 0.008), "steel", "weapon", "metal")
 
 
 def build_tomas():
     S = 1.1
     sk = make_skeleton(scale=S)
     b = Body(sk, scale=S, hi=True)
-    b.torso("cream", "cream", "brown_dark", width=1.3, depth=1.25, belly=0.03)
-    b.limbs("cream", "skin", "leather", "brown_dark", "brown_dark", "black", arm_r=1.4, leg_r=1.25, boot_top=0.38,
-            worn=True, boot="laced", laces="brown_dark", rolled="cream")
+    b.torso("cream", "cream", "brown_dark", width=1.37, depth=1.3, belly=0.03)  # a smith's barrel chest
+    b.limbs("cream", "skin", "leather", "brown_dark", "brown_dark", "black", arm_r=1.5, leg_r=1.3, tread_r=1.25,
+            boot_top=0.38, worn=True, boot="laced", laces="brown_dark", rolled="cream")
     ts = b.ts
     shirt_collar(b, "cream", open_=0.05, r=0.08)
     # blacksmith's leather apron: bib on the chest, skirt hanging from the waist to the knees
@@ -3714,24 +3941,24 @@ def build_tomas():
     buckle(b, 1.03, "steel", "spine", 0.036)
     # smithing tongs and a pouch on the belt
     for dz in (-0.012, 0.012):
-        b.seg((0.235, 1.03, 0.03 + dz), (0.25, 0.8, 0.045 + dz * 1.6), 0.016, 0.01, "steel_dark", "hips",
+        b.seg((0.25, 1.03, 0.03 + dz), (0.265, 0.8, 0.045 + dz * 1.6), 0.016, 0.01, "steel_dark", "hips",
               out=(1, 0, 0), mat="metal")
-    b.ball((0.236, 1.035, 0.03), (0.016, 0.02, 0.022), "steel_dark", "hips", "metal", rings=2, segs=6)
+    b.ball((0.251, 1.035, 0.03), (0.016, 0.02, 0.022), "steel_dark", "hips", "metal", rings=2, segs=6)
     pouch(b, -0.17, 1.0, "leather", "spine", 0.034, w=0.08, h=0.08, d=0.05, flap="brown_dark")
-    armband(b, "red", arm_r=1.4)
-    neckerchief(b, "red", r=1.22)
+    armband(b, "red", arm_r=1.5)
+    neckerchief(b, "red", r=1.26)
     # head: bald crown, horseshoe of hair, full beard, goggles up on the brow
     b.neck_head("skin", jaw=1.22, brows="hair", eyes="iris_brown", lips=None, neck_r=1.2, age=1,
                 brow=(-0.0008, 0.0008, 1.4))
     hs = b.hs
     rings = []
-    for y, inf in ((1.635, 0.002), (1.67, 0.009), (1.715, 0.011), (1.745, 0.002)):
-        ring = [hs.point(math.radians(a), y, inf) for a in range(200, 341, 20)]
+    for y, inf in ((1.63, 0.002), (1.66, 0.016), (1.715, 0.02), (1.752, 0.003)):
+        ring = [hs.point(math.radians(a), y, inf) for a in range(196, 345, 12)]
         ring += [v3(0.03, y, -0.03), v3(-0.03, y, -0.03)]
         rings.append(ring)
     b.loft(rings, "hair", "head")
-    beard(b, "hair", y0=1.545, inflate=0.016)
-    moustache(b, "hair", 1.35, 0.016)
+    beard(b, "hair", y0=1.5, inflate=0.022, jut=0.026, chin=0.012)
+    moustache(b, "hair", 1.45, 0.02, thick=1.15)
     ring = lambda y, inf: [hs.point(2 * math.pi * j / 14, y + 0.03 * max(0.0, math.sin(2 * math.pi * j / 14)), inf)
                            for j in range(14)]
     b.loft([ring(1.722, 0.0), ring(1.722, 0.007), ring(1.748, 0.007), ring(1.748, 0.0)], "leather", "head")
@@ -4120,40 +4347,53 @@ def build_flamer():
            cap0=True, cap1=True)
     b.box(p + R @ v3(0, 0.0, 0.005), (0.008, 0.026, 0.004), "black", "chest", rot=R)
     y_straps(b, "black", inflate=0.008, back=False)
-    # back pack: two fuel tanks, a smaller pressure cylinder between them, a frame and the hose
+    # back pack: two big fuel tanks standing proud of the back, a pressure cylinder between them, a
+    # frame and a fat armoured hose looping round the hip to the wand
+    TZ = -0.258
     for sx in (1, -1):
-        base = v3(0.092 * sx, 0.99, -0.205)
-        b.lathe(base, (0, 1, 0), [(0.0, 0.0), (0.062, 0.012), (0.085, 0.05), (0.086, 0.18), (0.086, 0.24),
-                                 (0.086, 0.48), (0.062, 0.518), (0.0, 0.53)], "barrel_red", "chest", "metal", sides=10,
+        base = v3(0.112 * sx, 0.96, TZ)
+        b.lathe(base, (0, 1, 0), [(0.0, 0.0), (0.07, 0.012), (0.097, 0.056), (0.099, 0.2), (0.099, 0.26),
+                                 (0.099, 0.52), (0.072, 0.566), (0.0, 0.58)], "barrel_red", "chest", "metal", sides=12,
                 caps=False, colors=["barrel_red"] * 3 + ["yellow"] + ["barrel_red"] * 3)
-        b.lathe(base + v3(0, 0.52, 0), (0, 1, 0), [(0.012, 0.0), (0.012, 0.035), (0.026, 0.04), (0.0, 0.048)],
+        b.lathe(base + v3(0, 0.57, 0), (0, 1, 0), [(0.015, 0.0), (0.015, 0.04), (0.032, 0.046), (0.0, 0.056)],
                 "steel", "chest", "metal", sides=6, caps=False)
-    b.lathe(v3(0, 1.08, -0.285), (0, 1, 0), [(0.0, 0.0), (0.038, 0.012), (0.044, 0.04), (0.044, 0.3), (0.026, 0.33),
-                                             (0.012, 0.37), (0.0, 0.372)], "grey", "chest", "metal", sides=8,
-            caps=False)
-    for y in (1.06, 1.42):  # frame bands around the tanks
-        b.rbox((0, y, -0.205), (0.36, 0.026, 0.19), "black", "chest", bevel=0.0)
-    hose = [v3(-0.092, 0.99, -0.205), v3(-0.13, 0.93, -0.2), v3(-0.205, 0.92, -0.12), v3(-0.225, 0.95, -0.02),
-            v3(-0.215, 1.0, 0.06)]
-    b.tube_path(hose, [0.02] * len(hose), "black", "chest", sides=6)
+    b.lathe(v3(0, 1.06, TZ - 0.088), (0, 1, 0), [(0.0, 0.0), (0.04, 0.012), (0.047, 0.04), (0.047, 0.32),
+                                                 (0.028, 0.35), (0.013, 0.39), (0.0, 0.392)], "grey", "chest", "metal",
+            sides=8, caps=False)
+    for y in (1.04, 1.44):  # frame bands around the tanks
+        b.rbox((0, y, TZ), (0.446, 0.03, 0.214), "black", "chest", bevel=0.004)
+    b.rbox((0, 1.24, TZ + 0.104), (0.3, 0.5, 0.026), "black", "chest", bevel=0.008)  # back plate of the frame
+    hose = [v3(-0.112, 0.97, TZ), v3(-0.16, 0.905, TZ + 0.01), v3(-0.25, 0.89, -0.14), v3(-0.27, 0.93, -0.02),
+            v3(-0.245, 0.99, 0.075)]
+    b.tube_path(hose, [0.026] * len(hose), "black", "chest", sides=8)
+    for t in (0.3, 0.5, 0.7):  # armoured rings along the hose
+        k = t * (len(hose) - 1)
+        i = int(k)
+        q = hose[i] + (hose[i + 1] - hose[i]) * (k - i)
+        d = normalize(hose[i + 1] - hose[i])
+        b.lathe(q - d * 0.012, d, [(0.03, 0.0), (0.031, 0.006), (0.031, 0.018), (0.03, 0.024)], "steel_dark",
+                "chest", "metal", sides=8, caps=False)
     for i in (0, -1):  # crimped hose fittings
         d = normalize(hose[i + 1] - hose[i] if i == 0 else hose[i] - hose[i - 1])
-        b.lathe(hose[i] + d * (0.01 if i == 0 else -0.04), d, [(0.026, 0.0), (0.026, 0.03)], "steel", "chest",
-                "metal", sides=6, caps=False)
+        b.lathe(hose[i] + d * (0.01 if i == 0 else -0.04), d, [(0.032, 0.0), (0.032, 0.034)], "steel", "chest",
+                "metal", sides=8, caps=False)
     # pressure gauge on top of the cylinder: bezel, white dial and needle
     gax = normalize(v3(0, 0.45, -1))
-    gc = v3(0, 1.41, -0.33)
-    b.revolve(gc, gax, [(0.0, -0.01), (0.03, -0.008), (0.032, 0.012), (0.026, 0.016)], "steel", "chest", "metal",
+    gc = v3(0, 1.42, TZ - 0.135)
+    b.revolve(gc, gax, [(0.0, -0.01), (0.036, -0.008), (0.038, 0.014), (0.031, 0.018)], "steel", "chest", "metal",
               segs=10)
-    b.revolve(gc + gax * 0.013, gax, [(0.026, 0.0), (0.0, 0.0015)], "white", "chest", segs=10)
+    b.revolve(gc + gax * 0.015, gax, [(0.031, 0.0), (0.0, 0.0015)], "white", "chest", segs=10)
     G = axis_frame(gax, (0, 1, 0))
-    b.box(gc + gax * 0.016 + G @ v3(0.006, 0.006, 0), (0.003, 0.018, 0.002), "black", "chest", rot=G @ rot_z(-0.8))
+    b.box(gc + gax * 0.018 + G @ v3(0.007, 0.007, 0), (0.0035, 0.022, 0.002), "black", "chest", rot=G @ rot_z(-0.8))
     armband(b, "red", arm_r=1.15)
     # rubber mask under an asbestos hood, big round goggles and a filter
     b.neck_head("rubber", face=False, ears=False, segs=14, neck_r=1.1, top=1.772)
     hood = Shape(HOOD + [r for r in b.hs.rows if r[0] > 1.62])
-    b.hair_cap("asbestos_dark", front=1.758, side=1.5, back=1.445, thick=0.014, puff=0.014, rows=7, segs=16,
+    b.hair_cap("asbestos_dark", front=1.758, side=1.5, back=1.445, thick=0.022, puff=0.022, rows=7, segs=16,
                shape=hood, tuck=False)
+    # the hood's fireproof cape spreading over the shoulders
+    b.neck_loft([(1.43, 0.0, 0.034), (1.47, 0.12, 0.04), (1.51, 0.42, 0.034), (1.54, 0.72, 0.02),
+                 (1.555, 0.86, 0.008)], 0.082, "asbestos_dark", "chest", inflate=0.012)
     for sx in (1, -1):
         b.eyepiece(sx * 0.044, 1.703, "steel_dark", "glow_orange", r=0.036, depth=0.03)
     hs = b.hs
@@ -4190,9 +4430,9 @@ def sniper_rifle(b: Body):
     Z = (0, 0, 1)
     X, Y = (1, 0, 0), (0, 1, 0)
     stock(b, o, [  # z, width, bottom, top: butt, a raised cheek piece, the wrist, the fore-end
-        (-0.42, 0.04, -0.128, 0.028), (-0.35, 0.043, -0.118, 0.046), (-0.27, 0.044, -0.102, 0.05),
-        (-0.19, 0.04, -0.082, 0.042), (-0.11, 0.035, -0.062, 0.032), (-0.03, 0.033, -0.05, 0.018),
-        (0.02, 0.04, -0.046, 0.026), (0.22, 0.045, -0.046, 0.03), (0.5, 0.035, -0.03, 0.026)],
+        (-0.42, 0.049, -0.138, 0.028), (-0.35, 0.053, -0.128, 0.048), (-0.27, 0.054, -0.11, 0.052),
+        (-0.19, 0.049, -0.088, 0.044), (-0.11, 0.042, -0.066, 0.033), (-0.03, 0.04, -0.054, 0.019),
+        (0.02, 0.048, -0.05, 0.028), (0.22, 0.054, -0.05, 0.032), (0.5, 0.042, -0.034, 0.028)],
           "wood_dark", butt="black", butt_t=0.024)
     # receiver, bolt and magazine
     b.lathe(W(-0.07, 0, 0.035), Z, [(0.0, -0.004), (0.014, 0.0), (0.016, 0.01), (0.016, 0.27)], "gunmetal", "weapon",
@@ -4256,6 +4496,28 @@ def build_sniper():
                   ("olive_dark", "camo", "camo_dark")[k], f"thigh_{s}", out=(0, 0, 1 if z > 0 else -1), taper=(1, 0.5))
     canteen(b, (-0.15, 0.9, -0.09), "hips", cover="olive_dark")
     armband(b, "red")
+    # ghillie cape: a shaggy mantle hanging from the shoulders down the back, its hem torn into rags
+    rows = [(1.52, 0, -0.004, 0.18, 0.12, 206, 334), (1.45, 0, -0.01, 0.285, 0.162, 203, 337),
+            (1.3, 0, -0.012, 0.28, 0.18, 205, 335), (1.0, 0, -0.014, 0.292, 0.21, 209, 331)]
+    b.sheet(rows, "camo_dark", "chest", thick=0.016, segs=8, top=True, folds=5, fold_amp=0.03)
+    for i in range(11):
+        a = math.radians(214 + 112 * i / 10)
+        c, sn = math.cos(a), math.sin(a)
+        y = 1.03 + 0.012 * math.sin(i * 2.3)
+        p = v3(0.292 * 1.02 * c, y, -0.014 + 0.226 * sn)
+        ln = 0.1 + 0.05 * ((i * 7) % 3) / 2
+        out = normalize(v3(c, 0, sn))
+        b.seg(p, p + v3(0.01 * c, -ln, 0.012 * sn), 0.05, 0.006, ("olive_dark", "camo", "camo_dark")[i % 3], "chest",
+              out=out, taper=(1.0, 0.45))
+    for i, (a, y, ln) in enumerate(((228, 1.34, 0.12), (262, 1.38, 0.14), (292, 1.33, 0.13), (318, 1.36, 0.1),
+                                    (246, 1.2, 0.12), (300, 1.19, 0.12))):  # rags tied along the cape
+        a = math.radians(a)
+        c, sn = math.cos(a), math.sin(a)
+        rr = float(np.interp(-y, [-1.45, -1.3, -1.0], [0.285, 0.28, 0.292])) + 0.03
+        rz = float(np.interp(-y, [-1.45, -1.3, -1.0], [0.162, 0.18, 0.21])) + 0.03
+        p = v3(rr * c, y, -0.012 + rz * sn)
+        b.seg(p, p + v3(0, -ln, 0) + normalize(v3(c, 0, sn)) * 0.012, 0.045, 0.006, ("camo", "olive_dark")[i % 2],
+              "chest", out=normalize(v3(c, 0, sn)), taper=(0.5, 1.0))
     # rubber face mask with one glowing sighting lens under a ghillie hood
     b.neck_head("rubber", face=False, ears=False, segs=14, top=1.772)
     hs = b.hs
@@ -4267,11 +4529,12 @@ def build_sniper():
     b.revolve(base, ax, [(0.03, 0.0), (0.034, 0.014), (0.03, 0.03), (0.016, 0.034), (0.0, 0.035)], "black", "head",
               segs=12)
     hood = Shape(HOOD + [r for r in hs.rows if r[0] > 1.62])
-    b.hair_cap("camo_dark", front=1.77, side=1.5, back=1.445, thick=0.016, puff=0.006, rows=6, segs=16,
+    b.hair_cap("camo_dark", front=1.77, side=1.5, back=1.445, thick=0.024, puff=0.016, rows=6, segs=16,
                shape=hood, tuck=False)
-    bill(b, v3(0, 1.79, -0.004), rot_x(math.radians(12)), 0.096, 0.05, "camo_dark", span=58, n=5)
-    for i, (a, ln) in enumerate(((200, 0.1), (240, 0.13), (290, 0.12), (330, 0.09))):  # rags on the hood
-        p = hood.point(math.radians(a), 1.72, 0.02)
+    bill(b, v3(0, 1.8, -0.004), rot_x(math.radians(12)), 0.106, 0.06, "camo_dark", span=62, n=5)
+    for i, (a, ln) in enumerate(((200, 0.12), (225, 0.1), (250, 0.15), (290, 0.14), (315, 0.11),
+                                 (340, 0.1))):  # rags on the hood
+        p = hood.point(math.radians(a), 1.72, 0.034)
         b.seg(p, p + v3(0, -ln, 0) + normalize(v3(p[0], 0, p[2])) * 0.03, 0.04, 0.006,
               ("olive_dark", "camo")[i % 2], "head", out=normalize(v3(p[0], 0, p[2])), taper=(0.5, 1.0))
     sniper_rifle(b)
@@ -4378,6 +4641,13 @@ def build_civilian(variant=0):
         q, _ = b.on(0.057, 1.385, 1, 0.014)
         e, _ = b.on(0.063, 1.322, 1, 0.017)
         b.strap([p, q, e], 0.042, 0.008, "red_dark", "chest", outs=[R[:, 2]], widths=[0.03, 0.04, 0.036])
+        # canvas shoulder bag on a strap across the chest, riding on the back of the left hip
+        torso_strap(b, -0.12, 1.46, 0.15, 1.07, 0.036, "brown_dark", inflate=0.014, n=4)
+        Rb = rot_y(0.55)
+        b.rbox((0.17, 0.93, -0.1), (0.07, 0.17, 0.22), "army", "hips", bevel=0.022, rot=Rb, taper=(0.92, 0.9))
+        b.rbox(v3(0.17, 0.965, -0.1) + Rb @ v3(-0.036, 0.0, 0.0), (0.012, 0.1, 0.226), "army_fold", "hips",
+               bevel=0.006, rot=Rb)  # flap
+        b.strap([(0.21, 1.07, -0.05), (0.205, 1.0, -0.06)], 0.03, 0.006, "brown_dark", "hips")
     elif variant == 1:
         b.torso("red_dark", "red_dark", "red_dark", width=0.9, bust=True)
         b.limbs("red_dark", "red_dark", "skin_pale", "charcoal", "charcoal", "black", arm_r=0.9, leg_r=0.86,
@@ -4392,12 +4662,12 @@ def build_civilian(variant=0):
         b.neck_head("skin_pale", jaw=0.9, female=True, lips="red_dark", brows="hair", eyes="iris_brown",
                     brow=(0.0012, 0.0014, 0.75))
         # headscarf tied at the nape, a little hair showing at the forehead
-        b.hair_cap("hair", front=1.762, side=1.69, back=1.64, thick=0.006, rows=3)
-        b.hair_cap("cream", front=1.772, side=1.625, back=1.58, thick=0.016, puff=0.008, rows=4)
-        b.ball((0.0, 1.632, -0.078), (0.03, 0.024, 0.022), "cream", "head", rings=3, segs=6)
+        b.hair_cap("hair", front=1.762, side=1.69, back=1.64, thick=0.004, rows=3, ridges=0.1)
+        b.hair_cap("cream", front=1.774, side=1.62, back=1.575, thick=0.028, puff=0.02, rows=4)
+        b.ball((0.0, 1.628, -0.1), (0.04, 0.032, 0.03), "cream", "head", rings=4, segs=8)
         for sx in (1, -1):
-            b.strap([(sx * 0.01, 1.63, -0.088), (sx * 0.024, 1.58, -0.094), (sx * 0.036, 1.53, -0.084)], 0.034,
-                     0.006, "cream", "head", outs=[(sx * 0.2, 0, -1)], widths=[0.034, 0.028, 0.02])
+            b.strap([(sx * 0.012, 1.622, -0.118), (sx * 0.03, 1.57, -0.122), (sx * 0.046, 1.5, -0.11)], 0.05,
+                     0.008, "cream", "head", outs=[(sx * 0.2, 0, -1)], widths=[0.05, 0.046, 0.036])
     else:
         b.torso("brown", "brown", "brown")
         b.limbs("brown", "brown", "skin_dark", "olive_dark", "olive_dark", "brown_dark", boot_top=0.3,
@@ -4416,8 +4686,16 @@ def build_civilian(variant=0):
             b.pocket(sx * 0.12, 1.08, 0.07, 0.07, "brown", "brown", "spine", inflate=0.002, button=None)
         b.neck_head("skin_dark", jaw=1.05, brows="hair_grey", eyes="iris_blue", age=2, gaunt=0.25,
                     brow=(0.0006, 0.0012, 1.2))
-        b.hair_cap("hair_grey", front=1.795, side=1.69, back=1.63, thick=0.007, rows=3, twist=0.12)
+        b.hair_cap("hair_grey", front=1.795, side=1.69, back=1.63, thick=0.007, rows=3, twist=0.12, ridges=0.3)
         moustache(b, "hair_grey", 1.2, 0.016)
+        # an old felt hat: a pinched crown and a broad brim turned up at the edge
+        R = rot_x(math.radians(-4))
+        base = v3(0, 1.742, -0.006)
+        b.revolve(base, R @ v3(0, 1, 0), [(0.12, -0.012), (0.128, 0.0), (0.13, 0.05), (0.121, 0.096),
+                                          (0.092, 0.116), (0.04, 0.108), (0.0, 0.114)], "charcoal", "head", segs=18,
+                  colors=["black", "charcoal", "charcoal", "charcoal", "charcoal", "charcoal"])
+        b.revolve(base, R @ v3(0, 1, 0), [(0.124, -0.004), (0.176, -0.01), (0.192, -0.002), (0.194, 0.01),
+                                          (0.178, 0.004), (0.124, 0.006)], "charcoal", "head", segs=18)
     return sk, b.g
 
 
