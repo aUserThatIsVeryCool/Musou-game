@@ -238,6 +238,9 @@ func _check_corpses(n: Node) -> void:
 						and not u.has_meta("_stuck"):
 					u.set_meta("_stuck", true)
 					_corpses.stuck += 1
+					if _corpses.stuck <= 5:
+						log_line("corpse frozen: %s y=%.2f ground=%.2f vy=%.2f floor=%s state=%d" % [u.name,
+								u.global_position.y, u.ground_y, u.vy, u.is_on_floor(), u.state])
 				u.set_meta("_at_y", u.global_position.y)
 		elif c.get_child_count() > 0 and not c is Unit:
 			_check_corpses(c)

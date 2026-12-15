@@ -325,6 +325,8 @@ func _move(delta: float) -> void:
 			vy = 0.0
 			if state == State.AIR or (dead and impact < -1.5):
 				_on_land(impact)
+			elif dead and cur_anim == "air" and has_anim("down"):
+				play("down", 0.15)   # a short drop: no dust, it just ends lying down
 
 
 func _separation() -> Vector3:
