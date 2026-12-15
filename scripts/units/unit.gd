@@ -482,6 +482,7 @@ func take_hit(h: Dictionary) -> int:
 	if h.get("kind", "light") != "burn":
 		_flash_hit()   # fire and gas tick constantly: a flash on every tick would make crowds flicker white
 	_on_damaged(h)
+	Gore.on_hit(self, h, dir)
 	if hp <= 0.0:
 		hp = 0.0
 		_die(h, dir)
@@ -596,6 +597,7 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	state = State.DEAD
 	state_time = 0.0
 	_on_death(h)
+	Gore.on_death(self, h, dir)
 	died.emit(self)
 	_fade_out()
 

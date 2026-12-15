@@ -23,8 +23,16 @@ extends RefCounted
 ## Medium and High add the lighting model and the detail (fading out by 14 m / 24 m).
 ## The crowd (Crowd) draws far-off soldiers with the same classes, occlusion and lighting (crowd_code()).
 ## material_overlay (the hit flash, the red danger glow) is untouched.
+##
+## Blood (Gore, Settings.gore >= 1), per unit through instance uniforms (set_blood / set_wounds, never a
+## material per unit): a splatter on the body and clothes and a coat on the weapon that spread with
+## `blood_amt` (noise on the rest-pose position, so it stays put on the moving body; sprays land on the
+## front and low first, the weapon - what sticks out in front of the body in the rest pose - and the hands
+## first of all), and up to three wounds where blows landed, running down the body. Fresh blood is glossy
+## and crimson, dried blood dull and near black. None of it is evaluated while a unit has none (the default).
 
 const DETAIL_RANGE := [0.0, 14.0, 24.0]
+const LAYER := 1 << 10        # the characters' visual layer (decals on the ground leave it out)
 
 ## Start of every character vertex(): splits the vertex colour's alpha (gen_character_shading.py).
 const CHAR_VERTEX := """
@@ -126,6 +134,90 @@ vec3 char_emission(vec2 uv, vec3 base) {
 }
 """
 
+## Blood on the character (see the class comment): the instance uniforms and the coverage.
+const BLOOD := """
+instance uniform vec4 blood_amt = vec4(0.0);   // x body and clothes, y weapon (0..1), z seed, w fresh (1) .. dried (0)
+instance uniform vec4 wound_a = vec4(0.0);     // xyz rest-pose position (m); w: floor = angle (16ths of PI), fract = size (m)
+instance uniform vec4 wound_b = vec4(0.0);
+instance uniform vec4 wound_c = vec4(0.0);
+
+const vec3 BLOOD_WET = vec3(0.1, 0.0025, 0.004);   // linear: dark crimson
+const vec3 BLOOD_DRY = vec3(0.035, 0.0015, 0.002);
+
+float bl_hash(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float bl_noise(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(bl_hash(i), bl_hash(i + vec3(1, 0, 0)), f.x), mix(bl_hash(i + vec3(0, 1, 0)), bl_hash(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(bl_hash(i + vec3(0, 0, 1)), bl_hash(i + vec3(1, 0, 1)), f.x), mix(bl_hash(i + vec3(0, 1, 1)), bl_hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+// A wound: a gash across the body along the blow, with the blood running down from it.
+float bl_wound(vec3 p, vec4 w, float n) {
+	if (w.w <= 0.0) {
+		return 0.0;
+	}
+	float size = max(fract(w.w), 0.02);
+	float ang = floor(w.w) * (PI / 16.0);
+	vec3 d = p - w.xyz;
+	vec2 dir = vec2(cos(ang), sin(ang));
+	float along = dot(d.xy, dir);
+	float across = dot(d.xy, vec2(-dir.y, dir.x));
+	float gash = length(vec3(along, across * 2.6, d.z * 0.8)) / size;
+	// the run: narrow, straight down from the gash, longer the bigger the wound
+	float below = max(-d.y, 0.0);
+	float run = length(vec2(d.x * (2.2 + 4.0 * below), d.z * 1.2)) / size + below / (size * 4.5) * (0.7 + 0.6 * n);
+	float r = min(gash, d.y < 0.0 ? run : gash) + (n - 0.5) * 0.55;
+	return 1.0 - smoothstep(0.7, 1.0, r);
+}
+
+// Coverage (0..1) at rest-pose point p with rest normal n; `deep` comes back 1 at the heart of a wound.
+float char_blood(vec3 p, vec3 n, out float deep) {
+	deep = 0.0;
+	float cov = 0.0;
+	float weapon = smoothstep(0.26, 0.42, p.z);
+	float amt = mix(blood_amt.x, max(blood_amt.y * 0.6, blood_amt.x), weapon);   // the steel never all red
+	float nz = bl_noise(p * 23.0 + blood_amt.z * 5.0);
+	if (amt > 0.002) {
+		vec3 q = p * 6.0 + blood_amt.z * 13.0;
+		float f = bl_noise(q) * 0.55 + bl_noise(q * 2.7 + 3.1) * 0.3 + nz * 0.15;
+		// sprays land on the front and low first; the weapon and the hands that hold it before anything
+		float bias = mix(0.6 + 0.3 * clamp(n.z, 0.0, 1.0) + 0.3 * (1.0 - clamp(p.y / 1.7, 0.0, 1.0)), 1.0, weapon);
+		float t = 1.0 - amt * bias;
+		cov = smoothstep(t, t + 0.04, f);
+		// a fine spatter shows before the big patches
+		float s = bl_noise(p * 61.0 + blood_amt.z * 9.0);
+		cov = max(cov, step(1.0 - amt * 0.3, s) * clamp(amt * 6.0, 0.0, 1.0));
+	}
+	float w = max(bl_wound(p, wound_a, nz), max(bl_wound(p, wound_b, nz), bl_wound(p, wound_c, nz)));
+	deep = w * w;
+	return max(cov, w);
+}
+
+// Lays the blood over the surface: dark crimson, glossy while fresh, dull and near black once dried.
+void char_bleed(vec3 p, vec3 n, inout vec3 alb, inout float rough, inout float met) {
+	if (blood_amt.x + blood_amt.y + wound_a.w + wound_b.w + wound_c.w <= 0.0) {
+		return;
+	}
+	float deep;
+	float cov = char_blood(p, n, deep);
+	if (cov <= 0.0) {
+		return;
+	}
+	float fresh = clamp(max(blood_amt.w, deep), 0.0, 1.0);
+	vec3 c = mix(BLOOD_DRY, BLOOD_WET, fresh) * mix(1.0, 0.45, deep) * mix(1.0, 0.55, smoothstep(0.26, 0.42, p.z));
+	alb = mix(alb, c, cov);
+	rough = mix(rough, mix(0.62, 0.16, fresh), cov);
+	met = mix(met, 0.0, cov);
+}
+"""
+
 ## The lighting model (fragment() fills the v_ varyings).
 const LIGHT := """
 varying float v_spec;    // specular of the class (F0 of dielectrics)
@@ -176,6 +268,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back;
 
 uniform sampler2DArray detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float detail_range = 24.0;
+%s
 %s
 %s
 varying vec3 rest_p;
@@ -230,10 +323,12 @@ void fragment() {
 		rough += (tex.a - 0.5) * cb.z * fade;
 	}
 	char_wet(cb.w, alb, rough);
+	float met = ca.y;
+	char_bleed(rest_p, rest_n, alb, rough, met);
 	float occ = COLOR.r;
 	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
-	METALLIC = ca.y;
+	METALLIC = met;
 	SPECULAR = ca.z;
 	AO = occ;
 	AO_LIGHT_AFFECT = 0.75;
@@ -252,9 +347,12 @@ const SHADER_LOW := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 %s
+%s
+varying vec3 rest_p;
 
 void vertex() {
 %s
+	rest_p = vec3(UV2, CUSTOM0.x);
 }
 
 void fragment() {
@@ -264,9 +362,11 @@ void fragment() {
 	vec3 alb = base.rgb;
 	float rough = ca.x;
 	char_wet(CLS_B[c].w, alb, rough);
+	float met = ca.y;
+	char_bleed(rest_p, vec3(0.0, 0.0, 1.0), alb, rough, met);
 	ALBEDO = char_occlude(alb, COLOR.r);
 	ROUGHNESS = rough;
-	METALLIC = ca.y;
+	METALLIC = met;
 	SPECULAR = ca.z;
 	AO = COLOR.r;
 	AO_LIGHT_AFFECT = 0.75;
@@ -296,6 +396,7 @@ static func apply_mesh(mi: MeshInstance3D) -> void:
 	var m := mi.mesh as ArrayMesh
 	if m == null:
 		return
+	mi.layers = LAYER   # their own visual layer: blood on the ground (Gore's decals) never paints them
 	for s in m.get_surface_count():
 		var src := m.surface_get_material(s) as StandardMaterial3D
 		if src == null or not has_data(m, s):
@@ -355,6 +456,25 @@ static func source(mat: Material) -> BaseMaterial3D:
 	return null
 
 
+## Blood on one character (Gore): every mesh of `meshes` gets the same instance values.
+## amount: x body and clothes, y weapon (0..1), z seed, w fresh (1) .. dried (0).
+static func set_blood(meshes: Array, amount: Vector4) -> void:
+	for m in meshes:
+		if is_instance_valid(m) and m is GeometryInstance3D:
+			(m as GeometryInstance3D).set_instance_shader_parameter(&"blood_amt", amount)
+
+
+## Up to three wounds (rest-pose position; angle and size packed as the shader reads them; ZERO = none).
+static func set_wounds(meshes: Array, wounds: Array) -> void:
+	for m in meshes:
+		if not is_instance_valid(m) or not m is GeometryInstance3D:
+			continue
+		var g := m as GeometryInstance3D
+		g.set_instance_shader_parameter(&"wound_a", wounds[0] if wounds.size() > 0 else Vector4.ZERO)
+		g.set_instance_shader_parameter(&"wound_b", wounds[1] if wounds.size() > 1 else Vector4.ZERO)
+		g.set_instance_shader_parameter(&"wound_c", wounds[2] if wounds.size() > 2 else Vector4.ZERO)
+
+
 ## The rim light from the sky (linear colour) and how wet the characters are, 0..1 (DayCycle).
 static func set_sky(rim: Color, wet: float) -> void:
 	_globals()
@@ -404,7 +524,8 @@ static func _shader(kind: String, both_sides: bool) -> Shader:
 	var key := "%s_%s" % [kind, both_sides]
 	if _shaders.has(key):
 		return _shaders[key]
-	var code := SHADER % [COMMON, LIGHT, CHAR_VERTEX, ""] if kind == "full" else SHADER_LOW % [COMMON, CHAR_VERTEX]
+	var code := SHADER % [COMMON, BLOOD, LIGHT, CHAR_VERTEX, ""] if kind == "full" \
+			else SHADER_LOW % [COMMON, BLOOD, CHAR_VERTEX]
 	if both_sides:
 		code = code.replace("cull_back", "cull_disabled")
 	var sh := Shader.new()

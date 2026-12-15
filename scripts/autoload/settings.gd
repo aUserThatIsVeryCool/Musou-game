@@ -10,6 +10,7 @@ const WEATHER_NAMES := ["Clear", "Rain", "Random"]
 const HUD_NAMES := ["Full", "Minimal", "Hidden"]
 const TOUCH_NAMES := ["Auto", "On", "Off"]
 const CROWD_NAMES := ["Low", "Medium", "High"]
+const GORE_NAMES := ["Off", "Blood", "Full"]
 
 var music_volume := 0.8      # 0..1
 var sfx_volume := 0.9        # 0..1 (every sound but the music)
@@ -26,6 +27,8 @@ var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
 ## How far around the hero soldiers are fully simulated and animated (beyond that they march and
 ## fight as a batched crowd, see Crowd): 0 low (26 m), 1 medium (34 m), 2 high (46 m).
 var crowd_detail := 1
+## Blood and gore (see Gore): 0 off (hits show sparks only), 1 blood, 2 full (blood, dismemberment and gibs).
+var gore := 2
 ## How often each contextual prompt ("[E] Throw", "Hit its legs", "Dodge!") has been shown; each one is shown a
 ## few times at most, then never again. Saved in the [tips] section.
 var tips: Dictionary = {}
@@ -68,6 +71,7 @@ func load_settings() -> void:
 	vibration = bool(cf.get_value("input", "vibration", vibration))
 	touch_controls = clampi(int(cf.get_value("input", "touch_controls", touch_controls)), 0, 2)
 	crowd_detail = clampi(int(cf.get_value("video", "crowd_detail", crowd_detail)), 0, 2)
+	gore = clampi(int(cf.get_value("gameplay", "gore", gore)), 0, 2)
 	for k in (cf.get_section_keys("tips") if cf.has_section("tips") else PackedStringArray()):
 		tips[k] = int(cf.get_value("tips", k, 0))
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
@@ -89,6 +93,7 @@ func save_settings() -> void:
 	cf.set_value("input", "vibration", vibration)
 	cf.set_value("input", "touch_controls", touch_controls)
 	cf.set_value("video", "crowd_detail", crowd_detail)
+	cf.set_value("gameplay", "gore", gore)
 	cf.set_value("gameplay", "character", Game.character)
 	cf.set_value("gameplay", "difficulty", Game.difficulty)
 	var keep := tips

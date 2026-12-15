@@ -4,6 +4,7 @@ extends MeshInstance3D
 ## The blade is sampled once per frame; between samples the ribbon is smoothed with a Catmull-Rom
 ## spline (so fast spins stay round even at a low frame rate). Older parts of the ribbon fade out and
 ## narrow towards the blade tip; the shader adds a white-hot edge along the tip.
+## With `blood` > 0 (Gore: the hero's kills) the ribbon turns crimson and leaves a dark smear of blood.
 
 const SUBDIV := 4              # spline points per frame sample
 
@@ -13,6 +14,19 @@ var emitting := false
 var lifetime := 0.16
 var color := Color(1.0, 0.55, 0.25)
 var taper := 0.7               # how much the ribbon narrows towards its tail (0 = not at all)
+var blood := 0.0:              # 0 the glowing ribbon .. 1 a dark red smear (see FxAssets "trail_blood")
+	set(v):
+		blood = clampf(v, 0.0, 1.0)
+		if not is_inside_tree():
+			return
+		if blood > 0.004:
+			if _blood_mat == null:
+				_blood_mat = FxAssets.mat("trail_blood") as ShaderMaterial
+			_blood_mat.set_shader_parameter("blood", blood)
+			material_override = _blood_mat
+		else:
+			material_override = FxAssets.mat("trail")
+var _blood_mat: ShaderMaterial
 var _pts: Array = []           # [hilt, tip, time] samples, oldest first
 var _im: ImmediateMesh
 
@@ -71,6 +85,21 @@ func _process(_delta: float) -> void:
 			_im.surface_set_uv(Vector2(age, 1.0))
 			_im.surface_add_vertex(t)
 	_im.surface_end()
+
+
+## The direction the blade tip is moving in right now (ZERO if it is not moving or not emitting).
+func tip_motion() -> Vector3:
+	var n := _pts.size()
+	if not emitting or n < 2:
+		return Vector3.ZERO
+	var d: Vector3 = (_pts[n - 1][1] as Vector3) - (_pts[n - 2][1] as Vector3)
+	return d.normalized() if d.length_squared() > 1e-6 else Vector3.ZERO
+
+
+## Night and dusk dim the smear like the other blood (Gore).
+func set_tint(c: Color) -> void:
+	if _blood_mat:
+		_blood_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 
 
 static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, f: float) -> Vector3:

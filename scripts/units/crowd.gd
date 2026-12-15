@@ -812,6 +812,7 @@ func _batch(mesh: Mesh, shadows: bool) -> Batch:
 	b.mm.visible_instance_count = 0
 	b.node = MultiMeshInstance3D.new()
 	b.node.multimesh = b.mm
+	b.node.layers = CharShading.LAYER   # the characters' layer: blood on the ground never paints them
 	b.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# instances move in the shader: cull the batch as a whole, never by the rest pose

@@ -33,7 +33,7 @@ func _ready() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 9)
+	grid.add_theme_constant_override("v_separation", 7)
 	sheet.add_child(grid)
 
 	_first = _slider(grid, "Music volume", Settings.music_volume * 100.0, 0, 100, 5, "%d %%",
@@ -71,6 +71,9 @@ func _ready() -> void:
 		Settings.apply())
 	_choice(grid, "HUD  (H / Back)", Settings.HUD_NAMES, Settings.hud_mode, func(i: int):
 		Settings.hud_mode = i
+		Settings.apply())
+	_choice(grid, "Blood and gore", Settings.GORE_NAMES, Settings.gore, func(i: int):
+		Settings.gore = i
 		Settings.apply())
 	_toggle(grid, "Damage numbers", Settings.damage_numbers, func(on: bool):
 		Settings.damage_numbers = on

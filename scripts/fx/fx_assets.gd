@@ -15,6 +15,9 @@ extends RefCounted
 ##   chip         2x2 atlas of debris chips            scorch        blackened ground, flat
 ##   droplet      small soft dot, alpha (rain splashes)
 ##   trail        weapon trail ribbon (vertex colour + UV), additive
+##   trail_blood  the same ribbon turning into a dark red smear (its `blood` 0..1; one per trail: Gore)
+##   blood_drop   velocity-aligned droplet of blood (round head, thin tail), alpha  (Gore sets its `tint`)
+##   blood_mist   the smoke puffs as a fine red mist, alpha     blood_blob   soft round blob, alpha
 ## Alpha-blended materials are listed in `tinted`: Fx dims them at night so smoke does not glow.
 
 const TEX := {
@@ -76,6 +79,71 @@ void fragment() {
 	vec3 c = mix(COLOR.rgb * 0.75, vec3(1.0, 0.95, 0.85) * 1.4, core * 0.8);
 	ALBEDO = c * energy;
 	ALPHA = clamp((body + edge * 0.85) * COLOR.a, 0.0, 1.0);
+}
+"
+
+## The weapon trail after kills: the glow turns crimson and gives way to a dark smear of blood thrown off the
+## blade (premultiplied alpha: alpha 0 adds like the plain trail, alpha 1 covers). blood = 0 looks like "trail".
+const TRAIL_BLOOD_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, fog_disabled;
+uniform float energy = 2.0;
+uniform float blood = 0.0;
+uniform vec3 tint = vec3(1.0);
+
+void fragment() {
+	float v = UV.y;
+	float age = UV.x;
+	float body = pow(v, 1.5) * 0.55;
+	float edge = smoothstep(0.72, 0.95, v) * (1.0 - smoothstep(0.975, 1.0, v));
+	float core = edge * (1.0 - age);
+	float a = clamp((body + edge * 0.85) * COLOR.a, 0.0, 1.0);
+	float bl = 1.0 - (1.0 - blood) * (1.0 - blood);   // the first kills already show
+	// the plain trail's glow fades out as the blood comes; a thin crimson edge stays at the tip
+	vec3 c = mix(COLOR.rgb * 0.75, vec3(1.0, 0.95, 0.85) * 1.4, core * 0.8);
+	vec3 glow = mix(c * energy * a, vec3(0.3, 0.012, 0.008) * energy * core * COLOR.a, bl);
+	// the arc itself turns a dark, see-through red: blood flung off the blade, streaked along the swing
+	float streak = 0.75 + 0.25 * sin(v * 57.0) * sin(v * 23.0 + 1.3);
+	float b = bl * clamp((body * 1.1 + edge * 0.6) * COLOR.a * streak * 1.6, 0.0, 0.6);
+	ALBEDO = glow + vec3(0.09, 0.002, 0.004) * tint * b;
+	ALPHA = b;
+}
+"
+
+
+## A drop of blood in flight on a camera-facing quad stretched along its velocity (as the streak): a round
+## head with a glint of light, a thin tail behind it. Alpha-blended; `tint` dims it under a night sky.
+const BLOOD_DROP_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, skip_vertex_transform;
+uniform vec3 tint = vec3(1.0);
+uniform float age_shrink = 0.35;
+
+void vertex() {
+	vec3 pos = MODEL_MATRIX[3].xyz;
+	vec3 axis = MODEL_MATRIX[1].xyz;
+	float s = length(axis);
+	vec3 dir = axis / max(s, 0.00001);
+	vec3 side = cross(dir, INV_VIEW_MATRIX[3].xyz - pos);
+	float sl = length(side);
+	side = sl > 0.00001 ? side / sl : INV_VIEW_MATRIX[0].xyz;
+	float w = length(MODEL_MATRIX[0].xyz);
+	float len = s * (1.0 - age_shrink * clamp(INSTANCE_CUSTOM.y, 0.0, 1.0));
+	vec3 world = pos + side * VERTEX.x * w + dir * VERTEX.y * max(len, w);
+	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+}
+
+void fragment() {
+	float across = abs(UV.x * 2.0 - 1.0);
+	float along = UV.y;
+	// round head at the front, tapering tail behind
+	float head = sqrt(max(0.0, 1.0 - pow((along - 0.2) / 0.2, 2.0)));
+	float tail = along > 0.2 ? 0.75 * pow(1.0 - (along - 0.2) / 0.8, 1.6) : 0.0;
+	float prof = max(head, tail);
+	float m = smoothstep(prof, prof - 0.25, across) * step(0.0, prof - 0.01);
+	float glint = smoothstep(0.5, 0.0, length(vec2(UV.x * 2.0 - 1.35, (along - 0.13) * 3.0)));
+	ALBEDO = (COLOR.rgb + vec3(0.2, 0.07, 0.065) * glint) * tint;
+	ALPHA = clamp(COLOR.a * m, 0.0, 1.0);
 }
 "
 
@@ -171,7 +239,7 @@ static func shader(shader_name: String) -> Shader:
 	if not _shaders.has(shader_name):
 		var s := Shader.new()
 		s.code = {"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
-			"beam": BEAM_SHADER}[shader_name]
+			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER}[shader_name]
 		_shaders[shader_name] = s
 	return _shaders[shader_name]
 
@@ -189,6 +257,15 @@ static func mat(mat_name: String) -> Material:
 			m = _shader_mat("streak", {"energy": 2.6, "age_shrink": 0.3, "head": 0.3})
 		"trail":
 			m = _shader_mat("trail", {"energy": 2.0})
+		"trail_blood":   # one per trail (its own `blood`): not cached
+			return _shader_mat("trail_blood", {"energy": 2.0})
+		"blood_drop":
+			m = _shader_mat("blood_drop", {"age_shrink": 0.35})
+		"blood_mist":
+			m = _billboard("smoke", false, 2)
+			_soften(m, 0.3, 2.0)
+		"blood_blob":
+			m = _billboard("soft", false)
 		"flash":
 			m = _billboard("star", true)
 		"glow":

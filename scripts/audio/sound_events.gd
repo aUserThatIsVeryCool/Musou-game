@@ -11,6 +11,7 @@ class_name SoundEvents
 ## played at all; cut: the distance low-pass (far sounds lose their highs above this); bus: mixer bus.
 const CATS := {
 	"hit": {"max": 6, "prio": 3, "unit": 9.0, "far": 60.0, "cut": 7000.0, "bus": &"Combat"},
+	"gore": {"max": 4, "prio": 2, "unit": 7.0, "far": 40.0, "cut": 7000.0, "bus": &"Combat"},
 	"impact": {"max": 4, "prio": 4, "unit": 12.0, "far": 90.0, "cut": 6000.0, "bus": &"Combat"},
 	"swing": {"max": 5, "prio": 2, "unit": 7.0, "far": 40.0, "cut": 8000.0, "bus": &"Combat"},
 	"block": {"max": 3, "prio": 3, "unit": 9.0, "far": 60.0, "cut": 7000.0, "bus": &"Combat"},
@@ -58,7 +59,10 @@ const FALLBACK := {
 }
 
 ## Single recordings that sit off the rest of their group: a volume trim (dB) by file name.
-const TRIM := {"gunshot_3": 4.5, "gunshot_4": 3.5, "gunshot_5": 3.5}
+const TRIM := {"gunshot_3": 4.5, "gunshot_4": 3.5, "gunshot_5": 3.5,
+	# the bone cracks and blood splats were recorded about 5 dB under the other gore sounds
+	"bone_crack_1": 4.0, "bone_crack_2": 4.0, "bone_crack_3": 4.0, "bone_crack_4": 4.0,
+	"blood_splat_1": 4.0, "blood_splat_2": 4.0, "blood_splat_3": 4.0, "blood_splat_4": 4.0}
 
 ## Groups made of some files of another group: [file names without extension].
 const SUBSETS := {"ui_type_key": ["ui_type_1", "ui_type_2"], "ui_type_bell": ["ui_type_3"]}
@@ -112,6 +116,17 @@ const EVENTS := {
 		{"g": "hit_heavy", "v": -1.0, "p": [0.78, 0.84]}]},
 	"kill_crowd": {"cat": "impact", "max": 2, "cd": 0.25, "layers": [
 		{"g": "kill_crowd", "v": 4.0, "p": [0.95, 1.05], "d": 0.08}]},
+	# --- blood (Gore; only with Settings.gore >= 1): wet layers under the hits, which stay in the lead --------
+	"flesh_hit": {"cat": "gore", "max": 3, "cd": 0.03, "layers": [
+		{"g": "flesh_hit", "v": 1.0, "p": [0.92, 1.08]}]},
+	"flesh_heavy": {"cat": "gore", "max": 2, "cd": 0.05, "layers": [
+		{"g": "flesh_heavy", "v": 2.5, "p": [0.9, 1.04]}, {"g": "blood_splat", "v": -9.0, "p": [0.95, 1.08], "d": 0.2, "c": 0.5}]},
+	"flesh_crunch": {"cat": "gore", "max": 2, "cd": 0.05, "layers": [
+		{"g": "flesh_heavy", "v": 2.0, "p": [0.88, 0.98]}, {"g": "bone_crack", "v": 0.0, "p": [0.92, 1.06], "d": 0.015, "c": 0.8}]},
+	"blood_spurt": {"cat": "gore", "max": 2, "cd": 0.15, "layers": [
+		{"g": "blood_spurt", "v": -5.0, "p": [0.92, 1.08]}]},
+	"blood_splat": {"cat": "gore", "max": 2, "cd": 0.12, "layers": [
+		{"g": "blood_splat", "v": -8.0, "p": [0.9, 1.1]}]},
 	"crit": {"cat": "impact", "max": 2, "cd": 0.05, "layers": [
 		{"g": "clang", "v": -4.0, "p": [1.45, 1.55]}, {"g": "hit_heavy", "v": -2.0, "p": [1.2, 1.3]}]},
 	"musou_blast": {"cat": "blast", "max": 1, "cd": 0.6, "duck": [-8.0, 0.5, 1.2], "layers": [
