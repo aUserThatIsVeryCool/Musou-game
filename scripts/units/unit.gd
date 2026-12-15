@@ -563,11 +563,11 @@ func _knockdown(dir: Vector3, force: float) -> void:
 
 
 func _on_land(impact: float) -> void:
-	if dead and model and not model.visible:
-		return   # torn apart by a blast: only the flying pieces land
-	Fx.dust(global_position, 0.8)
-	if impact < -3.0:
-		_body_sfx(0.0, clampf((-impact - 8.0) * 0.4, -4.0, 2.0))
+	# a body torn apart by a blast is hidden: only its flying pieces land, with their own sound
+	if not dead or model == null or model.visible:
+		Fx.dust(global_position, 0.8)
+		if impact < -3.0:
+			_body_sfx(0.0, clampf((-impact - 8.0) * 0.4, -4.0, 2.0))
 	if dead:
 		# a body thrown by the killing blow comes to rest lying down, not frozen in the falling pose
 		if cur_anim == "air" and has_anim("down"):
