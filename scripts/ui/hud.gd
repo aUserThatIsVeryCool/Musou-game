@@ -1195,7 +1195,7 @@ func _update_lens(real: float) -> bool:
 			break
 		var at: Vector2 = e[0]
 		for i in int(e[2]):
-			var r := randf_range(0.02, 0.05) * float(e[1]) * (1.4 if i == 0 else 1.0)
+			var r := randf_range(0.011, 0.03) * float(e[1]) * (1.35 if i == 0 else 1.0)
 			var p := at + Vector2(randf_range(-0.22, 0.22), randf_range(-0.18, 0.12))
 			p = p.clamp(Vector2(0.04, 0.04), Vector2(0.96, 0.9))
 			if _drops.size() >= LENS_DROPS:
@@ -1436,20 +1436,22 @@ void fragment() {
 		}
 		vec4 rn = runs[i];
 		vec2 q = (UV - dr.xy) * vec2(aspect, 1.0);
-		float ang = atan(q.y, q.x);
-		float rr = dr.z * (1.0 + 0.13 * sin(ang * 3.0 + rn.w * 6.3) + 0.07 * sin(ang * 5.0 + rn.w * 17.0));
-		float dist = length(q);
-		float m = 1.0 - smoothstep(rr * 0.82, rr, dist);
+		// a round drop, a little ragged, heavier and longer at the bottom where it sags
+		vec2 qs = q * vec2(1.0, q.y > 0.0 ? 0.8 : 1.05);
+		vec2 dir = qs / max(length(qs), 1e-5);
+		float rr = dr.z * (0.9 + 0.2 * vnoise(dir * 2.2 + rn.w * 31.0) + 0.06 * vnoise(dir * 6.0 + rn.w * 57.0));
+		float dist = length(qs);
+		float m = 1.0 - smoothstep(rr * 0.86, rr, dist);
 		// the run: a thin streak from where the drop landed down to where it is now
 		vec2 top = (rn.xy - dr.xy) * vec2(aspect, 1.0);
 		float hh = clamp(dot(q, top) / max(dot(top, top), 1e-6), 0.0, 1.0);
 		float sd = length(q - top * hh);
 		float w = rn.z * (1.0 - 0.55 * hh) * (0.8 + 0.4 * vnoise(vec2(hh * 9.0, rn.w * 40.0)));
-		float run = (1.0 - smoothstep(w * 0.55, w, sd)) * step(1e-5, dot(top, top)) * 0.75;
-		off -= q / max(rr, 1e-4) * m * min(dr.z, 0.05) * 0.5;
+		float run = (1.0 - smoothstep(w * 0.4, w, sd)) * step(1e-5, dot(top, top)) * 0.3 * (1.0 - hh * 0.6);
+		off -= q / max(rr, 1e-4) * m * min(dr.z, 0.04) * 0.6;
 		cover = max(cover, max(m, run) * dr.w);
-		rim = max(rim, m * smoothstep(rr * 0.35, rr, dist) * dr.w);
-		glint = max(glint, (1.0 - smoothstep(0.0, rr * 0.28, length(q - vec2(-0.3, -0.38) * rr))) * m * dr.w);
+		rim = max(rim, m * smoothstep(rr * 0.45, rr * 0.95, dist) * dr.w);
+		glint = max(glint, (1.0 - smoothstep(0.0, rr * 0.2, length(qs - vec2(-0.32, -0.4) * rr))) * m * dr.w);
 	}
 	vec3 c = texture(screen_tex, SCREEN_UV + off * vec2(1.0 / aspect, 1.0)).rgb;
 	vec2 d = (UV - 0.5) * vec2(1.7, 1.0);
@@ -1464,10 +1466,12 @@ void fragment() {
 	}
 	c *= 1.0 - amount * edge * mix(0.7 + 0.25 * pulse, 0.5 + 0.2 * pulse, blood);
 	if (cover > 0.0) {
-		vec3 bc = c * vec3(0.72, 0.07, 0.06) + vec3(0.06, 0.0, 0.003);
-		bc *= 1.0 - rim * 0.6;
-		bc += vec3(0.4, 0.2, 0.18) * glint;
-		c = mix(c, bc, cover * 0.92);
+		// blood on glass: thin and see-through in the middle, a dark thick rim, a small sharp glint
+		vec3 thin = c * vec3(0.78, 0.16, 0.13) + vec3(0.03, 0.0, 0.002);
+		vec3 thick = c * vec3(0.3, 0.02, 0.02) + vec3(0.025, 0.0, 0.002);
+		vec3 bc = mix(thin, thick, rim);
+		bc += vec3(0.55, 0.38, 0.34) * glint * glint;
+		c = mix(c, bc, cover * 0.85);
 	}
 	COLOR = vec4(c, 1.0);
 }
