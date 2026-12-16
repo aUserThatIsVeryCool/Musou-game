@@ -120,13 +120,13 @@ NAME = dict(fade_in=0.3, fade_out=0.45)
 TITLES = [
     dict(make=lambda: titles.statement(["FOR FOURTEEN YEARS"], sub="the Directorate has ruled Kaldor"),
          at=1.7, dur=3.0),
-    dict(make=lambda: titles.statement(["THEY TOOK OUR STREETS"]), at=5.3, dur=2.5),
+    dict(make=lambda: titles.statement(["THEY TOOK OUR STREETS"], y=150), at=5.3, dur=2.5),   # above the army
     dict(make=lambda: titles.statement(["THEY FILLED THEIR PRISONS"]), at=8.35, dur=2.5),
     dict(make=lambda: titles.statement(["TONIGHT", "WE TAKE THEM BACK"]), at=11.35, dur=2.75),
     dict(make=lambda: titles.name_card("MARA KADE", "The Red Banner"), at="rise+0.35", dur=2.75, **NAME),
     dict(make=lambda: titles.name_card("TOMAS VARGA", "The Anvil"), at=20.8, dur=2.95, **NAME),
     dict(make=lambda: titles.name_card("VESNA DRAY", "The Wildcat"), at=24.2, dur=2.95, **NAME),
-    dict(make=lambda: titles.statement(["THEY WILL SEND", "THEIR BEST"]), at="gap+0.2", dur=1.85,
+    dict(make=lambda: titles.statement(["THEY WILL SEND", "THEIR BEST"], y=130), at="gap+0.2", dur=1.85,
          fade_in=0.25, fade_out=0.3),
     dict(make=lambda: titles.name_card("OVERSEER BRASK", "Master of the Ironworks", "right"),
          at="brask+0.25", dur=3.7, **NAME),
