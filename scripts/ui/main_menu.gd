@@ -79,6 +79,8 @@ var _stage_buttons: Array = []
 var _stage_info: Label
 var _stage_head: Label
 var _stage_i := 0
+var _leaving := false
+var _leave := 0.0      # 0..1: the camera pushing in on the chosen fighter as the stage starts
 
 
 func _ready() -> void:
@@ -226,8 +228,18 @@ func _scene() -> void:
 
 func _update_cam() -> void:
 	var a := -0.2 + sin(_t * 0.12) * 0.18
-	cam.position = Vector3(2.0 + sin(a) * 7.8, 1.45, cos(a) * 7.8 + 0.5)
-	cam.look_at(Vector3(1.6, 2.0, -1.2), Vector3.UP)
+	var pos := Vector3(2.0 + sin(a) * 7.8, 1.45, cos(a) * 7.8 + 0.5)
+	var look := Vector3(1.6, 2.0, -1.2)
+	if _leave > 0.0 and _heroes.has(Game.character):
+		# leaving for a stage: the camera pushes in on the chosen fighter, to head and shoulders
+		var hero: Node3D = _heroes[Game.character]
+		var fwd := Vector3(sin(hero.rotation.y), 0.0, cos(hero.rotation.y))
+		var k := _leave * _leave * (3.0 - 2.0 * _leave)
+		pos = pos.lerp(hero.position + fwd * 2.3 + Vector3(0.3, 1.62, 0.0), k)
+		look = look.lerp(hero.position + Vector3(0.0, 1.45, 0.0), k)
+		cam.fov = lerpf(50.0, 36.0, k)
+	cam.position = pos
+	cam.look_at(look, Vector3.UP)
 
 
 func _process(delta: float) -> void:
@@ -578,7 +590,7 @@ func _update_diff() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+	if _leaving or not (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		return
 	if _panel.visible:
 		_hide_panel()
@@ -588,13 +600,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		_hide_select()
 
 
+## The fighter is chosen: the menu slides away, the light on the fighter flares, the camera pushes in on
+## them and the loading card (Loader) fades in over the end of the move while the music fades out.
 func _start() -> void:
+	if _leaving:
+		return
+	_leaving = true
 	Settings.save_settings()
-	Sfx.stop_music(0.8)
-	var fade := ColorRect.new()
-	fade.color = Color(0, 0, 0, 0)
-	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_panel.get_parent().add_child(fade)
-	var t := fade.create_tween()
-	t.tween_property(fade, "color:a", 1.0, 0.8)
-	t.tween_callback(func(): Campaign.start_stage(_stage_i))
+	Sfx.stop_music(3.0)
+	Sfx.play("cinematic_boom", null, -9.0, 1.15, 0.0)
+	_select.mouse_filter = Control.MOUSE_FILTER_STOP
+	var v := _select.get_child(0) as Control
+	var tw := create_tween().set_parallel()
+	tw.tween_property(_select, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(v, "position:x", v.position.x - 80.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "_leave", 1.0, 1.6)
+	tw.tween_property(_spot, "light_energy", 7.5, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	get_tree().create_timer(0.85).timeout.connect(func(): Campaign.start_stage(_stage_i))

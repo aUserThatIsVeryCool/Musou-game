@@ -273,6 +273,13 @@ prisoners never do.
 
 ### Cut-scenes and dialogue
 
+- **Into a stage:** when you pick your fighter, the menu slides away, the light on the fighter flares and
+  the camera pushes in on them while the music fades. A loading card follows, printed like a poster:
+  the stage's chapter, title, place, briefing and boss, the fighter's portrait, level and best result
+  there, and a tip. A burning fuse shows how far the stage is, and the distant fighting in the city
+  plays underneath. The fuse keeps burning while the stage is being built. When the stage is ready, the
+  card holds for a moment (so the first, slow frames stay hidden) and then dissolves straight into the
+  intro flight. Restarting a stage and going on to the next one use the same card.
 - **Intro:** the camera flies over Kaldor while Vorn's propaganda broadcast plays.
 - **Entrances:** the armored car and Vorn each get a short camera shot with black bars and a title card.
 - **Ending:** at sunrise the crowd pulls down Vorn's statue with ropes.
@@ -444,7 +451,7 @@ project.godot
 scenes/           main_menu.tscn, battle.tscn (stage 4), stage_foundry/prison/radio.tscn (all built in code)
 scripts/
   autoload/       game.gd (units, spatial queries, morale, input map), campaign.gd (stages, unlocks,
-                  records), settings.gd (saved options,
+                  records), loader.gd (the loading card between the menu and a stage), settings.gd (saved options,
                   audio buses, graphics presets), sfx.gd (plays sounds: events, voice limits, ducking,
                   acoustics, music and ambience), fx.gd (particles, damage numbers)
   audio/          audio_buses.gd (the mixer: Combat / Voice / World / UI buses, reverbs, compressor,
@@ -466,6 +473,7 @@ scripts/
                   sizes, torn paper, slide / fade), hud_status.gd (health banner, Fury fuse),
                   hud_overlay.gd (objective diamond, officer names, danger arrows, lock-on),
                   objective_beacon.gd (the red smoke column), sub_bar.gd, minimap.gd, dialogue_box.gd,
+                  load_card.gd (the stage's loading card),
                   paper_panel.gd, print_stamp.gd, woodcut_banner.gd, results_page.gd (the newspaper),
                   touch_controls.gd, main_menu.gd (with stage and fighter select),
                   settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots)

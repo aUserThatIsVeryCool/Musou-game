@@ -275,7 +275,8 @@ func _clear() -> void:
 	for s in _sets.values():
 		for set in s.sets:
 			for p in set:
-				(p as CPUParticles3D).emitting = false
+				if p != null:   # the "puff" sets have no drop emitter
+					(p as CPUParticles3D).emitting = false
 	hero = Vector4(0, 0, randf(), 0)
 	_hero_sent = Vector4(-1, -1, -1, -1)
 	_trail = 0.0

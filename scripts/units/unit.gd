@@ -101,6 +101,7 @@ func _make_shape() -> CollisionShape3D:
 
 
 func setup_model(mname: String) -> void:
+	Loader.pulse()   # a stage being built: keep the loading card moving
 	model = Game.model(mname).instantiate()
 	CharShading.apply(model)
 	add_child(model)

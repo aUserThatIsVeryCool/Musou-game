@@ -1,0 +1,187 @@
+extends CanvasLayer
+## Between the menu (or a finished stage) and the next stage: a loading card instead of a frozen black
+## screen. start() fades the card in and loads the stage's scene in the background; then the stage is built
+## (that takes the main thread, so Level and Unit call pulse() and the card's fuse is redrawn from there
+## with RenderingServer.force_draw); when the stage is ready (BattleBase calls stage_ready()) the game stays
+## paused behind the card for a few frames, so the first, slow frames of the new stage are not seen, and
+## then the card dissolves into the stage's intro flight. The build time of each stage is remembered
+## (user://loader.cfg) to pace the fuse.
+
+signal revealed
+
+const CFG := "user://loader.cfg"
+const FADE_IN := 0.5
+const MIN_SHOW := 1.4        # the card stays at least this long before the build starts (time to read it)
+const FADE_OUT := 0.9
+const FETCH_SHARE := 0.12    # part of the fuse for loading the scene file; the build gets the rest
+const PULSE_MS := 50         # redraw the card at most this often while the stage is built ...
+const PULSE_SHARE := 0.2     # ... and spend at most about this part of the build time on redrawing it
+
+var _card: LoadCard
+var _phase := ""             # "", "fetch", "build", "hold", "out"
+var _stage := 0
+var _path := ""
+var _t := 0.0
+var _shown := false
+var _build_t0 := 0
+var _expect_ms := 3000.0
+var _last_pulse := 0
+var _draw_ms := 0.0          # what the last redraw of the card cost
+var _hold_t := 0.0
+var _hold_frames := 0
+var _air: AudioStreamPlayer
+var _tip_i := -1
+
+
+func _ready() -> void:
+	layer = 110
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+## Is the card (still) covering the screen? The intro skips its own fade from black then.
+func covering() -> bool:
+	return _phase != "" and _phase != "out"
+
+
+## Is a stage being loaded or revealed?
+func busy() -> bool:
+	return _phase != ""
+
+
+## Loads campaign stage i behind the loading card.
+func start(i: int) -> void:
+	if _phase != "":
+		return
+	_stage = clampi(i, 0, Campaign.STAGES.size() - 1)
+	var st: Dictionary = Campaign.STAGES[_stage]
+	_path = String(st.scene)
+	if ResourceLoader.load_threaded_request(_path) != OK:
+		_path = ""
+	var cf := ConfigFile.new()
+	cf.load(CFG)
+	_expect_ms = float(cf.get_value("build_ms", String(st.id), 3000.0))
+	Engine.time_scale = 1.0
+	if Game.in_battle:
+		get_tree().paused = true   # a restart or the next stage: the old battle freezes under the card
+	_tip_i = (_tip_i + 1 + randi() % (LoadCard.TIPS.size() - 1)) % LoadCard.TIPS.size()
+	_card = LoadCard.new()
+	_card.setup(st, Game.character, _tip_i)
+	_card.modulate.a = 0.0
+	add_child(_card)
+	_card.set_progress(0.0)
+	var tw := _card.create_tween()
+	tw.tween_property(_card, "modulate:a", 1.0, FADE_IN).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func(): _shown = true)
+	_shown = false
+	_t = 0.0
+	_phase = "fetch"
+	_start_air()
+
+
+func _process(delta: float) -> void:
+	match _phase:
+		"fetch":
+			_t += delta
+			var prog := []
+			var st := ResourceLoader.load_threaded_get_status(_path, prog) if _path != "" \
+					else ResourceLoader.THREAD_LOAD_FAILED
+			var f: float = prog[0] if not prog.is_empty() else 0.0
+			_card.set_progress(FETCH_SHARE * minf(f, _t / MIN_SHOW))
+			if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS or not _shown or _t < MIN_SHOW:
+				return
+			_card.set_progress(FETCH_SHARE)
+			var ps: PackedScene = ResourceLoader.load_threaded_get(_path) if st == ResourceLoader.THREAD_LOAD_LOADED \
+					else load(String(Campaign.STAGES[_stage].scene))
+			Campaign.current = _stage
+			Engine.time_scale = 1.0
+			_phase = "build"
+			_build_t0 = Time.get_ticks_msec()
+			_last_pulse = 0
+			_draw_ms = 0.0
+			get_tree().change_scene_to_packed(ps)
+		"build":
+			pulse()
+			if Time.get_ticks_msec() - _build_t0 > 30000:
+				_release()   # the stage never reported in: don't hide the game forever
+		"hold":
+			_hold_t += delta / maxf(Engine.time_scale, 0.05)
+			_hold_frames += 1
+			# a few frames for the renderer to settle (shaders, shadows), then until a frame comes quickly
+			if _hold_frames >= 4 and _hold_t >= 0.3 and (delta < 0.05 or _hold_t > 2.5):
+				_release()
+
+
+## Called often while a stage is built (Level.place, Unit.setup_model): advances the fuse by the time
+## spent against the time this stage took last time, and redraws the card now and then.
+func pulse() -> void:
+	if _phase != "build" or _card == null:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_pulse < maxf(PULSE_MS, _draw_ms * (1.0 - PULSE_SHARE) / PULSE_SHARE):
+		return
+	var f := float(now - _build_t0) / maxf(_expect_ms, 300.0)
+	_card.set_progress(FETCH_SHARE + (0.97 - FETCH_SHARE) * (1.0 - exp(-2.0 * f)))
+	RenderingServer.force_draw()
+	_last_pulse = Time.get_ticks_msec()
+	_draw_ms = float(_last_pulse - now)
+
+
+## BattleBase, at the end of its _ready: the stage is built. Holds it paused behind the card for a moment.
+func stage_ready() -> void:
+	if _phase != "build":
+		return
+	var ms := float(Time.get_ticks_msec() - _build_t0)
+	var cf := ConfigFile.new()
+	cf.load(CFG)
+	var key := String(Campaign.STAGES[_stage].id)
+	cf.set_value("build_ms", key, lerpf(float(cf.get_value("build_ms", key, ms)), ms, 0.6))
+	cf.save(CFG)
+	_card.set_progress(1.0)
+	_card.set_status("READY", UiKit.GOLD)
+	_phase = "hold"
+	_hold_t = 0.0
+	_hold_frames = 0
+	get_tree().paused = true
+
+
+func _release() -> void:
+	get_tree().paused = false
+	_phase = "out"
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := _card
+	var tw := card.create_tween()
+	tw.tween_property(card, "modulate:a", 0.0, FADE_OUT).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		card.queue_free()
+		if _card == card:
+			_card = null
+			_phase = ""
+		revealed.emit())
+	_stop_air(FADE_OUT + 1.2)
+
+
+## A distant battle under the card: the city is already fighting while the stage loads. It runs on its own
+## player and fades out under the stage's own ambience.
+func _start_air() -> void:
+	var s := Sfx.stream("battle_distant_loop")
+	if s == null:
+		return
+	if s is AudioStreamOggVorbis:
+		s.loop = true
+	if _air == null:
+		_air = AudioStreamPlayer.new()
+		_air.bus = &"World"
+		add_child(_air)
+	_air.stream = s
+	_air.volume_db = -40.0
+	_air.play()
+	_air.create_tween().tween_property(_air, "volume_db", -20.0 + linear_to_db(Sfx.master_volume), 1.5)
+
+
+func _stop_air(t: float) -> void:
+	if _air == null or not _air.playing:
+		return
+	var air := _air
+	var tw := air.create_tween()
+	tw.tween_property(air, "volume_db", -50.0, t).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(air.stop)

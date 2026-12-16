@@ -451,6 +451,7 @@ func _detail_tex(kind: String) -> Texture:
 
 ## Instances a prop, adds its collision boxes and marks the nav grid.
 func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, parent: Node3D = null) -> Node3D:
+	Loader.pulse()
 	var inst: Node3D = scene(n).instantiate()
 	surface_detail(inst)
 	(parent if parent else props_root).add_child(inst)

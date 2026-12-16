@@ -226,8 +226,9 @@ const INTRO_LINES := [
 func intro() -> void:
 	_begin("intro", 0.4)
 	var hud: Hud = battle.hud
-	hud.fade_to(1.0, 0.0)
-	hud.fade_to(0.0, 1.6)
+	if not Loader.covering():   # else the loading card dissolves straight into the flight
+		hud.fade_to(1.0, 0.0)
+		hud.fade_to(0.0, 1.6)
 	battle.audio.set_mode("intro")
 	# the stage's camera path: one look-at point per camera point, ending behind the hero
 	var data: Dictionary = battle.intro_data()

@@ -75,6 +75,7 @@ func _ready() -> void:
 	add_child(level)
 	Game.level = level
 	level.build()
+	Loader.pulse()
 	day = DayCycle.new()
 	day.name = "DayCycle"
 	add_child(day)
@@ -117,7 +118,9 @@ func _ready() -> void:
 	civilians.name = "Civilians"
 	add_child(civilians)
 	civilians.setup(self)
+	Loader.pulse()
 	_setup_stage()
+	Loader.pulse()
 	for o in outposts:
 		o.lost.connect(_on_outpost_lost)
 	for p in level.barrel_spots:
@@ -134,6 +137,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_ambience()
 	_set_objective()
+	Loader.stage_ready()   # the loading card holds the first frames, then dissolves into the intro
 	if Game.skip_cutscenes:
 		intro_done()
 	else:

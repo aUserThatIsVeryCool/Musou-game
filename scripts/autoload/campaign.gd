@@ -135,11 +135,10 @@ func complete(result: Dictionary) -> Dictionary:
 	return out
 
 
+## Starts stage i behind the loading card (Loader).
 func start_stage(i: int) -> void:
 	current = clampi(i, 0, STAGES.size() - 1)
-	Engine.time_scale = 1.0
-	get_tree().paused = false
-	get_tree().change_scene_to_file(String(stage().scene))
+	Loader.start(current)
 
 
 func load_progress() -> void:

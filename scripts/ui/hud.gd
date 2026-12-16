@@ -1563,6 +1563,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if Game.cinematic or PhotoMode.active:
 		return   # Esc / Start skip the cut-scene instead (or leave photo mode)
+	if Loader.covering():
+		return   # the loading card is still up; the loader owns the pause state
 	if event.is_action_pressed("photo_mode") and not pause_layer.visible and Game.in_battle:
 		_pause()
 		_photo_mode()
@@ -1612,9 +1614,7 @@ func _resume() -> void:
 
 func _restart() -> void:
 	Campaign.flush()
-	get_tree().paused = false
-	Engine.time_scale = 1.0
-	get_tree().reload_current_scene()
+	Campaign.start_stage(Campaign.current)
 
 
 func _to_menu() -> void:
