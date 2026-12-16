@@ -9,7 +9,8 @@ This folder holds everything needed to make it again.
 1. **Film the takes.** `tools/trailer.tscn` loads a stage, hides the HUD, mutes the game's music
    and runs a list of scripted shots with its own camera, while the hero fights by itself.
    Godot's Movie Maker mode records every frame at a fixed 30 fps, however slowly the frame renders.
-   There are four takes, one per stage: `kaldor`, `foundry`, `prison` and `radio`.
+   There are four takes, one per stage: `kaldor`, `foundry`, `prison` and `radio`, and a short one,
+   `camp`, with only the hero's reveal at the rebel camp (so that shot can be filmed again on its own).
 
    ```bash
    godot --path . --rendering-method forward_plus --write-movie takes/kaldor.avi --fixed-fps 30 \

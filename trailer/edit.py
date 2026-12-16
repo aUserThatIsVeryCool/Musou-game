@@ -40,7 +40,7 @@ SEGMENTS = _timeline([
     (8.05, clip("prison", "prison", 0.4, gamma=1.12)),
     (11.08, clip("prison", "spotted", 0.6, gamma=1.08)),
     # --- act 2: the fighters (the full orchestra comes in at 14.24) ---------------------------------
-    (14.24, clip("kaldor", "reveal", 0.55, flash=0.35, label="rise")),
+    (14.24, clip("camp", "reveal", 0.55, flash=0.35, label="rise")),
     (17.45, clip("kaldor", "plaza_fight", 0.9)),
     (20.58, clip("foundry", "tomas_fight", 0.7)),
     (23.95, clip("prison", "vesna_fight", 0.75, gamma=1.08)),

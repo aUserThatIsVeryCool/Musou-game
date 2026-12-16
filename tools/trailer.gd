@@ -14,6 +14,7 @@ const TAKES := {
 	"foundry": {"stage": "foundry", "hero": "tomas"},
 	"prison": {"stage": "prison", "hero": "vesna"},
 	"radio": {"stage": "radio", "hero": "mara"},
+	"camp": {"stage": "kaldor", "hero": "mara"},   # only the hero's reveal at the rebel camp (a short take)
 }
 const PATTERNS := {
 	# the hero's button rhythm: [action, seconds until the next press]
@@ -379,6 +380,23 @@ func kill(u: Unit, kind := "blast") -> void:
 
 # --- take: the Battle of Kaldor (Mara) -------------------------------------------------------------------------
 
+## The hero at the rebel camp (where the stage starts), raising her glaive.
+func _reveal() -> void:
+	var pl: Player = battle.player
+	time_of_day(0.06)
+	var p: Vector3 = battle.level.player_start * Vector3(1, 0, 1)
+	clear(p, 40.0)
+	place_hero(p, Vector3(0, 0, -1))
+	await prerun(0.5)
+	await film("reveal", 4.2, dolly(p + Vector3(1.8, 0.45, -6.4), p + Vector3(0.7, 1.25, -3.1),
+		p + Vector3(0, 1.45, 0), p + Vector3(0, 1.6, 0)), {0.9: func(): pl.celebrate()})
+	pl.state = Unit.State.IDLE
+
+
+func _take_camp() -> void:
+	await _reveal()
+
+
 func _take_kaldor() -> void:
 	# the game's own intro: the flight over Kaldor at dusk during Vorn's broadcast
 	await film_cine("intro", func():
@@ -391,23 +409,14 @@ func _take_kaldor() -> void:
 			await get_tree().process_frame)
 	Game.skip_cutscenes = true
 	var pl: Player = battle.player
-
-	# the hero at the rebel camp, raising her glaive
-	time_of_day(0.06)
-	var p := Vector3(0, 0, 92)
-	place_hero(p, Vector3(0, 0, -1))
-	await prerun(0.5)
-	await film("reveal", 4.2, dolly(p + Vector3(1.8, 0.45, -6.4), p + Vector3(0.7, 1.25, -3.1),
-		p + Vector3(0, 1.45, 0), p + Vector3(0, 1.6, 0)), {0.9: func(): pl.celebrate()})
-	pl.state = Unit.State.IDLE
-	pl.invuln = false
+	await _reveal()
 
 	# the Iron Guard on the Avenue of the Revolution
 	await film("guards", 3.6, dolly(Vector3(-6.5, 0.7, 49), Vector3(-5.0, 1.3, 45.5),
 		Vector3(0, 1.8, 38), Vector3(0, 1.9, 38)))
 
 	# the Iron Guard marches down the avenue: a wall of soldiers coming at one woman
-	p = Vector3(0, 0, 40)
+	var p := Vector3(0, 0, 40)
 	clear(Vector3(0, 0, 20), 40.0)
 	clear(p, 60.0)   # the tower snipers behind the camera too: their lasers would cut across the frame
 	place_hero(p, Vector3(0, 0, -1))
