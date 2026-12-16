@@ -247,6 +247,7 @@ func demote(u: Unit) -> void:
 	if not u.visibility_changed.is_connected(cb):
 		u.visibility_changed.connect(cb)
 	u.set_physics_process(false)
+	u.set_smoothing(false)
 	u.velocity = Vector3.ZERO
 	u.knock = Vector3.ZERO
 	u.move_dir = Vector3.ZERO
@@ -285,6 +286,8 @@ func promote(u: Unit) -> void:
 	promoted += 1
 	u.move_dir = Vector3.ZERO
 	u._prev_yaw = u.rotation.y
+	u._tick_from = u.global_position   # no smoothing across the jump back into the full simulation
+	u._tick_yaw = u.rotation.y
 	u._prev_hv = Vector3.ZERO
 	u._lod_t = randf_range(1.5, 2.5)   # stays a while before it may leave again
 	u.model.visible = true

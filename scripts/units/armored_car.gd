@@ -83,11 +83,17 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_smooth_visual()
 	_roll_wheels(delta)
 	if _engine:
 		var sp := (velocity * Vector3(1, 0, 1)).length() / maxf(move_speed, 0.1)
 		_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.8 + 0.45 * clampf(sp, 0.0, 1.6), 0.08)
 		_engine.volume_db = lerpf(_engine.volume_db, -3.0 + 4.0 * clampf(sp, 0.0, 1.0), 0.08)
+
+
+func set_smoothing(on: bool) -> void:
+	super(on)
+	set_process(true)   # the wheels and the engine sound run every frame wherever the car is
 
 
 ## The wheels follow the ground: each rolls by the distance its hub travelled (the outer side of a turn

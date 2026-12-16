@@ -25,6 +25,8 @@ const STRENGTH := 50            # soldiers to defeat before the commander steps 
 const ALIVE_MAX := 26           # most of its soldiers on the field at once while it is under attack
 const SQUAD := Vector2i(4, 7)   # soldiers per squad that marches out of the barracks door
 const THREAT_RADIUS := 16.0     # foes this close count as an attack (just outside the contest ring)
+const STRAGGLERS := 5           # this few soldiers left to beat: they are marked for a hero nearby
+const MARK_RANGE := 55.0
 
 var id := ""
 var title := ""
@@ -52,6 +54,8 @@ var quiet_t := 0.0          # how long nobody has threatened the outpost
 var refilling := false      # fallen men are being replaced right now
 var _refill_tick := 0.0
 var _refill_t := 0.0
+var marked := false         # its last soldiers are marked on the HUD and the map
+var _marked_said := false
 
 
 func setup(data: Dictionary, root: Node3D) -> Outpost:
@@ -131,6 +135,7 @@ func _physics_process(delta: float) -> void:
 	if team != Game.TEAM_REGIME or Game.player == null or not is_instance_valid(Game.player):
 		return
 	var d := global_position.distance_to(Game.player.global_position)
+	_update_marked(d)
 	if d > 55.0 or commander_spawned:
 		return
 	_spawn_t -= delta
@@ -155,6 +160,17 @@ func _physics_process(delta: float) -> void:
 	for i in mini(mini(budget, room), randi_range(SQUAD.x, SQUAD.y)):
 		var p := door + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 		_spawn_one(_pick_kind(), p if Game.level.is_open(p) else door, true)
+
+
+## The last few soldiers of a Directorate outpost are marked while the hero is near, so the clean-up
+## at the end is a hunt, not a search.
+func _update_marked(d: float) -> void:
+	var m := not commander_spawned and strength > 0 and strength <= STRAGGLERS and d < MARK_RANGE \
+			and not garrison.is_empty()
+	if m and not _marked_said:
+		_marked_said = true
+		Game.say("%s: only %d left. They are marked." % [title, strength], Game.COL_GOLD)
+	marked = m
 
 
 # --- replacing fallen men --------------------------------------------------------------------
@@ -286,6 +302,7 @@ func _on_unit_died(u: Unit) -> void:
 
 func _spawn_commander() -> void:
 	commander_spawned = true
+	marked = false
 	var p := global_position + _ring(3.0, 5.0)
 	commander = _spawn_one(Enemy.Kind.OFFICER, p, true)
 	commander.display_name = commander_name
@@ -303,6 +320,7 @@ func _spawn_commander() -> void:
 
 func _liberate() -> void:
 	team = Game.TEAM_REBEL
+	marked = false
 	strength = 0
 	control = 100.0
 	contested = false
@@ -409,6 +427,7 @@ func recapture(squad: Array) -> void:
 	_warned = 0
 	strength = maxi(8, strength_max / 2)
 	commander_spawned = false
+	_marked_said = false
 	quiet_t = 0.0
 	commander = null
 	if _flag:

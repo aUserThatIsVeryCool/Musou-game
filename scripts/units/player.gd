@@ -441,7 +441,7 @@ func _setup_marker() -> void:
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.scale = Vector3(1, 0.04, 1)
 	ring.position.y = 0.06
-	add_child(ring)
+	(vis if vis else self).add_child(ring)   # drawn with the smoothed model
 	marker = ring
 
 

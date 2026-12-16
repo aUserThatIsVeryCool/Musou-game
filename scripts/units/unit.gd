@@ -75,6 +75,12 @@ var _direct_t := 0.0
 var _foley_near := false         # close enough to the hero for footsteps (refreshed with the LOD)
 var _foot_ph := -1.0             # phase of the run cycle last frame (foot contacts at 0 and 0.5)
 var _foot_anim := ""             # ... and which cycle it was
+## The model hangs under `vis`, which is drawn part of the way between the last two physics steps:
+## bodies move 60 times a second, the screen may show 144 frames, and without this the hero shakes.
+var vis: Node3D
+var _tick_from := Vector3.ZERO   # where the body stood when the last physics step began
+var _tick_yaw := 0.0
+const SMOOTH_RANGE := 45.0       # units this close to the hero are drawn smoothed
 
 
 func _ready() -> void:
@@ -87,6 +93,8 @@ func _ready() -> void:
 		setup_model(model_name)
 	Game.register(self)
 	_lod_t = randf() * 0.5
+	_tick_from = global_position
+	_tick_yaw = rotation.y
 
 
 ## Collision shape of the unit. Override for non-human units (vehicles).
@@ -104,7 +112,11 @@ func setup_model(mname: String) -> void:
 	Loader.pulse()   # a stage being built: keep the loading card moving
 	model = Game.model(mname).instantiate()
 	CharShading.apply(model)
-	add_child(model)
+	if vis == null:
+		vis = Node3D.new()
+		vis.name = "Vis"
+		add_child(vis)
+	vis.add_child(model)
 	anim = model.find_child("AnimationPlayer", true, false)
 	skeleton = model.find_child("Skeleton3D", true, false)
 	for m in model.find_children("*", "MeshInstance3D", true, false):
@@ -192,6 +204,8 @@ func flat_to(p: Vector3) -> Vector3:
 # --- main loop -----------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	_tick_from = global_position
+	_tick_yaw = rotation.y
 	if sinking:
 		return
 	state_time += delta
@@ -218,6 +232,43 @@ func _physics_process(delta: float) -> void:
 	_update_lean(delta)
 	if model and ground_y < 0.5:   # climb the Ministry steps (they have no collision of their own)
 		model.position.y = move_toward(model.position.y, Level.step_lift(global_position), 3.0 * delta)
+
+
+func _process(_delta: float) -> void:
+	_smooth_visual()
+
+
+## How far back to draw the model: the body's place eased back towards where the last physics step
+## began, by the part of a step that has not passed yet. A jump of more than 1.5 m (a teleport) shows
+## at once.
+func _smooth_offset() -> Vector3:
+	var d := global_position - _tick_from
+	if d.length_squared() > 2.25:
+		return Vector3.ZERO
+	return d * -(1.0 - Engine.get_physics_interpolation_fraction())
+
+
+func _smooth_visual() -> void:
+	if vis == null:
+		return
+	var off := _smooth_offset()
+	vis.position = global_basis.inverse() * off
+	vis.rotation.y = 0.0 if off == Vector3.ZERO else \
+			-wrapf(rotation.y - _tick_yaw, -PI, PI) * (1.0 - Engine.get_physics_interpolation_fraction())
+
+
+## The body's position as the player sees it (HUD markers and the camera follow this).
+func visual_origin() -> Vector3:
+	return global_position + (_smooth_offset() if is_processing() else Vector3.ZERO)
+
+
+## Turns the smoothing on near the hero and off further away (it costs a little every frame).
+func set_smoothing(on: bool) -> void:
+	if on == is_processing():
+		return
+	set_process(on)
+	if not on and vis:
+		vis.transform = Transform3D.IDENTITY
 
 
 ## Leans the whole body into acceleration and banks it into turns while moving.
@@ -255,6 +306,7 @@ func _update_lod() -> void:
 	if Game.player == null or not is_instance_valid(Game.player) or self == Game.player:
 		return
 	var d2 := global_position.distance_squared_to(Game.player.global_position)
+	set_smoothing(not crowd and d2 < SMOOTH_RANGE * SMOOTH_RANGE)
 	_foley_near = not crowd and d2 < FOLEY_RANGE * FOLEY_RANGE and Sfx.foley_slot(self, d2)
 	var c := Game.crowd_lod()
 	if c != null and c.can_batch(self):

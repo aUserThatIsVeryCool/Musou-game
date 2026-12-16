@@ -98,6 +98,12 @@ farther out. The moment one is hit, comes near you or the camera, is locked on t
 fighter, it steps back into full simulation in the same place and pose. Officers, bosses, duelists, snipers on
 towers and anyone named are always fully simulated. With 500 enemies a frame takes about 8 ms instead of 76 ms.
 
+**Smooth movement at any frame rate.** Bodies move 60 times a second (the physics rate), but a screen may
+show 144 frames or more. Every fighter within 45 m of you is drawn part of the way between its last two
+physics steps (`Unit.vis` holds the model), and the camera, the name tags and the lock-on reticle follow that
+drawn position, so the hero no longer shakes against the camera while walking. A jump of more than 1.5 m in
+one step (a teleport) is shown at once.
+
 ### Fighter levels
 
 Every fighter grows stronger from stage to stage. **Every KO gives experience** (1 for a soldier, 3 for
@@ -414,6 +420,10 @@ numbers, Barlow Semi Condensed for text). It shows little until it matters:
   milestones at 100, 250, 500 and 1,000, and the LEVEL UP banner.
 - **Danger arrows:** red chevrons on the edge of the screen for threats you can't see - a red-flash blow from
   behind, a sniper taking aim, an armoured car about to ram.
+- **The last few of an outpost:** when an outpost you are within 55 m of has 5 or fewer soldiers left to beat
+  before its commander comes out, each one gets a red pointer over its head (a small red arrow on the edge
+  of the screen when it is out of view) and a pulsing red dot on the map, and a line in the log says how
+  many are left.
 - **Low health:** the edges of the screen darken and lose their colour, pulsing.
 - **Prompts** ("[E] Throw Molotov", "Hit its legs", "Dodge the red flash") appear the first few times they
   are useful and then never again (counted in `user://settings.cfg`); they name the keys of the device you

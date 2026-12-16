@@ -161,7 +161,12 @@ func _draw() -> void:
 					draw_rect(Rect2(p - Vector2(3.5, 3.5) * s, Vector2(7, 7) * s), UiKit.GOLD)
 					draw_rect(Rect2(p - Vector2(3.5, 3.5) * s, Vector2(7, 7) * s), C_SOLDIER, false, 1.0)
 			else:
-				draw_rect(Rect2(p - Vector2(1.5, 1.5) * s, Vector2(3, 3) * s), C_SOLDIER)
+				var op = u.get("outpost")
+				if op != null and is_instance_valid(op) and op.marked:   # one of an outpost's last few
+					draw_arc(p, (4.5 + sin(_t * 6.0) * 1.2) * s, 0, TAU, 12, UiKit.RED_BRIGHT, 1.5)
+					draw_rect(Rect2(p - Vector2(2.5, 2.5) * s, Vector2(5, 5) * s), UiKit.RED_BRIGHT)
+				else:
+					draw_rect(Rect2(p - Vector2(1.5, 1.5) * s, Vector2(3, 3) * s), C_SOLDIER)
 		elif u.team == Game.TEAM_REBEL:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5) * s, Vector2(3, 3) * s), C_REBEL)
 	# outposts (pinned to the edge when they are off the frame)

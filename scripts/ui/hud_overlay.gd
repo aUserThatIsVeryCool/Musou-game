@@ -2,7 +2,7 @@ class_name HudOverlay
 extends Control
 ## The part of the HUD that is tied to the world: the objective's diamond (over the target, or on the screen's
 ## edge pointing the way, with the distance), officers' names over their heads when they are near, the lock-on
-## reticle, and red danger arrows on the edge for threats the hero can't see: a red-flash blow from behind,
+## reticle, red markers over the last few soldiers of a nearby outpost (Outpost.marked), and red danger arrows on the edge for threats the hero can't see: a red-flash blow from behind,
 ## a sniper taking aim, an armoured car about to ram. The units are scanned a few times a second; only the
 ## projection to the screen happens every frame.
 
@@ -24,6 +24,7 @@ var _t := 0.0
 var _scan := 0.0
 var _tags: Array = []          # named soldiers near the hero
 var _threats: Array = []       # [unit, kind, on_screen]
+var _marks: Array = []         # the last soldiers of a nearby outpost
 var _seen: Dictionary = {}     # threats already announced (instance id -> true)
 var _cam: Camera3D
 
@@ -51,6 +52,7 @@ func _camera() -> Camera3D:
 
 func _rescan() -> void:
 	_tags.clear()
+	_marks.clear()
 	var keep := {}
 	var pl := Game.player as Unit
 	if pl == null or not is_instance_valid(pl) or pl.dead or battle == null or battle.ended:
@@ -61,6 +63,12 @@ func _rescan() -> void:
 		for u in Game.units_near(pp, TAG_RANGE, Game.TEAM_REGIME):
 			if u.named and not u.dead and not (u is Enemy and u.kind == Enemy.Kind.BOSS) and u.display_name != "":
 				_tags.append(u)
+	if show_threats and "outposts" in battle:
+		for o in battle.outposts:
+			if o.marked:
+				for u in o.garrison:
+					if is_instance_valid(u) and not u.dead:
+						_marks.append(u)
 	_threats.clear()
 	for u in Game.units:
 		if not is_instance_valid(u) or u.dead or u.team != Game.TEAM_REGIME:
@@ -107,6 +115,10 @@ func _draw() -> void:
 		for u in _tags:
 			if is_instance_valid(u) and not u.dead and u != lock:
 				_draw_tag(u)
+	if show_threats:
+		for u in _marks:
+			if is_instance_valid(u) and not u.dead and u != lock:
+				_draw_mark(u)
 	if show_objective and objective != Vector3.INF and objective_alpha > 0.01:
 		_draw_objective()
 	if show_threats:
@@ -186,7 +198,7 @@ func _draw_objective() -> void:
 func _draw_tag(u: Unit) -> void:
 	var pl := Game.player as Node3D
 	var d := pl.global_position.distance_to(u.global_position) if is_instance_valid(pl) else 0.0
-	var s := _on_screen(u.global_position + Vector3(0, 2.35 * (u.model.scale.y if u.model else 1.0), 0), 10.0)
+	var s := _on_screen(u.visual_origin() + Vector3(0, 2.35 * (u.model.scale.y if u.model else 1.0), 0), 10.0)
 	if s == Vector2.INF:
 		return
 	var a := clampf((TAG_RANGE - d) / 4.0, 0.0, 1.0)
@@ -199,8 +211,31 @@ func _draw_tag(u: Unit) -> void:
 	draw_rect(Rect2(br.position, Vector2(bw * clampf(u.hp / u.max_hp, 0.0, 1.0), 5)), Color(UiKit.RED_BRIGHT, a))
 
 
+## One of the last soldiers of an outpost: a red pointer over his head, or a small arrow on the screen's
+## edge when he is out of view.
+func _draw_mark(u: Unit) -> void:
+	var pl := Game.player as Node3D
+	var d := pl.global_position.distance_to(u.global_position) if is_instance_valid(pl) else 0.0
+	var top := u.visual_origin() + Vector3(0, 2.3 * (u.model.scale.y if u.model else 1.0), 0)
+	var s := _on_screen(top, 8.0)
+	if s != Vector2.INF:
+		var k := clampf(16.0 - d * 0.12, 10.0, 16.0)
+		var c := s + Vector2(0, -k - 4.0 - 3.0 * absf(sin(_t * 3.5 + u.get_instance_id())))
+		var tri := PackedVector2Array([c + Vector2(-k * 0.8, -k), c + Vector2(k * 0.8, -k), c + Vector2(0, 0)])
+		draw_colored_polygon(tri, UiKit.RED_BRIGHT)
+		draw_polyline(tri + PackedVector2Array([tri[0]]), UiKit.INK, 2.5)
+		return
+	var ang := edge_angle(u.global_position)
+	var dir := Vector2.from_angle(ang)
+	var r := Vector2(-dir.y, dir.x)
+	var e := _edge_point(ang, 105.0)   # inside the KO counter and the minimap
+	var tri := PackedVector2Array([e + dir * 12.0, e - dir * 6.0 + r * 9.0, e - dir * 6.0 - r * 9.0])
+	draw_colored_polygon(tri, Color(UiKit.RED_BRIGHT, 0.9))
+	draw_polyline(tri + PackedVector2Array([tri[0]]), Color(UiKit.INK, 0.9), 2.0)
+
+
 func _draw_reticle() -> void:
-	var wp := lock.global_position + Vector3(0, 1.1 if lock.radius < 1.0 else 1.6, 0)
+	var wp := lock.visual_origin() + Vector3(0, 1.1 if lock.radius < 1.0 else 1.6, 0)
 	if _cam.is_position_behind(wp):
 		return
 	var c := get_global_transform_with_canvas().affine_inverse() * _cam.unproject_position(wp)

@@ -67,7 +67,9 @@ func _process(delta: float) -> void:
 			yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-4.5 * delta))
 			pitch = lerpf(pitch, clampf(-0.3 + 0.04 * (lt.global_position.y - target.global_position.y), -0.9, 0.2),
 					1.0 - exp(-2.0 * delta))
-	var goal := target.global_position + Vector3(0, height, 0)
+	# follow where the hero is drawn (between physics steps), not the body: else it shakes on screen
+	var at: Vector3 = target.visual_origin() if target.has_method("visual_origin") else target.global_position
+	var goal := at + Vector3(0, height, 0)
 	global_position = global_position.lerp(goal, 1.0 - exp(-14.0 * delta))
 	rotation = Vector3(pitch, yaw, 0.0)
 	# zoom and fov ease in real time, so a slow-motion zoom-in still reads
