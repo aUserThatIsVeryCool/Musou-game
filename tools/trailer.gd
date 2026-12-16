@@ -132,9 +132,10 @@ func _hero(delta: float) -> void:
 	var pl: Player = battle.player
 	if pl == null or not is_instance_valid(pl) or pl.dead:
 		return
-	if _fight or _walk != Vector3.ZERO:
-		pl.invuln = true          # the hero is the star of the trailer: no flinching, no dying
-		pl.hp = pl.max_hp
+	# the hero is the star of the trailer: no flinching, no dying, no white hit flash - also in the shots
+	# where she stands among soldiers without fighting (a Molotov thrown into a squad)
+	pl.invuln = true
+	pl.hp = pl.max_hp
 	if _walk != Vector3.ZERO:
 		battle.cam.yaw = atan2(-_walk.x, -_walk.z)
 		Input.action_press("move_forward")
