@@ -667,11 +667,15 @@ func _take_prison() -> void:
 		place_hero(dp + outdir * 3.0, -outdir)
 		await prerun(0.4)
 		var side := outdir.cross(Vector3.UP)
-		await film("cells", 5.0, dolly(dp + outdir * 11.0 + side * 4.0 + Vector3(0, 2.2, 0),
-			dp + outdir * 9.0 + side * 3.0 + Vector3(0, 1.8, 0), dp + Vector3(0, 1.8, 0), dp + Vector3(0, 1.4, 0)),
+		# a long lens from further back: the freed prisoners wander up to 6 m from where they come out,
+		# and from closer one walked right into the lens
+		dcam.fov = 34.0
+		await film("cells", 5.0, dolly(dp + outdir * 15.5 + side * 5.5 + Vector3(0, 3.0, 0),
+			dp + outdir * 14.0 + side * 4.5 + Vector3(0, 2.5, 0), dp + Vector3(0, 1.8, 0), dp + Vector3(0, 1.4, 0)),
 			{0.6: func():
 				tap("charge")
 				door.damage(99999.0, -outdir, true)})
+		dcam.fov = 50.0
 	# Warden Ilse Marr
 	var at: Vector3 = PrisonLevel.WARDEN_HOUSE + Vector3(-4, 0, 9)
 	clear(at, 30.0)
