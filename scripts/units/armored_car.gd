@@ -21,6 +21,18 @@ var _engine: AudioStreamPlayer3D
 var _smoke: CPUParticles3D
 var _smoke2: CPUParticles3D
 
+## Wheels: eight nodes "wheel_<L|R><0-3>" with their origin on the hub (tools/gen_props.py apc()).
+const AXLES := [-2.05, -0.95, 0.75, 1.85]   # wheel centres along z, rear to front
+const WHEEL_X := 1.2                        # L wheels at +x, R wheels at -x
+const WHEEL_R := 0.55
+const TURN_Z := -1.5        # the car turns about a point between its two rear axles
+const MAX_STEER := 0.5      # rad, front axle (the second axle steers less, by geometry)
+var _wheels: Array = []     # [node, x, z, roll]
+var _last_pos := Vector3.ZERO
+var _last_yaw := 0.0
+var _speed := 0.0           # smoothed speed along the hull (m/s, negative when reversing)
+var _yaw_rate := 0.0        # smoothed turn rate (rad/s, positive turns towards +x)
+
 
 func _init() -> void:
 	team = Game.TEAM_REGIME
@@ -50,6 +62,13 @@ func _ready() -> void:
 	super._ready()
 	collision_layer = 3  # soldiers and the camera collide with the hull
 	turret = model.find_child("turret", true, false) as Node3D
+	for side in ["L", "R"]:
+		for i in AXLES.size():
+			var w := model.find_child("wheel_%s%d" % [side, i], true, false) as Node3D
+			if w:
+				_wheels.append([w, WHEEL_X if side == "L" else -WHEEL_X, AXLES[i], 0.0])
+	_last_pos = global_position
+	_last_yaw = rotation.y
 	for m in meshes:
 		m.visibility_range_end = 220.0
 	_smoke = Fx.make_smoke()
@@ -63,11 +82,43 @@ func _ready() -> void:
 	_engine = Sfx.loop3d(self, "engine_loop", 0.0, 55.0, 10.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_roll_wheels(delta)
 	if _engine:
 		var sp := (velocity * Vector3(1, 0, 1)).length() / maxf(move_speed, 0.1)
 		_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.8 + 0.45 * clampf(sp, 0.0, 1.6), 0.08)
 		_engine.volume_db = lerpf(_engine.volume_db, -3.0 + 4.0 * clampf(sp, 0.0, 1.0), 0.08)
+
+
+## The wheels follow the ground: each rolls by the distance its hub travelled (the outer side of a turn
+## rolls further than the inner one) and the two front axles steer into the turn.
+func _roll_wheels(delta: float) -> void:
+	if _wheels.is_empty():
+		return
+	var moved := (global_position - _last_pos) * Vector3(1, 0, 1)
+	var turn := angle_difference(_last_yaw, rotation.y)
+	_last_pos = global_position
+	_last_yaw = rotation.y
+	if moved.length_squared() > 9.0:
+		return   # put in place by a script, not driven
+	var along := moved.dot(forward())
+	if delta > 0.0001:
+		var k := 1.0 - exp(-10.0 * delta)
+		_speed = lerpf(_speed, along / delta, k)
+		_yaw_rate = lerpf(_yaw_rate, turn / delta, k)
+	var dir := 1.0 if _speed >= 0.0 else -1.0
+	for w in _wheels:
+		var x: float = w[1]
+		var z: float = w[2]
+		var ahead := along - turn * x            # the hub's travel along the hull
+		var steer := 0.0
+		if z > 0.0:
+			# the hub also swings sideways in a turn: point the wheel where it goes and roll that far
+			var side := turn * (z - TURN_Z)
+			ahead = signf(ahead + 0.000001) * sqrt(ahead * ahead + side * side)
+			steer = clampf(atan2(_yaw_rate * (z - TURN_Z) * dir, maxf(absf(_speed), 0.5)), -MAX_STEER, MAX_STEER)
+		w[3] = fmod(w[3] + ahead / WHEEL_R, TAU)
+		(w[0] as Node3D).rotation = Vector3(w[3], steer, 0.0)
 
 
 func _tick(delta: float) -> void:

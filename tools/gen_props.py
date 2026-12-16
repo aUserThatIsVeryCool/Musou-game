@@ -3505,11 +3505,17 @@ def wheel(g, c, side, r=0.55, w=0.36, tyre="tire", hub="army", rim_r=0.33, sides
         g.tube(p, p + a * 0.035, rim_r * 0.06, rim_r * 0.05, "steel_dark", 0, "metal", sides=6, smooth=False)
 
 
+APC_AXLES = (-2.05, -0.95, 0.75, 1.85)   # wheel centres along z, rear to front (armored_car.gd keeps a copy)
+APC_TRACK = 1.2                          # wheel centres at x = +-1.2
+APC_WHEEL_R = 0.55
+
+
 @tessellation(0.05, 24)
 def apc():
     """Eight-wheeled armoured car of the Directorate (cover / wreck / the "Iron Fist" mid-boss):
     sloped and chamfered armour plates, vision blocks, hatches, headlights, tools, exhaust, jerry cans.
-    The turret is a separate node centred on x = z = 0 so the game can rotate it."""
+    The turret is a separate node centred on x = z = 0 so the game can rotate it; each wheel is a node
+    "wheel_<L|R><0-3>" (L = +x, 0 = rearmost axle) with its origin on the hub, so the game can roll and steer it."""
     g = Geo()
     A = "army"
     secs = [
@@ -3524,10 +3530,7 @@ def apc():
     secs = [fillet_poly(s, rad + rad[::-1], 2) for s in secs]
     secs = fillet_sections(secs, [0.0, 0.14, 0.3, 0.18, 0.0], 3)
     loft(g, secs, A, "metal", smooth=True, crease=35, cap0=True, cap1=True)
-    # wheels
     for sx in (-1, 1):
-        for z in (-2.05, -0.95, 0.75, 1.85):
-            wheel(g, (sx * 1.2, 0.55, z), sx)
         # mudflaps behind each axle pair and a side door between the axle pairs
         for z in (-2.62, 0.18):
             qbox(g, (sx * 1.25, 0.72, z), (0.3, 0.38, 0.03), "rubber", "cloth", "xXyzZ")
@@ -3603,12 +3606,12 @@ def apc():
             streak(g, v3(sx * 1.125, 2.26, z), (0, 0, 1), n_, rng.uniform(0.12, 0.3), rng.uniform(0.4, 0.8),
                    rng.choice(["olive_dark", "dirt", "camo_dark"]), mat="metal", rng=rng, off=0.012)
         for k in range(5):  # dried mud splashed on the sponson faces above the wheels
-            z = rng.choice((-2.05, -0.95, 0.75, 1.85)) + rng.uniform(-0.35, 0.35)
+            z = rng.choice(APC_AXLES) + rng.uniform(-0.35, 0.35)
             blob(g, v3(sx * 1.395, rng.uniform(1.12, 1.28), z), v3(sx, 0, 0), rng.uniform(0.07, 0.14), "dirt", rng,
                  mat="metal", off=0.02)
 
     def wear(col, c, n, a):
-        if col in ("tire", "rubber") and c[1] < 0.3 and rng.random() < 0.5:
+        if col == "rubber" and c[1] < 0.3 and rng.random() < 0.5:
             return "dirt"
         if col in ("army", "steel_dark") and n[1] < -0.3 and c[1] < 1.0 and rng.random() < 0.6:
             return "dirt"
@@ -3671,7 +3674,31 @@ def apc():
             return "camo"
         return None
     weather(t, twear, mats=("metal",))
-    write_static(os.path.join(OUT, "apc.glb"), [("body", g), ("turret", t)])
+    # wheels: one tyre per side, built round its own hub and shared by the four nodes of that side. A rolling
+    # wheel has no fixed bottom, so the mud sits in a few caked arcs round the tyre (they also show it turning):
+    # thick on the tread, thinner up the sidewall; chipped paint on the rim
+    rw = random.Random(43)
+    ph = [rw.uniform(0, 2 * math.pi) for _ in range(3)]
+
+    def wwear(col, c, n, a):
+        th = math.atan2(c[1], c[2])
+        mud = 0.55 * math.sin(2 * th + ph[0]) + 0.3 * math.sin(3 * th + ph[1]) + 0.15 * math.sin(7 * th + ph[2])
+        if col == "tire" and mud > (0.25 if math.hypot(c[1], c[2]) > 0.47 else 0.55):
+            return "dirt" if mud < 0.7 else "brown_dark"
+        if col == "army" and a < 0.004 and rw.random() < 0.15:
+            return "steel_dark"
+        return None
+    wheels = {}
+    for sx, tag in ((1, "L"), (-1, "R")):
+        wg = Geo()
+        wheel(wg, (0, 0, 0), sx)
+        weather(wg, wwear, mats=("metal", "cloth"))
+        wheels[tag] = wg
+    nodes = [("body", g, (0, 0, 0), []), ("turret", t, (0, 0, 0), [])]
+    for sx, tag in ((1, "L"), (-1, "R")):
+        for i, z in enumerate(APC_AXLES):
+            nodes.append((f"wheel_{tag}{i}", wheels[tag], (sx * APC_TRACK, APC_WHEEL_R, z), []))
+    write_nodes("apc", nodes)
     collide("apc", ((0, 1.4, 0), (3.2, 2.8, 6.2)))
 
 
@@ -4448,14 +4475,20 @@ def local_geo(pivot):
 def write_nodes(name, nodes, textures=None):
     """Static model with a node hierarchy: nodes = [(name, geo, pivot, children), ...]. pivot is the node's
     origin in model space (its glTF translation is relative to the parent's pivot); geo is a local_geo(pivot)
-    (or a plain Geo for pivot (0, 0, 0)). Nodes without triangles stay empty."""
+    (or a plain Geo for pivot (0, 0, 0)). Nodes without triangles stay empty; nodes given the same Geo object
+    share one mesh."""
     gl = GLTF()
     root = gl.node(name)
+    shared = {}   # nodes that pass the same Geo share one mesh (the armoured car's wheels)
 
     def add(parent, parent_pivot, spec):
         nm, geo, pivot, kids = spec
         pivot = v3(pivot)
-        mesh = gl.mesh(nm, geo, textures=textures) if geo is not None and geo.arrays() else None
+        mesh = None
+        if geo is not None and id(geo) in shared:
+            mesh = shared[id(geo)]
+        elif geo is not None and geo.arrays():
+            mesh = shared[id(geo)] = gl.mesh(nm, geo, textures=textures)
         idx = gl.node(nm, parent, translation=pivot - parent_pivot, mesh=mesh)
         for k in kids:
             add(idx, pivot, k)
