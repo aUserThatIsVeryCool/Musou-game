@@ -69,9 +69,9 @@ func scatter(points: Array, n: int) -> void:
 		Sfx.loop3d(spot, "crowd_murmur_loop", -14.0, 40.0, 10.0)
 
 
-func _add(pos: Vector3) -> Person:
+func _add(pos: Vector3, model := "") -> Person:
 	var p := Person.new()
-	p.model = _models.pick_random()
+	p.model = model if model != "" else _models.pick_random()
 	p.node = Game.model(p.model).instantiate()
 	CharShading.apply(p.node)
 	add_child(p.node)
@@ -130,6 +130,35 @@ func crowd(points: Array, n: int, models: Array = []) -> void:
 	for i in range(before, people.size()):
 		people[i].mood = Mood.FREE
 		people[i].think = randf_range(0.5, 2.0)
+
+
+## Their liberated outpost is attacked: up to `n` freed people within `r` of `center` (the nearest first)
+## drop what they were doing and take up arms. They leave the crowd; returns [{pos, model}] for each, so
+## the outpost can put a militia fighter (Militia) in their place.
+func take_up_arms(center: Vector3, r: float, n: int) -> Array:
+	var near: Array = []
+	for p in people:
+		if p.mood == Mood.FREE and is_instance_valid(p.node) and p.node.position.distance_to(center) < r:
+			near.append(p)
+	near.sort_custom(func(a, b): return a.node.position.distance_squared_to(center) \
+			< b.node.position.distance_squared_to(center))
+	var out: Array = []
+	for p in near.slice(0, n):
+		out.append({"pos": p.node.position, "model": p.model})
+		people.erase(p)
+		_remove(p)
+	return out
+
+
+## A militia fighter goes home after the fight: a freed townsman again, at `pos`.
+func welcome_back(pos: Vector3, model: String) -> void:
+	if people.size() >= MAX_PEOPLE or not ResourceLoader.exists("res://assets/models/%s.glb" % model):
+		return
+	var p := _add(pos, model)
+	p.mood = Mood.FREE
+	p.think = randf_range(0.5, 1.5)
+	p.node.scale = Vector3(0.01, 0.01, 0.01)
+	p.node.create_tween().tween_property(p.node, "scale", Vector3.ONE, 0.25)
 
 
 func _join_later(p: Person, delay: float) -> void:

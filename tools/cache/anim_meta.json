@@ -743,6 +743,164 @@
    "loop": true
   }
  },
+ "militia_a": {
+  "air": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "attack": {
+   "hits": [
+    0.53
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.5
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "death": {
+   "hits": [],
+   "length": 1.1,
+   "loop": false
+  },
+  "down": {
+   "hits": [],
+   "length": 1.0,
+   "loop": true
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.8,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.5,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "hit2": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.2,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.6,
+   "loop": false
+  },
+  "run": {
+   "ground_speed": 4.116,
+   "hits": [],
+   "length": 0.62,
+   "loop": true
+  },
+  "throw": {
+   "hits": [
+    0.35
+   ],
+   "length": 0.8,
+   "loop": false
+  }
+ },
+ "militia_b": {
+  "air": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "attack": {
+   "hits": [
+    0.53
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.5
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "death": {
+   "hits": [],
+   "length": 1.1,
+   "loop": false
+  },
+  "down": {
+   "hits": [],
+   "length": 1.0,
+   "loop": true
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.8,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.5,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "hit2": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.2,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.6,
+   "loop": false
+  },
+  "run": {
+   "ground_speed": 4.117,
+   "hits": [],
+   "length": 0.62,
+   "loop": true
+  },
+  "throw": {
+   "hits": [
+    0.35
+   ],
+   "length": 0.8,
+   "loop": false
+  }
+ },
  "officer": {
   "air": {
    "hits": [],

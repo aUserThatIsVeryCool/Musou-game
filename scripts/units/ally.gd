@@ -19,6 +19,7 @@ var _flank := 0.0               # +1 / -1: which side of the shield to go round
 var _flank_t := 0.0             # how long this ally has been stuck in front of the shield
 var _shove_cd := 0.0
 var _shove := false
+var swing_cd := Vector2(1.2, 2.4)   # seconds between its blows (Militia swing slower)
 static var vips: Array = []     # comrades the rebels must keep alive (Ilya, Dana): see make_vip
 
 
@@ -109,7 +110,7 @@ func _tick(delta: float) -> void:
 				_shove = false
 				start_attack("attack" if randf() < 0.6 else "attack2", 1.1)
 				face_now(to)
-				cooldown = randf_range(1.2, 2.4)
+				cooldown = randf_range(swing_cd.x, swing_cd.y)
 				return
 	else:
 		var goal := _rest_goal()

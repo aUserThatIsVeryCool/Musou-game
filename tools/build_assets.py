@@ -56,6 +56,9 @@ def characters():
         "duelist": (X.build_duelist, X.duelist_anims),
         "worker_a": (lambda: X.build_worker(0), C.civilian_anims),
         "worker_b": (lambda: X.build_worker(1), C.civilian_anims),
+        # the same workers as district militia: a pipe wrench / furnace bar and the riot police's one-handed swings
+        "militia_a": (lambda: X.build_worker(0, armed=True), X.riot_anims),
+        "militia_b": (lambda: X.build_worker(1, armed=True), X.riot_anims),
         "vesna": (V.build_vesna, V.vesna_anims),
         "brask": (V.build_brask, V.brask_anims),
         "warden": (V.build_warden, V.warden_anims),

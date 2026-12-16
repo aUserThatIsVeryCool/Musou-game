@@ -950,9 +950,10 @@ def boot_cuffs(b: Body, color, top, r=0.071):
                   color, f"shin_{s}", segs=b.res("leg"))
 
 
-def build_worker(variant=0):
+def build_worker(variant=0, armed=False):
     """0: foundry hand in a blue boiler suit and flat cap, sleeves rolled up, sooty face;
-    1: furnace man in a heavy leather apron with welding goggles pushed up and a scarf."""
+    1: furnace man in a heavy leather apron with welding goggles pushed up and a scarf.
+    armed: the same man as district militia, with what came to hand (a pipe wrench / a furnace bar)."""
     sk = make_skeleton()
     b = Body(sk)
     if variant == 0:
@@ -1034,7 +1035,45 @@ def build_worker(variant=0):
                     caps=False)
         z = hs.z(0.0, 1.776) + 0.016
         b.seg((0.016, 1.776, z), (-0.016, 1.776, z), 0.01, 0.008, "steel_dark", "head", mat="metal")
+    if armed:
+        (pipe_wrench if variant == 0 else furnace_bar)(b)
     return sk, b.g
+
+
+def pipe_wrench(b: Body):
+    """Big Stillson wrench: red-painted I-beam handle with a hanging hole, steel housing with a knurled
+    nut, hook and heel jaws (the jaws stick out along +Y of the weapon, the side it strikes with)."""
+    o = weapon_origin(b)
+    W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
+    Z = (0, 0, 1)
+    b.rbox(W(0.14), (0.026, 0.05, 0.58), "steel_dark", "weapon", "metal", bevel=0.009)  # handle, -0.15..0.43
+    b.rbox(W(0.02), (0.03, 0.054, 0.32), "red_dark", "weapon", bevel=0.011)  # chipped paint on the grip
+    b.lathe(W(-0.118, 0, 0), (1, 0, 0), [(0.0, -0.016), (0.012, -0.016), (0.012, 0.016), (0.0, 0.016)], "black",
+            "weapon", sides=8, caps=False)  # hanging hole
+    b.rbox(W(0.43, 0, -0.004), (0.054, 0.064, 0.11), "steel", "weapon", "metal", bevel=0.012)  # housing
+    b.rbox(W(0.5, 0, -0.01), (0.036, 0.034, 0.16), "steel", "weapon", "metal", bevel=0.008)  # hook-jaw shank
+    b.revolve(W(0.485, 0, -0.01), Z, [(0.026, 0.0), (0.031, 0.004), (0.031, 0.03), (0.026, 0.034)], "steel_dark",
+              "weapon", "metal", segs=12)  # knurled adjusting nut
+    for z, l, h in ((0.565, 0.135, 0.042), (0.448, 0.1, 0.036)):  # hook jaw (top) and heel jaw
+        b.rbox(W(z, 0, 0.05 + l / 2 - 0.06), (0.046, l, h), "steel", "weapon", "metal", bevel=0.01, rot=None)
+        for k in range(4):  # teeth on the inside face
+            b.box(W(z + (-1 if z > 0.5 else 1) * (h / 2 + 0.003), 0, 0.012 + k * 0.022), (0.044, 0.008, 0.008),
+                  "steel_dark", "weapon", mat="metal")
+
+
+def furnace_bar(b: Body):
+    """Furnace slice bar: a long hexagonal iron bar with a rag-wrapped grip and a bent, heat-darkened hook
+    (the hook bends towards +Y of the weapon)."""
+    o = weapon_origin(b)
+    W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
+    Z = (0, 0, 1)
+    b.lathe(W(-0.2), Z, [(0.0, 0.0), (0.016, 0.004), (0.019, 0.02), (0.019, 0.8), (0.018, 0.95)], "iron",
+            "weapon", "metal", sides=6, caps=False)
+    C.wrap(b, o, -0.14, 0.13, 0.024, "cream", step=0.045, sides=8)  # rag wound round the grip
+    b.capsule(W(0.95), W(1.01, 0, 0.05), 0.018, 0.017, "iron", "weapon", "metal", sides=6, rings=2)
+    b.capsule(W(1.01, 0, 0.05), W(0.985, 0, 0.12), 0.017, 0.012, "soot", "weapon", "metal", sides=6, rings=2)
+    for z in (0.62, 0.8):  # scale and soot towards the hot end
+        b.revolve(W(z), Z, [(0.0195, 0.0), (0.021, 0.02), (0.0195, 0.07)], "rust", "weapon", "metal", segs=6)
 
 
 # ---------------------------------------------------------------------------

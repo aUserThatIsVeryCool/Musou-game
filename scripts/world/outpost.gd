@@ -10,6 +10,9 @@ extends Node3D
 ##
 ## Whoever holds an outpost slowly replaces its fallen men while nobody is attacking it:
 ## the regime refills its garrison (and its strength), the uprising its sentries.
+##
+## While a liberated outpost is attacked, the district fights for it: a volunteer runs in about
+## every 20 s, and the freed townspeople nearby take up arms as militia (Militia) until it is over.
 
 signal captured(outpost: Outpost)
 signal status_changed(outpost: Outpost)
@@ -29,6 +32,13 @@ const ALERT_RADIUS := 24.0      # Directorate troops this close: the sentries fa
 const RING_R := 6.5             # radius of the ring the sentries hold round the flag when attacked
 const STRAGGLERS := 5           # this few soldiers left to beat: they are marked for a hero nearby
 const MARK_RANGE := 55.0
+const ATTACK_MIN := 3           # Directorate soldiers within ALERT_RADIUS that make a real attack
+const VOLUNTEER_EVERY := 20.0   # seconds between volunteers while the outpost is attacked
+const VOLUNTEERS_MAX := 4       # volunteers holding the ring at once on top of the six sentries
+const MILITIA := 5              # townspeople who take up arms when the outpost is attacked
+const MILITIA_RANGE := 45.0     # freed townspeople this close to the flag answer the call
+const CALM := 12.0              # seconds without an alert before the militia go home
+const REBEL_CAP := 34           # the most rebels on the field (as Battle._spawn_allies)
 
 var id := ""
 var title := ""
@@ -61,6 +71,12 @@ var relief: Array = []      # comrades sent from another outpost to help against
 var _posts: Array = []
 var marked := false         # its last soldiers are marked on the HUD and the map
 var _marked_said := false
+var volunteers: Array = []  # fighters from the district who came running during an attack
+var militia: Array = []     # townspeople who took up arms (Militia) for the current attack
+var militia_up := false
+var _volunteer_t := VOLUNTEER_EVERY
+var _volunteer_said := false
+var _calm_t := 0.0
 
 
 func setup(data: Dictionary, root: Node3D) -> Outpost:
@@ -193,7 +209,9 @@ func _refill(delta: float) -> void:
 		return
 	var was := refilling
 	if team == Game.TEAM_REBEL:
-		alert = contested or _foes_near(ALERT_RADIUS)
+		var near := _foe_count(ALERT_RADIUS)
+		alert = contested or near > 0
+		_district_rises(step, contested or near >= ATTACK_MIN)
 	if _threatened():
 		quiet_t = 0.0
 		_refill_t = 0.0
@@ -229,10 +247,17 @@ func _threatened() -> bool:
 
 ## Active Directorate soldiers within `r` of a liberated outpost.
 func _foes_near(r: float) -> bool:
+	return _foe_count(r, 1) > 0
+
+
+func _foe_count(r: float, enough := 999) -> int:
+	var n := 0
 	for u in Game.units_near(global_position, r, Game.TEAM_REGIME):
 		if is_instance_valid(u) and not u.dead and u is Enemy and (u as Enemy).passive == 0:
-			return true
-	return false
+			n += 1
+			if n >= enough:
+				break
+	return n
 
 
 ## Men the holder of the outpost is short of: lost strength for the regime, empty sandbag posts
@@ -255,15 +280,22 @@ func _reinforce_regime() -> void:
 	status_changed.emit(self)
 
 
-## A volunteer from the liberated district takes over an empty sentry post.
+## A volunteer from the liberated district takes over an empty sentry post (one who came running
+## during the last attack, if any is still about).
 func _reinforce_rebels() -> void:
 	var live := _live_guards()
 	guards = live
+	volunteers = _alive(volunteers)
 	for post in _guard_posts():
 		var at: Vector3 = global_position + post[0]
 		if live.any(func(g): return g.home.distance_to(at) < 0.5):
 			continue
-		_add_guard(post, global_position + _ring(2.0, 4.0))
+		if volunteers.is_empty():
+			_add_guard(post, global_position + _ring(2.0, 4.0))
+		else:
+			var v: Ally = volunteers.pop_back()
+			_man_post(v, post)
+			guards.append(v)
 		break
 	status_changed.emit(self)
 
@@ -313,15 +345,173 @@ func _live_guards() -> Array:
 func _add_guard(post: Array, from: Vector3) -> Ally:
 	var g := Ally.new()
 	g.guard_home = true
-	g.guard_dir = post[1]
 	g.outpost = self
-	g.rifleman = post[2]
-	g.ring_slot = post[3]
 	g.position = from
 	units_root.add_child(g)
-	g.home = global_position + post[0]
+	_man_post(g, post)
 	guards.append(g)
 	return g
+
+
+func _man_post(g: Ally, post: Array) -> void:
+	g.guard_home = true
+	g.outpost = self
+	g.guard_dir = post[1]
+	g.rifleman = post[2]
+	g.ring_slot = post[3]
+	g.home = global_position + post[0]
+
+
+static func _alive(list: Array) -> Array:
+	return list.filter(func(g): return is_instance_valid(g) and not g.dead)
+
+
+## Puts `a` (not yet in the battle) at `from`; it runs to `slot` in the ring round the flag and holds it.
+func _add_defender(a: Ally, from: Vector3, slot: Vector3) -> Ally:
+	a.guard_home = true
+	a.outpost = self
+	a.wakeful = true   # keeps running even far from the hero
+	a.position = from
+	units_root.add_child(a)
+	a.ring_slot = slot
+	a.home = global_position + slot
+	a.guard_dir = slot.normalized()
+	return a
+
+
+## The first of `slots` (offsets round the flag) that none of `users` holds yet.
+func _free_slot(slots: Array, users: Array) -> Vector3:
+	for sl in slots:
+		if not users.any(func(u): return is_instance_valid(u) and u.ring_slot.distance_to(sl) < 0.5):
+			return sl
+	return slots[users.size() % slots.size()]
+
+
+## `n` places round the flag at radius `r`, starting at angle `a0`, each moved clear of props.
+func _slots(n: int, r: float, a0: float) -> Array:
+	var out: Array = []
+	for i in n:
+		var a := a0 + TAU * i / n
+		out.append(_clear_spot(Vector3(cos(a), 0, sin(a)) * r))
+	return out
+
+
+## Where help from the district comes running from: an open spot 16-24 m out, on the side away from
+## the attackers, not right next to one of them and not under the hero's nose.
+func _entry_point() -> Vector3:
+	var c := Vector3.ZERO
+	var n := 0
+	for u in Game.units_near(global_position, ALERT_RADIUS + 8.0, Game.TEAM_REGIME):
+		if is_instance_valid(u) and not u.dead:
+			c += u.global_position
+			n += 1
+	var away := (global_position - c / n) if n > 0 else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.1 else Vector3.RIGHT
+	var pl := Game.player as Node3D
+	for i in 16:
+		var dir := away.rotated(Vector3.UP, randf_range(-1.0, 1.0) * minf(PI, 0.6 + i * 0.15))
+		var p := global_position + dir * randf_range(16.0, 24.0)
+		if not Game.level.is_open(p) or Game.nearest_unit(p, 7.0, Game.TEAM_REGIME) != null:
+			continue
+		if i < 10 and pl and is_instance_valid(pl) and p.distance_to(pl.global_position) < 12.0:
+			continue
+		return p
+	return global_position + _ring(8.0, 12.0)
+
+
+# --- the district fights for its outpost ------------------------------------------------------
+
+## Called every half second for a liberated outpost: while it is attacked a volunteer runs in about every
+## VOLUNTEER_EVERY seconds, and a real attack calls out the militia. After CALM seconds of peace the
+## militia go home.
+func _district_rises(step: float, attacked: bool) -> void:
+	_calm_t = 0.0 if alert else _calm_t + step
+	if alert:
+		_volunteer_t -= step
+		if _volunteer_t <= 0.0:
+			_volunteer_t = VOLUNTEER_EVERY * randf_range(0.85, 1.15)
+			_send_volunteer()
+	elif _calm_t >= 4.0:
+		_volunteer_t = VOLUNTEER_EVERY * randf_range(0.85, 1.15)
+	if attacked and not militia_up:
+		_raise_militia()
+	if _calm_t >= CALM:
+		_volunteer_said = false
+		if militia_up:
+			stand_down_militia()
+
+
+## One fighter from the district comes running: he takes an empty sentry post, or else joins the ring.
+func _send_volunteer() -> void:
+	if Game.count_team(Game.TEAM_REBEL) >= REBEL_CAP or Game.level == null:
+		return
+	var posts := _guard_posts()
+	guards = _live_guards()
+	volunteers = _alive(volunteers)
+	var from := _entry_point()
+	if guards.size() < posts.size():
+		for post in posts:
+			var at: Vector3 = global_position + post[0]
+			if guards.any(func(g): return g.home.distance_to(at) < 0.5):
+				continue
+			_add_guard(post, from).wakeful = true
+			break
+	elif volunteers.size() < VOLUNTEERS_MAX:
+		var slot := _free_slot(_slots(VOLUNTEERS_MAX, RING_R, PI / 8.0), volunteers)
+		volunteers.append(_add_defender(Ally.new(), from, slot))
+	else:
+		return
+	Fx.dust(from, 0.5)
+	if not _volunteer_said:
+		_volunteer_said = true
+		Game.say("Volunteers from the district are running to %s!" % title, Game.COL_GOOD)
+	status_changed.emit(self)
+
+
+## The freed townspeople near the outpost take up arms: the nearest of them leave the crowd and fight
+## as militia; if there are too few about, the rest come out of the houses.
+func _raise_militia() -> void:
+	militia_up = true
+	militia = _alive(militia)
+	var want := MILITIA - militia.size()
+	if want <= 0 or Game.level == null:
+		return
+	var civ = Game.battle.get("civilians") if Game.battle else null
+	var people: Array = civ.take_up_arms(global_position, MILITIA_RANGE, want) if civ else []
+	var slots := _slots(MILITIA, 4.2, 0.3)
+	var first := Vector3.INF
+	for i in want:
+		if Game.count_team(Game.TEAM_REBEL) >= REBEL_CAP:
+			break
+		var m := Militia.new()
+		var from: Vector3
+		if i < people.size():
+			from = people[i].pos
+			if people[i].model in ["worker_a", "worker_b"]:
+				m.model_name = "militia_b" if people[i].model == "worker_b" else "militia_a"
+		else:
+			from = _entry_point()
+		Fx.dust(from, 0.6)
+		militia.append(_add_defender(m, from, _free_slot(slots, militia)))
+		if first == Vector3.INF:
+			first = from
+	if first != Vector3.INF:
+		Sfx.play("battle_cry", first, -4.0, 1.15, 0.05)
+		Game.say("The workers of the district take up arms to defend %s!" % title, Game.COL_GOOD)
+		status_changed.emit(self)
+
+
+## The fight is over (or lost): the militia put down their tools and are townspeople again.
+func stand_down_militia() -> void:
+	militia_up = false
+	var civ = Game.battle.get("civilians") if Game.battle else null
+	for m in _alive(militia):
+		Fx.dust(m.global_position, 0.5)
+		if civ:
+			civ.welcome_back(m.global_position, m.civilian_model())
+		m.go_home()
+	militia.clear()
 
 
 ## A counterattack is coming: up to `n` comrades run over from the nearest other liberated outpost
@@ -338,20 +528,10 @@ func call_relief(n: int) -> int:
 			if o != self and o.team == Game.TEAM_REBEL and o.global_position.distance_to(global_position) < bd:
 				bd = o.global_position.distance_to(global_position)
 				from = o.global_position
-	var slots := [Vector3(RING_R, 0, 0), Vector3(-RING_R, 0, 0), Vector3(0, 0, RING_R), Vector3(0, 0, -RING_R)]
+	var slots := _slots(4, RING_R, 0.0)
 	for i in want:
-		var g := Ally.new()
-		g.guard_home = true
-		g.outpost = self
-		g.wakeful = true   # keeps running even far from the hero
 		var at := from + _ring(3.0, 6.0)
-		g.position = at if Game.level.is_open(at) else from
-		units_root.add_child(g)
-		var slot := _clear_spot(slots[relief.size() % slots.size()])
-		g.ring_slot = slot
-		g.home = global_position + slot
-		g.guard_dir = slot.normalized()
-		relief.append(g)
+		relief.append(_add_defender(Ally.new(), at if Game.level.is_open(at) else from, _free_slot(slots, relief)))
 	return want
 
 
@@ -455,7 +635,7 @@ func _hold(delta: float) -> void:
 			foes += 3.0 if (e.kind == Enemy.Kind.OFFICER or e.named) else 1.0
 			n_foes += 1
 		elif u.team == Game.TEAM_REBEL:
-			friends += 4.0 if u == Game.player else 1.0
+			friends += 4.0 if u == Game.player else (Militia.HOLD_WEIGHT if u is Militia else 1.0)
 	attackers = n_foes
 	var can: bool = Game.battle == null or not Game.battle.has_method("can_retake") or Game.battle.can_retake(self)
 	var net := foes - friends
@@ -510,14 +690,17 @@ func recapture(squad: Array) -> void:
 	Game.level.occupy_area(global_position, 42.0)
 	Fx.shockwave(global_position, 10.0, Color(1.0, 0.2, 0.1), 0.8)
 	Sfx.play("alarm", null, -6.0, 0.8, 0.0)
-	# the surviving defenders fall back to the hero
-	for g in guards + relief:
+	# the surviving defenders fall back to the hero; the militia run home
+	for g in guards + relief + volunteers:
 		if is_instance_valid(g) and not g.dead:
 			g.guard_home = false
 			g.outpost = null
 			g.rifleman = false
 	guards.clear()
 	relief.clear()
+	volunteers.clear()
+	stand_down_militia()
+	_volunteer_said = false
 	alert = false
 	for e in squad:
 		if is_instance_valid(e) and not e.dead and not e in garrison:
