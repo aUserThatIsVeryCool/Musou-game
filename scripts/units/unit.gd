@@ -858,6 +858,7 @@ func crowd_dps() -> float:
 func crowd_damage(amount: float, source: Unit) -> void:
 	if dead or invuln:
 		return
+	amount *= damage_scale
 	if hp > amount:
 		hp -= amount
 		last_attacker = source

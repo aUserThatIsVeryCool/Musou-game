@@ -649,6 +649,9 @@ func _start_counterattack() -> void:
 	_counter = {"outpost": o, "officer": officer}
 	Sfx.play("alarm", null, -8.0, 1.0, 0.0)
 	Game.say("The Directorate is counterattacking %s! Defend it!" % o.title, Game.COL_BAD)
+	var sent := o.call_relief(3)
+	if sent > 0:
+		Game.say("%d comrades are running to help hold %s." % [sent, o.title], Game.COL_GOOD)
 	_radio("%s is under attack - %s is leading them. Get back there!" % [o.title, officer.display_name])
 
 

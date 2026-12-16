@@ -193,10 +193,11 @@ and no sniper is posted there again.
   garrison, and you have to liberate it again. A red toast with an arrow pointing the way says it is
   "UNDER ATTACK" (or "LOST"), the objective leaflet shows the hold in percent and the minimap blinks it.
 - **Counterattacks:** from time to time an officer leads a squad from the nearest street entrance against
-  a liberated outpost far from you. Kill the officer to repel it.
+  a liberated outpost far from you. Kill the officer to repel it. Three comrades set off at once from the
+  nearest other liberated outpost (or from the rebels' camp) to help hold it.
 - **Outposts replace their fallen men** (in every stage with outposts). Once nobody has attacked an outpost
   for 10 seconds, whoever holds it fills the gaps: the Directorate sends out a soldier every 5 seconds until
-  the outpost is back at full strength, and a volunteer takes over an empty rebel sandbag post every 12
+  the outpost is back at full strength, and a volunteer takes over an empty rebel sentry post every 12
   seconds. The minimap shows a pulsing ring round a reinforcing outpost. An outpost you are fighting at (you within 55 m,
   or soldiers of the other side within 16 m) gets no one back, and neither does one whose commander has
   already come out. So if you leave an outpost half-beaten, it will be stronger when you return.
@@ -337,6 +338,16 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 - **Your rebels** attack the soldier you have locked on to (Tab / F / LB), as long as you are close and no
   more than three rebels are on that soldier already. They protect Ilya and Dana first: a soldier going for one of them
   is cut down before anyone else.
+- **Rebels holding a liberated outpost** are six: two riflemen behind the sandbags facing the street, who
+  stay there and shoot (with the bayonet if a soldier gets close), and four more on every side. Once
+  Directorate soldiers come within about 24 m, the four fall back and form a ring round the flag, facing
+  out. They fight the soldiers who push in to within 10 m of the flag (the riflemen cover the rest of the
+  13 m circle that decides who holds it) and don't chase anyone into the streets. Up to three of them go
+  for the officer leading the attack, since he counts triple and his death ends it: while he fights one of
+  them, the others come round to his back and sides, out of the sweep of his sabre. Inside the circle they
+  take a quarter less damage, because they hold good ground. Measured with you far away and nobody helping:
+  an outpost that used to fall 14 to 25 seconds into a counterattack (its officer barely scratched) now
+  usually throws it back, and when it doesn't it holds for about half a minute with the officer badly hurt.
 
 ### Controls
 
