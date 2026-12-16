@@ -387,6 +387,22 @@ func _reveal() -> void:
 	var p: Vector3 = battle.level.player_start * Vector3(1, 0, 1)
 	clear(p, 40.0)
 	place_hero(p, Vector3(0, 0, -1))
+	# the camp's own rebels march off past the lens: in their place a few flank her and hold still
+	for u in Game.units_near(p, 40.0, Game.TEAM_REBEL):
+		if u is Ally and not u.named:
+			retire(u)
+		elif u is Ally:
+			u.global_position = p + Vector3(randf_range(-7.0, 7.0), 0, 10.0)
+			u.home = u.global_position
+			u.guard_home = true
+			u.guard_dir = Vector3(0, 0, -1)
+	for o in [Vector3(-3.4, 0, 1.2), Vector3(3.6, 0, 1.6), Vector3(-5.8, 0, 3.4), Vector3(6.2, 0, 3.0),
+			Vector3(-1.9, 0, 4.4), Vector3(2.4, 0, 4.8)]:
+		var a := Ally.new()
+		a.position = p + o
+		battle.units_root.add_child(a)
+		a.guard_home = true
+		a.guard_dir = Vector3(0, 0, -1)
 	await prerun(0.5)
 	await film("reveal", 4.2, dolly(p + Vector3(1.8, 0.45, -6.4), p + Vector3(0.7, 1.25, -3.1),
 		p + Vector3(0, 1.45, 0), p + Vector3(0, 1.6, 0)), {0.9: func(): pl.celebrate()})

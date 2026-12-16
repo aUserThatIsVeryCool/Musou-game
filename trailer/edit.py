@@ -49,7 +49,7 @@ SEGMENTS = _timeline([
     (30.57, clip("radio", "molotov", 1.3)),
     (32.14, clip("radio", "dynamite", 1.0)),
     (33.70, clip("kaldor", "mortars", 1.6)),
-    (35.28, clip("kaldor", "finisher", "kill-0.35")),   # an officer's head, in slow motion
+    (35.28, clip("kaldor", "finisher", "kill-0.35", label="finisher")),   # an officer's head, in slow motion
     (36.87, clip("foundry", "tomas_fury", 2.55)),   # the last blast, past the gantry
     (38.45, clip("kaldor", "apc", 1.2)),
     # the music breathes out: the plaza afterwards, the hero alone among the dead
@@ -153,4 +153,4 @@ TITLES = [
     ]), at="credits", dur=4.5, fade_in=0.5, fade_out=0.8),
 ]
 
-POSTER = "tower+1.1"        # the frame used for the README thumbnail
+POSTER = "finisher+0.62"    # the frame used for the README thumbnail: the slow-motion kill
