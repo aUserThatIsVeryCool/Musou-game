@@ -435,16 +435,17 @@ func _take_kaldor() -> void:
 	await film("plaza_fury", 5.0, orbit(10.5, 5.2, 30.0, 95.0, 1.0, 12.0, 6.0), {0.25: fury_now})
 	fight(false)
 
-	# an officer goes down in slow motion: the glaive takes his head
-	var fp := pl.global_position * Vector3(1, 0, 1)
+	# an officer goes down in slow motion: the glaive takes his head. On a fixed open spot east of the
+	# fountain (which stands behind them), so the camera never lands in a prop
+	var fp := Vector3(9, 0, 13)
 	clear(fp, 14.0)
 	var officer := Enemy.new().configure(Enemy.Kind.OFFICER)
 	officer.position = fp + Vector3(0, 0, -2.6)
 	battle.units_root.add_child(officer)
 	officer.face_now(Vector3(0, 0, 1))
 	# the onlookers stand on the far side, behind the two of them: none can walk into the lens
-	crowd(fp + Vector3(-5, 0, -5), 4, GRUNTS, false)
-	crowd(fp + Vector3(-5.5, 0, 1.5), 4, GRUNTS, false)
+	crowd(fp + Vector3(-2.5, 0, -6.5), 4, GRUNTS, false)
+	crowd(fp + Vector3(-3.0, 0, 3.0), 4, GRUNTS, false)
 	officer.died.connect(func(_u):
 		mark("kill")
 		Dismember.force = "", CONNECT_ONE_SHOT)
@@ -461,9 +462,10 @@ func _take_kaldor() -> void:
 	fight(false)
 
 	# the plaza afterwards: blood on the stones, the hero alone
-	var ap := pl.global_position * Vector3(1, 0, 1)
+	var ap := fp     # where it happened: the officer and his head lie just beyond her
 	clear(ap, 30.0)
 	clear_allies(ap, 30.0)
+	place_hero(ap, Vector3(-0.5, 0, 1))
 	await prerun(0.3)
 	await film("aftermath", 4.6, dolly(ap + Vector3(-7.5, 0.55, 5.5), ap + Vector3(-3.5, 1.1, 6.0),
 		ap + Vector3(1.5, 0.2, -1.0), ap + Vector3(0, 1.2, 0)))
