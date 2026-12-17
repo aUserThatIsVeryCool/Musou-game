@@ -292,9 +292,10 @@ func _start_boss() -> void:
 	if ended:
 		return
 	_spawn_boss("brask", FoundryLevel.FURNACE + Vector3(0, 0, 12))
-	_spawn_squad(FoundryLevel.FURNACE + Vector3(-8, 0, 16), 8, [0.6, 0.2, 1.0], false)
-	_spawn_squad(FoundryLevel.FURNACE + Vector3(8, 0, 16), 8, [0.6, 0.2, 1.0], false)
-	_relief(4, "Brask has called in the whole garrison - columns on the north road and in the Ore Yard!")
+	# the first boss: enough men round him for a brawl, not so many that a new fighter is buried
+	_spawn_squad(FoundryLevel.FURNACE + Vector3(-8, 0, 16), 5, [0.6, 0.2, 1.0], false)
+	_spawn_squad(FoundryLevel.FURNACE + Vector3(8, 0, 16), 5, [0.6, 0.2, 1.0], false)
+	_relief(2, "Brask has called in the garrison - columns on the north road and in the Ore Yard!")
 	if not Game.skip_cutscenes:
 		await cine.boss_entrance(boss)
 		if ended or not is_instance_valid(boss):
@@ -310,11 +311,11 @@ func _on_boss_phase(e: Enemy, p: int) -> void:
 		return
 	if p == 1:
 		Game.talk("brask", "You think a shield is all I have? I broke men twice your size on the anvil!")
-		_spawn_squad(e.global_position + Vector3(-8, 0, -6), 7, [0.6, 0.2, 0.6, 0.2], true)
+		_spawn_squad(e.global_position + Vector3(-8, 0, -6), 5, [0.6, 0.2, 0.6, 0.2], true)
 	else:
 		Game.talk("brask", "MORE HEAT! Pour the slag on them!")
 		_radio("He's slowing down - don't let him corner you against the furnace!")
-		_spawn_squad(e.global_position + Vector3(0, 0, -8), 8, [1.0, 0.3, 0.3, 0.3], true)
+		_spawn_squad(e.global_position + Vector3(0, 0, -8), 5, [1.0, 0.3, 0.3, 0.3], true)
 	Game.focus_changed.emit(e)
 
 

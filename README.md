@@ -59,6 +59,13 @@ with each stage's briefing, boss and best ranks.
 
 Every boss changes tactics at 66 % and 33 % health, announced with a roar and a banner.
 
+Your fighter grows from stage to stage (a first run meets Brask at about level 3, Marr at 6, Kreutz at 8),
+so the first boss is the gentlest. Brask: 5,000 health on Normal, a smaller sweep,
+longer pauses between his blows, a shield that breaks sooner and leaves him dazed longer, and about 45
+soldiers joining the fight instead of about 80. Measured with a scripted player at level 3 (combos, dodging the red
+flashes, Fury when full; six fights over the three fighters): it used to take about 2.6 health bars of damage
+to beat him, more than Marr (2.4); now it takes about 1.7, and the fight is over in about a minute.
+
 **Duels:** an officer may challenge you. His soldiers form a ring and watch; beat him inside the ring
 (within 60 seconds for officers) for a big boost of morale and Fury. Leave the ring and the people lose heart,
 and the ring attacks.

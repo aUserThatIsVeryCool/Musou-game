@@ -13,7 +13,7 @@ const INFO := {
 		"line": "So the rats crawl to my door. Come, then - I will end this myself.",
 		"phases": ["", "The Iron Guard rallies to the Marshal!", "IRON STORM - the Marshal goes berserk!"]},
 	"brask": {"model": "brask", "fallback": "general", "name": "Overseer Brask", "subtitle": "Master of the Ironworks",
-		"hp": 7000.0, "speed": 4.3, "damage": 62.0, "speaker": "brask",
+		"hp": 5000.0, "speed": 4.3, "damage": 50.0, "speaker": "brask",
 		"line": "Back to your shifts, vermin. I'll hammer the rebellion out of you myself!",
 		"phases": ["", "Brask hurls his shield away - watch for his charge!", "MOLTEN RAGE - Brask throws slag!"]},
 	"marr": {"model": "warden", "fallback": "officer", "name": "Warden Ilse Marr", "subtitle": "Commandant of Blackwater",
@@ -32,7 +32,10 @@ var _info: Dictionary = {}
 var _special := 6.0          # seconds until the next special move
 var _rush_t := 0.0           # Brask: bull rush time left
 var _rush_dir := Vector3.ZERO
-var _shield_hp := 260.0      # Brask: his shield's guard (phase 0)
+const BRASK_SHIELD := 180.0  # Brask: the blows his shield soaks before his guard breaks (phase 0)
+const BRASK_DAZE := 2.6      # Brask: seconds he reels after his guard breaks
+
+var _shield_hp := BRASK_SHIELD
 var _hidden_t := 0.0         # Marr: hidden in smoke
 var _blitz_n := 0            # Kreutz: lunges left in a blitz
 var _parry_t := 0.0          # Kreutz: parrying
@@ -209,7 +212,7 @@ func _brask(d: float, to: Vector3, delta: float) -> void:
 		start_attack(a)
 		if a == "attack3":
 			mark_unblockable(0.55, 6.5, 1.6)
-		cooldown = randf_range(0.9, 1.8) / (1.0 + boss_phase * 0.2)
+		cooldown = randf_range(1.3, 2.3) / (1.0 + boss_phase * 0.2)   # the first boss leaves openings
 	else:
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 6.0, delta)
@@ -382,7 +385,7 @@ func _rush_control(delta: float) -> void:
 		_rush_dir = _rush_dir.slerp(to, clampf(0.6 * delta, 0.0, 1.0)).normalized()
 	var hit := false
 	for u in Game.units_near(global_position + forward() * 1.2, 2.0, Game.TEAM_REBEL):
-		if u.take_hit({"damage": damage * 0.9, "kind": "knockdown", "dir": _rush_dir, "force": 10.0,
+		if u.take_hit({"damage": damage * 0.8, "kind": "knockdown", "dir": _rush_dir, "force": 10.0,
 				"source": self, "guard_break": true, "unblockable": true}) > 0:
 			hit = true
 	if hit:
@@ -420,7 +423,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 			return
 		"attack":
 			if boss_id == "brask":
-				p = {"radius": 4.6, "arc": 220, "offset": 0.6, "damage": damage, "kind": "knockdown", "force": 9.0}
+				p = {"radius": 4.0, "arc": 180, "offset": 0.6, "damage": damage * 0.85, "kind": "knockdown", "force": 9.0}
 			elif boss_id == "kreutz":
 				p = {"radius": 3.4, "arc": 120, "offset": 0.8, "damage": damage * 0.55, "kind": "light", "force": 3.0}
 			else:
@@ -435,7 +438,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 				p = {"radius": 3.4, "arc": 100, "offset": 0.9, "damage": damage, "kind": "knockdown", "force": 7.0}
 		"attack3":
 			if boss_id == "brask":
-				p = {"radius": 6.5, "arc": 360, "offset": 1.6, "damage": damage * 1.2, "kind": "launch", "lift": 9.0,
+				p = {"radius": 6.5, "arc": 360, "offset": 1.6, "damage": damage, "kind": "launch", "lift": 9.0,
 					"force": 7.0, "radial": true}
 				var c := global_position + forward() * 1.6
 				Fx.shockwave(c, 6.5, Color(1.0, 0.45, 0.2), 0.5)
@@ -505,8 +508,8 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 		# the iron shield soaks the blows until it is battered aside
 		_shield_hp -= float(h.get("damage", 10.0)) * (0.5 if h.get("guard_break", false) else 1.0)
 		if _shield_hp <= 0.0:
-			_shield_hp = 260.0
-			_stagger(dir, 2.0, 1.8)
+			_shield_hp = BRASK_SHIELD
+			_stagger(dir, 2.0, BRASK_DAZE)
 			Sfx.event("guard_break", global_position + Vector3(0, 1.4, 0), 3.0, 0.7, true)
 			Game.say("Brask's guard is broken!", Game.COL_GOOD)
 			return true
