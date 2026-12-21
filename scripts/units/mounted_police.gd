@@ -323,7 +323,9 @@ func _split(dir: Vector3) -> void:
 	if Game.level and not Game.level.is_open(at):
 		at = global_position
 	if thrown:
-		at = global_position + Basis(Vector3.UP, rotation.y) * FALL_AT
+		var lie := global_position + Basis(Vector3.UP, rotation.y) * FALL_AT
+		if Game.level == null or Game.level.is_open(lie):
+			at = lie   # where the fall left him (not inside a wall the horse stood against)
 	var rider := Enemy.create(Enemy.Kind.RIOT)
 	rider.position = at
 	rider.rotation.y = rotation.y + (FALL_YAW if thrown else 0.0)
