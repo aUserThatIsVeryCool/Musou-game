@@ -502,6 +502,7 @@ func bind(b: Node) -> void:
 		overlay.lock = u)
 	p.xp_changed.connect(_on_xp)
 	p.leveled_up.connect(_on_level_up)
+	p.floored.connect(func(): _tip("rise", "dodge", "KNOCKED DOWN  -  DODGE TO GET UP AT ONCE", 3))
 	sub_bar.bind(p)
 	status.display_name = p.display_name
 	var prog := Progression.progress(Campaign.fighter_xp(p.char_id))

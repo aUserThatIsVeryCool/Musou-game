@@ -13,7 +13,8 @@ static var last_hit_player := false
 ## Melee strike in an arc in front of `attacker` (or a full circle).
 ## p: radius, arc (degrees), offset (center pushed forward), damage, kind,
 ##    force, lift, height, guard_break, radial (knock away from the attacker
-##    instead of along its facing), spark (Color)
+##    instead of along its facing), spark (Color), launch_arc (degrees: a launcher only lifts the
+##    targets inside this front arc; the rest are just staggered)
 ## The player's blows can be critical hits (Player.crit_chance) and show damage
 ## numbers; everybody else's damage is scaled by battle morale.
 ## Returns the number of targets that took damage.
@@ -25,6 +26,7 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 	var half_arc: float = deg_to_rad(float(p.get("arc", 360.0))) * 0.5
 	var height: float = p.get("height", 2.6)
 	var radial: bool = p.get("radial", false)
+	var launch_half: float = deg_to_rad(float(p.get("launch_arc", 360.0))) * 0.5
 	var spark: Color = p.get("spark", Color(1.0, 0.65, 0.3))
 	var landed := 0
 	last_crits = 0
@@ -51,12 +53,16 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		var dir := to.normalized() if to.length() > 0.2 else fwd
 		if not radial:
 			dir = (dir + fwd * 1.5).normalized()
+		var kind: String = p.get("kind", "light")
+		if kind == "launch" and launch_half < PI - 0.01 and to.length() > 0.6 \
+				and fwd.angle_to(to.normalized()) > launch_half:
+			kind = "heavy"
 		var dmg: float = float(p.get("damage", 20.0)) * randf_range(0.9, 1.1) * mult
 		var crit: bool = is_player and u.team != Game.TEAM_NEUTRAL and randf() < crit_chance
 		if crit:
 			dmg *= 1.8
 		var h := {
-			"damage": dmg, "kind": p.get("kind", "light"), "dir": dir,
+			"damage": dmg, "kind": kind, "dir": dir,
 			"force": p.get("force", 3.0), "lift": p.get("lift", 7.0), "source": attacker,
 			"guard_break": p.get("guard_break", false), "unblockable": p.get("unblockable", false),
 		}

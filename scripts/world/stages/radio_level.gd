@@ -84,6 +84,8 @@ func build() -> void:
 	_fill_city()
 	_r_lamps()
 	_bounds()
+	backdrop({"seed": 1967, "n": "houses", "s": "city", "w": "city", "e": "city", "far": "city", "far_n": "town",
+		"hills": 1.2, "ground": ["cobblestone", 5.0, Color(0.7, 0.68, 0.66)]})
 
 
 func _r_ground() -> void:

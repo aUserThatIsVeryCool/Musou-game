@@ -307,12 +307,12 @@ func _on_boss_phase(e: Enemy, p: int) -> void:
 		return
 	if p == 1:
 		Game.talk("vorn", "Iron Guard! Crush %s!" % player.pronoun())
-		_spawn_squad(e.global_position + Vector3(-8, 0, -6), 8, [0.6, 0.2, 1.0], true)
-		_spawn_squad(e.global_position + Vector3(8, 0, -6), 8, [0.6, 0.2, 1.0], true)
+		_spawn_squad(e.global_position + Vector3(-8, 0, -6), 7, [1.0, 0.3, 0.5], true)
+		_spawn_squad(e.global_position + Vector3(8, 0, -6), 7, [1.0, 0.3, 0.5], true)
 	else:
 		Game.talk("vorn", "ENOUGH! I am the ORDER of this city!")
 		_radio("He's wounded! The sky is getting light - finish it!")
-		_spawn_squad(e.global_position + Vector3(0, 0, -8), 10, [1.0, 0.5, 0.5, 0.0, 0.4], true)
+		_spawn_squad(e.global_position + Vector3(0, 0, -8), 8, [1.0, 0.5, 0.5, 0.0, 0.4], true)
 	Game.focus_changed.emit(e)
 
 

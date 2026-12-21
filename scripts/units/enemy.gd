@@ -268,8 +268,11 @@ func fall_from_perch(dir: Vector3) -> void:
 		"source": Game.player, "guard_break": true})
 
 
+## How many soldiers may swing at the hero at once: Easy 2, Normal 3, Hard 4 (others: 2).
 func max_attackers() -> int:
-	return 2 + int(round(Game.difficulty)) if target == Game.player else 2
+	if target != Game.player:
+		return 2
+	return 2 if Game.difficulty < 0.85 else (3 if Game.difficulty < 1.2 else 4)
 
 
 # --- AI ---------------------------------------------------------------------------------------
@@ -679,7 +682,10 @@ func _melee(d: float, to: Vector3, delta: float) -> void:
 		if d > reach:
 			move_dir = to.normalized()
 		elif cooldown <= 0.0:
-			_start_melee(to)
+			if target == Game.player and target.state in [State.DOWN, State.GETUP]:
+				_surround(to, delta)   # nobody kicks a hero who is down: they wait for them to rise
+			else:
+				_start_melee(to)
 	else:
 		_surround(to, delta)
 
@@ -705,6 +711,8 @@ func _start_melee(to: Vector3) -> void:
 	match kind:
 		Kind.OFFICER, Kind.DUELIST:
 			cooldown = randf_range(0.6, 1.5)
+			if a == "attack2" and kind == Kind.DUELIST:
+				cooldown = randf_range(2.0, 3.2)   # the knockdown lunge: a breather after it
 		Kind.DOG:
 			cooldown = randf_range(1.2, 2.4)
 			Sfx.play("dog_growl", global_position + Vector3(0, 0.7, 0), -6.0, randf_range(0.9, 1.1), 0.1, 0.8)
@@ -807,13 +815,14 @@ func _boss(d: float, to: Vector3, delta: float) -> void:
 		if attack_name == "attack2":
 			mark_unblockable(0.55, 6.8, 1.5)
 		face_now(to)
-		cooldown = randf_range(0.8, 1.8) / (1.0 + boss_phase * 0.25)
+		# the pause starts when the swing is over: after every blow there is an opening to strike back
+		cooldown = attack_len / maxf(attack_speed, 0.1) + randf_range(0.9, 1.6) / (1.0 + boss_phase * 0.2)
 	elif d < 11.0 and randf() < 0.5:
 		start_attack("attack2")
 		mark_unblockable(0.55, 6.8, 1.5)
 		face_now(to)
 		_charge_t = 0.7
-		cooldown = randf_range(1.0, 2.0)
+		cooldown = attack_len / maxf(attack_speed, 0.1) + randf_range(1.0, 1.8)
 	else:
 		nav_move(target.global_position, 1.0 + boss_phase * 0.15, delta)
 		face(move_dir, 6.0, delta)

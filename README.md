@@ -33,6 +33,7 @@ made, and the credits for its music and sounds, are in [`trailer/README.md`](tra
 | ![Grand Marshal Vorn](docs/screenshots/vorn_entrance.jpg) | ![The crowd pulls down Vorn's statue](docs/screenshots/statue_pull.jpg) |
 | ![Kaldor is free](docs/screenshots/kaldor_free.jpg) | ![Choose your fighter](docs/screenshots/fighter_select.jpg) |
 | ![A watchtower comes down on the Directorate's soldiers](docs/screenshots/tower_collapse.jpg) | ![Touch controls on a phone or tablet](docs/screenshots/touch_controls.jpg) |
+| ![Kaldor's skyline runs on to the hills on the horizon](docs/screenshots/kaldor_skyline.jpg) | ![Past the edge of the map the streets carry on](docs/screenshots/kaldor_street_edge.jpg) |
 
 *Screenshots from the automated test, rendered in software (compatibility renderer). On a real GPU the game
 uses the Forward+ renderer with shadows, glow and ambient occlusion.*
@@ -65,6 +66,15 @@ longer pauses between his blows, a shield that breaks sooner and leaves him daze
 soldiers joining the fight instead of about 80. Measured with a scripted player at level 3 (combos, dodging the red
 flashes, Fury when full; six fights over the three fighters): it used to take about 2.6 health bars of damage
 to beat him, more than Marr (2.4); now it takes about 1.7, and the fight is over in about a minute.
+
+**Each boss is a step harder than the last.** Measured the same way after the stun changes (see *Getting
+knocked about*), on Normal, at the level a first run reaches each boss: Brask takes about 1.3 health bars of
+damage to beat, Marr about 1.6, Kreutz about 1.7 and Vorn about 2.2 (level 10, about a minute and a half).
+Vorn used to be a wall: 5 to 7 bars and up to four minutes, because he swung almost without a pause and his
+Iron Guard came in squads of 8 and then 10. Now every swing ends with a short opening (about a second,
+a little shorter each time he gets angrier), he has 8,000 health and hits a bit less hard, his Iron Storm
+comes every 11 to 14 seconds instead of 9 to 12, and his guard arrives as two squads of 7 (fewer shields),
+then one of 8.
 
 **Duels:** an officer may challenge you. His soldiers form a ring and watch; beat him inside the ring
 (within 60 seconds for officers) for a big boost of morale and Fury. Leave the ring and the people lose heart,
@@ -234,6 +244,12 @@ and no sniper is posted there again.
 - **Liberated districts change:** the windows light up, the regime's banners drop and red banners unroll,
   propaganda posters are torn down, the loudspeakers fall silent and rebels guard the sandbags. If the
   Directorate retakes an outpost, the lights go out again.
+- **The city goes on past the edge:** beyond the playing area, rows of plainer buildings carry the streets
+  on (tenements and side streets in Kaldor and at Radio Kaldor, halls and chimneys round the Foundry,
+  cottages, trees and fields round the prison). Roads, the rail line and the river run on out of the map,
+  and farther away a skyline of blocks, towers, churches, gasholders and factory chimneys stands against low
+  hills on the horizon, in the colours of the sky and the haze. At night some of their windows are lit.
+  They are cheap to draw: merged into a few big meshes, about 4 % more draw calls.
 - **Fires spread:** burning buildings send up smoke columns you can see across the city, and every so often
   the fire jumps to a neighbouring building.
 - **Rain (optional):** wet, shiny streets, lightning and thunder.
@@ -354,6 +370,8 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 - **Spin attacks.** When you start a spinning charge attack (or your Fury), soldiers close by back off to the
   edge of your blades and wait with their guard up. The moment the spin ends, they rush in, and more of them
   attack at once than usual. Finish a spin with your back covered.
+- **Taking turns.** Only a few soldiers swing at you at the same time: 2 on Easy, 3 on Normal, 4 on Hard
+  (the rest close the ring and wait for their turn).
 - **Riflemen** keep at least 9 m away, backing off with the rifle raised if you close in. They only shoot
   when no comrade is standing in the line of fire. If one is in the way, they sidestep until the line is clear.
 - **Your rebels** attack the soldier you have locked on to (Tab / F / LB), as long as you are close and no
@@ -407,7 +425,9 @@ For a phone or tablet build, install Godot's export templates and add an Android
 (Project > Export). The game runs in landscape.
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
-Attack, Attack, Charge is a launcher; four attacks then Charge is a spinning whirlwind; and so on (at full
+Attack, Attack, Charge is a launcher (it strikes all round you, but only the soldiers in front of you go
+flying; those behind are just staggered, so turn to face the crowd); four attacks then Charge is a spinning
+whirlwind; and so on (at full
 strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8; see *Fighter levels*). You burn down the Fury fuse by landing hits and taking damage. The Fury attack makes you
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
@@ -426,6 +446,22 @@ lands. Officers sometimes put everything into a heavy swing, duelists into their
 into their signature attacks (Brask's bull rush and launching slam, Marr's ambush from the smoke, Kreutz's
 lightning lunges, Vorn's leaping slam); armoured cars flash before they ram. Dodge it: **a dodge through the
 blow at the last moment slows time** ("Evaded!", some Fury) and the next Attack is a counter.
+
+**Getting knocked about:** a crowd can't keep you stunned for long.
+- **Break free:** every moment you spend staggered or on the ground fills a hidden meter (it drains again
+  while you fight). After about 1.6 seconds of that in a short time, your fighter breaks free with a gold
+  shockwave that shoves the soldiers nearby back, and stays steady for 1.8 seconds: blows still hurt but
+  don't stagger (explosions still do).
+- **Dodge out:** press Dodge while staggered to roll out of it (once every 1.2 seconds).
+- **Quick rise:** press Dodge or Attack while lying on the ground to get up at once; you can't be hurt while
+  getting up. The first time you are knocked down, a hint says so.
+- **No endless juggles:** in the air, only the first two blows keep you up; after that you drop.
+- **Nobody kicks a fighter who is down:** soldiers circle and wait until you are up (bosses and explosions
+  don't wait). Duelists rest 2 to 3 seconds after their big thrust.
+
+Measured with the fighter surrounded by about 20 soldiers for a minute: with the fighter doing nothing,
+the time spent stunned fell from 69 % to 41 %; fighting an elite mix (dogs, a duelist, riot police, a
+flamer), it fell from 78 % to 36 %, and the longest stretch without control from 5.3 to 1.9 seconds.
 
 **Lock-on:** keeps the camera on one enemy, shows a reticle and its health bar, and makes your attacks turn
 towards it. When the target falls, the lock jumps to the next officer nearby.
@@ -508,7 +544,8 @@ scripts/
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
   world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 4),
                   stages/ (foundry, prison, radio: mission + map per stage), level.gd (city builder,
-                  A* grid, liberated districts), outpost.gd, civilians.gd, destructible.gd, duel.gd,
+                  A* grid, liberated districts), backdrop.gd (the plain city past the map edge and the
+                  horizon), outpost.gd, civilians.gd, destructible.gd, duel.gd,
                   search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
                   battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd,
                   train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram)

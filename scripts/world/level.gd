@@ -151,6 +151,7 @@ var _lit_mats: Array[StandardMaterial3D] = []
 var barrel_spots: Array[Vector3] = []
 var tower_spots: Array[Vector3] = []   # standing watchtowers (snipers stand on their platforms)
 var towers: Array[Watchtower] = []
+var rails: Array[Node3D] = []   # rail_track pieces (Backdrop lays the lines that leave the map on)
 var destructibles: Array = []   # Destructible: loudspeakers, billboards, doors, winches ...
 var gate_open := false
 var gate_pos := GATE_POS         # the stage's gate (Kaldor: the Ministry gate)
@@ -197,6 +198,8 @@ func build() -> void:
 	_street_props()
 	_loudspeakers()
 	_bounds()
+	backdrop({"seed": 1917, "n": "city", "w": "city", "e": "city", "s": "houses", "far": "city", "far_s": "town",
+		"hills": 0.8, "ground": ["cobblestone", 5.0, Color(0.85, 0.82, 0.8)], "river": RIVER})
 
 
 ## Empty map of the given half size: props root, collision body, navigation grid.
@@ -457,6 +460,8 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 	(parent if parent else props_root).add_child(inst)
 	inst.position = pos
 	inst.rotation.y = deg_to_rad(rot_deg)
+	if n == "rail_track":
+		rails.append(inst)
 	if n.begins_with("flag_"):
 		_play_flag(inst)
 	if collide and AssetMeta.PROPS.has(n):
@@ -830,6 +835,14 @@ func _railing_run(a: Vector3, b: Vector3) -> void:
 
 func _railing() -> String:
 	return "quay_railing" if ResourceLoader.exists("res://assets/models/quay_railing.glb") else "barbed_fence"
+
+
+## The world past the map's edge (see Backdrop for the style keys).
+func backdrop(style: Dictionary) -> void:
+	var bd := Backdrop.new()
+	bd.name = "Backdrop"
+	add_child(bd)
+	bd.build(self, style)
 
 
 func _bounds() -> void:

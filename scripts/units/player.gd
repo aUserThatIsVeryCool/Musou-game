@@ -16,6 +16,7 @@ signal lock_changed(target: Unit)
 signal sub_changed(selected: String, counts: Dictionary)
 signal xp_changed(level: int, into: int, needed: int)
 signal leveled_up(level: int, unlocks: Array)
+signal floored                   # knocked off their feet (the HUD teaches the quick rise)
 
 const FURY_MAX := 100.0
 const CALM_DELAY := 7.0      # seconds out of combat before wounds start to close
@@ -23,6 +24,17 @@ const REGEN_RATE := 0.02     # share of max HP healed per second once fully reco
 const CALM_RADIUS := 9.0     # a hostile soldier this close keeps you in combat
 const LOCK_RANGE := 32.0
 const COUNTER_WINDOW := 0.8  # seconds after a block (longer after an evade) in which Attack counters
+# Getting out of chain stuns (see _stun_guard): stun time counts into a meter (time knocked down or in
+# the air at half weight) that drains while the hero is free. When it fills, the hero breaks free with a
+# shove and stands steady for a moment: blows still hurt but no longer stagger or floor them.
+const BREAK_AT := 1.6        # weighted seconds of stun that make the hero break free
+const BREAK_DRAIN := 0.45    # how fast the meter drains per second while the hero can act
+const STEADY_TIME := 1.8     # seconds the hero can't be staggered after breaking free
+const BREAK_RADIUS := 3.6    # soldiers this close are shoved away
+const DODGE_OUT_AT := 0.14   # this far into a stagger, Dodge cancels it...
+const DODGE_OUT_CD := 1.2    # ...once in this many seconds
+const QUICK_RISE_AT := 0.3   # this long after hitting the ground, Dodge or Attack gets the hero up at once
+const AIR_LIFTS := 2         # blows that can keep a hero in the air before they just fall
 
 ## Character sheets (see Game.character).
 const CHARS := {
@@ -91,8 +103,8 @@ const ATK_MARA := {
 		{"radius": 4.4, "arc": 70, "offset": 1.0, "damage": 45, "kind": "heavy", "force": 8.0, "guard_break": true,
 			"stop": true}]},
 	"charge3": {"cancel": 0.85, "lunge": 5.5, "lunge_t": 0.5, "armor": true, "hits": [
-		{"radius": 5.8, "arc": 360, "damage": 70, "kind": "launch", "lift": 8.5, "force": 6.0, "radial": true,
-			"guard_break": true, "fx": "wave", "stop": true}]},
+		{"radius": 5.2, "arc": 360, "launch_arc": 220, "damage": 70, "kind": "launch", "lift": 8.5, "force": 6.0,
+			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
 	"charge4": {"cancel": 1.15, "lunge": 1.5, "lunge_t": 1.0, "armor": true, "hits": [
 		{"radius": 3.7, "arc": 360, "damage": 22, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
 		{"radius": 3.7, "arc": 360, "damage": 22, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
@@ -169,8 +181,8 @@ const ATK_VESNA := {
 		{"radius": 4.1, "arc": 80, "offset": 1.0, "damage": 40, "kind": "heavy", "force": 7.0, "guard_break": true,
 			"stop": true}]},
 	"charge3": {"cancel": 0.8, "lunge": 7.0, "lunge_t": 0.45, "armor": true, "hits": [
-		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 64, "kind": "launch", "lift": 8.5, "force": 6.0,
-			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
+		{"radius": 5.0, "arc": 360, "launch_arc": 220, "offset": 1.0, "damage": 64, "kind": "launch", "lift": 8.5,
+			"force": 6.0, "radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
 	"charge4": {"cancel": 0.7, "lunge": 22.0, "lunge_t": 0.26, "armor": true, "dash": true, "hits": [
 		{"radius": 4.6, "arc": 360, "offset": -2.0, "damage": 70, "kind": "heavy", "force": 7.0, "radial": true,
 			"guard_break": true, "fx": "slash"}]},
@@ -236,8 +248,8 @@ const ATK_TOMAS := {
 		{"radius": 4.4, "arc": 360, "offset": 1.6, "damage": 60, "kind": "knockdown", "force": 9.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
 	"charge3": {"cancel": 0.9, "lunge": 6.0, "lunge_t": 0.55, "armor": true, "hits": [
-		{"radius": 7.0, "arc": 360, "offset": 0.6, "damage": 85, "kind": "launch", "lift": 9.0, "force": 6.0,
-			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
+		{"radius": 6.2, "arc": 360, "launch_arc": 220, "offset": 0.6, "damage": 85, "kind": "launch", "lift": 9.0,
+			"force": 6.0, "radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
 	"charge4": {"cancel": 1.2, "lunge": 1.8, "lunge_t": 1.1, "armor": true, "hits": [
 		{"radius": 4.3, "arc": 360, "damage": 26, "kind": "light", "force": 2.5, "radial": true, "guard_break": true},
 		{"radius": 4.3, "arc": 360, "damage": 26, "kind": "light", "force": 2.5, "radial": true, "guard_break": true},
@@ -303,6 +315,11 @@ var _power := 1.0
 var _fs: Dictionary = {}     # weapon and voice sounds (SoundEvents.FIGHTERS)
 var _wish := Vector3.ZERO
 var _last_hp_emit := -1.0
+var _stun_meter := 0.0       # see BREAK_AT
+var steady_t := 0.0          # > 0: blows don't stagger the hero (after breaking free)
+var _dodge_out_cd := 0.0
+var _air_lifts := 0
+var breakouts := 0           # times the hero broke free this stage (tests)
 
 
 func _init() -> void:
@@ -469,6 +486,8 @@ func _tick(delta: float) -> void:
 	_recover(delta)
 	_update_lock()
 	_counter_t = maxf(_counter_t - delta, 0.0)
+	if _stun_guard(delta):
+		return
 
 	if state == State.GUARD:
 		if Input.is_action_just_pressed("musou") and fury >= FURY_MAX:
@@ -994,7 +1013,85 @@ func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 	# stray bullets don't interrupt the hero's swings
 	if kind == "bullet" and state == State.ATTACK:
 		return
+	var from_boss: bool = h.get("source") is Boss
+	if steady_t > 0.0 and kind != "blast":
+		knock += dir * 0.8   # standing steady after breaking free: the blow hurts, nothing more
+		return
+	if state in [State.DOWN, State.GETUP] and not from_boss and kind != "blast":
+		return   # common soldiers can't throw a hero who is already down back into the air
+	if state == State.AIR or position.y > ground_y + 0.05:
+		_air_lifts += 1
+		if _air_lifts > AIR_LIFTS and kind != "blast":
+			knock += dir * 0.6   # no endless juggling: after a couple of blows the hero just falls
+			return
+	else:
+		_air_lifts = 0
 	super._react(kind, dir, h)
+
+
+## Keeps the hero from being stun-locked. Fills the stun meter while staggered, floored or in the air
+## and breaks free when it is full; lets Dodge cancel a stagger and Dodge or Attack get up at once from
+## the ground. Returns true when it has taken the hero's input for this frame.
+func _stun_guard(delta: float) -> bool:
+	steady_t = maxf(steady_t - delta, 0.0)
+	_dodge_out_cd = maxf(_dodge_out_cd - delta, 0.0)
+	if state == State.DOWN and state_time <= delta:
+		floored.emit()
+	match state:
+		State.HIT:
+			_stun_meter += delta
+		State.DOWN, State.AIR:
+			_stun_meter += delta * 0.5
+		State.GETUP:
+			pass
+		_:
+			_stun_meter = maxf(_stun_meter - BREAK_DRAIN * delta, 0.0)
+	if _stun_meter >= BREAK_AT and state in [State.HIT, State.DOWN]:
+		_break_free()
+		return true
+	if state == State.HIT and state_time >= DODGE_OUT_AT and _dodge_out_cd <= 0.0 \
+			and Input.is_action_just_pressed("dodge"):
+		_dodge_out_cd = DODGE_OUT_CD
+		_to_idle()
+		_dodge()
+		return true
+	if state == State.DOWN and state_time >= QUICK_RISE_AT and state_time < down_duration - 0.1 \
+			and (Input.is_action_just_pressed("dodge") or Input.is_action_just_pressed("attack")):
+		state_time = down_duration   # _update_state stands the hero up (invulnerable) this frame
+		Sfx.event("cloth", global_position + Vector3(0, 0.5, 0), -4.0, 1.1, true)
+		return true
+	return false
+
+
+## The hero shakes off a chain of blows: a shove that throws the nearest soldiers back, then a moment
+## in which blows still hurt but can't stagger or floor them (steady_t).
+func _break_free() -> void:
+	_stun_meter = 0.0
+	steady_t = STEADY_TIME
+	breakouts += 1
+	if state == State.DOWN:
+		state_time = down_duration   # straight up again (invulnerable while getting up)
+	else:
+		knock = Vector3.ZERO
+		_to_idle()
+		play("idle", 0.1)
+	for u in Game.units_near(global_position, BREAK_RADIUS, Game.TEAM_REGIME):
+		var e := u as Unit
+		if e == null or e.dead or e is Boss or e is ArmoredCar:
+			continue
+		var away := flat_to(e.global_position)
+		away = away.normalized() if away.length() > 0.1 else -e.forward()
+		if e.state in [State.IDLE, State.MOVE, State.ATTACK, State.HIT]:
+			e._stagger(away, 7.0 / e.weight, 0.45)
+		else:
+			e.knock += away * 4.0
+	var c := global_position + Vector3(0, 0.3, 0)
+	Fx.shockwave(c, BREAK_RADIUS, Color(1.0, 0.82, 0.45), 0.35)
+	Fx.dust(global_position, 1.4)
+	Fx.afterimage(self, Color(1.0, 0.8, 0.4))
+	Sfx.event("effort_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0, float(_fs.pitch), true)
+	Sfx.event("shockwave", c, -6.0, 1.25, true)
+	Game.rumble(0.25, 0.5, 0.15)
 
 
 ## Out of combat for a while (no blow given or taken, no hostile soldier close by), wounds

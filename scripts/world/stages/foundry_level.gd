@@ -77,6 +77,8 @@ func build() -> void:
 	_fill_city()
 	_f_street()
 	_bounds()
+	backdrop({"seed": 1931, "n": "industry", "w": "industry", "e": "houses", "s": "houses", "far": "industry",
+		"hills": 0.6, "ground": ["concrete", 6.0, Color(0.72, 0.7, 0.68)]})
 
 
 func _f_ground() -> void:

@@ -9,7 +9,7 @@ extends Enemy
 
 const INFO := {
 	"vorn": {"model": "general", "name": "Grand Marshal Vorn", "subtitle": "Supreme Commander of the Iron Guard",
-		"hp": 9000.0, "speed": 4.8, "damage": 75.0, "speaker": "vorn",
+		"hp": 8000.0, "speed": 4.8, "damage": 62.0, "speaker": "vorn",
 		"line": "So the rats crawl to my door. Come, then - I will end this myself.",
 		"phases": ["", "The Iron Guard rallies to the Marshal!", "IRON STORM - the Marshal goes berserk!"]},
 	"brask": {"model": "brask", "fallback": "general", "name": "Overseer Brask", "subtitle": "Master of the Ironworks",
@@ -169,7 +169,7 @@ func _boss(d: float, to: Vector3, delta: float) -> void:
 func _vorn(d: float, to: Vector3, delta: float) -> void:
 	if boss_phase >= 2 and _special <= 0.0 and d < 18.0:
 		# Iron Storm: three leaping slams in a row
-		_special = randf_range(9.0, 12.0)
+		_special = randf_range(11.0, 14.0)
 		_blitz_n = 2
 		_leap(to)
 		return
