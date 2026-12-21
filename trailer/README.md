@@ -55,6 +55,9 @@ This folder holds everything needed to make it again.
 - Music: "Five Armies" Kevin MacLeod (incompetech.com)
   Licensed under Creative Commons: By Attribution 4.0 License
   http://creativecommons.org/licenses/by/4.0/
+- Music (`audio/music_4.flac`): "Nerves" Kevin MacLeod (incompetech.com)
+  Licensed under Creative Commons: By Attribution 4.0 License
+  http://creativecommons.org/licenses/by/4.0/
 - Taiko hit: "taiko1.aif" by whatsanickname4u (https://freesound.org/s/95624/), CC BY 3.0
   (https://creativecommons.org/licenses/by/3.0/). Trimmed and normalized.
 - All other sounds are CC0: orchestral percussion from Versilian Studios' VSCO 2 Community Edition,

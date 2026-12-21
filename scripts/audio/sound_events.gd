@@ -38,6 +38,8 @@ const LEGACY_CAT := {
 	"statue_crash": "blast", "wood_crash": "impact", "door_break": "impact", "glass_break": "impact",
 	"footstep": "step", "ui_move": "ui", "ui_confirm": "ui", "broadcast": "world", "pa_chime": "world",
 	"mortar_whistle": "world", "thunder": "world",
+	"revolver": "gun", "mg_start": "gun", "mg_tail": "gun", "horse_neigh": "shout", "horse_snort": "pain",
+	"horse_fall": "impact", "dummy_hit": "hit", "dummy_wood": "foley", "revolver_cock": "foley",
 }
 
 ## Groups that are another name on disk (the male hurt voice keeps the old player_hurt files).
@@ -145,6 +147,12 @@ const EVENTS := {
 		{"g": "fury_start", "v": 2.0}, {"g": "fem_cry", "v": -2.5, "p": [0.99, 1.01], "d": 0.05}]},
 	"fury_male": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "battle_cry", "v": 1.0, "p": [0.99, 1.01], "d": 0.05}]},
+	# Ivo: a second, gruffer male performer (male2_*)
+	"effort_male2": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "male2_attack", "v": -3.0, "p": [0.96, 1.01]}]},
+	"hurt_male2": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "male2_hurt", "v": -3.5, "p": [0.96, 1.01]}]},
+	"ko_male2": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male2_ko", "v": -1.0, "p": [0.97, 1.0]}]},
+	"fury_male2": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
+		{"g": "fury_start", "v": 2.0}, {"g": "male2_cry", "v": 3.0, "p": [0.98, 1.0], "d": 0.05}]},
 	# --- soldiers' voices -------------------------------------------------------------------------------------
 	"pain": {"cat": "pain", "max": 3, "cd": 0.1, "layers": [{"g": "pain", "v": -6.0, "p": [0.92, 1.08]}]},
 	"death": {"cat": "death", "max": 3, "cd": 0.1, "layers": [{"g": "death", "v": -7.0, "p": [0.92, 1.08]}]},
@@ -175,6 +183,24 @@ const EVENTS := {
 	"gun_far": {"cat": "gun_far", "max": 3, "cd": 0.12, "layers": [{"g": "gun_distant", "v": -1.0, "p": [0.94, 1.06]}]},
 	"explosion": {"cat": "blast", "max": 3, "cd": 0.06, "duck": [-5.0, 0.25, 0.9], "layers": [
 		{"g": "explosion", "v": 2.0, "p": [0.95, 1.05]}, {"g": "debris", "v": -8.0, "p": [0.95, 1.08], "d": 0.35, "c": 0.6}]},
+	# Ivo's heavy revolver (a little louder than the soldiers' rifles) and its hammer
+	"revolver": {"cat": "gun", "max": 3, "cd": 0.05, "far": ["gun_far", 48.0], "layers": [
+		{"g": "revolver", "v": 0.0, "p": [0.96, 1.03]}]},
+	"revolver_cock": {"cat": "foley", "max": 1, "cd": 0.2, "layers": [{"g": "revolver_cock", "v": -6.0, "p": [0.97, 1.03]}]},
+	# the machine-gun nest: mg_start, then the positional loop mg_loop (Sfx.loop3d, about -7 dB), then mg_tail
+	"mg_start": {"cat": "gun", "max": 2, "cd": 0.3, "layers": [{"g": "mg_start", "v": -3.0, "p": [0.98, 1.02]}]},
+	"mg_tail": {"cat": "gun", "max": 2, "cd": 0.3, "layers": [{"g": "mg_tail", "v": -3.0, "p": [0.98, 1.02]}]},
+	# the grenadiers: a lit fuse (a warning, so it carries) and the grenade landing
+	"grenade_fuse": {"cat": "misc", "max": 3, "cd": 0.1, "layers": [{"g": "grenade_fuse", "v": -6.0, "p": [0.95, 1.05]}]},
+	"grenade_bounce": {"cat": "misc", "max": 3, "cd": 0.05, "layers": [{"g": "grenade_bounce", "v": -2.0, "p": [0.92, 1.08]}]},
+	# --- mounted police (the gallop is the positional loop horse_gallop_loop) ------------------------------------
+	"horse_neigh": {"cat": "shout", "max": 2, "cd": 1.5, "layers": [{"g": "horse_neigh", "v": -3.0, "p": [0.95, 1.05]}]},
+	"horse_snort": {"cat": "pain", "max": 2, "cd": 0.8, "layers": [{"g": "horse_snort", "v": -6.0, "p": [0.93, 1.07]}]},
+	"horse_fall": {"cat": "impact", "max": 2, "cd": 0.2, "layers": [
+		{"g": "horse_fall", "v": 2.0, "p": [0.95, 1.03]}, {"g": "horse_neigh", "v": -8.0, "p": [1.05, 1.12], "c": 0.4}]},
+	# --- training yard -------------------------------------------------------------------------------------------
+	"dummy_hit": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [{"g": "dummy_hit", "v": 0.0, "p": [0.92, 1.08]}]},
+	"dummy_wood": {"cat": "foley", "max": 2, "cd": 0.3, "layers": [{"g": "dummy_wood", "v": -4.0, "p": [0.94, 1.06]}]},
 	# --- UI -------------------------------------------------------------------------------------------------------
 	"ui_move": {"cat": "ui", "max": 2, "cd": 0.03, "layers": [{"g": "ui_paper", "v": -16.0, "p": [0.95, 1.08]}]},
 	"ui_open": {"cat": "ui", "max": 2, "cd": 0.08, "layers": [{"g": "ui_paper", "v": -12.0, "p": [0.9, 1.0]}]},
@@ -187,11 +213,12 @@ const EVENTS := {
 }
 
 ## The fighters: swing / hit events for light and heavy blows, and their voices (pitch sets Mara and
-## Vesna apart when they share recordings).
+## Vesna apart when they share recordings; Ivo has his own recordings, male2_*).
 const FIGHTERS := {
 	"mara": {"swing": "swing_polearm", "hit": "hit_blade", "voice": "fem", "pitch": 0.97},
 	"tomas": {"swing": "swing_blunt", "hit": "hit_blunt", "voice": "male", "pitch": 1.0, "slam": true},
 	"vesna": {"swing": "swing_blade", "hit": "hit_blade", "voice": "fem", "pitch": 1.07, "quick": true},
+	"ivo": {"swing": "swing_blade", "hit": "hit_blade", "voice": "male2", "pitch": 1.0},
 }
 
 ## The soldiers' and bosses' weapons: swing and hit event bases ("" = none). hit may be a list (one is picked).

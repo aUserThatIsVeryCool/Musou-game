@@ -10,6 +10,7 @@ Resampling used ffmpeg soxr (precision 28). Mono sources were copied to both cha
 | File | Title | Author | License | Source URL | What was done |
 |---|---|---|---|---|---|
 | music_3.flac | Five Armies | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875 (MP3: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Five%20Armies.mp3) | Source MP3 320 kbps, 44.1 kHz. Resampled to 48 kHz, peak normalized (−1.72 dB gain). No trim, no other edits. Length 2:35.8. |
+| music_4.flac | Nerves | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100698 (MP3: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Nerves.mp3) | Source MP3 320 kbps, 48 kHz stereo. Decoded and peak normalized (−1.12 dB gain); no resampling needed. No trim, no other edits. Length 2:52.2. |
 
 ## Sound effects
 
@@ -38,9 +39,13 @@ Put these in the trailer description or end credits:
   "Five Armies" Kevin MacLeod (incompetech.com)
   Licensed under Creative Commons: By Attribution 4.0 License
   http://creativecommons.org/licenses/by/4.0/
+- **music_4.flac** (the exact attribution code from incompetech):
+  "Nerves" Kevin MacLeod (incompetech.com)
+  Licensed under Creative Commons: By Attribution 4.0 License
+  http://creativecommons.org/licenses/by/4.0/
 - **impact_3.flac:** "taiko1.aif" by whatsanickname4u (https://freesound.org/s/95624/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Trimmed and normalized.
 
-Both are used in the trailer and credited on its end card.
+Each file that a trailer cut uses must be credited on its end card (music_3 and impact_3 in the current cut; music_4 when it is used).
 
 Optional courtesy credits (CC0, not required): Versilian Studios / Sam Gossner & Simon Dalzell – VSCO 2: Community Edition (http://vis.versilstudios.net/vsco-community.html), as their README asks. Also Dave Welsh, Sadiquecat, Dalesome, Danjocross, Duasun, itmightgetloud and Garuda1982 (freesound.org).
 
