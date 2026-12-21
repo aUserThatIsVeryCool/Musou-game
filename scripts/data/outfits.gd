@@ -20,11 +20,11 @@ const SETS := {
 	],
 	"tomas": [
 		["The Anvil", {}],
-		["Foundry Ash", {"main": Color(0.55, 0.54, 0.52), "second": Color(0.2, 0.19, 0.19),
-			"accent": Color(0.85, 0.42, 0.1)}],
-		["Rail Yard", {"main": Color(0.3, 0.38, 0.5), "second": Color(0.15, 0.18, 0.26),
-			"accent": Color(0.88, 0.7, 0.15)}],
-		["Iron Anvil", {"main": Color(0.16, 0.16, 0.17), "second": Color(0.33, 0.34, 0.36),
+		["Foundry Ash", {"main": Color(0.3, 0.29, 0.28), "second": Color(0.52, 0.5, 0.47),
+			"accent": Color(0.9, 0.45, 0.1)}],
+		["Rail Yard", {"main": Color(0.24, 0.33, 0.5), "second": Color(0.2, 0.26, 0.4),
+			"accent": Color(0.92, 0.74, 0.15)}],
+		["Iron Anvil", {"main": Color(0.62, 0.1, 0.08), "second": Color(0.12, 0.12, 0.13),
 			"accent": Color(0.86, 0.64, 0.2)}],
 	],
 	"vesna": [
