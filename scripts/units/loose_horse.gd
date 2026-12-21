@@ -12,11 +12,14 @@ var _t := 0.0
 var _anim: AnimationPlayer
 var _model: Node3D
 var _gallop: AudioStreamPlayer3D
+var _rear := true
 
 
-## `away`: the blow that threw the rider; the horse bolts that way, off to one side.
-static func bolt(parent: Node, pos: Vector3, yaw: float, away: Vector3) -> LooseHorse:
+## `away`: the blow that threw the rider; the horse bolts that way, off to one side. `rear`: it rears
+## first (not when it has just reared in the rider's fall).
+static func bolt(parent: Node, pos: Vector3, yaw: float, away: Vector3, rear := true) -> LooseHorse:
 	var h := LooseHorse.new()
+	h._rear = rear
 	away.y = 0.0
 	if away.length() < 0.1:
 		away = Vector3(sin(yaw), 0, cos(yaw))
@@ -33,7 +36,11 @@ func _ready() -> void:
 	CharShading.apply(_model)
 	add_child(_model)
 	_anim = _model.find_child("AnimationPlayer", true, false)
-	if _anim and _anim.has_animation("rear"):
+	if not _rear:
+		_t = 0.55   # straight into the gallop
+		if _anim and _anim.has_animation("idle"):
+			_anim.play("idle", 0.0)
+	elif _anim and _anim.has_animation("rear"):
 		_anim.play("rear", 0.1)
 	_gallop = Sfx.loop3d(self, "horse_gallop_loop", -2.0, 60.0, 9.0, false)
 

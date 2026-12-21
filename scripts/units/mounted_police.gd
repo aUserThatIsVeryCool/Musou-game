@@ -4,9 +4,9 @@ extends Enemy
 ## in wide arcs: it lines up on its target, rears up with a neigh (a red warning flash: dodge!) and
 ## charges straight through, trampling everyone in its way (knocked down; a guard does not stop a horse),
 ## then rides on, wheels round and comes again. Close by and between charges the rider cuts down from the
-## saddle. Light and heavy blows don't stagger a horse; a launch, a blast or a knockdown throws the rider
-## off, and so does losing about half his health: he lands on his back as a riot policeman and the
-## riderless horse bolts.
+## saddle, and a man right in front of the horse is stamped on (rearing, another red flash). Light and heavy blows don't stagger a horse; a launch, a blast or a knockdown throws the rider
+## off, and so does losing about half his health: he is thrown from the saddle (the "fall" animation),
+## lands on his back as a riot policeman and the riderless horse bolts.
 
 const TURN := 1.75             # radians a second: how fast the horse comes round
 const REAR_T := 0.8            # the telegraph before a charge
@@ -15,6 +15,11 @@ const CHARGE_SPEED := 1.2      # x move_speed
 const TRAMPLE_R := 1.35        # how close in front of the horse a body gets trampled
 const DISMOUNT_AT := 0.45      # of max_hp: the rider falls off below this
 const WALK := 0.33             # of move_speed: the walk
+const FALL_LAND := 0.95        # the thrown rider hits the ground (mounted_police.glb "fall")
+## Where the thrown rider lies at the end of "fall", in the horse's frame: riot_police's "down" pose
+## at this offset, turned a quarter right (feet to the horse).
+const FALL_AT := Vector3(1.15, 0.0, -0.35)
+const FALL_YAW := -PI / 2.0
 
 var _mode := "ride"            # ride, rear, charge, wheel
 var _mode_t := 0.0
@@ -23,6 +28,8 @@ var _charge_dir := Vector3.ZERO
 var _trampled: Dictionary = {}
 var _gallop: AudioStreamPlayer3D
 var _snort_t := 0.0
+var _falling := -1.0           # time into the fall from the saddle; -1 while he rides
+var _fall_dir := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -47,6 +54,9 @@ func _fearful() -> bool:
 
 func _tick(delta: float) -> void:
 	move_dir = Vector3.ZERO
+	if _falling >= 0.0:
+		_fall_tick(delta)
+		return
 	_charge_cd -= delta
 	cooldown -= delta
 	_mode_t -= delta
@@ -68,8 +78,8 @@ func _tick(delta: float) -> void:
 		_think = randf_range(0.3, 0.6)
 		_choose_target()
 	if state == State.ATTACK:
-		# a cut from the saddle: the horse walks on through it
-		extra_vel = forward() * move_speed * WALK
+		# a cut from the saddle: the horse walks on through it (it stands for the stamp)
+		extra_vel = forward() * move_speed * WALK if cur_anim == "attack" else Vector3.ZERO
 	elif state in [State.IDLE, State.MOVE]:
 		_ride(delta)
 	_gallop_sound()
@@ -104,9 +114,12 @@ func _ride(delta: float) -> void:
 			if _mode_t <= 0.0 or (_mode_t < CHARGE_T - 0.3 and get_real_velocity().length() < move_speed * 0.3):
 				_end_charge()
 		"wheel":
-			# rides on a little after a charge, then comes round in a wide arc
+			# rides on a little (past the target, not into it), then comes round in a wide arc
 			if _mode_t > 0.0:
-				_steer(forward(), delta)
+				var ahead := forward()
+				if d < 4.0 and d > 0.1 and ahead.dot(to / d) > 0.5:
+					ahead -= to / d * 0.9
+				_steer(ahead, delta)
 			else:
 				_steer(to, delta)
 				if d > 16.0 or forward().angle_to(to.normalized()) < 0.5:
@@ -128,9 +141,17 @@ func _ride(delta: float) -> void:
 				_gait(0.0, "rear")
 				return
 			if d < 7.0:
-				# too close to charge: ride out to get room, cutting at anyone in reach
-				_steer(forward() if facing > 1.2 else -to, delta)
-				_gait(0.8)
+				# a man right in front: the horse rears and stamps down on him (red flash: dodge)
+				if d < 3.4 and facing < 0.6 and cooldown <= 0.0 and has_anim("attack2"):
+					start_attack("attack2")
+					Fx.danger_flash(self, 0.85, 3.4)
+					cooldown = randf_range(2.5, 3.5)
+					return
+				# too close to charge: ride on past (cutting at anyone in reach), then wheel round for a run.
+				# Steering straight back at him from here only circles him: a horse turns too wide.
+				_mode = "wheel"
+				_mode_t = 1.3
+				_gait(1.0)
 				_cut_in_passing(d, to)
 			else:
 				_steer(to, delta)
@@ -210,6 +231,15 @@ func _cut_in_passing(d: float, to: Vector3) -> void:
 
 
 func _on_attack_hit(n: String, _i: int) -> void:
+	if n == "attack2":
+		# both forehooves and the sabre come down in front of the horse
+		var hit := Combat.melee(self, {"radius": 2.6, "arc": 90, "offset": 1.5, "damage": damage,
+			"kind": "knockdown", "force": 7.0, "guard_break": true, "unblockable": true,
+			"spark": Color(1.0, 0.85, 0.6)})
+		Fx.dust(global_position + forward() * 1.6, 1.0)
+		Sfx.event("hit_heavy", global_position + forward() * 1.6, -2.0, 0.8)
+		weapon_sfx(true, hit)
+		return
 	if n != "attack":
 		return
 	var right := -forward().cross(Vector3.UP)
@@ -240,30 +270,79 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 		Sfx.event("horse_snort", global_position + Vector3(0, 2.0, 0) + forward() * 1.2, 2.0, 1.2)
 
 
-## Throws the rider: he lands on his back next to the horse as a riot policeman, and the horse bolts.
+## Throws the rider. With the "fall" animation he is pitched out of the saddle and lands on his back
+## beside the horse; then the riot policeman and the riderless horse take over from this unit.
 func _dismount(dir: Vector3) -> void:
+	if dead or _falling >= 0.0:
+		return
+	if not has_anim("fall"):
+		_split(dir)
+		return
+	# out of the fight while he falls: nothing can hit him or aim at him
+	_falling = 0.0
+	_fall_dir = dir
+	invuln = true
+	Game.unregister(self)
+	collision_layer = 0
+	_interrupt()
+	state = State.HIT
+	_stun = 10.0
+	knock = Vector3.ZERO
+	extra_vel = Vector3.ZERO
+	play("fall", 0.08, 1.0, true)
+	Sfx.event("horse_neigh", global_position + Vector3(0, 2.4, 0), 0.0, 1.08)
+	if _gallop:
+		_gallop.stop()
+	if Game.player and last_attacker == Game.player:
+		Game.say("Unhorsed!", Game.COL_GOLD)
+
+
+func _fall_tick(delta: float) -> void:
+	var was := _falling
+	_falling += delta
+	if was < FALL_LAND and _falling >= FALL_LAND:
+		var at := global_position + Basis(Vector3.UP, rotation.y) * FALL_AT
+		Sfx.event("horse_fall", at + Vector3(0, 0.5, 0))
+		Fx.dust(at + Vector3(0, 0.2, 0), 1.2)
+	if _falling >= anim_length("fall") - 0.02:
+		_split(_fall_dir)
+
+
+## The rider and the horse go their own ways: a riot policeman on his back (lying where the fall left
+## him, or knocked down beside the horse without the animation) and a riderless horse that bolts.
+func _split(dir: Vector3) -> void:
 	if dead:
 		return
+	var thrown := _falling >= 0.0
 	var parent := get_parent()
 	var side := forward().cross(Vector3.UP) * (1.0 if dir.dot(forward().cross(Vector3.UP)) >= 0.0 else -1.0)
 	var at := global_position + side * 1.5
 	if Game.level and not Game.level.is_open(at):
 		at = global_position
+	if thrown:
+		at = global_position + Basis(Vector3.UP, rotation.y) * FALL_AT
 	var rider := Enemy.create(Enemy.Kind.RIOT)
 	rider.position = at
-	rider.rotation.y = rotation.y
+	rider.rotation.y = rotation.y + (FALL_YAW if thrown else 0.0)
 	rider.home = home
 	rider.aggro = true
+	rider.drop_chance = drop_chance
 	parent.add_child(rider)
 	rider.hp = rider.max_hp * 0.75
-	rider._knockdown((dir + side).normalized(), 3.0)
-	rider.down_duration = 1.4
-	Sfx.event("horse_fall", global_position + Vector3(0, 1.0, 0))
-	Sfx.event("horse_neigh", global_position + Vector3(0, 2.4, 0), 0.0, 1.08)
-	Fx.dust(at + Vector3(0, 0.2, 0), 1.2)
-	LooseHorse.bolt(parent, global_position, rotation.y, dir)
-	if Game.player and last_attacker == Game.player:
-		Game.say("Unhorsed!", Game.COL_GOLD)
+	if thrown:
+		rider.state = State.DOWN
+		rider.state_time = 0.0
+		rider.down_duration = 0.9
+		rider.play("down", 0.0, 1.0, true)
+	else:
+		rider._knockdown((dir + side).normalized(), 3.0)
+		rider.down_duration = 1.4
+		Sfx.event("horse_fall", global_position + Vector3(0, 1.0, 0))
+		Sfx.event("horse_neigh", global_position + Vector3(0, 2.4, 0), 0.0, 1.08)
+		Fx.dust(at + Vector3(0, 0.2, 0), 1.2)
+		if Game.player and last_attacker == Game.player:
+			Game.say("Unhorsed!", Game.COL_GOLD)
+	LooseHorse.bolt(parent, global_position, rotation.y, dir, not thrown)
 	vanish_now()
 
 
