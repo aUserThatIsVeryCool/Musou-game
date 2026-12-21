@@ -12,7 +12,7 @@ import math
 import numpy as np
 
 from gen_characters import (FOREARM, HAIR_SHADES, JOINTS, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband,
-                            blade_sec, breathe_overlay, edged,
+                            blade_sec, breathe_overlay, edged, outfit,
                             buckle, collar, last_pose, make_skeleton, merge, moustache, neckerchief, place, pouch,
                             prof_r, run_overlay, shirt_collar, shoulder_boards, stand_collar, sweep_arm, torso_strap,
                             stubble, tunic_skirt, wrap)
@@ -251,22 +251,23 @@ def build_vesna():
     sk = make_skeleton(scale=VS, extra=[("weapon_L", "hand_L", (0.245, 0.87, 0.0)),
                                        ("satchel", "hand_L", (0.245, 0.9, 0.0))])
     b = Body(sk, scale=VS, hi=True)
+    O = outfit("vesna")  # her garments' colours are outfit slots (glb.OUTFITS)
     b.bulk = 0.85  # athletic: strong arms and legs, not heavy ones
     b.hand = lambda s, color, ar=1.0: bare_hand(b, s, "leather", "skin", ar)
-    b.torso("charcoal", "charcoal", "denim", width=0.9, depth=0.95, bust=True)
-    b.limbs("charcoal", "skin", "leather", "denim", "denim", "black", arm_r=0.93, leg_r=0.94, tread_r=0.9,
-            boot_top=0.32, worn=True, boot="laced", laces="brown_dark", cuff="leather", rolled="charcoal",
+    b.torso(O("charcoal"), O("charcoal"), O("denim"), width=0.9, depth=0.95, bust=True)
+    b.limbs(O("charcoal"), "skin", "leather", O("denim"), O("denim"), "black", arm_r=0.93, leg_r=0.94, tread_r=0.9,
+            boot_top=0.32, worn=True, boot="laced", laces="brown_dark", cuff="leather", rolled=O("charcoal"),
             thigh_r=1.04)
     for s in ("L", "R"):  # shirt sleeve showing under the rolled jacket sleeve
         ring_at(b, f"forearm_{s}", f"hand_{s}", 0.2, 0.057 * 0.93 + 0.004, 0.012, "cream", f"forearm_{s}", sides=8)
     # short work jacket: waistband, open neck over a cream shirt, placket with brass buttons, pockets
-    b.band(1.035, 1.075, 0.012, "charcoal", "spine")
+    b.band(1.035, 1.075, 0.012, O("charcoal"), "spine")
     b.applique([(-0.026, 1.39), (0.026, 1.39), (0.062, 1.5), (-0.062, 1.5)], "cream", "chest", inflate=0.001,
                thick=0.003)
     shirt_collar(b, "cream", open_=0.04, r=0.06)
     for sx in (1, -1):  # broad jacket lapels
         b.applique([(sx * 0.024, 1.375), (sx * 0.075, 1.4), (sx * 0.118, 1.47), (sx * 0.072, 1.505),
-                    (sx * 0.04, 1.47)][::sx], "charcoal", "chest", inflate=0.004, thick=0.007)
+                    (sx * 0.04, 1.47)][::sx], O("charcoal"), "chest", inflate=0.004, thick=0.007)
     b.applique([(-0.004, 1.06), (0.014, 1.06), (0.014, 1.25), (-0.004, 1.25)], "black", "spine", inflate=0.002,
                thick=0.004)
     b.applique([(-0.004, 1.22), (0.014, 1.22), (0.014, 1.385), (-0.004, 1.385)], "black", "chest", inflate=0.002,
@@ -274,12 +275,12 @@ def build_vesna():
     for y, j in ((1.1, "spine"), (1.18, "spine"), (1.26, "chest"), (1.34, "chest")):
         b.button(0.005, y, "gold_dark", j, 0.0075, inflate=0.006)
     for sx in (1, -1):
-        b.pocket(sx * 0.09, 1.155, 0.07, 0.07, "charcoal", "charcoal", "spine", inflate=0.006, button="gold_dark")
+        b.pocket(sx * 0.09, 1.155, 0.07, 0.07, O("charcoal"), O("charcoal"), "spine", inflate=0.006, button="gold_dark")
     p, R = b.on(0.085, 1.42, 1, 0.006)  # enamel depot tag (a plain number plate)
     b.rbox(p, (0.042, 0.026, 0.006), "gold_dark", "chest", "metal", bevel=0.003, rot=R)
     b.rbox(p + R @ v3(0, 0, 0.003), (0.032, 0.016, 0.004), "red_dark", "chest", bevel=0.0015, rot=R)
-    neckerchief(b, "red", knot=True, r=0.9)
-    armband(b, "red", arm_r=0.93)
+    neckerchief(b, O("red"), knot=True, r=0.9)
+    armband(b, O("red"), arm_r=0.93)
     # trousers: belt, cargo pockets on the thighs
     b.band(0.985, 1.035, 0.014, "leather", "spine")
     buckle(b, 1.01, "steel", "spine", 0.02, w=0.04, h=0.036)
@@ -289,13 +290,13 @@ def build_vesna():
         n = xx * sx
         side = c + n * (rx - 0.004)
         F = np.column_stack([np.cross(-d, n), -d, n])  # x: front-back, y: up the leg, z: out of the leg
-        b.rbox(side + n * 0.012, (0.085, 0.11, 0.022), "denim", f"thigh_{s}", bevel=0.009, rot=F)
-        b.rbox(side + n * 0.023 - d * 0.046, (0.09, 0.034, 0.012), "charcoal", f"thigh_{s}", bevel=0.005, rot=F)
+        b.rbox(side + n * 0.012, (0.085, 0.11, 0.022), O("denim"), f"thigh_{s}", bevel=0.009, rot=F)
+        b.rbox(side + n * 0.023 - d * 0.046, (0.09, 0.034, 0.012), O("charcoal"), f"thigh_{s}", bevel=0.005, rot=F)
         b.ball(side + n * 0.03 - d * 0.04, (0.006, 0.006, 0.004), "steel", f"thigh_{s}", "metal", rings=3, segs=6)
         # knee patch: a pad over the front of the knee
         c, d, xx, zz, rx, rz = b.limb_sec(s, "shin", -0.02)
         F = np.column_stack([np.cross(-d, zz), -d, zz])
-        b.rbox(c + zz * (rz + 0.006), (0.07, 0.085, 0.016), "denim", f"shin_{s}", bevel=0.007, rot=F)
+        b.rbox(c + zz * (rz + 0.006), (0.07, 0.085, 0.016), O("denim"), f"shin_{s}", bevel=0.007, rot=F)
     # satchel on the right hip, strap across the body from the left shoulder
     torso_strap(b, 0.115, 1.46, -0.16, 1.07, 0.036, "brown", inflate=0.013, n=4)
     c = v3(-0.175, 0.95, -0.075)

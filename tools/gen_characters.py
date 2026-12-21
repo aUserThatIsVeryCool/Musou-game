@@ -604,6 +604,23 @@ HAIR_SHADES = {"hair": ("hair_hi", "hair_lo"), "hair_red": ("hair_red_hi", "hair
                "hair_grey": ("hair_grey_hi", "hair_grey_lo")}
 # cloth rubbed pale where it wears through (the knees of work trousers)
 WORN = {"denim": "denim_worn", "khaki": "khaki_worn", "leather": "leather_worn", "brown": "leather_worn"}
+FOLD["greatcoat"] = "greatcoat_fold"
+FOLD["breeches"] = "breeches_fold"
+# the fighters' outfit colours (glb.OUTFITS) fold, seam and wear like the colours they start as
+for _fid in glb.OUTFITS:
+    _oc = glb.outfit_colors(_fid)
+    for _src, _new in _oc.items():
+        if _src in FOLD:
+            FOLD[_new] = _oc.get(FOLD[_src], FOLD[_src])
+        if _src in WORN:
+            WORN[_new] = _oc.get(WORN[_src], WORN[_src])
+
+
+def outfit(fid):
+    """Colour lookup for a fighter's garments: outfit("mara")("olive") -> "mara_main" (any colour that is
+    not one of the fighter's outfit colours is returned as it is)."""
+    oc = glb.outfit_colors(fid)
+    return lambda c: oc.get(c, c)
 
 
 def skirt_ring(sx, cx, y, rx, rzf, rzb, segs):
@@ -2673,39 +2690,40 @@ def build_hero():
     sk = make_skeleton(extra=[("scarf_1", "chest", (0.05, 1.47, -0.13)),
                               ("scarf_2", "scarf_1", (0.06, 1.18, -0.17))])
     b = Body(sk, hi=True)
+    O = outfit("mara")  # her garments' colours are outfit slots (glb.OUTFITS)
     b.bulk = 0.85  # athletic: strong arms and legs, not heavy ones
-    b.torso("olive", "olive", "brown", width=0.95, bust=True)
-    b.limbs("olive", "olive", "leather", "brown", "brown", "black", arm_r=0.96, leg_r=0.98, tread_r=0.95,
-            boot_top=0.36, worn=True, boot="laced", laces="brown_dark", cuff="olive_dark")
+    b.torso(O("olive"), O("olive"), O("brown"), width=0.95, bust=True)
+    b.limbs(O("olive"), O("olive"), "leather", O("brown"), O("brown"), "black", arm_r=0.96, leg_r=0.98, tread_r=0.95,
+            boot_top=0.36, worn=True, boot="laced", laces="brown_dark", cuff=O("olive_dark"))
     # field jacket: a hem that flares over the hips, zip, chest pockets, a turned-up collar, belt
     b.loft([b.ts.ring(y, b.res("torso"), d) for y, d in ((0.918, 0.03), (0.932, 0.036), (0.96, 0.03), (1.0, 0.02),
-                                                         (1.07, 0.01))], "olive", "hips", cap0=True)
+                                                         (1.07, 0.01))], O("olive"), "hips", cap0=True)
     b.loft([b.ts.ring(y, b.res("torso"), d) for y, d in ((0.912, 0.028), (0.916, 0.04), (0.94, 0.042),
-                                                         (0.944, 0.03))], "olive_dark", "hips")
-    b.applique([(-0.008, 1.07), (0.008, 1.07), (0.008, 1.25), (-0.008, 1.25)], "olive_dark", "spine", thick=0.005)
-    b.applique([(-0.008, 1.22), (0.008, 1.22), (0.008, 1.47), (-0.008, 1.47)], "olive_dark", "chest", thick=0.005)
+                                                         (0.944, 0.03))], O("olive_dark"), "hips")
+    b.applique([(-0.008, 1.07), (0.008, 1.07), (0.008, 1.25), (-0.008, 1.25)], O("olive_dark"), "spine", thick=0.005)
+    b.applique([(-0.008, 1.22), (0.008, 1.22), (0.008, 1.47), (-0.008, 1.47)], O("olive_dark"), "chest", thick=0.005)
     for sx in (1, -1):
-        b.pocket(sx * 0.086, 1.385, 0.074, 0.084, "olive", "olive_dark", "chest", inflate=0.016, button=None)
-    stand_collar(b, "olive_dark", r=0.07, h=0.06)
+        b.pocket(sx * 0.086, 1.385, 0.074, 0.084, O("olive"), O("olive_dark"), "chest", inflate=0.016, button=None)
+    stand_collar(b, O("olive_dark"), r=0.07, h=0.06)
     b.band(1.0, 1.05, 0.018, "leather", "spine")
     for y0, y1 in ((0.976, 1.0), (1.05, 1.072)):  # the jacket bunching above and below the belt
         b.loft([b.ts.ring(y, b.res("torso"), d) for y, d in ((y0, 0.0), ((y0 + y1) / 2, 0.012), (y1, 0.0))],
-               "olive", "spine", subdiv=0)
+               O("olive"), "spine", subdiv=0)
     buckle(b, 1.026, "gold", "spine", 0.022, w=0.048, h=0.04)
     for sx in (1, -1):
         pouch(b, sx * 0.118, 1.0, "leather", "spine", 0.022, w=0.058, h=0.062, d=0.04, flap="brown_dark")
-    armband(b, "red", arm_r=0.96)
+    armband(b, O("red"), arm_r=0.96)
     # scarf: a fat wrap round the neck, a knot at the back and two long, wide tails on the scarf bones
     b.neck_loft([(1.498, 0.0, -0.01), (1.51, 0.0, 0.008), (1.522, 0.35, 0.03), (1.544, 0.75, 0.036),
-                 (1.566, 1.0, 0.026), (1.582, 1.0, 0.008), (1.576, 1.0, -0.01)], 0.068, "red",
+                 (1.566, 1.0, 0.026), (1.582, 1.0, 0.008), (1.576, 1.0, -0.01)], 0.068, O("red"),
                 ("chest", "neck", 1.535))
-    b.ball((0.046, 1.47, -0.104), (0.044, 0.04, 0.034), "red", "chest", rings=5, segs=10)  # the knot at the back
-    b.strap([(0.05, 1.475, -0.118), (0.054, 1.33, -0.146), (0.058, 1.19, -0.168)], 0.13, 0.024, "red", "scarf_1",
+    b.ball((0.046, 1.47, -0.104), (0.044, 0.04, 0.034), O("red"), "chest", rings=5, segs=10)  # the knot at the back
+    b.strap([(0.05, 1.475, -0.118), (0.054, 1.33, -0.146), (0.058, 1.19, -0.168)], 0.13, 0.024, O("red"), "scarf_1",
             outs=[(0, 0.1, -1)], widths=[0.08, 0.13, 0.125])
-    b.strap([(0.058, 1.21, -0.17), (0.062, 1.03, -0.184), (0.066, 0.84, -0.196)], 0.12, 0.02, "red_dark",
+    b.strap([(0.058, 1.21, -0.17), (0.062, 1.03, -0.184), (0.066, 0.84, -0.196)], 0.12, 0.02, O("red_dark"),
             "scarf_2", outs=[(0, 0.05, -1)], widths=[0.12, 0.112, 0.1])
     for i in range(4):  # frayed ends
-        b.strap([(0.026 + i * 0.026, 0.855, -0.196), (0.024 + i * 0.028, 0.79, -0.198)], 0.022, 0.012, "red_dark",
+        b.strap([(0.026 + i * 0.026, 0.855, -0.196), (0.024 + i * 0.028, 0.79, -0.198)], 0.022, 0.012, O("red_dark"),
                 "scarf_2", outs=[(0, 0, -1)], widths=[0.024, 0.01])
     # head: freckled young woman, a big mass of red hair in a ponytail, a red headband over it
     b.neck_head("skin", eyes="iris_green", jaw=0.94, female=True, brows="hair_red", lips="lip",
@@ -2730,18 +2748,18 @@ def build_hero():
     b.tube_path(tail, rad, "hair_red", "head", sides=12, tip=True)  # ponytail
     ponytail_strands(b, tail, rad, ("hair_red", "hair_red_hi", "hair_red_lo"))
     b.lathe(v3(0, 1.745, -0.122), normalize(v3(0, -0.55, -0.83)), [(0.05, -0.002), (0.06, 0.004), (0.062, 0.016),
-                                                                  (0.06, 0.028), (0.05, 0.034)], "red", "head",
+                                                                  (0.06, 0.028), (0.05, 0.034)], O("red"), "head",
             sides=12, caps=False)
     # headband: a broad band with rolled edges standing proud of the hair, its knot and tails at the back
     rows = []
     for dy, inf in ((-0.003, 0.03), (0.003, 0.046), (0.034, 0.046), (0.04, 0.03)):
         rows.append([hs.point(2 * math.pi * j / 24, 1.742 + dy + 0.03 * max(0.0, math.sin(2 * math.pi * j / 24)),
                               inf) for j in range(24)])
-    b.loft(rows, "red", "head", subdiv=0)
-    b.ball(v3(0.0, 1.762, -0.15), (0.03, 0.026, 0.02), "red", "head", rings=4, segs=8)
+    b.loft(rows, O("red"), "head", subdiv=0)
+    b.ball(v3(0.0, 1.762, -0.15), (0.03, 0.026, 0.02), O("red"), "head", rings=4, segs=8)
     for sx in (1, -1):
         b.strap([(sx * 0.01, 1.755, -0.155), (sx * 0.036, 1.7, -0.166), (sx * 0.06, 1.63, -0.16)], 0.042, 0.009,
-                "red", "head", outs=[(sx * 0.3, 0, -1)], widths=[0.036, 0.042, 0.032])
+                O("red"), "head", outs=[(sx * 0.3, 0, -1)], widths=[0.036, 0.042, 0.032])
     glaive(b)
     return sk, b.g
 
@@ -4070,11 +4088,12 @@ def build_tomas():
     S = 1.1
     sk = make_skeleton(scale=S)
     b = Body(sk, scale=S, hi=True)
-    b.torso("cream", "cream", "brown_dark", width=1.37, depth=1.3, belly=0.03)  # a smith's barrel chest
-    b.limbs("cream", "skin", "leather", "brown_dark", "brown_dark", "black", arm_r=1.5, leg_r=1.3, tread_r=1.25,
-            boot_top=0.38, worn=True, boot="laced", laces="brown_dark", rolled="cream")
+    O = outfit("tomas")  # his garments' colours are outfit slots (glb.OUTFITS)
+    b.torso(O("cream"), O("cream"), O("brown_dark"), width=1.37, depth=1.3, belly=0.03)  # a smith's barrel chest
+    b.limbs(O("cream"), "skin", "leather", O("brown_dark"), O("brown_dark"), "black", arm_r=1.5, leg_r=1.3,
+            tread_r=1.25, boot_top=0.38, worn=True, boot="laced", laces="brown_dark", rolled=O("cream"))
     ts = b.ts
-    shirt_collar(b, "cream", open_=0.05, r=0.08)
+    shirt_collar(b, O("cream"), open_=0.05, r=0.08)
     # blacksmith's leather apron: bib on the chest, skirt hanging from the waist to the knees
     b.panel([(1.06, -0.155, 0.155), (1.155, -0.155, 0.155), (1.25, -0.152, 0.152)], "leather", "spine", 0.006,
             0.012, nx=4)
@@ -4105,8 +4124,8 @@ def build_tomas():
               out=(1, 0, 0), mat="metal")
     b.ball((0.251, 1.035, 0.03), (0.016, 0.02, 0.022), "steel_dark", "hips", "metal", rings=2, segs=6)
     pouch(b, -0.17, 1.0, "leather", "spine", 0.034, w=0.08, h=0.08, d=0.05, flap="brown_dark")
-    armband(b, "red", arm_r=1.5)
-    neckerchief(b, "red", r=1.26)
+    armband(b, O("red"), arm_r=1.5)
+    neckerchief(b, O("red"), r=1.26)
     # head: bald crown, horseshoe of hair, full beard, goggles up on the brow
     b.neck_head("skin", jaw=1.22, brows="hair", eyes="iris_brown", lips=None, neck_r=1.2, age=1,
                 brow=(-0.0008, 0.0008, 1.4))
