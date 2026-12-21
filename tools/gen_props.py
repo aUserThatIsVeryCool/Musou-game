@@ -8537,4 +8537,7 @@ def build_all(out_dir):
     tribune()
     tree()
     armored_loco()
+    # the machine-gun nest and the training yard (tools/gen_field.py)
+    import gen_field
+    gen_field.build_all()
     print(f"props: {len(META)} written")

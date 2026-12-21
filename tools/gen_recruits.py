@@ -16,9 +16,13 @@ import math
 import numpy as np
 
 import glb
-from gen_characters import (FOLD, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband, blade_sec, breathe_overlay,
-                            buckle, collar, edged, frame, holster, make_skeleton, merge, outfit, place, pouch,
-                            run_overlay, shirt_collar, stand_collar, stubble, sweep_arm, torso_strap, wrap)
+from gen_characters import (DOUBLE_EDGE, FOLD, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband, axis_frame,
+                            bandolier, blade_sec, breathe_overlay, buckle, canteen, chin_strap, collar, collar_tabs,
+                            diamond, edged, frame, gas_mask, holster, make_skeleton, mask_case, merge, outfit, periodic,
+                            place, pouch, run_overlay, sect, shirt_collar, shoulder_boards, soldier_anims,
+                            soldier_helmet, soldier_stance, stand_collar, stubble, sweep_arm, torso_strap, tunic_skirt,
+                            weapon_origin, wrap, y_straps)
+from gen_field import MG_GRIP_X, MG_GRIP_Y, MG_GRIP_Z, MG_GUNNER
 from gen_roster import HIDE, fix_getup2, sweep_l
 from glb import Anim, normalize, rot_x, rot_y, rot_z, v3
 
@@ -726,4 +730,325 @@ def ivo_anims():
         a.base["root"] = tuple(x * IS for x in a.base.get("root", (0, 0, 0)))
         a.keys = [(t, {k: (tuple(x * IS for x in v) if k == "root" else v) for k, v in p.items()}, e)
                   for t, p, e in a.keys]
+    return A
+
+
+# ---------------------------------------------------------------------------
+# Directorate troops: the grenadier and the machine gunner
+# ---------------------------------------------------------------------------
+
+def trooper(b: Body, stripe="red_dark"):
+    """The line soldier's uniform (as tools/gen_characters.py build_soldier, without the pack and the
+    rifle): field tunic, belt, gas-masked head under the steel helmet."""
+    b.torso("uniform", "uniform", "uniform_dark")
+    b.limbs("uniform", "uniform", "black", "uniform_dark", "uniform_dark", "black", boot_top=0.42)
+    tunic_skirt(b, "uniform")
+    stand_collar(b, "uniform_dark")
+    shoulder_boards(b, "uniform_dark", pip="steel")
+    for sx in (1, -1):
+        b.pocket(sx * 0.082, 1.37, 0.07, 0.075, "uniform", "uniform", "chest", inflate=0.0, button="steel")
+    for y, j in ((1.13, "spine"), (1.22, "spine"), (1.31, "chest")):
+        b.button(0, y, "steel", j, 0.007)
+    b.band(1.0, 1.055, 0.012, "black", "spine")
+    buckle(b, 1.028, "steel", "spine", 0.016)
+    collar_tabs(b, "uniform_dark", pip="steel", stripe=stripe)
+    b.applique([(-0.006, 1.07), (0.006, 1.07), (0.006, 1.47), (-0.006, 1.47)], "uniform_fold", "chest",
+               inflate=0.0, thick=0.003)  # placket
+    armband(b, "red", "white")
+    b.neck_head("rubber", face=False, ears=False, segs=10, top=1.772, neck_r=1.12)
+    gas_mask(b)
+    soldier_helmet(b)
+    chin_strap(b, 1.735, "black", r=0.128)
+
+
+def stick_grenade(b: Body, base, axis, joint, side=None):
+    """Stick grenade: a wooden handle with a steel end cap (the pull cord inside), the painted steel
+    head with a stencilled band and its screw collar at the far end."""
+    ax = normalize(v3(axis))
+    o = v3(base)
+    b.lathe(o, ax, [(0.0, 0.0), (0.014, 0.0), (0.016, 0.004), (0.016, 0.024), (0.0, 0.026)], "steel", joint, "metal",
+            sides=8, caps=False)  # end cap
+    b.lathe(o + ax * 0.024, ax, [(0.0135, 0.0), (0.0135, 0.19), (0.016, 0.2)], "wood", joint, sides=8, caps=False)
+    b.lathe(o + ax * 0.2, ax, [(0.0, 0.0), (0.02, 0.0), (0.02, 0.012), (0.034, 0.016), (0.036, 0.024),
+                               (0.036, 0.1), (0.032, 0.11), (0.0, 0.112)], "dark_green", joint, "metal", sides=10,
+            caps=False, crease=40)
+    b.lathe(o + ax * 0.25, ax, [(0.0368, 0.0), (0.0368, 0.018)], "white", joint, "metal", sides=10, caps=False)
+
+
+def carbine_on_back(b: Body, joint="chest"):
+    """Short cavalry carbine slung across the back, muzzle up over the right shoulder, butt at the left
+    hip: stock, wrist and fore-end in wood, the receiver with its bolt handle, barrel bands, sights."""
+    p0, R0 = b.on(0.13, 0.9, -1, 0.0)
+    p1, R1 = b.on(-0.1, 1.38, -1, 0.0)
+    n = normalize(R0[:, 2] + R1[:, 2])
+    p0, p1 = p0 + R0[:, 2] * 0.034, p1 + R1[:, 2] * 0.05
+    f = normalize(p1 - p0)
+    u = normalize(np.cross(n, f))
+    n = np.cross(f, u)
+    F = np.column_stack([n, u, f])
+    G = lambda t, h=0.0, s_=0.0: p0 + f * t + u * h + n * s_
+    b.rbox(G(0.11, -0.01), (0.04, 0.105, 0.24), "wood", joint, bevel=0.014, rot=F)  # butt
+    b.rbox(G(-0.006, -0.01), (0.042, 0.11, 0.014), "gunmetal", joint, "metal", bevel=0.004, rot=F)  # butt plate
+    b.rbox(G(0.27, 0.012), (0.034, 0.052, 0.14), "wood", joint, bevel=0.012, rot=F)  # wrist
+    b.rbox(G(0.53, 0.016), (0.036, 0.046, 0.4), "wood", joint, bevel=0.012, rot=F)  # fore-end
+    b.lathe(G(0.3, 0.04), f, [(0.0, 0.0), (0.014, 0.0), (0.015, 0.006), (0.015, 0.15), (0.0, 0.152)], "gunmetal",
+            joint, "metal", sides=8, caps=False)  # receiver
+    b.ball(G(0.36, 0.034, 0.03), 0.011, "steel", joint, "metal", rings=3, segs=6)  # bolt knob
+    b.seg(G(0.36, 0.04, 0.006), G(0.36, 0.034, 0.028), 0.006, 0.006, "steel", joint, out=tuple(u), mat="metal")
+    b.lathe(G(0.45, 0.04), f, [(0.0, 0.0), (0.0105, 0.0), (0.009, 0.5), (0.0, 0.502)], "gunmetal", joint, "metal",
+            sides=8, caps=False)  # barrel
+    for t in (0.5, 0.7):
+        b.lathe(G(t, 0.022), f, [(0.03, -0.008), (0.031, 0.0), (0.03, 0.008)], "steel", joint, "metal", sides=8,
+                caps=False)
+    b.rbox(G(0.93, 0.056), (0.004, 0.014, 0.01), "steel", joint, "metal", bevel=0.001, rot=F)  # front sight
+    b.strap([G(0.25, -0.03), G(0.27, -0.06), G(0.31, -0.045), G(0.31, -0.02)], 0.008, 0.004, "gunmetal", joint,
+            outs=[tuple(n)] * 3, mat="metal")  # trigger guard
+
+
+def spade(b: Body):
+    """Short entrenching spade: an ash handle with a knob, the steel socket riveted round it and a
+    square blade with sharpened sides (it fights edge-on, like a sabre: the edge at -Y)."""
+    o = weapon_origin(b)
+    W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
+    Z = (0, 0, 1)
+    b.lathe(W(-0.14), Z, [(0.0, 0.0), (0.02, 0.004), (0.026, 0.018), (0.022, 0.034), (0.016, 0.04)], "wood_dark",
+            "weapon", sides=8, caps=False)  # knob
+    b.lathe(W(-0.1), Z, [(0.016, 0.0), (0.018, 0.1), (0.0175, 0.36), (0.02, 0.4)], "wood", "weapon", sides=8,
+            caps=False)
+    b.lathe(W(0.27), Z, [(0.0, 0.0), (0.019, 0.0), (0.021, 0.02), (0.022, 0.1), (0.016, 0.12)], "steel_dark",
+            "weapon", "metal", sides=8, caps=False)  # socket
+    for y in (-0.022, 0.022):
+        b.ball(W(0.32, 0.0, y), (0.006, 0.004, 0.006), "steel", "weapon", "metal", rings=2, segs=5)
+    X, Y = (1, 0, 0), (0, 1, 0)
+    rings = [place(o, z, sect(t, w, 6.0, 12), u=X, v=Y) for z, w, t in ((0.37, 0.11, 0.012), (0.4, 0.15, 0.009),
+                                                                        (0.56, 0.15, 0.008), (0.6, 0.12, 0.007))]
+    rings.append([W(0.625)] * len(rings[0]))
+    b.loft(rings, "steel", "weapon", "metal", smooth=False, cap0=True)
+    for sy in (-1, 1):  # bright ground edges down the sides
+        b.seg(W(0.41, 0.0, sy * 0.073), W(0.56, 0.0, sy * 0.073), 0.006, 0.0094, "steel_edge", "weapon",
+              out=(0, sy, 0), mat="metal")
+
+
+def trench_knife(b: Body):
+    """Trench knife with a knuckle-duster guard: a ribbed wooden grip, a steel bow with studs over the
+    fingers (at -Y, the knuckles) and a short double-edged blade."""
+    o = weapon_origin(b)
+    W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
+    Z = (0, 0, 1)
+    b.lathe(W(-0.075), Z, [(0.0, 0.0), (0.016, 0.002), (0.019, 0.014), (0.019, 0.13), (0.016, 0.14)], "wood_dark",
+            "weapon", sides=8, caps=False)
+    for z in (-0.04, 0.0, 0.04):
+        collar(b, o, z, 0.0195, 0.005, "brown_dark")
+    b.lathe(W(-0.09), Z, [(0.0, 0.0), (0.016, 0.004), (0.02, 0.016), (0.0, 0.02)], "steel_dark", "weapon", "metal",
+            sides=8, caps=False)  # pommel
+    b.rbox(W(0.07, 0.0, -0.012), (0.022, 0.07, 0.012), "steel_dark", "weapon", "metal", bevel=0.004)  # cross guard
+    pts = [W(0.07, 0, -0.044), W(0.04, 0, -0.062), W(-0.02, 0, -0.066), W(-0.07, 0, -0.054), W(-0.085, 0, -0.016)]
+    b.strap(pts, 0.024, 0.006, "steel_dark", "weapon", outs=[(0, -1, 0.3), (0, -1, 0), (0, -1, -0.2), (0, -0.6, -1)],
+            mat="metal")
+    for z in (0.03, -0.01, -0.05):  # studs on the bow
+        b.cone(W(z, 0, -0.064), W(z, 0, -0.082), 0.007, "steel", "weapon", "metal", sides=4)
+    rings = [place(o, z, diamond(w, th), u=(0, 1, 0), v=(1, 0, 0)) for z, w, th in ((0.078, 0.03, 0.008),
+                                                                                   (0.22, 0.026, 0.007))]
+    rings.append([W(0.29)] * len(rings[0]))
+    b.loft(rings, "steel", "weapon", "metal", smooth=False, cap0=True, colors=edged("steel", DOUBLE_EDGE))
+
+
+def build_grenadier():
+    hand_pt = (0.245, 0.87, 0.0)
+    sk = make_skeleton(extra=[("grenade", "hand_L", hand_pt)])
+    b = Body(sk)
+    trooper(b, stripe="yellow")
+    # canvas bandolier of grenade pouches over the left shoulder, the carbine's sling over the right
+    torso_strap(b, 0.118, 1.46, -0.13, 1.06, 0.056, "army", inflate=0.02, thick=0.007, n=5)
+    for i, t in enumerate((0.3, 0.52, 0.74)):
+        x, y = 0.118 + (-0.13 - 0.118) * t, 1.46 + (1.06 - 1.46) * t
+        p, R = b.on(x, y, 1, 0.03)
+        j = "chest" if y > 1.22 else "spine"
+        Rl = R @ rot_z(-0.55)
+        b.rbox(p + R[:, 2] * 0.018, (0.07, 0.08, 0.042), "army", j, bevel=0.012, rot=Rl)
+        b.rbox(p + R[:, 2] * 0.03 + Rl @ v3(0, 0.026, 0.004), (0.074, 0.036, 0.034), "army_fold", j, bevel=0.008,
+               rot=Rl)  # flap
+        b.ball(p + R[:, 2] * 0.047 + Rl @ v3(0, 0.014, 0), (0.007, 0.007, 0.004), "steel", j, "metal", rings=2, segs=6)
+    torso_strap(b, -0.112, 1.46, 0.13, 1.06, 0.028, "leather", inflate=0.012, thick=0.005, n=4)
+    carbine_on_back(b)
+    # stick grenades tucked behind the belt on the right, heads up
+    for x, tilt in ((-0.07, 0.1), (-0.13, 0.2)):
+        p, R = b.on(x, 1.0, 1, 0.026)
+        ax = normalize(v3(-tilt * 0.6, 1, 0.12))
+        stick_grenade(b, p - ax * 0.12, ax, "spine")
+    # the grenade bag on the left hip: a canvas haversack, the handles of more grenades out of its mouth
+    c = v3(0.175, 0.9, -0.035)
+    F = frame(normalize(v3(0.9, 0, 0.25)), (0, 1, 0))
+    b.rbox(c, (0.17, 0.18, 0.09), "army", "hips", bevel=0.03, rot=F, taper=(1.0, 0.9))
+    b.rbox(c + F @ v3(0, 0.07, 0.028), (0.175, 0.07, 0.05), "army_fold", "hips", bevel=0.014, rot=F)
+    for dx, lean in ((-0.045, -0.15), (0.0, 0.05), (0.045, 0.2)):
+        ax = F @ normalize(v3(lean, 1, -0.2))
+        base = c + F @ v3(dx, 0.02, -0.012)
+        b.lathe(base, ax, [(0.0135, 0.0), (0.0135, 0.15), (0.016, 0.152)], "wood", "hips", sides=8, caps=False)
+        b.lathe(base + ax * 0.15, ax, [(0.0, 0.0), (0.014, 0.0), (0.016, 0.004), (0.016, 0.022), (0.0, 0.024)],
+                "steel", "hips", "metal", sides=8, caps=False)
+    b.strap([b.on(0.15, 1.02, 1, 0.014)[0], c + F @ v3(-0.06, 0.09, 0.0)], 0.02, 0.005, "leather", "hips",
+            outs=[(1, 0, 0.3)])
+    mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
+    canteen(b, (0.04, 0.9, -0.15), "hips", cover="army")
+    # grenadier's badge on the left sleeve: a brass grenade with its flame
+    c, d, x, z, rx, rz = b.limb_sec("L", "upperarm", 0.22)
+    out = x
+    b.ball(c + out * (rx + 0.004), (0.012, 0.012, 0.006), "gold", "upperarm_L", "metal", rings=3, segs=8)
+    b.cone(c + out * (rx + 0.004) + v3(0, 0.01, 0), c + out * (rx + 0.004) + v3(0, 0.032, 0), 0.007, "gold",
+           "upperarm_L", "metal", sides=4)
+    spade(b)
+    # the grenade in the left fist (shown only while it is thrown): handle through the fist, head forward
+    o = b.P("grenade") / b.s
+    stick_grenade(b, o - v3(0, 0, 0.05), (0, 0, 1), "grenade")
+    return sk, b.g
+
+
+def build_mg_gunner():
+    sk = make_skeleton()
+    b = Body(sk)
+    trooper(b)
+    # a belt of machine-gun rounds over the left shoulder, a gunner's tool pouch, leather knee pads
+    bandolier(b, 0.118, 1.46, -0.13, 1.05, color="army", loops="brass_shell", tips="bronze", n=14, width=0.05,
+              t0=0.06, t1=0.94)
+    y_straps(b, "black", back=True)
+    pouch(b, -0.11, 1.0, "leather", "spine", 0.016, w=0.08, h=0.07, d=0.04)
+    holster(b, 0.15, "black", "spine")
+    mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
+    canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
+    for s in ("L", "R"):
+        c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.03)
+        b.ball(c + z * (rz + 0.012), (0.06, 0.072, 0.034), "leather", "shin_" + s, rings=4, segs=10)
+        b.limb_band(s, "shin", 0.12, 0.16, "black", gap=0.003, lip=0.002)
+    # small pack: the tool roll and the spare-barrel case
+    p, R = b.on(0, 1.3, -1, 0.0)
+    b.rbox(p + R @ v3(0, 0, 0.06), (0.26, 0.22, 0.1), "army", "chest", bevel=0.035, rot=R, taper=(0.95, 0.9))
+    b.rbox(p + R @ v3(0, 0.06, 0.112), (0.25, 0.1, 0.02), "army_fold", "chest", bevel=0.01, rot=R)
+    case = p + R @ v3(0.0, -0.1, 0.1)
+    b.lathe(case + R @ v3(-0.15, 0, 0), R @ v3(1, 0, 0), [(0.0, 0.0), (0.034, 0.002), (0.036, 0.02), (0.036, 0.28),
+                                                          (0.032, 0.3), (0.0, 0.302)], "leather", "chest", sides=10,
+            caps=False)
+    for dx in (-0.08, 0.08):  # its straps
+        b.lathe(case + R @ v3(dx, 0, 0), R @ v3(1, 0, 0), [(0.037, -0.01), (0.039, -0.008), (0.039, 0.008),
+                                                         (0.037, 0.01)], "black", "chest", sides=10, caps=False)
+    trench_knife(b)
+    return sk, b.g
+
+
+# --- animations ------------------------------------------------------------
+
+def grenadier_anims():
+    """The line soldier's set with the spade (saber style) and the overhand grenade throw with the left
+    hand: drawn from the bag, a long wind-up to telegraph it, released at 1.0 s."""
+    A = soldier_anims("saber")
+    hide, show = {"scale:grenade": (HIDE, 0, 0)}, {"scale:grenade": (1, 0, 0)}
+    for a in A:
+        a.base.update(hide)
+    S = merge(soldier_stance("saber"), hide)
+    legs = {"thigh_R": (-22, -4, -6), "shin_R": (24, 0, 0), "foot_R": (-4, 0, 0),
+            "thigh_L": (14, 8, 8), "shin_L": (18, 0, 0), "foot_L": (-26, 6, 0)}
+    a = Anim("throw", 1.4, S)
+    a.key(0.2, {"upperarm_L": (16, -6, 26), "forearm_L": (-36, 0, 0), "hips": (0, 12, 0), "spine": (12, 6, 0),
+                "head": (14, 22, 0), "root": (0, -0.06, 0)}, "out")  # hand into the grenade bag
+    a.key(0.24, show, "lin")
+    a.key(0.46, merge(legs, {"upperarm_L": (-50, -30, 16), "forearm_L": (-118, 0, 0), "hips": (0, 6, 0),
+                             "spine": (4, 0, 0), "head": (0, 0, 0), "upperarm_R": (-50, 30, -14),
+                             "forearm_R": (-90, 0, 0), "root": (0, -0.04, 0)}), "smooth")  # pulls the cord
+    windup = merge(legs, {"upperarm_L": (-150, 30, 40), "forearm_L": (-112, 0, 0), "hips": (0, 36, 0),
+                          "spine": (-8, 12, 0), "chest": (-8, 10, 0), "neck": (0, -10, 0), "head": (-6, -28, 0),
+                          "upperarm_R": (-72, -24, -10), "forearm_R": (-24, 0, 0), "weapon@aim": (10, 20, 0),
+                          "root": (0, -0.08, -0.08), "thigh_L": (8, 8, 8), "shin_L": (26, 0, 0)})
+    a.key(0.78, windup, "out")
+    a.key(0.9, merge(windup, {"upperarm_L": (-156, 34, 42), "hips": (0, 40, 0), "spine": (-12, 12, 0),
+                              "root": (0, -0.09, -0.1)}), "smooth")
+    a.key(1.0, merge(legs, {"upperarm_L": (-116, -12, 14), "forearm_L": (-12, 0, 0), "hips": (0, -26, 0),
+                            "spine": (18, -12, 0), "chest": (6, -8, 0), "neck": (0, 10, 0), "head": (-10, 20, 0),
+                            "upperarm_R": (10, 0, -22), "forearm_R": (-40, 0, 0), "weapon@aim": (8, -40, 0),
+                            "thigh_R": (-36, -4, -6), "shin_R": (34, 0, 0), "thigh_L": (24, 8, 8),
+                            "shin_L": (12, 0, 0), "root": (0, -0.12, 0.12)}), "snap")
+    a.key(1.005, hide, "lin")
+    a.key(1.14, {"upperarm_L": (-54, -24, 10), "forearm_L": (-22, 0, 0), "hips": (0, -18, 0), "spine": (14, -8, 0),
+                 "root": (0, -0.1, 0.1)}, "out")
+    a.key(1.4, S, "smooth")
+    a.hit(1.0)
+    A.append(a)
+    return A
+
+
+# the kneeling gunner at the gun's grips (gun space: MG_GUNNER is his origin; solved so that the centres
+# of his fists sit on the grips, MG_GRIP_*, grip axis up)
+GUN_BODY = {"root": (0, -0.45, 0), "hips": (14, 0, 0), "spine": (6, 0, 0), "chest": (4, 0, 0), "neck": (-10, 0, 0),
+            "head": (-14, 0, 0),
+            "thigh_L": (-14, 0, 4), "shin_L": (104, 0, 0), "foot_L": (40, 0, 0),
+            "thigh_R": (-14, 0, -4), "shin_R": (104, 0, 0), "foot_R": (40, 0, 0)}
+
+
+def gun_arms():
+    """Arm angles that put the fists' centres on the gun's grips with the grips upright (numerically
+    solved on the standard skeleton, a few hundredths of a degree is plenty)."""
+    from gen_roster import pose_frames
+    sk = make_skeleton()
+    out = {}
+    for s, sx in (("L", 1), ("R", -1)):
+        tgt = v3(sx * MG_GRIP_X, MG_GRIP_Y, MG_GRIP_Z - MG_GUNNER[2])
+
+        def err(x):
+            pose = merge(GUN_BODY, {f"upperarm_{s}": (x[0], x[1], x[2]), f"forearm_{s}": (x[3], 0, 0),
+                                    f"hand_{s}": (x[4], 0, 0)})
+            G, P = pose_frames(sk, pose)
+            h = "hand_" + s
+            p = P[h] + G[h] @ v3(0, -0.06, 0)
+            ax = G[h] @ v3(0, 0, 1)
+            return float(400 * np.sum((p - tgt) ** 2) + 2 * (1 - ax[1]) + 1e-5 * (x[1] ** 2 + x[4] ** 2))
+        x = np.array([-30.0, -sx * 36.0, sx * 16.0, -56.0, -22.0])
+        step = 8.0
+        best = err(x)
+        while step > 0.02:  # coordinate descent
+            moved = False
+            for i in range(5):
+                for d in (step, -step):
+                    y = x.copy()
+                    y[i] += d
+                    e = err(y)
+                    if e < best:
+                        x, best, moved = y, e, True
+            if not moved:
+                step /= 2
+        out.update({f"upperarm_{s}": tuple(round(float(v), 2) for v in x[:3]),
+                    f"forearm_{s}": (round(float(x[3]), 2), 0, 0), f"hand_{s}": (round(float(x[4]), 2), 0, 0)})
+    return out
+
+
+def mg_gunner_anims():
+    """The line soldier's set with the trench knife (saber style) plus the two loops at the gun: gun_idle
+    (kneeling, hands on the grips, eyes down the sights) and gun_fire (0.4 s: four recoil kicks shaking
+    him, the knife put away for both)."""
+    A = soldier_anims("saber")
+    G = merge(GUN_BODY, gun_arms(), {"scale:weapon": (HIDE, 0, 0)})
+    a = Anim("gun_idle", 2.0, G, loop=True)
+    a.springs = True
+    wb = periodic(2.0, 1)
+    a.overlay(lambda bone, t: (1.2 * math.sin(wb * t), 0, 0) if bone == "chest" else
+              ((-1.0 * math.sin(wb * t), 0, 0) if bone in ("upperarm_L", "upperarm_R") else
+               ((0, 3 * math.sin(wb * t * 0.5 + 0.4), 0) if bone == "head" else None)))
+    A.append(a)
+    a = Anim("gun_fire", 0.4, G, loop=True)
+    a.chain = None
+    k4 = periodic(0.4, 4)
+
+    def kick(bone, t):
+        r = max(0.0, math.sin(k4 * t)) ** 2  # a sharp shove back each shot, eased out
+        if bone == "root":
+            return (0.0, -0.005 * r, -0.016 * r)
+        if bone == "chest":
+            return (-3.0 * r, 0.8 * math.sin(k4 * t * 0.5), 0)
+        if bone in ("upperarm_L", "upperarm_R"):
+            return (3.0 * r, 0, 0)
+        if bone in ("forearm_L", "forearm_R"):
+            return (-4.0 * r, 0, 0)
+        if bone == "head":
+            return (-1.6 * r, 1.2 * math.sin(k4 * t * 0.5 + 1), 0.8 * math.sin(k4 * t * 0.75))
+        return None
+    a.overlay(kick)
+    A.append(a)
     return A

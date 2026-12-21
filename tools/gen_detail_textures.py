@@ -416,7 +416,7 @@ RULES = [  # (substring, matt class, metal class)
     ("brick", "brick", "brick"), ("plaster", "plaster", "plaster"), ("stucco", "plaster", "plaster"),
     ("render", "plaster", "plaster"), ("roof", "tiles", "tiles"), ("tile", "tiles", "tiles"),
     ("slate", "tiles", "tiles"), ("asbestos", "corrugated", "corrugated"), ("wood", "wood", "wood"),
-    ("plank", "wood", "wood"), ("timber", "wood", "wood"), ("concrete", "concrete", "concrete"),
+    ("plank", "wood", "wood"), ("timber", "wood", "wood"), ("straw", "wood", "wood"), ("concrete", "concrete", "concrete"),
     ("granite", "stone", "stone"), ("stone", "stone", "stone"), ("marble", "stone", "stone"),
     ("rust", "rust", "rust"), ("iron", "rust", "rust"), ("tar", "tar", "tar"), ("bitumen", "tar", "tar"),
     ("canvas", "cloth", "metal"), ("sand", "cloth", "cloth"), ("khaki", "cloth", "metal"),
@@ -427,6 +427,7 @@ RULES = [  # (substring, matt class, metal class)
 
 
 def palette_class(name):
+    name = glb.OUTFIT_SRC.get(name, name)  # a fighter's outfit slot is still its garment's cloth
     if name in EXPLICIT:
         return EXPLICIT[name]
     for key, a, b in RULES:
