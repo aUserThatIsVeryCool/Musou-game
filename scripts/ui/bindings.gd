@@ -89,7 +89,9 @@ static func event_label(e: InputEvent) -> String:
 	if e is InputEventKey:
 		var k := e as InputEventKey
 		var code := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
-		var shown := DisplayServer.keyboard_get_keycode_from_physical(code) if k.physical_keycode != KEY_NONE else code
+		var shown := code   # the key's name on this keyboard layout (the headless server has no layout)
+		if k.physical_keycode != KEY_NONE and DisplayServer.get_name() != "headless":
+			shown = DisplayServer.keyboard_get_keycode_from_physical(code)
 		var s := OS.get_keycode_string(shown)
 		return ({"Escape": "ESC", "Control": "CTRL", "Space": "SPACE", "Shift": "SHIFT", "Enter": "ENTER",
 			"Backspace": "BKSP", "Up": "UP", "Down": "DOWN", "Left": "LEFT", "Right": "RIGHT"} as Dictionary).get(s, s.to_upper())

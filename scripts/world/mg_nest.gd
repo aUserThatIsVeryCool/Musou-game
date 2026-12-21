@@ -15,9 +15,9 @@ const PAUSE := 1.2
 const RATE := 0.085            # seconds between rounds
 const SPREAD := 0.045          # radians
 ## Where the parts sit in the nest (facing +Z); the gun's muzzle relative to its pivot.
-const GUN_AT := Vector3(0, 0, 0.55)
-const SEAT := Vector3(0, 0, -0.45)
-const MUZZLE := Vector3(0, 1.02, 1.25)
+const GUN_AT := Vector3(0, 0, 0.42)     # the gun's traverse pivot in the nest (mg_nest.glb)
+const SEAT := Vector3(0, 0, -0.85)      # the gunner, behind the gun's pivot, turning with it (mg_gun.glb)
+const MUZZLE := Vector3(0, 0.64, 0.86)  # in gun space
 
 static var nests: Array = []   # the nests on the field (for the HUD, the trailer and tests)
 
@@ -120,8 +120,11 @@ func _stand_in_gun() -> Node3D:
 	return root
 
 
+## Where the gunner kneels: behind the gun, so he swings round with it.
 func seat_pos() -> Vector3:
-	return global_transform * SEAT if is_inside_tree() else position + Basis(Vector3.UP, rotation.y) * SEAT
+	if is_inside_tree() and _pivot:
+		return _pivot.global_transform * SEAT
+	return position + Basis(Vector3.UP, rotation.y) * (GUN_AT + SEAT)
 
 
 func facing() -> Vector3:

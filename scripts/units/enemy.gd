@@ -854,7 +854,10 @@ func _throw_grenade() -> void:
 		return
 	var at := target.global_position + target.velocity * 0.7
 	at += Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)) / clampf(Game.difficulty, 0.7, 1.4)
-	var g := Thrown.launch(self, "grenade", global_position + Vector3(0, 1.9, 0) + forward() * 0.4, at)
+	var from := global_position + Vector3(0, 1.9, 0) + forward() * 0.4
+	if skeleton and skeleton.find_bone("grenade") >= 0:   # the grenadier's left fist at the release
+		from = (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("grenade"))).origin
+	var g := Thrown.launch(self, "grenade", from, at)
 	if g:
 		g.power = damage * Game.morale_mult(team)
 

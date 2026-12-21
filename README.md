@@ -3,7 +3,7 @@
 A Musou-style ("one against a thousand") action game for **Godot 4.8**.
 
 The city of Kaldor has lived for fourteen years under **the Directorate**, a fictional fascist regime with
-curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising as one of three
+curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising as one of four
 fighters through a four-stage campaign: free the ironworks, break open Blackwater Prison, seize Radio Kaldor
 and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 
@@ -12,6 +12,7 @@ and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 | **Mara Kade, "the Red Banner"** | Glaive | Fast and far-reaching: 6-hit combo, whirling spins, dashing charge attacks |
 | **Tomas Varga, "the Anvil"** | Sledgehammer | Slow but crushing: 5-hit combo, ground pounds, an earthquake leap and the *Forge Breaker*; more health |
 | **Vesna Dray, "the Wildcat"** | Twin machetes | Fastest and most critical: 7-hit combo, an untouchable dash slash, a satchel of dynamite and the *Wildcat Frenzy*; least health |
+| **Ivo Raszek, "the Deserter"** | Cavalry sabre and revolver | An Iron Guard lieutenant who would not fire on the strikers: sabre cuts mixed with revolver shots that pick off soldiers up to 18 m away, the *Six Shooter*, the *Lancer's Charge* and the *Iron Rain* |
 
 All characters, places and organizations are fictional.
 
@@ -135,22 +136,73 @@ A level up happens on the spot, in the middle of the fight: a golden burst, a bi
 health). Levels also **unlock moves**: every fighter starts with a shorter combo and three charge attacks, and
 earns the rest on the way:
 
-| Level | Mara | Tomas | Vesna |
-|---|---|---|---|
-| 1 | 4-hit combo, C1 to C3 | 3-hit combo, C1 to C3 | 5-hit combo, C1 to C3 |
-| 3 | C4 Red Whirlwind | C4 Iron Cyclone | C4 Ghost Dash |
-| 5 | 5-hit combo | 4-hit combo | C5 Blade Spiral |
-| 7 | C5 Crimson Crash+ | C5 Earthshaker | 6-hit combo, C6 Satchel Toss |
-| 9 | 6-hit combo | 5-hit combo | 7-hit combo |
-| 11 | C6 Red Whirlwind+ | | C7 Blade Spiral+ |
-| 14 | 7-hit combo: **Overhead Cleave** (new) | 6-hit combo: **Great Swing** (new) | 8-hit combo: **Cross Flurry** (new) |
-| 20 | **Banner Storm** (new charge) | **Anvil Drop** (new charge) | **Blade Tornado** (new charge) |
+| Level | Mara | Tomas | Vesna | Ivo |
+|---|---|---|---|---|
+| 1 | 4-hit combo, C1 to C3 | 3-hit combo, C1 to C3 | 5-hit combo, C1 to C3 | 4-hit combo, C1 to C3 |
+| 3 | C4 Red Whirlwind | C4 Iron Cyclone | C4 Ghost Dash | C4 Sabre Whirl |
+| 5 | 5-hit combo | 4-hit combo | C5 Blade Spiral | 5-hit combo: **Point Blank** |
+| 7 | C5 Crimson Crash+ | C5 Earthshaker | 6-hit combo, C6 Satchel Toss | C5 Lancer's Charge |
+| 9 | 6-hit combo | 5-hit combo | 7-hit combo | 6-hit combo |
+| 10 | first outfit | first outfit | first outfit | first outfit |
+| 11 | C6 Red Whirlwind+ | | C7 Blade Spiral+ | C6 Execution |
+| 14 | 7-hit combo: **Overhead Cleave** (new) | 6-hit combo: **Great Swing** (new) | 8-hit combo: **Cross Flurry** (new) | 7-hit combo: **Deserter's Verdict** |
+| 20 | **Banner Storm** (new charge), second outfit | **Anvil Drop** (new charge), second outfit | **Blade Tornado** (new charge), second outfit | C7 **Iron Rain**, second outfit |
+| 30 | third outfit | third outfit | third outfit | third outfit |
 
 The HUD shows the level next to the name and a thin gold experience line under the Fury fuse whenever
 experience comes in, and a level-up unrolls a printed banner with the moves it unlocked; the results
 screen lists the experience gained (KOs, rank, first clear), the levels reached, new moves and the next
 unlock; the fighter select shows each fighter's level, bonuses and next unlock. Levels are saved with the
 campaign progress. Saves from before levels existed start with experience for every stage already cleared.
+
+### Ivo Raszek, the fourth fighter
+
+Ivo fights with a cavalry sabre in his right hand and an old service revolver in his left. His sabre combo is
+quick and wide; from the 5-hit combo on, **revolver shots** are part of his strings. A shot picks the best
+target in a cone in front of him (your lock-on target first), turns him towards it and hits at once if
+nothing is in the way, so he can pick off a rifleman or a grenadier 15 to 18 m away; a tracer shows where
+each shot went. His charges: **Rising Cut** (launcher), **Six Shooter** (six shots fanned over the crowd in
+front, each at a different soldier), **Cavalry Sweep** (a wide launching cut), **Sabre Whirl** (a spinning
+flurry and a blast), **Lancer's Charge** (a long dash and thrust through the crowd), **Execution** (a thrust,
+then a shot point-blank that blows the soldier away) and **Iron Rain** (he leaps, fires six shots down into
+the crowd all round and lands with a slash). His Fury, **Deserter's Fury**, mixes sabre waves with shots
+all round. Health and attack sit between Mara and Tomas; his voice is a set of real recordings
+(`male2_*`).
+
+### Outfits
+
+Every fighter has **three alternate outfits**, unlocked at **levels 10, 20 and 30** (the level-up banner and
+the results screen announce them). Choose one in the fighter select with the **Outfit** button, which also
+says how many you have and at which level the next one comes. The outfits recolour the fighter's clothes
+(coat, sleeves, trousers, scarf or armband); the weapons, faces and hair stay the same.
+
+| Fighter | Default | Level 10 | Level 20 | Level 30 |
+|---|---|---|---|---|
+| Mara | Red Banner | Night Raid | Winter Partisan | Banner of Gold |
+| Tomas | The Anvil | Foundry Ash | Rail Yard | Iron Anvil |
+| Vesna | The Wildcat | Street Cat | Green Fields | Wildfire |
+| Ivo | The Deserter | Night Patrol | Winter Coat | Hussar |
+
+The recolour is done on the fly: each fighter's model has a small palette texture, and an outfit repaints
+the cells of three clothing slots (main, second, accent) together with their lighter and darker shades.
+The choice is saved per fighter in `user://settings.cfg`.
+
+### Move list
+
+**Move List** in the pause menu (and in the fighter select) lists every move of the fighter: the combo,
+each charge attack with its input (for example *Attack x4, Charge*), its name, what it does and the level
+that unlocks it. Locked moves are greyed out with their level. The inputs are shown for the device you are
+using and follow your remapped buttons.
+
+### Training yard
+
+**Training Yard** in the main menu opens a small walled drill yard behind the Iron Guard barracks: a row of
+straw dummies with a tally board over each (hits, damage, best combo), a weapon rack and a sparring ring.
+Nothing is at stake: no experience, no deaths, no timer, and the fighter's health refills. **Training
+Options** in the pause menu calls up soldiers to spar with (any kind, one at a time or in squads, up to 16),
+a boss, mounted police or a gunner on the yard's machine-gun nest; switches *fight back* on or off (with it
+off they stand and take the blows), gives an endless Fury gauge, unlocks every move (level 30) to try the
+moves you haven't earned yet, and clears the yard. The pause menu's Move List works here too.
 
 ### Sub-weapons
 
@@ -352,6 +404,22 @@ shield is knocked aside, and charge attacks break through at once), officers (bl
 **snipers on the watchtowers** (a red laser tracks you, dodge when it starts to blink; strike the tower
 to knock them down, or bring the whole tower down), the armored car and Grand Marshal Vorn.
 
+New in the latest round:
+
+- **Grenadiers** stay back behind the line and lob a grenade at you. It bounces, its fuse sputters and a
+  ring on the ground shows where it will burst (about 1.5 seconds): get out of the ring, or knock the
+  grenadier down first. Soldiers caught in the ring are hurt too.
+- **Machine-gun nests** (one on each stage): a gunner behind a sandbag horseshoe sweeps the street in front
+  with long bursts and tracers that cut you down fast and knock you over. Don't walk into the fire: **flank
+  it**. The sandbags cover the front only; the gunner is open from the sides and the back, and the gun can't
+  turn fast enough to follow you round. Kill the gunner and the nest is silent until another soldier runs
+  to the gun.
+- **Mounted police** ride in pairs and threes on the open squares and boulevards. They wheel round at a
+  gallop and cut at you in passing; when they have a clear run they **rear up** (red flash) and charge in a
+  straight line, trampling everyone in the way. Dodge sideways. A horse can't be staggered by ordinary
+  blows, but a launcher, a blast, a knockdown or enough damage **unhorses** the rider: he falls on his back
+  and fights on foot as a riot policeman, while the horse bolts.
+
 **Your rebels fight smart against shields:** they go for unshielded soldiers first, work their way round to a
 shield trooper's open side, and shoulder-charge through a raised shield when they get stuck in front of it.
 
@@ -409,6 +477,12 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 | Photo mode (also in the pause menu) | V | Pause menu |
 | Skip a cut-scene | Enter / Space / Esc / click | A / Start |
 
+**Remapping:** Settings > **Controls** lists every action with a keyboard / mouse slot and a gamepad slot.
+Pick a slot and press the new key, mouse button, gamepad button or trigger (Esc cancels). If another action
+already had that button, the two swap, so no action is left without one. A star marks changed slots, and
+**Reset all** brings back the defaults. Movement on the gamepad stays on the left stick. The prompts, the
+move list and the hints show your own buttons. Saved in `user://settings.cfg` (section `[bindings]`).
+
 **Touch controls (phones and tablets):** they appear automatically on a touchscreen; you can also turn them
 on or off in the settings.
 
@@ -428,7 +502,7 @@ For a phone or tablet build, install Godot's export templates and add an Android
 Attack, Attack, Charge is a launcher (it strikes all round you, but only the soldiers in front of you go
 flying; those behind are just staggered, so turn to face the crowd); four attacks then Charge is a spinning
 whirlwind; and so on (at full
-strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8; see *Fighter levels*). You burn down the Fury fuse by landing hits and taking damage. The Fury attack makes you
+strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8, Ivo C1 to C7; see *Fighter levels*). You burn down the Fury fuse by landing hits and taking damage. The Fury attack makes you
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
 
@@ -444,8 +518,15 @@ Attack right after a block for a **counter**: the fighter's first charge attack,
 blade rings out; wide slams also draw their reach on the ground as a red ring that fills up until the blow
 lands. Officers sometimes put everything into a heavy swing, duelists into their thrust, and the bosses
 into their signature attacks (Brask's bull rush and launching slam, Marr's ambush from the smoke, Kreutz's
-lightning lunges, Vorn's leaping slam); armoured cars flash before they ram. Dodge it: **a dodge through the
-blow at the last moment slows time** ("Evaded!", some Fury) and the next Attack is a counter.
+lightning lunges, Vorn's leaping slam); armoured cars flash before they ram and mounted police before they
+charge. Dodge it: **a dodge through the blow at the last moment slows time** ("Evaded!", some Fury) and the
+next Attack is a counter.
+
+**Colour-blind mode** (Settings): red is hard to tell apart for many players, so the warning can use another
+colour and gains a shape. *Red-green* turns it amber, *Blue-yellow* turns it a pinkish red, and in both a
+black **"!" warning sign** appears over the attacker's head with the star, so the warning reads by shape as
+well as by colour. The ground rings, the danger arrows on the edge of the screen and the glow on the
+attacker change colour with it.
 
 **Getting knocked about:** a crowd can't keep you stunned for long.
 - **Break free:** every moment you spend staggered or on the ground fills a hidden meter (it drains again
@@ -518,8 +599,9 @@ hero are left out of the photos.
 
 Main menu or pause menu: music, effects and voice volume, mouse sensitivity, invert mouse Y, graphics quality
 (Low / Medium / High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
-numbers, blood and gore (Off / Blood / Full), controller vibration, touch controls (Auto / On / Off) and crowd detail (Low / Medium / High: how far
-out soldiers stay fully simulated, 26 / 34 / 46 m). Settings, the chosen fighter and the difficulty are
+numbers, blood and gore (Off / Blood / Full), controller vibration, touch controls (Auto / On / Off), crowd detail (Low / Medium / High: how far
+out soldiers stay fully simulated, 26 / 34 / 46 m), **colour-blind mode** (Off / Red-green / Blue-yellow, see
+*Red flash = dodge!*) and **Controls** (button remapping, see *Controls*). Settings, the chosen fighter and the difficulty are
 saved to `user://settings.cfg` (with how often each prompt has been shown).
 
 ## Project layout
@@ -535,8 +617,10 @@ scripts/
   audio/          audio_buses.gd (the mixer: Combat / Voice / World / UI buses, reverbs, compressor,
                   limiter), sound_events.gd (the sound design as data: events, layers, voice limits,
                   weapons and voices per fighter, ground surfaces, stage acoustics)
-  units/          unit.gd (base), player.gd (the three fighters, lock-on, sub-weapons), enemy.gd (grunt /
-                  rifle / shield / officer / flamethrower / sniper / dog / riot police / duelist),
+  units/          unit.gd (base), player.gd (the four fighters, lock-on, sub-weapons, Ivo's revolver shots),
+                  enemy.gd (grunt / rifle / shield / officer / flamethrower / sniper / dog / riot police /
+                  duelist / grenadier / machine gunner), mounted_police.gd (rider and horse: wheel, rear,
+                  charge, trample, unhorsing), loose_horse.gd (the horse bolting), training_dummy.gd,
                   boss.gd (the four bosses and their phases), armored_car.gd, ally.gd,
                   militia.gd (townspeople defending their outpost), prisoner.gd,
                   crowd.gd (cheap simulation and batched, GPU-animated drawing of far-off soldiers),
@@ -548,7 +632,8 @@ scripts/
                   horizon), outpost.gd, civilians.gd, destructible.gd, duel.gd,
                   search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
                   battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd,
-                  train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram)
+                  train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram), mg_nest.gd (the
+                  machine-gun nest), stages/training_yard.gd + training_level.gd (the drill yard)
   ui/             hud.gd (the battle HUD, pause menu, full map), ui_kit.gd (the poster look: colours, fonts,
                   sizes, torn paper, slide / fade), hud_status.gd (health banner, Fury fuse),
                   hud_overlay.gd (objective diamond, officer names, danger arrows, lock-on),
@@ -556,12 +641,15 @@ scripts/
                   load_card.gd (the stage's loading card),
                   paper_panel.gd, print_stamp.gd, woodcut_banner.gd, results_page.gd (the newspaper),
                   touch_controls.gd, main_menu.gd (with stage and fighter select),
-                  settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots)
+                  settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots),
+                  bindings.gd + controls_panel.gd (button remapping), move_list_panel.gd,
+                  training_panel.gd (the yard's options)
   fx/             fx_assets.gd (shared particle materials and shaders), weapon_trail.gd, projectile.gd,
                   thrown.gd (sub-weapons), effects.gd (fire, smoke, gas), gore.gd (blood sprays,
                   splatters and pools, blood on characters, lens drops)
   data/           asset_meta.gd (generated: animation timings, collision boxes), progression.gd (fighter
-                  levels: experience curve, stat growth, move unlocks)
+                  levels: experience curve, stat growth, move unlocks), move_list.gd (inputs, names and
+                  descriptions of every move), outfits.gd (the alternate outfits and the palette recolour)
   combat.gd, camera_rig.gd
 assets/
   models/         .glb models (generated)
@@ -761,6 +849,10 @@ fonts in `assets/fonts/`):
 - "Golpe_hueso.wav" by Eirikr (CC-BY 3.0), https://freesound.org/people/Eirikr/sounds/188753/
 - "splats.wav" by FreqMan (CC-BY 4.0), https://freesound.org/people/FreqMan/sounds/42962/
 - "Liquid splatter on floor 1" and "Liquid splatter on floor 3" by JakLocke (CC-BY 4.0), https://freesound.org/people/JakLocke/sounds/261302/ and https://freesound.org/people/JakLocke/sounds/261300/
+- "Male Attack Grunt 3 / 4 / 7 / 8", "Male Attack Cry 1 / 2" and "Male Death Cry 1 to 6" by F.M.Audio (CC-BY 4.0), https://freesound.org/people/F.M.Audio/sounds/695376/ and the neighbouring pages 695377 to 695389 (Ivo's voice)
+- "Horse Whinny, Close, A.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org (CC-BY 4.0), https://freesound.org/people/InspectorJ/sounds/419231/
+- "Horse Whinny 1.wav" by GoodListener (CC-BY 4.0), https://freesound.org/people/GoodListener/sounds/322445/
+- "sandbag.wav" by FreqMan (CC-BY 4.0), https://freesound.org/people/FreqMan/sounds/43607/ (in the horse fall)
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
