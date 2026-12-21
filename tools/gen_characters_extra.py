@@ -768,7 +768,8 @@ def armour_ring(b: Body, s, part, t, k, h, color, sides=8, gap=0.004):
     b.limb_band(s, part, t, t + h / L, color, k, gap=gap, lip=min(gap, 0.008), mat="metal")
 
 
-def build_riot_police():
+def build_riot_police(weapon=None):
+    """weapon: fn(body) drawing the weapon on bone "weapon" (default the long baton)."""
     sk = make_skeleton()
     b = Body(sk)
     U, V, A = "denim", "uniform", "charcoal"  # padded uniform, quilted vest, armour plates
@@ -838,7 +839,7 @@ def build_riot_police():
     b.sheet([(1.64, 0, -0.012, 0.136, 0.136, 196, 344), (1.53, 0, -0.03, 0.138, 0.13, 200, 340)], U, "head",
             thick=0.012, segs=6, top=True)
     gauntlets(b, "black", r=0.06, length=0.08)
-    long_baton(b)
+    (weapon or long_baton)(b)
     return sk, b.g
 
 

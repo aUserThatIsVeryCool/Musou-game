@@ -36,7 +36,8 @@ ARM_SOFT = 0.4      # how much the arms and the body (which they swing away from
 
 def groups(names, parent):
     """Occlusion group per bone: 0 for the body, 1 for the arms, 2.. for every thing held in or strapped
-    to an arm (a bone that is not an arm bone itself but hangs off one, and everything below it)."""
+    to an arm (a bone that is not an arm bone itself but hangs off one, and everything below it), and
+    after those a rider's horse."""
     out = np.zeros(len(names), np.int32)
     held = {}
     for i, n in enumerate(names):
@@ -50,6 +51,16 @@ def groups(names, parent):
             out[i] = held.setdefault(root, len(held) + 2)
         elif n.startswith(ARM):
             out[i] = 1
+    if "horse" in parent and "hips" in parent:
+        # a mount and its rider: the rider's rest pose stands inside the horse, so the horse is one more
+        # group that only occludes itself
+        g = len(held) + 2
+        for i, n in enumerate(names):
+            b = n
+            while b is not None and b != "hips":
+                b = parent[b]
+            if b is None:
+                out[i] = g
     return out
 
 
