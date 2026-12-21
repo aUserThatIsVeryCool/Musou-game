@@ -45,7 +45,7 @@ Put these in the trailer description or end credits:
   http://creativecommons.org/licenses/by/4.0/
 - **impact_3.flac:** "taiko1.aif" by whatsanickname4u (https://freesound.org/s/95624/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Trimmed and normalized.
 
-Each file that a trailer cut uses must be credited on its end card (music_3 and impact_3 in the current cut; music_4 when it is used).
+Each file that a trailer cut uses must be credited on its end card: music_3 and impact_3 in the first trailer (`edit_first.py`), music_4 in the second (`edit.py`, which uses no other CC BY file).
 
 Optional courtesy credits (CC0, not required): Versilian Studios / Sam Gossner & Simon Dalzell – VSCO 2: Community Edition (http://vis.versilstudios.net/vsco-community.html), as their README asks. Also Dave Welsh, Sadiquecat, Dalesome, Danjocross, Duasun, itmightgetloud and Garuda1982 (freesound.org).
 
