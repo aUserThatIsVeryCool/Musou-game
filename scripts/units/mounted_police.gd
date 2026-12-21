@@ -8,6 +8,8 @@ extends Enemy
 ## off, and so does losing about half his health: he is thrown from the saddle (the "fall" animation),
 ## lands on his back as a riot policeman and the riderless horse bolts.
 
+signal unhorsed                # the rider is thrown (the start of the fall)
+
 const TURN := 1.75             # radians a second: how fast the horse comes round
 const REAR_T := 0.8            # the telegraph before a charge
 const CHARGE_T := 1.7          # how long a charge runs at most
@@ -275,6 +277,7 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 func _dismount(dir: Vector3) -> void:
 	if dead or _falling >= 0.0:
 		return
+	unhorsed.emit()
 	if not has_anim("fall"):
 		_split(dir)
 		return

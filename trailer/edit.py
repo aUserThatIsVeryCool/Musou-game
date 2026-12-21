@@ -73,7 +73,7 @@ SEGMENTS = _timeline([
     (bar(1), clip("ivo", "six_shooter", 0.15, label="drop")),
     (bar(3), clip("ivo", "lancer", 0.0)),
     (bar(5), clip("cavalry", "cav_charge", 0.8)),
-    (bar(7), clip("cavalry", "unhorse", "unhorse-0.7")),
+    (bar(7), clip("cavalry", "unhorse", "unhorse-0.35")),
     (bar(8), clip("ivo", "grenades", 1.6)),
     (bar(9), clip("mara_o", "fight", 0.4)),
     (bar(11), clip("tomas_o", "fight", 0.4)),

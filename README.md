@@ -16,8 +16,10 @@ and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 
 All characters, places and organizations are fictional.
 
-**Trailer:** [watch `docs/trailer.mp4`](docs/trailer.mp4) (1080p, 88 seconds, recorded from the game). How it is
-made, and the credits for its music and sounds, are in [`trailer/README.md`](trailer/README.md).
+**Trailer:** [watch `docs/trailer.mp4`](docs/trailer.mp4) (1080p, 110 seconds, recorded from the game): Ivo Raszek,
+the new enemies, the training yard and the outfits. The first trailer, about the campaign and its bosses, is
+[`docs/trailer_first.mp4`](docs/trailer_first.mp4) (88 seconds). How they are made, and the credits for their
+music and sounds, are in [`trailer/README.md`](trailer/README.md).
 
 [![Trailer: Red Banner: Uprising](docs/trailer_poster.jpg)](docs/trailer.mp4)
 
@@ -416,9 +418,10 @@ New in the latest round:
   to the gun.
 - **Mounted police** ride in pairs and threes on the open squares and boulevards. They wheel round at a
   gallop and cut at you in passing; when they have a clear run they **rear up** (red flash) and charge in a
-  straight line, trampling everyone in the way. Dodge sideways. A horse can't be staggered by ordinary
-  blows, but a launcher, a blast, a knockdown or enough damage **unhorses** the rider: he falls on his back
-  and fights on foot as a riot policeman, while the horse bolts.
+  straight line, trampling everyone in the way. Dodge sideways. Stand right in front of a horse and it rears
+  and **stamps** down on you (another red flash). A horse can't be staggered by ordinary blows, but a
+  launcher, a blast, a knockdown or enough damage **unhorses** the rider: he is thrown from the saddle, lands
+  on his back and fights on foot as a riot policeman, while the horse bolts.
 
 **Your rebels fight smart against shields:** they go for unshielded soldiers first, work their way round to a
 shield trooper's open side, and shoulder-charge through a raised shield when they get stuck in front of it.
@@ -879,8 +882,9 @@ or looped. The battle ambience, the bullet whizz, the statue creak and crash and
 our own mixes of the recordings above. The complete list with source links, licenses and the changes we
 made is in [`assets/sfx/CREDITS.md`](assets/sfx/CREDITS.md).
 
-**Trailer:** music "Five Armies" Kevin MacLeod (incompetech.com), licensed under Creative Commons: By
-Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/. Taiko hit "taiko1.aif" by
+**Trailers:** music "Nerves" (the second trailer) and "Five Armies" (the first) Kevin MacLeod
+(incompetech.com), licensed under Creative Commons: By Attribution 4.0 License,
+http://creativecommons.org/licenses/by/4.0/. Taiko hit "taiko1.aif" (the first trailer) by
 whatsanickname4u (https://freesound.org/s/95624/), CC-BY 3.0. The other trailer sounds are CC0 (Versilian
 Studios VSCO 2 CE and freesound.org); the fonts Bebas Neue and Oswald are under the SIL Open Font License.
 Details in [`trailer/audio/CREDITS.md`](trailer/audio/CREDITS.md).

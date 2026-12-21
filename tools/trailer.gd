@@ -338,10 +338,11 @@ func walk(dir: Vector3) -> void:
 
 
 func crowd(c: Vector3, n: int, mix: Array = GRUNTS, aggro := true) -> Array:
-	# the second trailer's takes: no riot police (their tear gas hazes the shot), no dropped supplies (their glow)
+	# the second trailer's takes: no flamethrowers (a tank bursting at the lens whites out the shot), no riot
+	# police (their tear gas hazes it), no dropped supplies (their glow)
 	var fresh: bool = TAKES[take].get("max", false)
-	if fresh and mix.size() > 4:
-		mix = mix.slice(0, 4)
+	if fresh and mix.size() > 3:
+		mix = mix.slice(0, 3)
 	var us: Array = battle._spawn_squad(c, n, mix, aggro)
 	if fresh:
 		for u in us:
@@ -364,7 +365,7 @@ func clear(c: Vector3, r: float) -> void:
 			retire(u)
 
 
-func retire(u: Unit) -> void:
+func retire(u) -> void:   # untyped: may be handed a unit already freed (a rider that was unhorsed)
 	if not is_instance_valid(u):
 		return
 	Game.unregister(u)
@@ -909,7 +910,6 @@ func _take_ivo() -> void:
 	# Ivo in his winter coat (an outfit), among a few soldiers
 	spot.call()
 	place_hero(p, south)
-	crowd(p + Vector3(3, 0, -10), 5, GRUNTS, false)   # in the background, behind him
 	Outfits.apply(pl.model, "ivo", 2)
 	await prerun(0.6)
 	await film("ivo_coat", 3.0, orbit(3.9, 1.5, -25.0, 15.0, 1.35), {0.2: func(): pl.celebrate()})
@@ -1066,7 +1066,7 @@ func _take_yard() -> void:
 ## The mounted police on the open square north of the fountain: a rider rears and charges, a charge
 ## through the rebels, riders wheeling through a melee, a rider unhorsed.
 func _take_cavalry() -> void:
-	time_of_day(0.2)
+	time_of_day(0.1)
 	await prerun(0.6)
 	if not Enemy.can_field(Enemy.Kind.MOUNTED):
 		push_warning("trailer: no mounted_police model")
@@ -1077,13 +1077,18 @@ func _take_cavalry() -> void:
 		clear(p, 45.0)
 		clear_allies(p, 45.0)
 		_clear_pickups(p, 45.0)
-	# a rider rears at the hero (the red flash) and charges
+	# a rider rears at the hero (the red flash), charges past the lens and the camera turns after him
 	spot.call()
-	place_hero(p + east * 8.0, -east)
-	var r := _rider(p - east * 10.0, east)
-	await prerun(0.3)
-	await film("cav_rear", 4.4, dolly(p + Vector3(3.5, 0.6, 5.0), p + Vector3(2.4, 0.8, 4.6),
-		p + Vector3(-8, 2.0, 0), p + Vector3(-2, 1.8, 0)))
+	place_hero(p + east * 14.0, -east)
+	var r := _rider(p - east * 6.0, east)
+	r._charge_cd = 0.35
+	await prerun(0.2)
+	var cam_at := p + Vector3(1.2, 1.0, 3.6)
+	var look := [r.global_position + Vector3(0, 1.8, 0)]   # smoothed: an array, so the lambda can change it
+	await film("cav_rear", 4.4, func(_t: float) -> Array:
+		var goal: Vector3 = (r.global_position if is_instance_valid(r) else p + east * 14.0) + Vector3(0, 1.8, 0)
+		look[0] = (look[0] as Vector3).lerp(goal, 0.12)
+		return [cam_at, look[0]])
 	retire(r)
 	# a charge through a line of rebels
 	spot.call()
@@ -1093,8 +1098,8 @@ func _take_cavalry() -> void:
 	var riders := [_rider(p + Vector3(-20, 0, -4), east), _rider(p + Vector3(-23, 0, 0), east),
 		_rider(p + Vector3(-20, 0, 4), east)]
 	await prerun(0.6)
-	await film("cav_charge", 4.4, dolly(p + Vector3(7, 1.0, 12), p + Vector3(2, 1.2, 10), p + Vector3(2, 1.3, 0),
-		p + Vector3(-1, 1.3, 0)))
+	await film("cav_charge", 4.4, dolly(p + Vector3(6, 1.1, 8.5), p + Vector3(1.5, 1.3, 7.5),
+		p + Vector3(-2, 1.4, 0), p + Vector3(-1, 1.3, 0)))
 	for x in riders:
 		retire(x)
 	# riders wheel through the melee
@@ -1105,17 +1110,20 @@ func _take_cavalry() -> void:
 	riders = [_rider(p + Vector3(-20, 0, -8), east), _rider(p + Vector3(20, 0, 6), -east)]
 	fight(true)
 	await prerun(1.0)
-	await film("cav_wheel", 5.0, orbit(16.0, 8.0, -20.0, 25.0, 0.8))
+	await film("cav_wheel", 5.0, orbit(11.0, 4.2, -20.0, 25.0, 1.0))
 	fight(false)
 	for x in riders:
 		retire(x)
 	# unhorsed: a sweep of the sabre throws the rider off
 	spot.call()
 	place_hero(p, Vector3(0, 0, 1))
-	var u := _rider(p + Vector3(-2.6, 0, 2.2), east)
-	u.tree_exiting.connect(func(): mark("unhorse"), CONNECT_ONE_SHOT)
+	var u := _rider(p + Vector3(-1.7, 0, 1.6), east)
+	u.hp = u.max_hp * 0.5   # the first good blow throws him
+	u.passive = 3           # and he waits for it (a horse this close would ride off to wheel round)
+	u.watch_at = p
+	(u as MountedPolice).unhorsed.connect(func(): mark("unhorse"), CONNECT_ONE_SHOT)
 	await prerun(0.3)
-	await film("unhorse", 3.6, orbit(7.0, 1.4, 20.0, 50.0, 1.6), {0.5: func(): strike("charge3", Vector3(-0.6, 0, 1))})
+	await film("unhorse", 3.6, orbit(7.0, 1.4, 20.0, 50.0, 1.6), {0.5: func(): strike("charge3", Vector3(-1.7, 0, 1.6))})
 
 
 func _rider(at: Vector3, face: Vector3) -> Enemy:
@@ -1133,11 +1141,10 @@ func _outfit_take(p: Vector3, face: Vector3, tod: float) -> void:
 	time_of_day(tod)
 	await prerun(0.6)
 	var side := face.cross(Vector3.UP)
-	clear(p, 30.0)
-	clear_allies(p, 25.0)
+	clear(p, 60.0)
+	clear_allies(p, 30.0)
 	_clear_pickups(p, 30.0)
 	place_hero(p, face)
-	crowd(p - face * 10.0 - side * 3.0, 5, GRUNTS, false)   # in the background, behind the hero
 	await prerun(0.6)
 	var pl: Player = battle.player
 	await film("pose", 3.0, orbit(3.9, 1.5, _front(face) - 25.0, _front(face) + 15.0, 1.35),
@@ -1161,4 +1168,4 @@ func _take_tomas_o() -> void:
 
 
 func _take_vesna_o() -> void:
-	await _outfit_take(Vector3(0, 0, 8), Vector3(0, 0, -1), 0.05)
+	await _outfit_take(Vector3(0, 0, 17), Vector3(0, 0, 1), 0.0)
