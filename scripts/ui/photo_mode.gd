@@ -2,10 +2,11 @@ class_name PhotoMode
 extends CanvasLayer
 ## Photo mode: the battle stays frozen while a free camera flies around the hero. Lens (field of view,
 ## roll, focus and blur), exposure, contrast, saturation, film looks, vignette, grain and letterbox
-## bars; the hero can be hidden. Photos are saved as PNG to user://screenshots.
+## bars; the hero can be hidden. Photos are saved as PNG to user://screenshots; the album (PhotoGallery,
+## G or "Photos" here, "Photos" in the main menu) shows them all.
 ##
 ## Mouse: hold the right button (or drag on the picture) to look, wheel = zoom. WASD fly, Q / E down /
-## up, Shift faster, Z / X roll, F12 / Enter take the photo, Tab hide the panel, Esc back.
+## up, Shift faster, Z / X roll, F12 / Enter take the photo, G the album, Tab hide the panel, Esc back.
 ## Gamepad: sticks fly and look, triggers down / up, bumpers roll, (A) photo, (Y) panel, (B) back.
 
 signal closed
@@ -77,6 +78,11 @@ var _status: Label
 var _sliders := {}
 var _hero_hidden := false
 var _first: Control
+var _root: Control
+var _gallery: PhotoGallery        # the album, while it is open on top
+var _print: PanelContainer        # the last photo, shown small for a moment after it is taken
+var _print_tex: TextureRect
+var _print_tween: Tween
 
 
 static func open(b: Node) -> PhotoMode:
@@ -160,6 +166,8 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var dt := clampf((now - _last_us) / 1e6, 0.0, 0.1)
 	_last_us = now
+	if is_instance_valid(_gallery):
+		return   # browsing the album: the camera stays put
 	var heading := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
 	var mv := Vector3.ZERO
 	var typing := get_viewport().gui_get_focus_owner() is LineEdit
@@ -209,6 +217,8 @@ func _clamp_pos() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_gallery):
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_LEFT:
@@ -234,6 +244,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				take_photo()
 			KEY_TAB, KEY_H:
 				_panel.visible = not _panel.visible
+			KEY_G:
+				open_gallery()
 			KEY_ESCAPE, KEY_P:
 				close()
 			KEY_R:
@@ -248,6 +260,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_panel.visible = not _panel.visible
 				if _panel.visible and _first:
 					_first.grab_focus()
+			JOY_BUTTON_X:
+				open_gallery()
 			JOY_BUTTON_B, JOY_BUTTON_START:
 				close()
 
@@ -290,6 +304,9 @@ func take_photo() -> String:
 	var panel_was := _panel.visible
 	_panel.visible = false
 	_status.visible = false
+	if _print_tween:
+		_print_tween.kill()
+	_print.visible = false   # the last print must not end up in the next photo
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
@@ -304,14 +321,81 @@ func take_photo() -> String:
 	_panel.visible = panel_was
 	_status.visible = true
 	if err == OK:
-		_status.text = "Saved: %s" % ProjectSettings.globalize_path(path)
+		_status.text = "Saved as %s  -  G or \"Photos\" opens the album (also in the main menu)" % path.get_file()
 		Sfx.play("ui_confirm", null, -2.0, 0.7, 0.0)
 		_flash.color = Color(1, 1, 1, 0.85)
 		var t := create_tween()
 		t.tween_property(_flash, "color:a", 0.0, 0.35)
+		_show_print(img)
 	else:
 		_status.text = "Could not save the photo (error %d)" % err
 	return path if err == OK else ""
+
+
+## The album on top of photo mode; the camera waits where it is.
+func open_gallery() -> void:
+	if is_instance_valid(_gallery):
+		return
+	_gallery = PhotoGallery.new()
+	_root.add_child(_gallery)
+	_looking = false
+	_gallery.closed.connect(func():
+		_gallery = null
+		if _panel.visible and _first:
+			_first.grab_focus.call_deferred())
+
+
+## The photo just taken, as a small print in the corner for a few seconds: proof it was saved.
+func _show_print(img: Image) -> void:
+	var small := img.duplicate() as Image
+	var k := 300.0 / maxf(1.0, small.get_width())
+	small.resize(maxi(1, roundi(small.get_width() * k)), maxi(1, roundi(small.get_height() * k)),
+			Image.INTERPOLATE_BILINEAR)
+	_print_tex.texture = ImageTexture.create_from_image(small)
+	if _print_tween:
+		_print_tween.kill()
+	_print.visible = true
+	_print.modulate.a = 0.0
+	_print.rotation = deg_to_rad(-3.0)
+	_print_tween = create_tween()
+	_print_tween.tween_property(_print, "modulate:a", 1.0, 0.2)
+	_print_tween.tween_interval(3.0)
+	_print_tween.tween_property(_print, "modulate:a", 0.0, 0.6)
+	_print_tween.tween_callback(func(): _print.visible = false)
+
+
+func _build_print(root: Control) -> void:
+	_print = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UiKit.PAPER
+	sb.set_content_margin_all(8)
+	sb.content_margin_bottom = 6
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(6, 7)
+	_print.add_theme_stylebox_override("panel", sb)
+	_print.anchor_left = 1.0
+	_print.anchor_right = 1.0
+	_print.anchor_top = 1.0
+	_print.anchor_bottom = 1.0
+	_print.offset_left = -360
+	_print.offset_top = -250
+	_print.offset_right = -40
+	_print.offset_bottom = -40
+	_print.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_print.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_print.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_print.visible = false
+	root.add_child(_print)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	_print.add_child(v)
+	_print_tex = TextureRect.new()
+	_print_tex.stretch_mode = TextureRect.STRETCH_KEEP
+	v.add_child(_print_tex)
+	var l := UiKit.label("SAVED  -  G: open the album", 15, UiKit.INK, 0, UiKit.bold_font())
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
 
 
 # --- UI -------------------------------------------------------------------------------------------
@@ -321,6 +405,7 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	_root = root
 	_overlay = ColorRect.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -365,7 +450,7 @@ func _build_ui() -> void:
 	t.label_settings.font = Hud.heading_font()
 	box.add_child(t)
 	box.add_child(Hud.make_label("Right mouse / drag: look   WASD: fly   Q / E: down / up   Shift: fast\n"
-		+ "Wheel: zoom   Z / X: roll   R: level   F12 / Enter: photo   Tab: hide panel   Esc: back", 14,
+		+ "Wheel: zoom   Z / X: roll   R: level   F12 / Enter: photo   G: album   Tab: hide panel   Esc: back", 14,
 		Color(0.85, 0.8, 0.75), 3))
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -416,16 +501,17 @@ func _build_ui() -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
 	box.add_child(buttons)
-	for spec in [["Take Photo", take_photo], ["Face the hero", _face_hero], ["Back", close]]:
+	for spec in [["Take Photo", take_photo], ["Face the hero", _face_hero], ["Photos", open_gallery], ["Back", close]]:
 		var b := Hud.make_button(spec[0], spec[1])
-		b.custom_minimum_size = Vector2(170, 44)
+		b.custom_minimum_size = Vector2(150, 44)
 		b.add_theme_font_size_override("font_size", 20)
 		buttons.add_child(b)
-	_status = Hud.make_label("Photos are saved to %s" % ProjectSettings.globalize_path(DIR), 14,
-		Color(0.85, 0.8, 0.75), 3)
+	_status = Hud.make_label("Photos are saved to %s  -  see them all under \"Photos\" (G)"
+		% ProjectSettings.globalize_path(DIR), 14, Color(0.85, 0.8, 0.75), 3)
 	_status.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	_status.custom_minimum_size = Vector2(540, 0)
 	box.add_child(_status)
+	_build_print(root)
 	if _first:
 		_first.grab_focus.call_deferred()
 

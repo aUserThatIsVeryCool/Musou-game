@@ -57,6 +57,10 @@ var max_alive := 0              # most Directorate soldiers alive at once so far
 var enemy_cap := MAX_ALIVE_ENEMIES   # this stage's soft cap (a small map with narrow roads sets a lower one)
 var _waiting: Array = []        # squads waiting for the hero to come near: [pos, n, mix]
 var _waiting_t := 0.0
+# comrades from the liberated camps who march out to fight the stage's boss (see _boss_aid_tick)
+var boss_aid: Array = []
+var _aid_groups := 0
+var _aid_t := 0.0
 
 
 func _ready() -> void:
@@ -283,6 +287,10 @@ func hud_event_lines() -> PackedStringArray:
 	if not _counter.is_empty() and is_instance_valid(_counter.officer) and not _counter.outpost.contested \
 			and _counter.outpost.team == Game.TEAM_REBEL:
 		out.append("%s marches on %s" % [_counter.officer.display_name, _counter.outpost.title])
+	var marching := boss_aid.filter(func(a): return is_instance_valid(a) and not a.dead and is_instance_valid(boss) \
+			and a.global_position.distance_to(boss.global_position) > 14.0).size()
+	if marching > 0 and is_instance_valid(boss) and not boss.dead:
+		out.append("%d %s on the way to %s" % [marching, "comrade" if marching == 1 else "comrades", boss.display_name])
 	return out
 
 
@@ -599,6 +607,7 @@ func _physics_process(delta: float) -> void:
 		wake_squads()
 	_stage_tick(delta)
 	_counter_tick(delta)
+	_boss_aid_tick(delta)
 
 
 # --- counterattacks on liberated outposts ---------------------------------------------------------
@@ -858,6 +867,112 @@ func _release_column(c: Dictionary) -> void:
 		if e.passive == 0 and not ended:
 			e.aggro = true
 			e.leash = 160.0
+
+
+# --- comrades join the boss fight ------------------------------------------------------------------------
+
+## Once the hero closes in on the stage's boss, fighters from the liberated camps leave their posts and
+## march over to fight him at the hero's side - and while he stands, a few more come whenever the last
+## group is nearly spent. The camps refill their empty posts once they are quiet (Outpost).
+const BOSS_AID_FIRST := 5        # fighters in the first group
+const BOSS_AID_MORE := 3         # fighters in each later group
+const BOSS_AID_GROUPS := 4       # groups in all
+const BOSS_AID_RANGE := 45.0     # the first group sets out once the hero is this close to the boss
+const BOSS_AID_GAP := 25.0       # at least this many seconds between two groups
+const BOSS_AID_PER_CAMP := 3     # most sentries one camp sends (its riflemen stay on the sandbags)
+const BOSS_AID_CAP := 40         # rebels on the field, a little over the usual 34: these must come
+const BOSS_AID_HP := 360.0       # their health (a common fighter has 220)
+
+
+func _boss_aid_tick(delta: float) -> void:
+	if _aid_groups >= BOSS_AID_GROUPS or not is_instance_valid(boss) or not (boss is Boss) or boss.dead:
+		return
+	_aid_t -= delta
+	if _aid_t > 0.0:
+		return
+	_aid_t = 1.0
+	if not boss_aid_ready() or not is_instance_valid(player) or player.dead:
+		return
+	boss_aid = boss_aid.filter(func(a): return is_instance_valid(a) and not a.dead)
+	if _aid_groups == 0 and player.global_position.distance_to(boss.global_position) > BOSS_AID_RANGE:
+		return
+	if boss_aid.size() > 1:
+		return   # the last group is still fighting
+	if _send_boss_aid(BOSS_AID_FIRST if _aid_groups == 0 else BOSS_AID_MORE) > 0:
+		_aid_t = BOSS_AID_GAP
+		_aid_groups += 1
+	else:
+		_aid_t = 8.0   # nobody could be spared (the field is full): try again shortly
+
+
+## Stage hook: whether comrades may join the boss fight yet (a duel waits until it turns into a brawl).
+func boss_aid_ready() -> bool:
+	return true
+
+
+## Sends `n` comrades against the boss: sentries from the liberated camps nearest to him first, then
+## new fighters from the nearest camp (else from the rebels' own camp at the start). Returns how many.
+func _send_boss_aid(n: int) -> int:
+	var camps: Array = outposts.filter(func(o): return o.team == Game.TEAM_REBEL)
+	var bp := boss.global_position
+	camps.sort_custom(func(a, b):
+		return a.global_position.distance_to(bp) + (60.0 if a.contested else 0.0) \
+				< b.global_position.distance_to(bp) + (60.0 if b.contested else 0.0))
+	var sent: Array = []
+	var from := ""
+	for o in camps:
+		if sent.size() >= n:
+			break
+		if o.contested:
+			continue   # a camp under attack keeps its men
+		var got: Array = o.send_to_boss(mini(BOSS_AID_PER_CAMP, n - sent.size()))
+		if not got.is_empty() and from == "":
+			from = o.title
+		sent.append_array(got)
+	if sent.size() < n:
+		var at: Vector3 = camps[0].global_position if not camps.is_empty() else _aid_road(level.player_start)
+		if from == "":
+			from = camps[0].title if not camps.is_empty() else "the rebel camp"
+		for i in n - sent.size():
+			if Game.count_team(Game.TEAM_REBEL) >= BOSS_AID_CAP:
+				break
+			var p := at + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+			var a := Ally.new()
+			a.position = p if level.is_open(p) else at
+			units_root.add_child(a)
+			Game.allies_total -= 1   # not one of the hero's comrades for the results (see Ally.boss_aid)
+			sent.append(a)
+	for a in sent:
+		a.hunt = boss
+		a.boss_aid = true
+		a.target = boss
+		a.move_speed = maxf(a.move_speed, 5.8)
+		# the camp sends its best: tougher than a common fighter, so they last in the brawl round him
+		a.max_hp = BOSS_AID_HP
+		a.hp = BOSS_AID_HP
+		a.damage = maxf(a.damage, 20.0)
+	boss_aid.append_array(sent)
+	if not sent.is_empty():
+		Game.say("%d fighters from %s march on %s!" % [sent.size(), from, boss.display_name], Game.COL_GOOD)
+		Sfx.play("battle_cry", sent[0].global_position, -2.0, 1.1, 0.05)
+	return sent.size()
+
+
+## Where fighters from a far-off camp come into the boss fight: on the road from the camp to the
+## boss, about BOSS_AID_ROAD metres out (they were already on their way), out of the hero's sight.
+const BOSS_AID_ROAD := 55.0
+
+
+func _aid_road(camp: Vector3) -> Vector3:
+	var bp := boss.global_position
+	if camp.distance_to(bp) <= BOSS_AID_ROAD * 1.3:
+		return camp
+	var path: PackedVector3Array = level.find_path(camp, bp)
+	for i in range(path.size() - 1, -1, -1):
+		var p := path[i]
+		if p.distance_to(bp) >= BOSS_AID_ROAD and p.distance_to(player.global_position) >= 30.0 and level.is_open(p):
+			return p
+	return camp
 
 
 # --- bosses, victory, defeat -----------------------------------------------------------------------------

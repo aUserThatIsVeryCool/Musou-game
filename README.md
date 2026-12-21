@@ -81,6 +81,22 @@ a little shorter each time he gets angrier), he has 8,000 health and hits a bit 
 comes every 11 to 14 seconds instead of 9 to 12, and his guard arrives as two squads of 7 (fewer shields),
 then one of 8.
 
+**Brask's bull rush hits once.** It used to hit on every frame you stayed in front of him while he ran:
+measured, one rush took 960 health (24 hits of 40), a third of a level-30 fighter's health and two thirds of
+a fresh Mara's. Now each rush knocks a fighter down once, for 75 on Normal (one and a half of his normal
+blows). It still hurts, and it still cannot be guarded, but it no longer ends a fight.
+
+**Comrades join every boss fight.** Once you come within 45 m of a stage's boss, the liberated camps
+nearest to him send fighters: up to three sentries from each camp leave their posts (the riflemen stay on the
+sandbags, one sentry always keeps the flag, and a camp under attack sends nobody) and march over, five at first.
+Whenever that group is nearly spent, three more come, at least 25 seconds later, four groups in all. They go
+straight for the boss and work round to his back while he deals with someone else, and they are the camps'
+best (360 health instead of 220). The HUD shows "5 comrades on the way to Overseer Brask" while they march.
+Where no camp is free (the prison), fighters from the rebels' own camp come up the road. Kreutz's duel stays
+the hero's alone until he calls in his riot squad or the duel ends. The camps fill their empty posts again
+once they are quiet. The camps send these fighters on their own, so the ones who fall do not count against
+*Comrades saved* on the results screen.
+
 **Duels:** an officer may challenge you. His soldiers form a ring and watch; beat him inside the ring
 (within 60 seconds for officers) for a big boost of morale and Fury. Leave the ring and the people lose heart,
 and the ring attacks.
@@ -622,16 +638,22 @@ flies with the sticks, triggers and bumpers. The panel sets field of view, roll,
 blur (depth of field), exposure, contrast, saturation and brightness, a **film look** (Noir, War photo, Cold
 dawn, Poster, Faded film) with its strength, vignette, film grain and letterbox bars, and can hide the hero
 for scenery shots. **Face the hero** frames a portrait. **F12 / Enter** (or (A) with the panel hidden) takes the
-photo without the panel and saves it as a PNG to `user://screenshots` (the path is shown);
-**Tab** hides the panel, **Esc** returns to the pause menu. The HUD, damage numbers and the ring under the
-hero are left out of the photos.
+photo without the panel and saves it as a PNG to `user://screenshots`; a small print of it shows in the
+corner for a few seconds. **Tab** hides the panel, **Esc** returns to the pause menu. The HUD, damage numbers
+and the ring under the hero are left out of the photos.
+
+**The photo album.** **G** (or (X), or the **Photos** button) in photo mode, and **Photos** in the main menu
+(it shows how many there are), open the album: every photo as a print, newest first, with the date. Pick one to
+see it full size, step through with the arrow keys or **Previous / Next**, and **Delete** it (press twice).
+**Open Folder** opens the photo folder in your file manager (on Windows, macOS and Linux; the folder's path
+is shown at the top).
 
 ### Main menu
 
 The title screen is a night square by the prison wall: the rebels round a campfire, a street lamp glowing in
 the mist, lit windows in the houses, embers rising. On the wall hangs the Directorate's wanted poster of the
 fighter you last chose, with a reward that grows with their level. The title, emblem and buttons sit in one
-column on the left, so all eight buttons fit on a 1080p screen.
+column on the left, so all nine buttons fit on a 1080p screen. **Photos** opens the photo album (see *Photo mode*).
 
 ### Settings
 
@@ -682,6 +704,7 @@ scripts/
                   paper_panel.gd, print_stamp.gd, woodcut_banner.gd, results_page.gd (the newspaper),
                   touch_controls.gd, main_menu.gd (with stage and fighter select),
                   settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots),
+                  photo_gallery.gd (the photo album: prints, full view, delete, open folder),
                   bindings.gd + controls_panel.gd (button remapping), move_list_panel.gd,
                   training_panel.gd (the yard's options)
   fx/             fx_assets.gd (shared particle materials and shaders), weapon_trail.gd, projectile.gd,

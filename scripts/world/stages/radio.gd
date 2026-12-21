@@ -360,6 +360,12 @@ func _start_boss() -> void:
 	Game.talk("player", "You've had the airwaves for twenty years, Kreutz. Now it's our turn.")
 
 
+## The duel is the hero's alone - until Kreutz calls in his riot squad, or the duel is over: then the
+## camps send their fighters too.
+func boss_aid_ready() -> bool:
+	return _duel_state != 1 or (is_instance_valid(boss) and boss.boss_phase >= 1)
+
+
 func _on_boss_phase(e: Enemy, p: int) -> void:
 	if ended:
 		return

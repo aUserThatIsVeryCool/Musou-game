@@ -30,8 +30,10 @@ var boss_id := "vorn"
 var subtitle := ""
 var _info: Dictionary = {}
 var _special := 6.0          # seconds until the next special move
+const RUSH_DAMAGE := 1.5    # Brask: bull rush hit, x his base damage (once per unit and rush)
 var _rush_t := 0.0           # Brask: bull rush time left
 var _rush_dir := Vector3.ZERO
+var _rush_hit: Array = []    # Brask: units this rush has already run over
 const BRASK_SHIELD := 180.0  # Brask: the blows his shield soaks before his guard breaks (phase 0)
 const BRASK_DAZE := 2.6      # Brask: seconds he reels after his guard breaks
 
@@ -227,6 +229,7 @@ func _start_rush(to: Vector3) -> void:
 	state_time = 0.0
 	attack_name = "rush"
 	attack_hits = []
+	_rush_hit.clear()
 	attack_len = 1.7
 	_hit_i = 0
 	var rush_anim := "charge" if has_anim("charge") else "run"
@@ -385,7 +388,10 @@ func _rush_control(delta: float) -> void:
 		_rush_dir = _rush_dir.slerp(to, clampf(0.6 * delta, 0.0, 1.0)).normalized()
 	var hit := false
 	for u in Game.units_near(global_position + forward() * 1.2, 2.0, Game.TEAM_REBEL):
-		if u.take_hit({"damage": damage * 0.8, "kind": "knockdown", "dir": _rush_dir, "force": 10.0,
+		if u in _rush_hit:
+			continue   # one hit per rush: he tramples you once, he does not grind you into the floor
+		_rush_hit.append(u)
+		if u.take_hit({"damage": damage * RUSH_DAMAGE, "kind": "knockdown", "dir": _rush_dir, "force": 10.0,
 				"source": self, "guard_break": true, "unblockable": true}) > 0:
 			hit = true
 	if hit:

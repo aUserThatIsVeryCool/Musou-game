@@ -20,6 +20,8 @@ var _flank_t := 0.0             # how long this ally has been stuck in front of 
 var _shove_cd := 0.0
 var _shove := false
 var swing_cd := Vector2(1.2, 2.4)   # seconds between its blows (Militia swing slower)
+var hunt: Unit                  # the boss this ally was sent to fight (BattleBase._send_boss_aid)
+var boss_aid := false           # sent against the boss by the camps (not counted in "Comrades saved")
 static var vips: Array = []     # comrades the rebels must keep alive (Ilya, Dana): see make_vip
 
 
@@ -88,7 +90,7 @@ func _tick(delta: float) -> void:
 			var goal := target.global_position + side * _flank * 2.0 - ef * 0.8
 			nav_move(goal, 1.0, delta)
 			face(move_dir if flat_to(goal).length() > 0.6 else to, 10.0, delta)
-		elif _elite(target) and target.get("target") != self and not _behind(target) and d < 7.0:
+		elif (_elite(target) or target == hunt) and target.get("target") != self and not _behind(target) and d < 7.0:
 			# surround an officer: while he deals with someone else, come round to his back or side,
 			# out of the sweep of his sabre
 			var ef := target.forward()
@@ -139,6 +141,14 @@ func _choose_target() -> void:
 	if _holding():
 		_choose_ring_target()
 		return
+	if hunt != null:
+		if is_instance_valid(hunt) and not hunt.dead:
+			# sent against the boss: he comes first, unless a soldier is hitting this one at close range
+			if not (target and is_instance_valid(target) and not target.dead and target != hunt \
+					and target.get("target") == self and global_position.distance_to(target.global_position) < 3.0):
+				target = hunt
+			return
+		hunt = null
 	# an ally holding a post only fights foes near that post, so a chase never drags it away
 	var center := home if guard_home else global_position
 	var p := Game.player as Unit
@@ -420,7 +430,8 @@ func _on_attack_hit(n: String, _i: int) -> void:
 
 func _on_death(_h: Dictionary) -> void:
 	vips.erase(self)
-	Game.allies_lost += 1
+	if not boss_aid:
+		Game.allies_lost += 1   # the camps sent the boss fighters on their own: they do not count against the hero
 	Sfx.play("pain", global_position + Vector3(0, 1.4, 0), -6.0, 1.1)
 	Game.add_morale(-0.5)
 

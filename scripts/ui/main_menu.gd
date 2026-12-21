@@ -82,6 +82,7 @@ var _training_pick := false   # the fighter select leads to the training yard, n
 var _heroes: Dictionary = {}
 var _spot: SpotLight3D
 var _settings_button: Button
+var _photos_button: Button
 var _stages: Control
 var _stage_buttons: Array = []
 var _stage_info: Label
@@ -419,6 +420,9 @@ func _ui() -> void:
 	_settings_button = Hud.make_button("Settings", _open_settings)
 	_menu.add_child(_settings_button)
 	_menu.add_child(Hud.make_button("Controls", func(): _show_panel("CONTROLS", Hud.controls_text(), false)))
+	_photos_button = Hud.make_button("", _open_photos)
+	_menu.add_child(_photos_button)
+	_update_photos_button()
 	_menu.add_child(Hud.make_button("Credits", func(): _show_panel("CREDITS", CREDITS, false)))
 	_menu.add_child(Hud.make_button("Quit", func(): get_tree().quit()))
 	for b in _menu.get_children():
@@ -708,6 +712,20 @@ func _open_settings() -> void:
 	var sp := SettingsPanel.new()
 	_panel.get_parent().add_child(sp)
 	sp.closed.connect(func(): _settings_button.grab_focus())
+
+
+## The photo album: every picture taken in photo mode, with the folder one click away.
+func _open_photos() -> void:
+	var g := PhotoGallery.new()
+	_panel.get_parent().add_child(g)
+	g.closed.connect(func():
+		_update_photos_button()
+		_photos_button.grab_focus())
+
+
+func _update_photos_button() -> void:
+	var n := PhotoGallery.count()
+	_photos_button.text = "Photos  (%d)" % n if n > 0 else "Photos"
 
 
 func _show_panel(heading: String, text: String, story: bool) -> void:

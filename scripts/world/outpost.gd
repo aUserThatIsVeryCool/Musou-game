@@ -518,6 +518,30 @@ func stand_down_militia() -> void:
 	militia.clear()
 
 
+## The stage's boss is on the field: up to `n` sentries leave their posts to fight him (the riflemen
+## stay on the sandbags, and one sentry always keeps the flag). The camp fills the empty posts again
+## once it is quiet. Returns the fighters who set off.
+func send_to_boss(n: int) -> Array:
+	var out: Array = []
+	if team != Game.TEAM_REBEL or contested:
+		return out
+	var melee := _live_guards().filter(func(g): return not g.rifleman)
+	melee.sort_custom(func(a, b): return a.global_position.distance_to(global_position) \
+			> b.global_position.distance_to(global_position))
+	for g in melee:
+		if out.size() >= n or melee.size() - out.size() <= 1:
+			break
+		guards.erase(g)
+		g.outpost = null
+		g.guard_home = false
+		g.guard_dir = Vector3.ZERO
+		g.ring_slot = Vector3.ZERO
+		out.append(g)
+	if not out.is_empty():
+		status_changed.emit(self)
+	return out
+
+
 ## A counterattack is coming: up to `n` comrades run over from the nearest other liberated outpost
 ## (else from the rebels' camp) and hold the ring with the sentries. Returns how many set off.
 func call_relief(n: int) -> int:
