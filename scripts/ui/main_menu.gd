@@ -23,12 +23,13 @@ SOUND (real recordings from opengameart.org, freesound.org, Wikimedia Commons an
 "Battlecry" and "Breaking Bottle" by spookymodem  -  "11 male human pain/death sounds" by Michel Baradari  (CC-BY 3.0)
 "Gunshot Sounds" by Tabasco / Vincent Sevedge  -  "Big Explosion" (Yo Frankie!) by the Blender Foundation  (CC-BY 3.0)
 "Fire Loop" and "3 Background Crash Explosion Bang Sounds" by qubodup  -  "Golpe_hueso" by Eirikr  (CC-BY 3.0)
-"Free Crowd Cheering Sounds" by Gregor Quendel  -  "splats" by FreqMan  -  "Liquid splatter on floor" by JakLocke  (CC-BY 4.0)
+"Free Crowd Cheering Sounds" by Gregor Quendel  -  "splats" and "sandbag" by FreqMan  -  "Liquid splatter on floor" by JakLocke  (CC-BY 4.0)
 "WWS Bonfire burning" and "WWS John Deere Tractor" by Work With Sounds / Werstas (CC BY 4.0)
 "Plate Armor" hits, drops and rustles by sgossner  -  "Heavy Impacts" by RICHERlandTV  -  "Distant WW2 Gunfire Kent" by Cheeseheadburger  (CC-BY 4.0)
 "Power up yells" and "Female battle cries/grunts" by AmeAngelofSin  -  "Male Yell Ha" by jorickhoofd  -  "HAH! 01" by sandyrb  (CC-BY 4.0)
 "Sword Hitting Armor" and "Wooden Shield hitting Armor" by Goten151  -  "Trash Can Hit" by Ev-Dawg  -  "Sledgehammer" by SoundsnapFX  (CC-BY 3.0)
-"Stab, Metal Knife in Lettuce" by InspectorJ (www.jshaw.co.uk)  -  "Smashing head on wall" by pfranzen  -  "Melon Stab" by d.n.audio.uk  (CC-BY 4.0)
+"Stab, Metal Knife in Lettuce" and "Horse Whinny, Close, A" by InspectorJ (www.jshaw.co.uk)  -  "Smashing head on wall" by pfranzen  -  "Melon Stab" by d.n.audio.uk  (CC-BY 4.0)
+"Male Attack Grunt", "Male Attack Cry" and "Male Death Cry" by F.M.Audio  -  "Horse Whinny 1" by GoodListener  (CC-BY 4.0)
 Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
 CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team, Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth,
 untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove, Sheyvan, unfa, Seidolon,
@@ -37,7 +38,8 @@ FillMat, AuraVoice, Versilian Studios (VSCO 2 CE), Garuda1982, Sadiquecat, Vryma
 Evan Cruder, felix.blume, ShangusBurger, SpaceJoe, BenjaminNelan, bmacphail, brandondelehoy, courtneyeck, Daphne_in_Wonderland, Department64, EricsSoundschmiede,
 eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays, JesterWhoo, jmdh, kermite607, kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick,
 saturdaysoundguy, SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijohnstone, FlaxGod, gmsmith1918, GreatNate98, greenlinker, lolamadeus, MaddieCooper,
-minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow, sound_and_fury, Valerie-Vivegnis and Vinni_R (Freesound / OGA).
+minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow, sound_and_fury, Valerie-Vivegnis, Vinni_R, klangfabrik, Dredile, C-V, elonen,
+Alex_hears_things, Stefan021, Tim_Verberne, bruno.auzet, CHallSmith, Laughingfish78, FocusBay and sit_walk (Freesound / OGA).
 Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 
@@ -54,6 +56,9 @@ const FIGHTERS := {
 	"vesna": {"name": "VESNA DRAY", "title": "the Wildcat",
 		"text": "A railway saboteur the Iron Guard has hunted for years. Her twin machetes strike fast and often: a combo of up to eight hits, an untouchable dash slash, a satchel of dynamite and the Wildcat Frenzy. Hits often critically, but can take the least.",
 		"stats": [5, 3, 3, 2]},
+	"ivo": {"name": "IVO RASZEK", "title": "the Deserter",
+		"text": "An Iron Guard lieutenant who would not fire on a crowd of strikers and went over to them. His cavalry sabre reaches far and his revolver finishes what it starts: a combo of up to seven hits with shots worked in, the Six Shooter, the Lancer's Charge and the Deserter's Fury.",
+		"stats": [4, 4, 5, 3]},
 }
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
 
@@ -69,8 +74,11 @@ var _col: VBoxContainer
 var _select: Control
 var _sel_buttons: Dictionary = {}
 var _sel_level: Label
+var _sel_outfit: Button
 var _sel_desc: Label
 var _sel_stats: Array = []
+var _moves: MoveListPanel     # the move list while it is open
+var _training_pick := false   # the fighter select leads to the training yard, not a stage
 var _heroes: Dictionary = {}
 var _spot: SpotLight3D
 var _settings_button: Button
@@ -95,6 +103,7 @@ func _ready() -> void:
 	_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Sfx.play_music("music_menu", -8.0, 2.0)
+	Campaign.training = false
 	_stage_i = clampi(Campaign.current, 0, Campaign.unlocked - 1)
 	if Campaign.open_select:
 		Campaign.open_select = false
@@ -163,6 +172,11 @@ func _scene() -> void:
 	_heroes["tomas"] = _model("tomas", Vector3(4.9, 0, -1.3), -12.0, "idle")
 	_heroes["vesna"] = _model("vesna" if ResourceLoader.exists("res://assets/models/vesna.glb") else "hero",
 			Vector3(1.2, 0, 0.3), 32.0, "idle")
+	_heroes["ivo"] = _model("ivo" if ResourceLoader.exists("res://assets/models/ivo.glb") else "hero",
+			Vector3(6.6, 0, 0.9), -32.0, "idle")
+	for id in _heroes:
+		if id == "mara" or ResourceLoader.exists("res://assets/models/%s.glb" % id):
+			Outfits.apply(_heroes[id], id, Outfits.chosen(id))
 	_model("flag_rebel", Vector3(6.4, 0, -3.4), 0.0, "wave")
 	_model("rebel_a", Vector3(0.6, 0, -2.0), 15.0, "idle", 0.9)
 	_model("rebel_b", Vector3(7.8, 0, -3.2), -25.0, "cheer")
@@ -302,8 +316,13 @@ func _ui() -> void:
 	_menu = VBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 10)
 	col.add_child(_menu)
-	var start := Hud.make_button("Campaign", _show_stages)
+	var start := Hud.make_button("Campaign", func():
+		_training_pick = false
+		_show_stages())
 	_menu.add_child(start)
+	_menu.add_child(Hud.make_button("Training Yard", func():
+		_training_pick = true
+		_show_select()))
 	_menu.add_child(Hud.make_button("The Story", _show_story))
 	_diff_button = Hud.make_button("", _cycle_difficulty)
 	_menu.add_child(_diff_button)
@@ -360,7 +379,7 @@ func _build_select(root: Control) -> void:
 	root.add_child(_select)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	v.position = Vector2(90, -330)
+	v.position = Vector2(90, -380)
 	v.custom_minimum_size = Vector2(600, 660)
 	v.add_theme_constant_override("separation", 14)
 	_select.add_child(v)
@@ -399,7 +418,14 @@ func _build_select(root: Control) -> void:
 		_sel_stats.append(bar)
 	var hint := Hud.make_label("Select a fighter to raise the banner.", 16, Color(0.8, 0.75, 0.7, 0.8), 3)
 	v.add_child(hint)
-	v.add_child(Hud.make_button("Back", _back_to_stages))
+	_sel_outfit = Hud.make_button("Outfit", _next_outfit)
+	_sel_outfit.custom_minimum_size = Vector2(560, 46)
+	v.add_child(_sel_outfit)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	v.add_child(row)
+	row.add_child(Hud.make_button("Move List", _open_moves))
+	row.add_child(Hud.make_button("Back", _back_to_stages))
 
 
 func _show_select() -> void:
@@ -414,7 +440,10 @@ func _show_select() -> void:
 
 func _back_to_stages() -> void:
 	_hide_select()
-	_show_stages()
+	if _training_pick:
+		_training_pick = false
+	else:
+		_show_stages()
 
 
 func _hide_select() -> void:
@@ -444,12 +473,22 @@ func _pick(id: String) -> void:
 	for i in _sel_stats.size():
 		var bar: ProgressBar = _sel_stats[i]
 		bar.create_tween().tween_property(bar, "value", f.stats[i] / 5.0, 0.25)
+	_outfit_text(id)
 	var hero: Node3D = _heroes[id]
 	_spot.light_energy = 4.0
 	_spot.position = hero.position + Vector3(0, 6.5, 2.5)
 	_spot.look_at(hero.position + Vector3(0, 1.0, 0), Vector3.UP)
 	for other in _heroes:
 		_hero_anim(other, "victory" if other == id else "idle")
+
+
+func _open_moves() -> void:
+	var back := get_viewport().gui_get_focus_owner()
+	_moves = MoveListPanel.open(self, Game.character)
+	_moves.closed.connect(func():
+		_moves = null
+		if is_instance_valid(back):
+			back.grab_focus())
 
 
 # --- stage select -------------------------------------------------------------------------------------
@@ -528,6 +567,36 @@ func _stage_pick(i: int) -> void:
 	_stage_info.text = String(st.briefing) + best
 
 
+## The next unlocked outfit of the fighter in the spotlight (see Outfits), shown on the model at once.
+func _next_outfit() -> void:
+	var id := Game.character
+	var n := Outfits.count(id)
+	if n == 0:
+		return
+	var i := Outfits.chosen(id)
+	for k in range(1, n + 1):
+		if Outfits.unlocked(id, (i + k) % n):
+			i = (i + k) % n
+			break
+	Outfits.choose(id, i)
+	if id == "mara" or ResourceLoader.exists("res://assets/models/%s.glb" % id):
+		Outfits.apply(_heroes[id], id, i)
+	_outfit_text(id)
+
+
+func _outfit_text(id: String) -> void:
+	var n := Outfits.count(id)
+	var have := 0
+	var next_lv := 0
+	for i in n:
+		if Outfits.unlocked(id, i):
+			have += 1
+		elif next_lv == 0:
+			next_lv = Outfits.LEVELS[i]
+	_sel_outfit.text = "Outfit:  %s      %s" % [Outfits.outfit_name(id, Outfits.chosen(id)),
+		("%d / %d  -  next at Lv %d" % [have, n, next_lv]) if next_lv > 0 else "%d / %d" % [have, n]]
+
+
 func _stage_chosen(i: int) -> void:
 	if not Campaign.is_unlocked(i):
 		return
@@ -590,6 +659,8 @@ func _update_diff() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_moves):
+		return
 	if _leaving or not (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		return
 	if _panel.visible:
@@ -616,4 +687,8 @@ func _start() -> void:
 	tw.tween_property(v, "position:x", v.position.x - 80.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(self, "_leave", 1.0, 1.6)
 	tw.tween_property(_spot, "light_energy", 7.5, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	get_tree().create_timer(0.85).timeout.connect(func(): Campaign.start_stage(_stage_i))
+	get_tree().create_timer(0.85).timeout.connect(func():
+		if _training_pick:
+			Campaign.start_training()
+		else:
+			Campaign.start_stage(_stage_i))

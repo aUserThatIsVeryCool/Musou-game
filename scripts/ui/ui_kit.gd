@@ -278,15 +278,12 @@ static func hide_item(c: CanvasItem, t := T_OUT, to := 0.0, to_offset := Vector2
 
 ## The button for an action on the device in use (for prompts): "E", "RB", "ITEM"...
 static func key_for(action: String) -> String:
-	var names: Dictionary = {
-		"key": {"subweapon": "E", "lock_on": "TAB", "map": "M", "musou": "Q", "dodge": "SPACE", "guard": "CTRL",
-			"attack": "LMB", "charge": "RMB", "pause": "ESC"},
-		"pad": {"subweapon": "RB", "lock_on": "LB", "map": "D-PAD UP", "musou": "B", "dodge": "A", "guard": "LT",
-			"attack": "X", "charge": "Y", "pause": "START"},
-		"touch": {"subweapon": "ITEM", "lock_on": "LOCK", "map": "MAP", "musou": "FURY", "dodge": "DODGE",
-			"guard": "GUARD", "attack": "ATK", "charge": "CHG", "pause": "II"},
-	}
-	return String((names.get(device, names.key) as Dictionary).get(action, action.to_upper()))
+	if device == "touch":
+		return String(({"subweapon": "ITEM", "lock_on": "LOCK", "map": "MAP", "musou": "FURY", "dodge": "DODGE",
+			"guard": "GUARD", "attack": "ATK", "charge": "CHG", "pause": "II"} as Dictionary).get(action, action.to_upper()))
+	if InputMap.has_action(action):   # the button the player has it on now (see Bindings)
+		return Bindings.label(action, device)
+	return action.to_upper()
 
 
 ## Keeps `device` up to date from an input event.

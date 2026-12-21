@@ -7,6 +7,8 @@ extends Node3D
 const GRAVITY := 22.0
 
 var kind := "molotov"
+var power := 40.0            # a grenade's blast damage (at the centre)
+var dead := false            # (read by the danger mark that follows a live grenade)
 var source: Node
 var team := Game.TEAM_REBEL
 var vel := Vector3.ZERO
@@ -97,6 +99,11 @@ func _ready() -> void:
 			l.light_energy = 2.0
 			l.omni_range = 6.0
 			add_child(l)
+		"grenade":   # a stick grenade: wooden handle, sheet-metal head, a wisp from the fuse
+			_part(_cyl(0.022, 0.022, 0.28, Color(0.45, 0.32, 0.2), 0.0), Vector3(0, -0.12, 0))
+			_part(_cyl(0.052, 0.052, 0.11, Color(0.3, 0.32, 0.3), 0.6), Vector3(0, 0.06, 0))
+			_trail = _flame_trail(Color(0.82, 0.8, 0.76), 0.08, false)
+			Thrown._sound("grenade_fuse", "", global_position, -4.0)   # pulled as it is thrown
 		"stone":
 			var m := SphereMesh.new()
 			m.radius = 0.07
@@ -229,7 +236,10 @@ func _physics_process(delta: float) -> void:
 		if _fuse > 0.0:
 			_fuse -= delta
 			if _fuse <= 0.0:
-				_explode_dynamite()
+				if kind == "grenade":
+					_explode_grenade()
+				else:
+					_explode_dynamite()
 		return
 	vel.y -= GRAVITY * delta * (0.35 if kind == "flare" else 1.0)
 	global_position += vel * delta
@@ -284,6 +294,13 @@ func _land() -> void:
 		"dynamite":
 			_fuse = 0.9
 			vel = Vector3.ZERO
+		"grenade":
+			# it lies there, fizzing: a warning ring shows how far the blast will reach
+			_fuse = 1.4
+			vel = Vector3.ZERO
+			_mesh.rotation = Vector3(PI * 0.5, randf() * TAU, 0)
+			Thrown._sound("grenade_bounce", "footstep", p, -4.0)
+			Fx.danger_flash(self, _fuse, 0.55, GRENADE_RADIUS, 0.0)
 		"stone":
 			Sfx.play("footstep", p, -12.0, 1.6)
 			Fx.dust(p, 0.35)
@@ -301,6 +318,30 @@ func _explode_dynamite() -> void:
 	Combat.blast(source if is_instance_valid(source) else null, p, 6.5, 170.0, "blast", 9.0, 11.0,
 			Game.TEAM_REGIME if team == Game.TEAM_REBEL else Game.TEAM_REBEL)
 	_finish()
+
+
+const GRENADE_RADIUS := 3.5
+
+
+## The grenade goes off: it hurts everyone in reach, the thrower's own side too.
+func _explode_grenade() -> void:
+	dead = true
+	var p := Vector3(global_position.x, 0.0, global_position.z)
+	_stop_glow()
+	Fx.explosion(p, 0.75)
+	if is_instance_valid(Game.player) and Game.player.global_position.distance_to(p) < 14.0:
+		Game.shake(0.45)
+		Game.rumble(0.35, 0.6, 0.25)
+	Combat.blast(null, p, GRENADE_RADIUS, power, "blast", 7.0, 8.0)
+	_finish()
+
+
+## A sound event if this build has it, else a plain sound (or nothing).
+static func _sound(ev: String, fallback: String, at: Vector3, vol := 0.0) -> void:
+	if SoundEvents.EVENTS.has(ev):
+		Sfx.event(ev, at, vol)
+	elif fallback != "":
+		Sfx.play(fallback, at, vol - 6.0, 1.3)
 
 
 func _burst_flare() -> void:

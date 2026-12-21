@@ -18,20 +18,23 @@ const SQUADS := [
 	[Vector3(28, 0, 6), 9, [1.0, 0.3, 0.3, 0.0, 0.4]],
 	[Vector3(0, 0, 0), 10, [1.0, 0.3, 0.3, 0.0, 0.3, 0.2]],
 	[Vector3(-20, 0, -30), 8, [1.0, 0.3, 0.3, 0.0, 0.3]],
-	[Vector3(20, 0, -30), 8, [1.0, 0.3, 0.3, 0.0, 0.3]],
+	[Vector3(20, 0, -30), 8, [1.0, 0.3, 0.3, 0.0, 0.3, 0.0, 0.25]],
 	[Vector3(0, 0, -36), 10, [0.6, 0.2, 0.4, 0.0, 0.8]],
+	# the mounted police: the exercise yard and the lower town (the breakout)
+	[Vector3(0, 0, -90), 2, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
+	[Vector3(0, 0, -130), 2, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
 ]
 ## The lower town's garrison behind the north wall: shut out of the prison until the breakout opens the
 ## work gate (they take the field once the hero is inside the walls).
 const NORTH_SQUADS := [
 	[Vector3(-26, 0, -84), 12, [1.0, 0.2, 0.2, 0.0, 0.3]],
-	[Vector3(26, 0, -96), 12, [1.0, 0.2, 0.2, 0.0, 0.3, 0.2]],
+	[Vector3(26, 0, -96), 12, [1.0, 0.2, 0.2, 0.0, 0.3, 0.2, 0.25]],
 	[Vector3(0, 0, -124), 12, [1.0, 0.2, 0.3]],
 	[Vector3(44, 0, -126), 12, [1.0, 0.3, 0.2]],
 	[Vector3(-52, 0, -126), 10, [1.0, 0.2, 0.1]],
 	[Vector3(-60, 0, -147), 10, [1.0, 0.2, 0.1, 0.0, 0.2]],
 	[Vector3(60, 0, -147), 10, [1.0, 0.2, 0.1, 0.0, 0.2]],
-	[Vector3(0, 0, -160), 12, [1.0, 0.3, 0.3, 0.0, 0.4]],
+	[Vector3(0, 0, -160), 12, [1.0, 0.3, 0.3, 0.0, 0.4, 0.0, 0.25]],
 	[Vector3(-30, 0, -184), 12, [1.0, 0.2, 0.2]],
 	[Vector3(30, 0, -184), 12, [1.0, 0.2, 0.2, 0.0, 0.3]],
 ]
@@ -108,6 +111,9 @@ func radio_speaker() -> String:
 
 
 func _setup_stage() -> void:
+	# a machine-gun nest in the courtyard, aimed at the main gate.
+	# Flank it: the gunner is open from the sides and the back.
+	MgNest.create(level, units_root, Vector3(0, 0, 6), 0.0)
 	enemy_cap = 300   # the smallest map: everything funnels down one quarry road
 	audio.use_tracks("music_tension", "")
 	var lvl := level as PrisonLevel
@@ -159,6 +165,8 @@ func intro_done() -> void:
 			Game.talk("player", "Walls, wire and searchlights. They built this place to keep people like Ilya quiet.")
 		"vesna":
 			Game.talk("player", "Lights first, then the gate. Quiet as a cat... for about a minute.")
+		"ivo":
+			Game.talk("player", "I signed men into this place once. Now I'm signing them out. Lights first.")
 		_:
 			Game.talk("player", "Hold on, Ilya. We're coming for you.")
 	_radio("This is Dana. They dragged Ilya to Blackwater last night - cell block C.")
@@ -214,7 +222,7 @@ func wave_interval() -> float:
 
 
 func reinforce_mix() -> Array:
-	return [1.0, 0.3, 0.3, 0.0, 0.35, 0.3]
+	return [1.0, 0.3, 0.3, 0.0, 0.35, 0.3, 0.06]
 
 
 func end_text(victory: bool) -> String:

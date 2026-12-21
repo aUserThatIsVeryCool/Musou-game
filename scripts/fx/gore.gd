@@ -54,6 +54,8 @@ static func level() -> int:
 static func bleeds(u: Node) -> bool:
 	if u == null or not is_instance_valid(u) or not u is Unit:
 		return false
+	if u is TrainingDummy:
+		return false   # straw
 	if u is Enemy:
 		return (u as Enemy).kind != Enemy.Kind.DOG
 	if u is Player:

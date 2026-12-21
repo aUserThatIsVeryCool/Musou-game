@@ -20,6 +20,7 @@ const PULSE_SHARE := 0.2     # ... and spend at most about this part of the buil
 var _card: LoadCard
 var _phase := ""             # "", "fetch", "build", "hold", "out"
 var _stage := 0
+var _st: Dictionary = {}     # what is being loaded: a stage of Campaign.STAGES or Campaign.TRAINING
 var _path := ""
 var _t := 0.0
 var _shown := false
@@ -53,7 +54,14 @@ func start(i: int) -> void:
 	if _phase != "":
 		return
 	_stage = clampi(i, 0, Campaign.STAGES.size() - 1)
-	var st: Dictionary = Campaign.STAGES[_stage]
+	start_scene(Campaign.STAGES[_stage])
+
+
+## Loads a stage-like scene ({id, scene, title, ...}) behind the loading card.
+func start_scene(st: Dictionary) -> void:
+	if _phase != "":
+		return
+	_st = st
 	_path = String(st.scene)
 	if ResourceLoader.load_threaded_request(_path) != OK:
 		_path = ""
@@ -91,8 +99,9 @@ func _process(delta: float) -> void:
 				return
 			_card.set_progress(FETCH_SHARE)
 			var ps: PackedScene = ResourceLoader.load_threaded_get(_path) if st == ResourceLoader.THREAD_LOAD_LOADED \
-					else load(String(Campaign.STAGES[_stage].scene))
-			Campaign.current = _stage
+					else load(String(_st.scene))
+			if not Campaign.training:
+				Campaign.current = _stage
 			Engine.time_scale = 1.0
 			_phase = "build"
 			_build_t0 = Time.get_ticks_msec()
@@ -133,7 +142,7 @@ func stage_ready() -> void:
 	var ms := float(Time.get_ticks_msec() - _build_t0)
 	var cf := ConfigFile.new()
 	cf.load(CFG)
-	var key := String(Campaign.STAGES[_stage].id)
+	var key := String(_st.get("id", "stage"))
 	cf.set_value("build_ms", key, lerpf(float(cf.get_value("build_ms", key, ms)), ms, 0.6))
 	cf.save(CFG)
 	_card.set_progress(1.0)

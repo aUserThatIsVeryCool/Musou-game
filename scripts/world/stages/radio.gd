@@ -28,14 +28,14 @@ const SQUADS := [
 	[Vector3(60, 0, 7), 7, [1.0, 0.3, 0.2]],
 	[Vector3(0, 0, -12), 10, [0.8, 0.3, 0.4, 0.1, 0.4]],
 	[Vector3(-20, 0, -28), 8, [1.0, 0.3, 0.3, 0.0, 0.3]],
-	[Vector3(20, 0, -28), 8, [1.0, 0.3, 0.3, 0.0, 0.3, 0.2]],
+	[Vector3(20, 0, -28), 8, [1.0, 0.3, 0.3, 0.0, 0.3, 0.2, 0.25]],
 	[Vector3(0, 0, -46), 10, [0.6, 0.3, 0.5, 0.0, 0.6]],
 	[Vector3(-58, 0, -28), 7, [1.0, 0.4, 0.2]],
 	[Vector3(29, 0, 34), 6, [1.0, 0.3, 0.0, 0.0, 0.0, 0.4]],
 	# the Old Arcades and the arcade lane
 	[Vector3(-50, 0, 54), 10, [1.0, 0.2, 0.1]],
 	[Vector3(-110, 0, 48), 10, [1.0, 0.2, 0.1, 0.0, 0.2]],
-	[Vector3(-90, 0, 7), 12, [1.0, 0.2, 0.2]],
+	[Vector3(-90, 0, 7), 12, [1.0, 0.2, 0.2, 0.0, 0.0, 0.0, 0.25]],
 	# the Press House and the ring road
 	[Vector3(-96, 0, -28), 10, [1.0, 0.3, 0.2]],
 	[Vector3(-100, 0, -84), 10, [1.0, 0.2, 0.2, 0.1]],
@@ -44,11 +44,14 @@ const SQUADS := [
 	# the Tram Depot, the mast road and the depot lane
 	[Vector3(90, 0, 7), 12, [1.0, 0.2, 0.1, 0.0, 0.2]],
 	[Vector3(56, 0, 44), 10, [1.0, 0.2, 0.1]],
-	[Vector3(78, 0, -40), 10, [1.0, 0.3, 0.2]],
+	[Vector3(78, 0, -40), 10, [1.0, 0.3, 0.2, 0.0, 0.0, 0.0, 0.25]],
 	[Vector3(100, 0, -28), 10, [1.0, 0.2, 0.2, 0.0, 0.3]],
 	# the Mast Field
 	[Vector3(-30, 0, -112), 12, [1.0, 0.3, 0.3]],
 	[Vector3(30, 0, -112), 12, [1.0, 0.3, 0.3, 0.1]],
+	# the mounted police: the boulevard and the Mast Field
+	[Vector3(0, 0, 30), 3, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
+	[Vector3(-30, 0, -112), 2, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
 ]
 const HOLD_TIME := 120.0
 const HOLD_R := 9.0
@@ -117,6 +120,9 @@ func _ambience() -> void:
 
 
 func _setup_stage() -> void:
+	# a machine-gun nest on the broadcasting house plaza, aimed down the boulevard.
+	# Flank it: the gunner is open from the sides and the back.
+	MgNest.create(level, units_root, Vector3(0, 0, -44), 0.0)
 	audio.use_tracks("", "music_battle2")
 	for b in RELAYS:
 		var o := Outpost.new().setup(b, units_root)
@@ -147,6 +153,8 @@ func intro_done() -> void:
 			Game.talk("player", "One broadcast and the whole city hears us. Let's make it loud.")
 		"vesna":
 			Game.talk("player", "Billboards, loudspeakers, a radio house. They talk a lot. Time we answered.")
+		"ivo":
+			Game.talk("player", "They read my name on that radio as a traitor. Let's see who the city believes now.")
 		_:
 			Game.talk("player", "Kaldor has listened to their lies long enough. Tonight it hears the truth!")
 	_radio("Dana here. The broadcasting house only goes out to the city through its two relay stations.")
@@ -193,7 +201,7 @@ func reinforce_active() -> bool:
 
 
 func reinforce_mix() -> Array:
-	return [1.0, 0.35, 0.3, 0.1, 0.4, 0.2]
+	return [1.0, 0.35, 0.3, 0.1, 0.4, 0.2, 0.1, 0.04]
 
 
 func end_text(victory: bool) -> String:

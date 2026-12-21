@@ -462,7 +462,7 @@ func _danger_glow(delta: float) -> void:
 			_set_overlay(null)
 		return
 	var pulse := 0.5 + 0.5 * sin(state_time * 28.0)
-	_danger_mat.albedo_color = Color(1.0, 0.08, 0.04, 0.22 + 0.26 * pulse)
+	_danger_mat.albedo_color = Color(Settings.danger_color(), 0.22 + 0.26 * pulse)
 
 
 ## A dodge through, or just out of, a red-flash blow counts as an evade (time slows, counter).

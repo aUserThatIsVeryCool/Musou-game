@@ -53,6 +53,11 @@ const CHARS := {
 		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge5", "charge7"],
 		"power_from": 5, "steer": ["musou", "charge2", "charge4", "charge5", "atk7", "charge7"], "trail": [0.1, 0.56], "trail_l": true,
 		"musou_name": "WILDCAT FRENZY!", "musou_final": {"radius": 9.0, "damage": 240.0}},
+	"ivo": {"model": "ivo", "name": "Ivo Raszek", "title": "the Deserter", "hp": 1300.0, "speed": 7.4,
+		"weight": 2.4, "crit": 0.15, "combo": ["atk1", "atk2", "atk3", "atk4", "atk5", "atk6", "atk7"],
+		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge7"],
+		"power_from": 99, "steer": ["musou", "charge4", "charge2", "charge7", "atk7"], "trail": [0.12, 0.95],
+		"musou_name": "DESERTER'S FURY!", "musou_final": {"radius": 9.5, "damage": 260.0}},
 }
 
 ## Sub-weapons: thrown with E / RB, chosen with 1-4, the mouse wheel or the D-pad.
@@ -278,6 +283,115 @@ const ATK_TOMAS := {
 			"guard_break": true, "fx": "fury"}]},
 }
 
+## Ivo Raszek's cavalry sabre and revolver: quick, reaching cuts with shots worked in. A hit entry with
+## "special": "shot" is a revolver shot (see _revolver_shot): it hits one soldier up to "range" m away in
+## a "cone" (degrees either side) ahead, or turned "fan" degrees from where the attack began; "spread"
+## shots look for a soldier this attack hasn't shot yet.
+const ATK_IVO := {
+	"atk1": {"cancel": 0.24, "lunge": 4.0, "lunge_t": 0.15, "hits": [
+		{"radius": 3.2, "arc": 190, "offset": 0.4, "damage": 27, "kind": "light", "force": 2.5}]},
+	"atk2": {"cancel": 0.24, "lunge": 4.0, "lunge_t": 0.15, "hits": [
+		{"radius": 3.2, "arc": 190, "offset": 0.4, "damage": 27, "kind": "light", "force": 2.5}]},
+	"atk3": {"cancel": 0.3, "lunge": 6.5, "lunge_t": 0.2, "hits": [
+		{"radius": 3.8, "arc": 60, "offset": 1.2, "damage": 36, "kind": "heavy", "force": 5.0}]},
+	"atk4": {"cancel": 0.4, "lunge": 2.5, "lunge_t": 0.3, "hits": [
+		{"radius": 3.4, "arc": 360, "damage": 28, "kind": "light", "force": 3.5, "radial": true}]},
+	"atk5": {"cancel": 0.45, "lunge": 4.0, "lunge_t": 0.25, "hits": [
+		{"radius": 3.3, "arc": 170, "offset": 0.4, "damage": 20, "kind": "light", "force": 2.0},
+		{"radius": 3.3, "arc": 170, "offset": 0.4, "damage": 20, "kind": "light", "force": 2.0},
+		{"special": "shot", "range": 14.0, "cone": 35.0, "damage": 55, "kind": "heavy", "force": 6.0}]},
+	"atk6": {"cancel": 0.5, "lunge": 3.0, "lunge_t": 0.35, "hits": [
+		{"radius": 3.5, "arc": 200, "offset": 0.5, "damage": 26, "kind": "light", "force": 2.5},
+		{"radius": 3.8, "arc": 220, "offset": 0.5, "damage": 44, "kind": "launch", "lift": 9.5, "force": 2.5,
+			"fx": "small_wave"}]},
+	# Deserter's Verdict: a full sweep of the sabre, then three shots fanned left, centre and right
+	"atk7": {"cancel": 0.8, "lunge": 2.0, "lunge_t": 0.4, "hits": [
+		{"radius": 4.2, "arc": 360, "damage": 48, "kind": "heavy", "force": 5.0, "radial": true, "fx": "slash"},
+		{"special": "shot", "fan": 35.0, "range": 16.0, "cone": 22.0, "damage": 50, "kind": "knockdown",
+			"force": 7.0, "guard_break": true},
+		{"special": "shot", "fan": 0.0, "range": 16.0, "cone": 22.0, "damage": 50, "kind": "knockdown",
+			"force": 7.0, "guard_break": true},
+		{"special": "shot", "fan": -35.0, "range": 16.0, "cone": 22.0, "damage": 50, "kind": "knockdown",
+			"force": 7.0, "guard_break": true, "stop": true}]},
+	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
+		{"radius": 3.5, "arc": 150, "offset": 0.8, "damage": 42, "kind": "launch", "lift": 11.0, "force": 2.0,
+			"guard_break": true, "fx": "small_wave"}]},
+	# Six Shooter: fans the hammer, six shots at six different soldiers ahead
+	"charge2": {"cancel": 0.95, "lunge": 0.5, "lunge_t": 0.8, "armor": true, "hits": [
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 40.0, "damage": 30, "kind": "light",
+			"force": 2.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 40.0, "damage": 30, "kind": "light",
+			"force": 2.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 40.0, "damage": 30, "kind": "light",
+			"force": 2.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 40.0, "damage": 30, "kind": "light",
+			"force": 2.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 40.0, "damage": 30, "kind": "light",
+			"force": 2.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 40.0, "damage": 48, "kind": "heavy",
+			"force": 6.0, "guard_break": true, "stop": true}]},
+	# Cavalry Sweep: a huge low sweep all round
+	"charge3": {"cancel": 0.85, "lunge": 5.0, "lunge_t": 0.45, "armor": true, "hits": [
+		{"radius": 5.4, "arc": 360, "launch_arc": 220, "damage": 68, "kind": "launch", "lift": 8.5, "force": 6.0,
+			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
+	# Sabre Whirl: five spinning cuts, then a blast
+	"charge4": {"cancel": 1.1, "lunge": 1.5, "lunge_t": 1.0, "armor": true, "hits": [
+		{"radius": 3.9, "arc": 360, "damage": 23, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
+		{"radius": 3.9, "arc": 360, "damage": 23, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
+		{"radius": 3.9, "arc": 360, "damage": 23, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
+		{"radius": 3.9, "arc": 360, "damage": 23, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
+		{"radius": 3.9, "arc": 360, "damage": 23, "kind": "light", "force": 2.0, "radial": true, "guard_break": true},
+		{"radius": 4.6, "arc": 360, "damage": 52, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
+	# Lancer's Charge: dashes ~7 m with the sabre levelled, cutting through everyone on the way
+	"charge5": {"cancel": 0.7, "lunge": 20.0, "lunge_t": 0.35, "armor": true, "dash": true, "hits": [
+		{"radius": 4.4, "arc": 360, "offset": -2.0, "damage": 72, "kind": "heavy", "force": 7.0, "radial": true,
+			"guard_break": true, "fx": "slash"}]},
+	# Execution: a guard-breaking thrust, then a point-blank shot
+	"charge6": {"cancel": 0.9, "lunge": 3.0, "lunge_t": 0.25, "armor": true, "hits": [
+		{"radius": 3.6, "arc": 60, "offset": 1.1, "damage": 40, "kind": "heavy", "force": 1.0, "guard_break": true},
+		{"special": "shot", "range": 6.0, "cone": 30.0, "damage": 120, "kind": "blast", "lift": 6.0,
+			"force": 13.0, "guard_break": true, "stop": true}]},
+	# Iron Rain: leaps up and fires six shots all round in mid-air, then lands with a slash
+	"charge7": {"cancel": 1.3, "lunge": 2.0, "lunge_t": 0.6, "armor": true, "hits": [
+		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 34, "kind": "heavy",
+			"force": 4.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 34, "kind": "heavy",
+			"force": 4.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 34, "kind": "heavy",
+			"force": 4.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 34, "kind": "heavy",
+			"force": 4.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 34, "kind": "heavy",
+			"force": 4.0, "guard_break": true},
+		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 34, "kind": "heavy",
+			"force": 4.0, "guard_break": true},
+		{"radius": 4.8, "arc": 360, "damage": 70, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
+			"guard_break": true, "fx": "wave", "stop": true}]},
+	# Deserter's Fury: sabre waves with shots all round between them (hits 2, 5, 7 and 9), then the blast
+	"musou": {"cancel": 9.0, "lunge": 3.0, "lunge_t": 2.2, "armor": true, "hits": [
+		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 50, "kind": "launch", "lift": 5.5, "force": 2.5,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 180.0, "damage": 60, "kind": "heavy",
+			"force": 6.0, "guard_break": true},
+		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 50, "kind": "launch", "lift": 5.5, "force": 2.5,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 50, "kind": "launch", "lift": 5.5, "force": 2.5,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 180.0, "damage": 60, "kind": "heavy",
+			"force": 6.0, "guard_break": true},
+		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 50, "kind": "launch", "lift": 5.5, "force": 2.5,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 180.0, "damage": 60, "kind": "heavy",
+			"force": 6.0, "guard_break": true},
+		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 50, "kind": "launch", "lift": 5.5, "force": 2.5,
+			"radial": true, "guard_break": true, "fx": "fury_wave"},
+		{"special": "shot", "spread": true, "range": 18.0, "cone": 180.0, "damage": 60, "kind": "heavy",
+			"force": 6.0, "guard_break": true},
+		{"radius": 5.0, "arc": 360, "damage": 44, "kind": "light", "lift": 5.0, "force": 2.0, "radial": true,
+			"guard_break": true, "fx": "fury"}]},
+}
+
 var cam: CameraRig
 var char_id := "mara"
 var title := ""
@@ -313,6 +427,8 @@ var _guard_hit_t := 0.0
 var _evade_until := 0.0
 var _power := 1.0
 var _fs: Dictionary = {}     # weapon and voice sounds (SoundEvents.FIGHTERS)
+var _shot_at: Dictionary = {}   # instance ids of the soldiers this attack has shot (Ivo's revolver)
+var _shot_fwd := Vector3.FORWARD   # facing at the attack's first hit, for fanned shots
 var _wish := Vector3.ZERO
 var _last_hp_emit := -1.0
 var _stun_meter := 0.0       # see BREAK_AT
@@ -334,7 +450,7 @@ func _init() -> void:
 	crit_chance = _sheet.crit
 	combo_list = _sheet.combo
 	charge_for = _sheet.charge_for
-	atk = {"mara": ATK_MARA, "tomas": ATK_TOMAS, "vesna": ATK_VESNA}[char_id]
+	atk = {"mara": ATK_MARA, "tomas": ATK_TOMAS, "vesna": ATK_VESNA, "ivo": ATK_IVO}[char_id]
 	_fs = SoundEvents.FIGHTERS[char_id]
 	radius = 0.5 if char_id == "tomas" else 0.45
 	getup_invuln = true
@@ -359,8 +475,8 @@ func _apply_level() -> void:
 
 ## Experience for a KO, a rescue or the stage bonus. Levels gained apply at once.
 func gain_xp(amount: int) -> void:
-	if amount <= 0:
-		return
+	if amount <= 0 or Campaign.training:
+		return   # nothing is earned in the training yard
 	xp_gained += amount
 	var before := level
 	var now := Campaign.add_xp(char_id, amount)
@@ -392,6 +508,8 @@ func _ready() -> void:
 	super._ready()
 	Game.player = self
 	_foley_near = true   # the hero's own footsteps always sound
+	if model_name == _sheet.model:
+		Outfits.apply(model, char_id, Outfits.chosen(char_id))
 	_setup_trail()
 	_setup_aura()
 	_setup_marker()
@@ -404,7 +522,7 @@ func _ready() -> void:
 
 ## "him" / "her" for radio lines about the hero.
 func pronoun() -> String:
-	return "him" if char_id == "tomas" else "her"
+	return "him" if char_id in ["tomas", "ivo"] else "her"
 
 
 func _setup_trail() -> void:
@@ -728,7 +846,7 @@ func _begin(n: String, power: float) -> void:
 	super_armor = bool(atk.get(n, {}).get("armor", false))
 	start_attack(n, 1.0, 0.06)
 	_effort(n)
-	_set_trail(n != "dodge" and n != "throw" and n != "charge6",
+	_set_trail(n != "dodge" and n != "throw" and not (char_id == "vesna" and n == "charge6"),
 			Color(1.0, 0.25, 0.12) if n == "musou" or n.begins_with("charge") else Color(1.0, 0.62, 0.3))
 
 
@@ -802,6 +920,12 @@ func _on_attack_hit(n: String, i: int) -> void:
 	if list.is_empty():
 		return
 	var p: Dictionary = list[mini(i, list.size() - 1)].duplicate()
+	if i == 0:
+		_shot_at.clear()
+		_shot_fwd = forward()
+	if p.get("special", "") == "shot" and not (n == "musou" and i == attack_hits.size() - 1):
+		_revolver_shot(n, p)
+		return
 	if p.get("special", "") == "satchel":
 		# Vesna lobs a satchel charge (free: it isn't taken from the sub-weapon pouch)
 		Thrown.launch(self, "dynamite", global_position + Vector3(0, 1.5, 0) + forward() * 0.4,
@@ -866,6 +990,93 @@ func _on_attack_hit(n: String, i: int) -> void:
 			Game.hitstop(0.09, 0.06)
 	if p.get("stop", false) and landed > 0 and fx != "wave":
 		Game.hitstop(0.05, 0.1)
+
+
+## Ivo's revolver: turns to the best soldier for the shot (see ATK_IVO), fires from the muzzle with a flash
+## and a tracer, and hits that soldier (and anyone pressed against them). With no one to shoot, it fires
+## at nothing straight ahead. Walls stop the shot: a soldier behind one is never picked.
+func _revolver_shot(n: String, p: Dictionary) -> void:
+	var dir := _shot_fwd.rotated(Vector3.UP, deg_to_rad(float(p.get("fan", 0.0)))) if p.has("fan") else forward()
+	var rng := float(p.get("range", 16.0))
+	var tgt := _shot_target(dir, rng, deg_to_rad(float(p.get("cone", 30.0))), p.get("spread", false))
+	if tgt:
+		face_now(flat_to(tgt.global_position).normalized())
+		_shot_at[tgt.get_instance_id()] = true
+	else:
+		face_now(dir)
+	var muzzle := _muzzle()
+	var aim: Vector3 = tgt.global_position + Vector3(0, 1.15, 0) if tgt else muzzle + forward() * rng
+	Fx.muzzle_flash(muzzle, (aim - muzzle).normalized())
+	Sfx.event("revolver", muzzle, 0.0, randf_range(0.96, 1.04), true)
+	var tr := Projectile.new()
+	tr.team = team
+	tr.harmless = true
+	tr.life = muzzle.distance_to(aim) / 160.0
+	get_parent().add_child(tr)
+	tr.launch(muzzle, (aim - muzzle).normalized() * 160.0)
+	if tgt == null:
+		return
+	var q := p.duplicate()
+	q.erase("special")
+	q["offset"] = flat_to(tgt.global_position).length()
+	q["radius"] = 0.35
+	q["arc"] = 360
+	q["damage"] = float(q.get("damage", 30)) * _power * atk_mult
+	q["spark"] = Color(1.0, 0.8, 0.45)
+	var landed := Combat.melee(self, q)
+	if landed > 0:
+		for k in landed:
+			Game.add_hit()
+		if n != "musou":
+			add_fury(landed * (0.5 if n.begins_with("charge") else 0.85))
+		Game.shake(0.18 if String(q.get("kind", "light")) != "light" else 0.08)
+		Sfx.event(String(_fs.hit), aim, -6.0, 1.15, true)
+		if Combat.last_crits > 0:
+			_crit_feedback()
+		if String(q.get("kind", "")) == "blast":
+			Fx.shockwave(tgt.global_position, 2.2, Color(1.0, 0.7, 0.4), 0.25)
+	if q.get("stop", false) and landed > 0:
+		Game.hitstop(0.05, 0.1)
+
+
+## The soldier a shot goes to: the locked-on one if in reach, else the nearest close to the line of fire
+## (`cone` radians either side of `dir`) that a wall doesn't hide. `spread` shots pass over soldiers this
+## attack has already shot while others are left.
+func _shot_target(dir: Vector3, rng: float, cone: float, spread: bool) -> Unit:
+	var free := func(u: Unit) -> bool:
+		return Game.level == null or Game.level.line_clear(global_position + Vector3(0, 0.5, 0), u.global_position)
+	if lock_target and is_instance_valid(lock_target) and not lock_target.dead \
+			and global_position.distance_to(lock_target.global_position) < rng \
+			and not (spread and _shot_at.has(lock_target.get_instance_id())):
+		var lt := flat_to(lock_target.global_position)
+		if lt.length() < 1.0 or dir.angle_to(lt.normalized()) < cone + 0.35:
+			return lock_target
+	var best: Unit = null
+	var best_score := INF
+	for u in Game.units_near(global_position, rng, -1, team):
+		if u.dead or u.team == Game.TEAM_NEUTRAL:
+			continue
+		var to := flat_to(u.global_position)
+		var d := to.length()
+		var ang := dir.angle_to(to.normalized()) if d > 0.3 else 0.0
+		if ang > cone:
+			continue
+		var score := d + ang * 6.0
+		if spread and _shot_at.has(u.get_instance_id()):
+			score += 100.0
+		if score < best_score and free.call(u):
+			best_score = score
+			best = u
+	return best
+
+
+## Where the revolver's muzzle is: the model's muzzle bone, else in front of the left hand.
+func _muzzle() -> Vector3:
+	if skeleton:
+		var b := skeleton.find_bone("muzzle")
+		if b >= 0:
+			return (skeleton.global_transform * skeleton.get_bone_global_pose(b)).origin
+	return global_position + Vector3(0, 1.4, 0) + forward() * 0.9
 
 
 ## The sound of a blow: the weapon's swing and hit (per fighter: SoundEvents.FIGHTERS), plate ringing if

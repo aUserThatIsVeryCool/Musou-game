@@ -21,6 +21,8 @@ const UNLOCKS := {
 		[9, "light", 5], [14, "light", 6], [20, "charge", 6]],
 	"vesna": [[1, "light", 5], [1, "charge", 3], [3, "charge", 4], [5, "charge", 5], [7, "light", 6],
 		[7, "charge", 6], [9, "light", 7], [11, "charge", 7], [14, "light", 8], [20, "charge", 8]],
+	"ivo": [[1, "light", 4], [1, "charge", 3], [3, "charge", 4], [5, "light", 5], [7, "charge", 5],
+		[9, "light", 6], [11, "charge", 6], [14, "light", 7], [20, "charge", 7]],
 }
 
 ## Names of the charge attacks, for unlock messages and the fighter select.
@@ -32,6 +34,9 @@ const MOVE_NAMES := {
 	"vesna": {"charge1": "Wildcat Leap", "charge2": "Machete Storm", "charge3": "Pounce", "charge4": "Ghost Dash",
 		"charge5": "Blade Spiral", "charge6": "Satchel Toss", "charge7": "Blade Tornado",
 		"atk8": "Cross Flurry"},
+	"ivo": {"charge1": "Rising Cut", "charge2": "Six Shooter", "charge3": "Cavalry Sweep", "charge4": "Sabre Whirl",
+		"charge5": "Lancer's Charge", "charge6": "Execution", "charge7": "Iron Rain", "atk5": "Point Blank",
+		"atk7": "Deserter's Verdict"},
 }
 
 
@@ -95,15 +100,25 @@ static func unlocks_between(fighter: String, from: int, to: int) -> Array:
 	for u in UNLOCKS.get(fighter, []):
 		if int(u[0]) > from and int(u[0]) <= to:
 			out.append(describe(fighter, u))
+	for i in range(1, mini(Outfits.count(fighter), Outfits.LEVELS.size())):
+		if Outfits.LEVELS[i] > from and Outfits.LEVELS[i] <= to:
+			out.append("Outfit: %s" % Outfits.outfit_name(fighter, i))
 	return out
 
 
 ## The next thing to unlock above `level`: [level, text], or [] when everything is unlocked.
 static func next_unlock(fighter: String, level: int) -> Array:
+	var out := []
 	for u in UNLOCKS.get(fighter, []):
 		if int(u[0]) > level:
-			return [int(u[0]), describe(fighter, u)]
-	return []
+			out = [int(u[0]), describe(fighter, u)]
+			break
+	for i in range(1, mini(Outfits.count(fighter), Outfits.LEVELS.size())):
+		if Outfits.LEVELS[i] > level:
+			if out.is_empty() or Outfits.LEVELS[i] < int(out[0]):
+				out = [Outfits.LEVELS[i], "Outfit: %s" % Outfits.outfit_name(fighter, i)]
+			break
+	return out
 
 
 static func describe(fighter: String, u: Array) -> String:
@@ -127,6 +142,10 @@ static func ko_xp(kind: int) -> int:
 			return 400
 		Enemy.Kind.OFFICER, Enemy.Kind.DUELIST:
 			return 20
-		Enemy.Kind.SHIELD, Enemy.Kind.RIOT, Enemy.Kind.FLAMER, Enemy.Kind.SNIPER:
+		Enemy.Kind.MOUNTED:
+			return 12
+		Enemy.Kind.GUNNER:
+			return 6
+		Enemy.Kind.SHIELD, Enemy.Kind.RIOT, Enemy.Kind.FLAMER, Enemy.Kind.SNIPER, Enemy.Kind.GRENADIER:
 			return 3
 	return GRUNT_XP

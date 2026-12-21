@@ -11,9 +11,10 @@ extends Unit
 
 signal phase_changed(enemy: Enemy, phase: int)
 
-enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS, FLAMER, SNIPER, DOG, RIOT, DUELIST }
+enum Kind { GRUNT, RIFLE, SHIELD, OFFICER, BOSS, FLAMER, SNIPER, DOG, RIOT, DUELIST, GRENADIER, GUNNER, MOUNTED }
 
 static var barks := true          # shouts over soldiers' heads (off while filming the trailer)
+static var hold := false          # the training yard with "fight back" off: soldiers stand and take it
 var kind := Kind.GRUNT
 var target: Unit
 var home := Vector3.ZERO
@@ -54,6 +55,7 @@ var _aim_point := Vector3.ZERO
 var _gas_cd := 0.0             # riot police: tear gas
 var _barked := false           # dogs
 var duel: Node                 # duelists: the Duel they started
+var nest: MgNest               # machine gunners: the nest they man
 var _blind_t := 0.0            # caught in a smoke screen
 # awareness (see _aware): fear of the hero, keeping clear of the hero's spins, officers' orders, riflemen's lanes
 const FEAR_DECAY := 9.0        # fear lost per second (twice as fast with an officer nearby)
@@ -169,6 +171,36 @@ func configure(k: int) -> Enemy:
 			_gas_cd = randf_range(3.0, 8.0)
 			weapon = "baton"
 			armored = true
+		Kind.GRENADIER:
+			model_name = _model_or("grenadier", "soldier")
+			max_hp = 55.0
+			move_speed = 4.3
+			damage = 40.0   # the blast of a grenade (Thrown)
+			aggro_range = 26.0
+			attack_set = ["throw"]
+			drop_chance = 0.1
+			_gas_cd = randf_range(2.0, 4.0)
+		Kind.GUNNER:
+			model_name = _model_or("mg_gunner", "soldier")
+			max_hp = 90.0
+			move_speed = 4.0
+			damage = 5.0
+			weight = 3.0
+			aggro_range = 34.0
+			drop_chance = 0.3
+		Kind.MOUNTED:
+			model_name = "mounted_police"
+			max_hp = 380.0
+			move_speed = 9.5     # the gallop
+			damage = 30.0        # the trample; the sabre cut does 0.8 of it
+			weight = 6.0
+			radius = 0.9
+			super_armor = true
+			aggro_range = 32.0
+			leash = 90.0
+			attack_set = ["attack"]
+			drop_chance = 0.25
+			weapon = "saber"
 		Kind.DUELIST:
 			model_name = _model_or("duelist", "officer")
 			max_hp = 1500.0 * Game.difficulty
@@ -182,6 +214,19 @@ func configure(k: int) -> Enemy:
 			weapon = "saber"
 	damage *= Game.difficulty
 	return self
+
+
+## A new soldier of `kind`, configured (the mounted police are their own class).
+static func create(k: int) -> Enemy:
+	var e: Enemy = MountedPolice.new() if k == Kind.MOUNTED else Enemy.new()
+	return e.configure(k)
+
+
+## Whether this build can field a kind (the mounted police need their horse model).
+static func can_field(k: int) -> bool:
+	if k == Kind.MOUNTED:
+		return ResourceLoader.exists("res://assets/models/mounted_police.glb")
+	return k != Kind.GUNNER   # gunners come with their nest (MgNest)
 
 
 static func _model_or(want: String, fallback: String) -> String:
@@ -289,6 +334,12 @@ func _tick(delta: float) -> void:
 	if passive > 0:
 		_passive(delta)
 		return
+	if hold:
+		_hold_ground(delta)
+		return
+	if kind == Kind.GUNNER and nest != null and is_instance_valid(nest):
+		_man_the_gun(delta)
+		return
 	if _blind_t > 0.0:
 		_blind_t -= delta
 		if state in [State.IDLE, State.MOVE]:
@@ -319,6 +370,39 @@ func _tick(delta: float) -> void:
 				face(flat_to(target.global_position), 6.0, delta)
 			if _guard_t <= 0.0:
 				_to_idle()
+
+
+## Training yard, "fight back" off: stand, face the hero and never swing or shoot (shields still block).
+func _hold_ground(delta: float) -> void:
+	_release()
+	if not state in [State.IDLE, State.MOVE]:
+		return
+	if state == State.MOVE:
+		state = State.IDLE
+	if is_instance_valid(Game.player):
+		face(flat_to(Game.player.global_position), 4.0, delta)
+	play("idle", 0.25)
+
+
+## Machine gunners stay at their gun (MgNest does the aiming and shooting); knocked off it, they get up
+## and go straight back.
+func _man_the_gun(delta: float) -> void:
+	_release()
+	if not state in [State.IDLE, State.MOVE]:
+		return
+	var seat := nest.seat_pos()
+	var off := flat_to(seat)
+	if off.length() > 0.9:
+		nav_move(seat, 1.0, delta)
+		face(move_dir, 8.0, delta)
+		_locomotion_anim()
+		return
+	move_dir = Vector3.ZERO
+	if off.length() > 0.05:
+		global_position = Vector3(seat.x, global_position.y, seat.z)
+	state = State.IDLE
+	var a := "gun_fire" if nest.firing() and has_anim("gun_fire") else ("gun_idle" if has_anim("gun_idle") else "idle")
+	play(a, 0.15)
 
 
 func _passive(delta: float) -> void:
@@ -452,7 +536,7 @@ func _exit_tree() -> void:
 
 ## Rank-and-file soldiers can lose their nerve; officers, named foes, bosses and dogs never do.
 func _fearful() -> bool:
-	return kind in [Kind.GRUNT, Kind.RIFLE, Kind.SHIELD, Kind.FLAMER, Kind.RIOT] and not named \
+	return kind in [Kind.GRUNT, Kind.RIFLE, Kind.SHIELD, Kind.FLAMER, Kind.RIOT, Kind.GRENADIER] and not named \
 			and duel == null and passive == 0 and not crowd
 
 
@@ -650,6 +734,8 @@ func _decide(delta: float) -> void:
 			_flamer(d, to, delta)
 		Kind.SNIPER:
 			_sniper(d, to, delta)
+		Kind.GRENADIER:
+			_grenadier(d, to, delta)
 		_:
 			_melee(d, to, delta)
 
@@ -743,6 +829,34 @@ func _rifle(d: float, to: Vector3, delta: float) -> void:
 			cooldown = randf_range(3.5, 6.5)
 	else:
 		move_dir = to.normalized().cross(Vector3.UP) * 0.3 * _strafe
+
+
+## Grenadiers keep 9-14 m off, like riflemen, and lob a stick grenade every 5-7 seconds at where the
+## target is going. It lies fizzing for a moment inside a warning ring - and it does not care whose side
+## it hurts.
+func _grenadier(d: float, to: Vector3, delta: float) -> void:
+	face(to, 7.0, delta)
+	if d < 8.0:
+		move_dir = -to.normalized() * 0.85
+	elif d > 18.0 or (Game.level and not Game.level.line_clear(global_position, target.global_position)):
+		nav_move(target.global_position, 1.0, delta)
+		face(move_dir, 8.0, delta)
+	elif _gas_cd <= 0.0 and not Effects.in_smoke(target.global_position):
+		_gas_cd = randf_range(5.0, 7.0) / clampf(Game.difficulty, 0.7, 1.4)
+		face_now(to)
+		start_attack("throw" if has_anim("throw") else "attack")
+	else:
+		move_dir = to.normalized().cross(Vector3.UP) * 0.35 * _strafe
+
+
+func _throw_grenade() -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var at := target.global_position + target.velocity * 0.7
+	at += Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)) / clampf(Game.difficulty, 0.7, 1.4)
+	var g := Thrown.launch(self, "grenade", global_position + Vector3(0, 1.9, 0) + forward() * 0.4, at)
+	if g:
+		g.power = damage * Game.morale_mult(team)
 
 
 ## A comrade in the line of fire: riflemen don't shoot through their own side.
@@ -945,6 +1059,9 @@ func _on_attack_hit(n: String, _i: int) -> void:
 		else:
 			_fire()
 		return
+	if kind == Kind.GRENADIER:
+		_throw_grenade()
+		return
 	if n == "throw" and kind == Kind.RIOT:
 		if target and is_instance_valid(target):
 			Thrown.launch(self, "gas", global_position + Vector3(0, 1.9, 0) + forward() * 0.5,
@@ -1071,6 +1188,13 @@ func _stop_weapons() -> void:
 func _try_block(h: Dictionary, dir: Vector3) -> bool:
 	if h.get("guard_break", false):
 		return false
+	if kind == Kind.GUNNER and nest != null and is_instance_valid(nest) and nest.manned() \
+			and String(h.get("kind", "")) != "burn":
+		# the sandbags in front of the gun take blows (and bullets) from the front
+		var src = h.get("source")
+		var from: Vector3 = src.global_position if src is Node3D and is_instance_valid(src) \
+				else global_position - dir * 3.0
+		return nest.shields(from)
 	var from_front := forward().dot(-dir) > 0.25
 	if not from_front:
 		return false
@@ -1321,6 +1445,8 @@ func _body_event() -> String:
 
 ## Shields bang, sabres ring (see Combat.melee).
 func block_event() -> String:
+	if kind == Kind.GUNNER:
+		return "hit_blunt"   # a sandbag
 	return "hit_shield" if kind == Kind.SHIELD or kind == Kind.RIOT else "parry"
 
 

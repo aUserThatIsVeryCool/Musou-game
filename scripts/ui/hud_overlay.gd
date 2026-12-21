@@ -264,6 +264,7 @@ func _draw_threat(u: Unit, kind: String) -> void:
 	var r := Vector2(-dir.y, dir.x)
 	var e := _edge_point(ang, 120.0)
 	var pulse := 0.6 + 0.4 * sin(_t * 16.0)
+	var dc := Settings.danger_color()   # red, or the colour-blind mode's warning colour
 	# a heavy red chevron pointing at the threat
 	for j in 2:
 		var o := e + dir * (j * 14.0 + 6.0 * pulse)
@@ -273,21 +274,21 @@ func _draw_threat(u: Unit, kind: String) -> void:
 		var inner := PackedVector2Array()
 		for p in pts:
 			inner.append(o + (p - o) * 0.82)
-		draw_colored_polygon(inner, Color(UiKit.RED_BRIGHT, 0.55 + 0.45 * pulse))
+		draw_colored_polygon(inner, Color(dc, 0.55 + 0.45 * pulse))
 	var ic := e - dir * 30.0
 	draw_circle(ic, 17.0, Color(UiKit.INK, 0.85))
-	draw_arc(ic, 17.0, 0, TAU, 24, UiKit.RED_BRIGHT, 2.5)
+	draw_arc(ic, 17.0, 0, TAU, 24, dc, 2.5)
 	match kind:
 		"sniper":
 			draw_arc(ic, 9.0, 0, TAU, 20, UiKit.CREAM, 2.0)
 			for k in 4:
 				var v := Vector2.from_angle(k * PI * 0.5)
 				draw_line(ic + v * 5.0, ic + v * 13.0, UiKit.CREAM, 2.0)
-			draw_circle(ic, 2.0, UiKit.RED_BRIGHT)
+			draw_circle(ic, 2.0, dc)
 		"ram":
 			draw_rect(Rect2(ic + Vector2(-10, -5), Vector2(20, 9)), UiKit.CREAM)
 			draw_rect(Rect2(ic + Vector2(-5, -9), Vector2(9, 5)), UiKit.CREAM)
-			draw_circle(ic + Vector2(-6, 5), 3.0, UiKit.RED_BRIGHT)
-			draw_circle(ic + Vector2(6, 5), 3.0, UiKit.RED_BRIGHT)
+			draw_circle(ic + Vector2(-6, 5), 3.0, dc)
+			draw_circle(ic + Vector2(6, 5), 3.0, dc)
 		_:
 			UiKit.text(self, ic + Vector2(-4, 9), "!", UiKit.M, UiKit.CREAM)

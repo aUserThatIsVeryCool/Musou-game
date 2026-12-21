@@ -673,12 +673,12 @@ func danger_flash(u: Node3D, lead: float, height: float = 1.75, ring: float = 0.
 	m.ring_r = ring
 	m.ring_off = ring_offset
 	add_child(m)
-	flash_light(u.global_position + Vector3(0, height, 0), Color(1.0, 0.12, 0.08), 3.5, 5.0, minf(lead, 0.4))
+	flash_light(u.global_position + Vector3(0, height, 0), Settings.danger_color(), 3.5, 5.0, minf(lead, 0.4))
 
 
 class DangerMark extends Node3D:
-	const RED := Color(1.0, 0.1, 0.06)
 	static var _mats: Dictionary = {}
+	static var _sign_tex: Texture2D
 	var unit: Node3D
 	var life := 0.5
 	var height := 1.75
@@ -689,17 +689,21 @@ class DangerMark extends Node3D:
 	var _glow: MeshInstance3D
 	var _ring: MeshInstance3D
 	var _fill: MeshInstance3D
+	var _sign: MeshInstance3D   # the colour-blind modes' "!" sign over the star
 
 	static func _mat(tex: String, flat: bool) -> StandardMaterial3D:
-		var key := tex + ("_flat" if flat else "")
+		var key := tex + ("_flat" if flat else "") + str(Settings.colorblind)
 		if not _mats.has(key):
 			var m := StandardMaterial3D.new()
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			m.albedo_texture = FxAssets.tex(tex)
+			m.albedo_texture = _sign_texture() if tex == "sign" else FxAssets.tex(tex)
 			var energy := {"star": 2.4, "glow": 1.3, "ring": 1.6, "shock": 0.55}.get(tex, 1.5) as float
-			m.albedo_color = FxAssets.hdr(RED, energy)
+			m.albedo_color = FxAssets.hdr(Settings.danger_color(), energy)
+			if tex == "sign":   # mixed, not added: it must read on a bright street too
+				m.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+				m.albedo_color = Settings.danger_color()
 			if tex == "shock":
 				m.albedo_color.a = 0.5   # the filling disc stays see-through: the fight must show through it
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -725,11 +729,51 @@ class DangerMark extends Node3D:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return mi
 
+	## A warning triangle with a "!" in white on a dark ground (the material tints the white), drawn once.
+	static func _sign_texture() -> Texture2D:
+		if _sign_tex != null:
+			return _sign_tex
+		var n := 128
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var a := Vector2(64, 8)
+		var b := Vector2(122, 116)
+		var c := Vector2(6, 116)
+		for y in n:
+			for x in n:
+				var p := Vector2(x + 0.5, y + 0.5)
+				var d := minf(minf(_edge_d(p, a, b), _edge_d(p, b, c)), _edge_d(p, c, a))
+				var col := Color(0, 0, 0, 0)
+				if _inside(p, a, b, c):
+					col = Color(1, 1, 1, 1) if d < 11.0 else Color(0.06, 0.04, 0.03, 0.85)
+				elif d < 3.0:
+					col = Color(0.06, 0.04, 0.03, 0.85)   # a dark outline round the coloured edge
+				if Rect2(57, 38, 14, 48).has_point(p) or p.distance_to(Vector2(64, 99)) < 8.0:
+					col = Color(1, 1, 1, 1)
+				img.set_pixel(x, y, col)
+		img.generate_mipmaps()
+		_sign_tex = ImageTexture.create_from_image(img)
+		return _sign_tex
+
+	static func _edge_d(p: Vector2, a: Vector2, b: Vector2) -> float:
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		return p.distance_to(a + ab * t)
+
+	static func _inside(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool:
+		var d1 := (p - b).cross(a - b)
+		var d2 := (p - c).cross(b - c)
+		var d3 := (p - a).cross(c - a)
+		return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
+
 	func _ready() -> void:
 		_glow = _quad(_mat("glow", false), 1.2, false)
 		_star = _quad(_mat("star", false), 1.35, false)
 		add_child(_glow)
 		add_child(_star)
+		if Settings.danger_sign():
+			_sign = _quad(_mat("sign", false), 0.95, false)
+			add_child(_sign)
 		if ring_r > 0.0:
 			_ring = _quad(_mat("ring", true), ring_r * 2.0, true)
 			_fill = _quad(_mat("shock", true), ring_r * 2.0, true)
@@ -753,6 +797,8 @@ class DangerMark extends Node3D:
 		var base := unit.global_position
 		_star.global_position = base + Vector3(0, height, 0) + fwd * 0.3
 		_glow.global_position = _star.global_position
+		if _sign:
+			_sign.global_position = _star.global_position + Vector3(0, 0.95, 0)
 		if _ring:
 			var c := base + fwd * ring_off
 			_ring.global_position = Vector3(c.x, 0.08, c.z)
@@ -768,6 +814,10 @@ class DangerMark extends Node3D:
 		_star.scale = Vector3.ONE * maxf(s, 0.001)
 		_star.rotation.z = age * 2.5
 		_glow.scale = Vector3.ONE * maxf(pop * lerpf(1.1, 0.7, shrink), 0.001)
+		if _sign:   # the sign stays big and blinks: its shape, not only the colour, says "dodge"
+			var blink := 1.0 if fmod(age, 0.16) < 0.11 or age > life else 0.6
+			var out := 1.0 if age <= life else 1.0 - (age - life) / 0.12
+			_sign.scale = Vector3.ONE * maxf(pop * blink * out, 0.001)
 		if _ring:
 			var k := clampf(age / life, 0.0, 1.0)
 			_ring.scale = Vector3.ONE * (1.0 + 0.04 * sin(age * 30.0))

@@ -20,6 +20,13 @@ const STAGES := [
 		"briefing": "The whole city heard the broadcast. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."},
 ]
 
+## The training yard: not a campaign stage (no results, no experience), loaded the same way.
+const TRAINING := {"id": "yard", "scene": "res://scenes/training_yard.tscn", "chapter": "PRACTICE",
+	"title": "THE TRAINING YARD", "place": "Old brickworks  -  rebel hideout", "boss": "", "par_time": 0.0,
+	"ko_target": 0,
+	"briefing": "Behind the old brickworks the underground drills its fighters. Straw dummies to try every combo on, and captured uniforms to spar with: call up any soldier of the Directorate, let them fight back or not.\n\nNo experience is earned here, and nobody stays down for long."}
+
+var training := false     # the training yard is being played (Campaign.stage() is TRAINING then)
 var open_select := false   # the main menu opens on the stage select (after "Stage Select" on the results)
 var current := 0          # index of the stage being played
 var unlocked := 1         # stages 0 .. unlocked-1 can be played
@@ -72,6 +79,8 @@ func stage_bonus(rank: String) -> Dictionary:
 
 
 func stage() -> Dictionary:
+	if training:
+		return TRAINING
 	return STAGES[clampi(current, 0, STAGES.size() - 1)]
 
 
@@ -137,8 +146,23 @@ func complete(result: Dictionary) -> Dictionary:
 
 ## Starts stage i behind the loading card (Loader).
 func start_stage(i: int) -> void:
+	training = false
 	current = clampi(i, 0, STAGES.size() - 1)
 	Loader.start(current)
+
+
+## Opens the training yard behind the loading card.
+func start_training() -> void:
+	training = true
+	Loader.start_scene(TRAINING)
+
+
+## The stage being played, again from the start (the training yard too).
+func restart() -> void:
+	if training:
+		start_training()
+	else:
+		start_stage(current)
 
 
 func load_progress() -> void:

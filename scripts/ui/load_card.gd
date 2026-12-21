@@ -26,6 +26,7 @@ const FIGHTERS := {
 	"mara": ["MARA KADE", "the Red Banner"],
 	"tomas": ["TOMAS VARGA", "the Anvil"],
 	"vesna": ["VESNA DRAY", "the Wildcat"],
+	"ivo": ["IVO RASZEK", "the Deserter"],
 }
 
 var stage: Dictionary = {}
@@ -152,9 +153,10 @@ func _draw() -> void:
 	UiKit.text(self, Vector2(x0 + 860, 440), String(stage.get("place", "")), 28, UiKit.CREAM_DIM, 0, UiKit.body_font())
 	var bh := _brief.get_minimum_size().y if _brief else 120.0
 	var by := 492.0 + bh + 44.0
-	UiKit.text(self, Vector2(x0 + 860, by), "BOSS", UiKit.S, UiKit.RED_BRIGHT, 0)
-	UiKit.text(self, Vector2(x0 + 860 + UiKit.text_width("BOSS", UiKit.S) + 14, by),
-			String(stage.get("boss", "")).to_upper(), UiKit.S + 3, UiKit.CREAM, 0)
+	if String(stage.get("boss", "")) != "":
+		UiKit.text(self, Vector2(x0 + 860, by), "BOSS", UiKit.S, UiKit.RED_BRIGHT, 0)
+		UiKit.text(self, Vector2(x0 + 860 + UiKit.text_width("BOSS", UiKit.S) + 14, by),
+				String(stage.get("boss", "")).to_upper(), UiKit.S + 3, UiKit.CREAM, 0)
 	# this fighter's best run here, if any
 	var rec := Campaign.record(String(stage.get("id", "")), fighter)
 	if not rec.is_empty():

@@ -85,6 +85,9 @@ var _subtitle: Label
 var _subtitle_panel: PaperPanel
 var _fade: ColorRect
 var _pause_info: Label
+var _controls_label: Label   # the pause menu's "How to fight" leaflet (rebuilt after a remap)
+var _moves: MoveListPanel     # the move list while it is open
+var _training: Control        # the training yard's options while they are open
 var _pause_buttons: Array[Button] = []
 var _beacon: ObjectiveBeacon
 
@@ -219,18 +222,35 @@ static func make_button(text: String, cb: Callable) -> Button:
 
 static func controls_text() -> String:
 	return "\n".join([
-		"Move: WASD / Left Stick      Camera: Mouse / Right Stick      Re-center camera: R",
-		"Attack: Left Mouse / J / (X)      Charge Attack: Right Mouse / K / (Y)",
-		"Charge after N attacks = a different finisher (C1 - C6)",
-		"Fury (Musou) when the fuse has burnt down to the dynamite: Q / Middle Mouse / (B)",
-		"Dodge: Space / Shift / (A)      Lock-on (officers first): Tab / F / (LB)      Pause: Esc / P / (Start)",
-		"Guard (hold): Ctrl / U / Mouse side button / (LT) - blocks blows from the front; Attack right after = Counter",
+		"Move: %s / Left Stick      Camera: Mouse / Right Stick      Re-center camera: %s" % [
+			"".join([_kb("move_forward"), _kb("move_left"), _kb("move_back"), _kb("move_right")]), _both("cam_reset")],
+		"Attack: %s      Charge Attack: %s" % [_both("attack"), _both("charge")],
+		"Charge after N attacks = a different finisher (C1 - C8): see the Move List",
+		"Fury (Musou) when the fuse has burnt down to the dynamite: %s" % _both("musou"),
+		"Dodge: %s      Lock-on (officers first): %s      Pause: %s" % [_both("dodge"), _both("lock_on"), _both("pause")],
+		"Guard (hold): %s - blocks blows from the front; Attack right after = Counter" % _both("guard"),
 		"A RED FLASH means the blow can't be guarded and breaks through armour: dodge it (a last-moment dodge slows time)",
-		"Throw item: E / (RB)      Pick item: 1-4 / Mouse wheel / X, C / (D-pad left, right)",
-		"Map: M / (D-pad up)      Hide / show HUD: H / (Back)      Photo mode: V or Pause menu",
-		"Skip cut-scene: Enter / Space / Esc / Click / (A) / (Start)",
+		"Throw item: %s      Pick item: 1-4 / %s / %s" % [_both("subweapon"), _both("sub_prev"), _both("sub_next")],
+		"Map: %s      Hide / show HUD: %s      Photo mode: %s or Pause menu" % [_both("map"), _both("toggle_hud"),
+			_both("photo_mode")],
+		"Skip cut-scene: Enter / Space / Esc / Click / (A) / (Start)      Change buttons: Settings > Controls",
 		"Touch: drag on the left to move, on the right to turn the camera; tap to skip a cut-scene",
 	])
+
+
+## "LMB / J / (X)": an action's keyboard and mouse buttons, then its gamepad button in brackets.
+static func _both(action: String) -> String:
+	var parts: PackedStringArray = []
+	for e in Bindings.events(action, "kb"):
+		parts.append(Bindings.event_label(e))
+	for e in Bindings.events(action, "pad"):
+		parts.append("(%s)" % Bindings.event_label(e))
+	return " / ".join(parts) if parts.size() > 0 else "-"
+
+
+static func _kb(action: String) -> String:
+	var ev := Bindings.events(action, "kb")
+	return Bindings.event_label(ev[0]) if ev.size() > 0 else "-"
 
 
 # --- building ---------------------------------------------------------------------------------------------------
@@ -1510,9 +1530,14 @@ func _build_pause() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
 	left.add_child(gap)
-	for spec in [["Resume", _resume], ["Settings", _open_settings], ["Photo Mode", _photo_mode],
-			["Restart Stage", _restart], ["Quit to Main Menu", _to_menu]]:
+	var specs := [["Resume", _resume], ["Move List", _open_moves], ["Settings", _open_settings],
+			["Photo Mode", _photo_mode], ["Restart Stage", _restart], ["Quit to Main Menu", _to_menu]]
+	if Campaign.training:   # the training yard: spawn soldiers, switch options (TrainingYard.open_options)
+		specs.insert(1, ["Training Options", _open_training])
+		specs[5][0] = "Restart Training"
+	for spec in specs:
 		var b := make_button(spec[0], spec[1])
+		b.name = String(spec[0]).replace(" ", "")
 		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.custom_minimum_size = Vector2(360, 52)
 		left.add_child(b)
@@ -1532,6 +1557,7 @@ func _build_pause() -> void:
 	var ct := UiKit.label(controls_text(), UiKit.S, UiKit.INK, 0, UiKit.body_font())
 	ct.label_settings.line_spacing = 5.0
 	sv.add_child(ct)
+	_controls_label = ct
 
 
 ## Photo mode from the pause menu (or V in battle): the battle stays frozen behind a free camera.
@@ -1543,13 +1569,46 @@ func _photo_mode() -> void:
 	pm.closed.connect(func():
 		pause_layer.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		_pause_buttons[2].grab_focus())
+		_focus_pause("PhotoMode"))
 
 
 func _open_settings() -> void:
 	var sp := SettingsPanel.new()
 	_root.add_child(sp)
-	sp.closed.connect(func(): _pause_buttons[1].grab_focus())
+	sp.closed.connect(func():
+		_focus_pause("Settings")
+		_controls_label.text = controls_text())
+
+
+## The move list of the fighter in play (MoveListPanel).
+func _open_moves() -> void:
+	_moves = MoveListPanel.open(_root, Game.character)
+	_moves.closed.connect(func():
+		_moves = null
+		_focus_pause("MoveList"))
+
+
+## The training yard's options and spawn list (TrainingYard.open_options); the pause menu waits under it.
+func _open_training() -> void:
+	if not Game.battle or not Game.battle.has_method("open_options"):
+		return
+	pause_layer.visible = false
+	var panel: Control = Game.battle.open_options(_root)
+	_training = panel
+	panel.tree_exited.connect(func():
+		_training = null
+		if is_instance_valid(pause_layer) and get_tree() and get_tree().paused:
+			pause_layer.visible = true
+			_focus_pause("TrainingOptions"))
+
+
+func _focus_pause(n: String) -> void:
+	for b in _pause_buttons:
+		if b.name == n:
+			b.grab_focus()
+			return
+	if not _pause_buttons.is_empty():
+		_pause_buttons[0].grab_focus()
 
 
 func _input(event: InputEvent) -> void:
@@ -1562,6 +1621,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	for c in _root.get_children():
 		if c is SettingsPanel:
 			return
+	if is_instance_valid(_moves) or is_instance_valid(_training):
+		return
 	if Game.cinematic or PhotoMode.active:
 		return   # Esc / Start skip the cut-scene instead (or leave photo mode)
 	if Loader.covering():
@@ -1615,7 +1676,7 @@ func _resume() -> void:
 
 func _restart() -> void:
 	Campaign.flush()
-	Campaign.start_stage(Campaign.current)
+	Campaign.restart()
 
 
 func _to_menu() -> void:

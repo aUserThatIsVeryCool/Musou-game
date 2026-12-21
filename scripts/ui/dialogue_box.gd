@@ -9,6 +9,7 @@ const SPEAKERS := {
 	"mara": {"name": "Mara Kade", "portrait": "mara", "side": "rebel"},
 	"tomas": {"name": "Tomas Varga", "portrait": "tomas", "side": "rebel"},
 	"vesna": {"name": "Vesna Dray", "portrait": "vesna", "side": "rebel"},
+	"ivo": {"name": "Ivo Raszek", "portrait": "ivo", "side": "rebel"},
 	"brask": {"name": "Overseer Brask", "portrait": "brask", "side": "regime"},
 	"marr": {"name": "Warden Ilse Marr", "portrait": "marr", "side": "regime"},
 	"kreutz": {"name": "Colonel Anton Kreutz", "portrait": "kreutz", "side": "regime"},

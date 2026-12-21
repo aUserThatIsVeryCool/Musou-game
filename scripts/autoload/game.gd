@@ -35,7 +35,7 @@ var in_battle := false
 var difficulty := 1.0
 var mouse_sensitivity := 1.0
 var invert_y := false
-var character := "mara"     # playable fighter: "mara", "tomas" or "vesna"
+var character := "mara"     # playable fighter: "mara", "tomas", "vesna" or "ivo"
 ## Battle morale, -100 (the Directorate dominates) .. +100 (the uprising is winning).
 ## Rebels hit harder and the regime's soldiers weaker the higher it is.
 var morale := 0.0

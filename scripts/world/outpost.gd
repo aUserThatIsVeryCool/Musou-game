@@ -129,13 +129,17 @@ func _pick_kind() -> int:
 		"barracks":
 			if r < 0.12:
 				return Enemy.Kind.FLAMER
+			if r > 0.92:
+				return Enemy.Kind.GRENADIER
 			return Enemy.Kind.SHIELD if r < 0.35 else (Enemy.Kind.RIFLE if r < 0.58 else Enemy.Kind.GRUNT)
 		_:
+			if r > 0.93:
+				return Enemy.Kind.GRENADIER
 			return Enemy.Kind.RIFLE if r < 0.3 else (Enemy.Kind.SHIELD if r < 0.4 else Enemy.Kind.GRUNT)
 
 
 func _spawn_one(k: int, pos: Vector3, aggro: bool) -> Enemy:
-	var e := Enemy.new().configure(k)
+	var e := Enemy.create(k)
 	e.outpost = self
 	e.position = pos
 	e.rotation.y = randf() * TAU

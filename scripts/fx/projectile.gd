@@ -11,6 +11,7 @@ var kind := "bullet"
 var source: Node
 var vel := Vector3.ZERO
 var life := 1.4
+var harmless := false   # only the tracer (the hero's revolver: the shot itself is settled at once)
 var _whizzed := false
 
 
@@ -48,7 +49,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	var mid := (from + to) * 0.5
-	for u in Game.units_near(mid, vel.length() * delta * 0.5 + 1.0, -1, team):
+	for u in ([] if harmless else Game.units_near(mid, vel.length() * delta * 0.5 + 1.0, -1, team)):
 		if u.team == Game.TEAM_NEUTRAL:
 			continue
 		var chest: Vector3 = u.global_position + Vector3(0, 1.1, 0)

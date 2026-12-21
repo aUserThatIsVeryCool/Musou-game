@@ -11,6 +11,12 @@ const HUD_NAMES := ["Full", "Minimal", "Hidden"]
 const TOUCH_NAMES := ["Auto", "On", "Off"]
 const CROWD_NAMES := ["Low", "Medium", "High"]
 const GORE_NAMES := ["Off", "Blood", "Full"]
+const COLORBLIND_NAMES := ["Off", "Red-green", "Blue-yellow"]
+## The warning before unblockable blows, per colour-blind mode: red; amber for red-green colour blindness
+## (protanopia, deuteranopia: red turns dull brown and sinks into the street); a pinkish red for blue-yellow
+## (tritanopia), well apart from the orange of fire. In both modes a "!" sign joins the star (see
+## Fx.danger_flash), so the shape tells it too, not the colour alone.
+const DANGER_COLORS := [Color(1.0, 0.1, 0.06), Color(1.0, 0.78, 0.04), Color(1.0, 0.08, 0.42)]
 
 var music_volume := 0.8      # 0..1
 var sfx_volume := 0.9        # 0..1 (every sound but the music)
@@ -29,6 +35,11 @@ var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
 var crowd_detail := 1
 ## Blood and gore (see Gore): 0 off (hits show sparks only), 1 blood, 2 full (blood, dismemberment and gibs).
 var gore := 2
+## Colour-blind mode (0 off, 1 red-green, 2 blue-yellow): the danger warning's colour and a "!" sign.
+var colorblind := 0
+## Remapped buttons (see Bindings): "action/slot" -> codes. Only what differs from the defaults.
+var bindings: Dictionary = {}
+var outfits: Dictionary = {}   # fighter -> chosen outfit (Outfits; 0 = their own), the [outfits] section
 ## How often each contextual prompt ("[E] Throw", "Hit its legs", "Dodge!") has been shown; each one is shown a
 ## few times at most, then never again. Saved in the [tips] section.
 var tips: Dictionary = {}
@@ -72,8 +83,16 @@ func load_settings() -> void:
 	touch_controls = clampi(int(cf.get_value("input", "touch_controls", touch_controls)), 0, 2)
 	crowd_detail = clampi(int(cf.get_value("video", "crowd_detail", crowd_detail)), 0, 2)
 	gore = clampi(int(cf.get_value("gameplay", "gore", gore)), 0, 2)
+	colorblind = clampi(int(cf.get_value("gameplay", "colorblind", colorblind)), 0, 2)
+	bindings = {}
+	for k in (cf.get_section_keys("bindings") if cf.has_section("bindings") else PackedStringArray()):
+		bindings[k] = String(cf.get_value("bindings", k, ""))
+	Bindings.apply_saved(bindings)
 	for k in (cf.get_section_keys("tips") if cf.has_section("tips") else PackedStringArray()):
 		tips[k] = int(cf.get_value("tips", k, 0))
+	outfits = {}
+	for k in (cf.get_section_keys("outfits") if cf.has_section("outfits") else PackedStringArray()):
+		outfits[k] = int(cf.get_value("outfits", k, 0))
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
 	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
 
@@ -94,6 +113,11 @@ func save_settings() -> void:
 	cf.set_value("input", "touch_controls", touch_controls)
 	cf.set_value("video", "crowd_detail", crowd_detail)
 	cf.set_value("gameplay", "gore", gore)
+	cf.set_value("gameplay", "colorblind", colorblind)
+	for k in bindings:
+		cf.set_value("bindings", k, bindings[k])
+	for k in outfits:
+		cf.set_value("outfits", k, int(outfits[k]))
 	cf.set_value("gameplay", "character", Game.character)
 	cf.set_value("gameplay", "difficulty", Game.difficulty)
 	var keep := tips
@@ -123,6 +147,16 @@ func tip_shown(id: String) -> void:
 	cf.load(PATH)
 	cf.set_value("tips", id, tips[id])
 	cf.save(PATH)
+
+
+## The colour of danger warnings (red flash, ground ring, danger arrows) in the chosen colour-blind mode.
+func danger_color() -> Color:
+	return DANGER_COLORS[clampi(colorblind, 0, DANGER_COLORS.size() - 1)]
+
+
+## Whether danger warnings also show the "!" sign.
+func danger_sign() -> bool:
+	return colorblind > 0
 
 
 ## On-screen touch controls: always, never, or whenever the device has a touchscreen.

@@ -6,6 +6,7 @@ extends ColorRect
 signal closed
 
 var _first: Control
+var _controls: ControlsPanel   # the remapping page while it is open
 var _value_labels: Dictionary = {}
 
 
@@ -75,6 +76,9 @@ func _ready() -> void:
 	_choice(grid, "Blood and gore", Settings.GORE_NAMES, Settings.gore, func(i: int):
 		Settings.gore = i
 		Settings.apply())
+	_choice(grid, "Colour-blind mode", Settings.COLORBLIND_NAMES, Settings.colorblind, func(i: int):
+		Settings.colorblind = i
+		Settings.apply())
 	_toggle(grid, "Damage numbers", Settings.damage_numbers, func(on: bool):
 		Settings.damage_numbers = on
 		Settings.apply())
@@ -87,13 +91,17 @@ func _ready() -> void:
 		Settings.touch_controls = i
 		Settings.apply())
 
-	var hint := UiKit.label("Low: 75 % render scale, no glow / SSAO / surface grain  -  High: full quality.  Weather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.",
+	var hint := UiKit.label("Low: 75 % render scale, no glow / SSAO / surface grain  -  High: full quality.  Weather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
 			UiKit.S, UiKit.CREAM_DIM, 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 24)
+	row.add_child(Hud.make_button("Controls", _open_controls))
 	var back := Hud.make_button("Back", close)
-	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(back)
+	row.add_child(back)
+	box.add_child(row)
 	_first.grab_focus.call_deferred()
 
 
@@ -194,6 +202,14 @@ func _style(b: Button) -> void:
 		b.add_theme_color_override(c, UiKit.CREAM)
 
 
+## The button remapping page (ControlsPanel) over this one; focus comes back here when it closes.
+func _open_controls() -> void:
+	_controls = ControlsPanel.open(self)
+	_controls.closed.connect(func():
+		_controls = null
+		_first.grab_focus.call_deferred())
+
+
 func close() -> void:
 	Settings.save_settings()
 	closed.emit()
@@ -201,6 +217,8 @@ func close() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_controls):
+		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		close()

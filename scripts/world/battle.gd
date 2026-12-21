@@ -10,7 +10,7 @@ enum Phase { OUTPOSTS, MINISTRY, BOSS, WON, LOST }
 ## Outposts to liberate before the workers can seize the Ministry's gate machinery (of Level.BASES).
 const OUTPOSTS_NEEDED := 7
 const SQUADS := [
-	# position, size, mix (grunt, rifle, shield[, flamethrower[, riot[, dog]]] weights)
+	# position, size, mix (grunt, rifle, shield[, flamethrower[, riot[, dog[, grenadier]]]] weights)
 	# the old centre
 	[Vector3(0, 0, 58), 8, [1.0, 0.3, 0.0]],
 	[Vector3(-26, 0, 40), 9, [1.0, 0.3, 0.2]],
@@ -21,13 +21,13 @@ const SQUADS := [
 	[Vector3(-49, 0, 8), 9, [1.0, 0.2, 0.2]],
 	[Vector3(49, 0, 8), 9, [1.0, 0.2, 0.2]],
 	[Vector3(-30, 0, -25), 10, [1.0, 0.3, 0.3, 0.0, 0.0, 0.3]],
-	[Vector3(30, 0, -25), 10, [1.0, 0.3, 0.3, 0.0, 0.2]],
+	[Vector3(30, 0, -25), 10, [1.0, 0.3, 0.3, 0.0, 0.2, 0.0, 0.25]],
 	[Vector3(0, 0, -28), 12, [1.0, 0.4, 0.5, 0.15, 0.2]],
 	[Vector3(0, 0, -46), 8, [0.6, 0.2, 0.6]],
 	# the river: the south bank, the bridges' north ends, the quay
 	[Vector3(-56, 0, 142), 7, [1.0, 0.2, 0.0]],
 	[Vector3(56, 0, 142), 7, [1.0, 0.2, 0.0]],
-	[Vector3(0, 0, 112), 10, [1.0, 0.4, 0.3]],
+	[Vector3(0, 0, 112), 10, [1.0, 0.4, 0.3, 0.0, 0.0, 0.0, 0.25]],
 	[Vector3(-144, 0, 112), 9, [1.0, 0.4, 0.2]],
 	[Vector3(144, 0, 112), 9, [1.0, 0.4, 0.2]],
 	[Vector3(-72, 0, 114), 8, [1.0, 0.2, 0.1]],
@@ -35,7 +35,7 @@ const SQUADS := [
 	# the Tenements
 	[Vector3(-144, 0, 20), 9, [1.0, 0.2, 0.2]],
 	[Vector3(-160, 0, 7), 8, [1.0, 0.1, 0.1, 0.0, 0.2]],
-	[Vector3(-128, 0, 40), 10, [1.0, 0.3, 0.2]],
+	[Vector3(-128, 0, 40), 10, [1.0, 0.3, 0.2, 0.0, 0.0, 0.0, 0.25]],
 	[Vector3(-144, 0, 103), 8, [1.0, 0.2, 0.1]],
 	[Vector3(-100, 0, 78), 8, [1.0, 0.2, 0.1, 0.0, 0.2]],
 	# the Old Market
@@ -51,6 +51,9 @@ const SQUADS := [
 	[Vector3(104, 0, -62), 8, [1.0, 0.3, 0.2]],
 	[Vector3(150, 0, -44), 10, [1.0, 0.3, 0.2, 0.0, 0.2]],
 	[Vector3(91, 0, -82), 7, [1.0, 0.3, 0.2]],
+	# the mounted police: the avenue south of the plaza and the quay
+	[Vector3(0, 0, 70), 2, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
+	[Vector3(-26, 0, 106), 2, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
 ]
 ## Where Ilya can be ambushed: [position, street].
 const ILYA_SPOTS := [
@@ -91,6 +94,9 @@ var drowned := 0
 
 
 func _setup_stage() -> void:
+	# a machine-gun nest on the Ministry approach: the gate road is covered from the sandbags.
+	# Flank it: the gunner is open from the sides and the back.
+	MgNest.create(level, units_root, Vector3(6, 0, -40), 0.0)
 	for b in Level.BASES:
 		var o := Outpost.new().setup(b, units_root)
 		add_child(o)
@@ -153,7 +159,7 @@ func reinforce_active() -> bool:
 
 
 func reinforce_mix() -> Array:
-	return [1.0, 0.25, 0.22, 0.08, 0.12, 0.1]
+	return [1.0, 0.25, 0.22, 0.08, 0.12, 0.1, 0.12, 0.03]
 
 
 ## Called when the intro flight is over (or skipped): the uprising begins.
@@ -165,6 +171,8 @@ func intro_done() -> void:
 			Game.talk("player", "Twenty years I forged their chains. Tonight we break them! With me, comrades!")
 		"vesna":
 			Game.talk("player", "Every train they ran to the camps, I stopped one tonight. Now the city! Follow me!")
+		"ivo":
+			Game.talk("player", "I wore their uniform on this square once. Tonight I take it back - for the people I was told to shoot. Forward!")
 		_:
 			Game.talk("player", "Today the city takes back its streets. With me, comrades!")
 	_radio("This is Ilya. The whole city heard that broadcast - now let them hear us.")

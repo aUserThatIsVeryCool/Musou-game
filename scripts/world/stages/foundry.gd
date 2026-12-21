@@ -24,14 +24,14 @@ const SQUADS := [
 	[Vector3(-25, 0, 9), 9, [1.0, 0.3, 0.2, 0.0, 0.0, 0.3]],
 	[Vector3(25, 0, 9), 9, [1.0, 0.3, 0.2, 0.0, 0.0, 0.3]],
 	[Vector3(-25, 0, -30), 9, [1.0, 0.3, 0.3]],
-	[Vector3(25, 0, -30), 9, [1.0, 0.3, 0.3, 0.1]],
+	[Vector3(25, 0, -30), 9, [1.0, 0.3, 0.3, 0.1, 0.0, 0.0, 0.25]],
 	[Vector3(0, 0, -20), 10, [1.0, 0.3, 0.4, 0.1]],
 	[Vector3(0, 0, -38), 10, [0.8, 0.3, 0.5, 0.15]],
 	[Vector3(-14, 0, -62), 8, [0.8, 0.2, 0.6]],
 	[Vector3(14, 0, -62), 8, [0.8, 0.2, 0.6]],
 	# the railway east and the coke road
 	[Vector3(60, 0, 9), 10, [1.0, 0.2, 0.1]],
-	[Vector3(85, 0, 9), 12, [1.0, 0.2, 0.1, 0.0, 0.0, 0.2]],
+	[Vector3(85, 0, 9), 12, [1.0, 0.2, 0.1, 0.0, 0.0, 0.2, 0.25]],
 	[Vector3(85, 0, -30), 10, [1.0, 0.2, 0.2]],
 	[Vector3(85, 0, 50), 10, [1.0, 0.2, 0.1]],
 	# Coke Ovens
@@ -41,12 +41,14 @@ const SQUADS := [
 	[Vector3(-26, 0, -100), 10, [1.0, 0.2, 0.2]],
 	[Vector3(40, 0, -100), 10, [1.0, 0.2, 0.2]],
 	[Vector3(-40, 0, -126), 12, [1.0, 0.2, 0.3]],
-	[Vector3(30, 0, -124), 12, [1.0, 0.3, 0.2, 0.1]],
+	[Vector3(30, 0, -124), 12, [1.0, 0.3, 0.2, 0.1, 0.0, 0.0, 0.25]],
 	[Vector3(4, 0, -106), 10, [1.0, 0.2, 0.4]],
 	# Workers' Quarter and the gate road
 	[Vector3(60, 0, 67), 10, [1.0, 0.2, 0.1, 0.0, 0.0, 0.2]],
 	[Vector3(108, 0, 67), 10, [1.0, 0.2, 0.1]],
 	[Vector3(126, 0, 30), 8, [1.0, 0.2, 0.0, 0.0, 0.3]],
+	# the mounted police, in the open ore yard
+	[Vector3(10, 0, -116), 3, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
 ]
 ## Relief columns of the second front: they march in from the north when the sappers go to work and
 ## again when Brask takes the field. [spawn, size]
@@ -100,6 +102,9 @@ func _ambience() -> void:
 
 
 func _setup_stage() -> void:
+	# a machine-gun nest on the furnace road, covering the way north from the works gate.
+	# Flank it: the gunner is open from the sides and the back.
+	MgNest.create(level, units_root, Vector3(0, 0, -24), 0.0)
 	audio.use_tracks("", "music_battle2")
 	day.target = 1.0
 	for b in WORKSHOPS:
@@ -137,6 +142,8 @@ func intro_done() -> void:
 			Game.talk("player", "My own forge, turned into a barracks. Not for one more shift. With me!")
 		"vesna":
 			Game.talk("player", "Rails, coal and guards. I've derailed worse. Let's wake up the ironworks!")
+		"ivo":
+			Game.talk("player", "I used to guard these gates. I know every sentry post - and every weak one. Let's go!")
 		_:
 			Game.talk("player", "The workers have waited long enough. Today they put down their tools - and pick us up!")
 	_radio("Morning, comrade. The Directorate has turned the ironworks into a barracks and the workers into slaves.")
@@ -178,7 +185,7 @@ func reinforce_active() -> bool:
 
 
 func reinforce_mix() -> Array:
-	return [1.0, 0.35, 0.3, 0.1, 0.0, 0.25]
+	return [1.0, 0.35, 0.3, 0.1, 0.0, 0.25, 0.08]
 
 
 func end_text(victory: bool) -> String:

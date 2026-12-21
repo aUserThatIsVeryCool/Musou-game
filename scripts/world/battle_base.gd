@@ -446,10 +446,10 @@ func _setup_embers() -> void:
 
 # --- spawning ---------------------------------------------------------------------------------------
 
-## mix: weights for grunt, rifle, shield[, flamer[, riot[, dog]]].
+## mix: weights for grunt, rifle, shield[, flamer[, riot[, dog[, grenadier[, mounted]]]]].
 func _mix_kind(mix: Array) -> int:
 	var kinds := [Enemy.Kind.GRUNT, Enemy.Kind.RIFLE, Enemy.Kind.SHIELD, Enemy.Kind.FLAMER, Enemy.Kind.RIOT,
-		Enemy.Kind.DOG]
+		Enemy.Kind.DOG, Enemy.Kind.GRENADIER, Enemy.Kind.MOUNTED]
 	var total := 0.0
 	for i in mini(mix.size(), kinds.size()):
 		total += float(mix[i])
@@ -457,7 +457,7 @@ func _mix_kind(mix: Array) -> int:
 	for i in mini(mix.size(), kinds.size()):
 		r -= float(mix[i])
 		if r < 0.0:
-			return kinds[i]
+			return kinds[i] if Enemy.can_field(kinds[i]) else Enemy.Kind.GRUNT
 	return Enemy.Kind.GRUNT
 
 
@@ -468,7 +468,7 @@ func _spawn_squad(center: Vector3, n: int, mix: Array, hunting: bool) -> Array:
 		var p := center + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 		if not level.is_open(p):
 			p = center
-		var e := Enemy.new().configure(_mix_kind(mix))
+		var e := Enemy.create(_mix_kind(mix))
 		e.position = p
 		e.rotation.y = randf() * TAU
 		units_root.add_child(e)
@@ -500,7 +500,7 @@ func wake_squads() -> void:
 
 
 func _spawn_named(k: int, pos: Vector3, title: String) -> Enemy:
-	var e := Enemy.new().configure(k)
+	var e := Enemy.create(k)
 	e.display_name = title
 	e.position = pos
 	e.rotation.y = 0.0
@@ -537,7 +537,7 @@ func flare_called(pos: Vector3) -> void:
 
 
 func _spawn_sniper(tower: Vector3) -> Enemy:
-	var e := Enemy.new().configure(Enemy.Kind.SNIPER)
+	var e := Enemy.create(Enemy.Kind.SNIPER)
 	e.position = tower
 	e.rotation.y = randf() * TAU
 	units_root.add_child(e)
@@ -780,7 +780,7 @@ func march(from: Vector3, n: int, mix: Array, goal: Vector3) -> Array:
 			p = from + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 			if not level.is_open(p):
 				p = from
-		var e := Enemy.new().configure(_mix_kind(mix))
+		var e := Enemy.create(_mix_kind(mix))
 		e.position = p
 		e.rotation.y = atan2(dir.x, dir.z)
 		units_root.add_child(e)
