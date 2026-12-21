@@ -5,7 +5,8 @@ extends Node
 ## rate, however long a frame takes to render:
 ##   godot --path . --rendering-method forward_plus --write-movie <dir>/<take>.avi --fixed-fps 30 \
 ##       --resolution 1920x1080 res://tools/trailer.tscn -- <dir> <take>
-## Takes: kaldor, foundry, prison, radio. The frame range of every shot goes to <dir>/<take>.json;
+## Takes: kaldor, foundry, prison, radio (the first trailer); ivo, yard, cavalry, mara_o, tomas_o, vesna_o (the
+## second: the fourth fighter, the new enemies and the outfits). The frame range of every shot goes to <dir>/<take>.json;
 ## trailer/build_trailer.py cuts the shots out of the video and edits them to the music.
 ## Between shots the 3D view is switched off, so the frames nobody will see are cheap to render.
 
@@ -15,6 +16,13 @@ const TAKES := {
 	"prison": {"stage": "prison", "hero": "vesna"},
 	"radio": {"stage": "radio", "hero": "mara"},
 	"camp": {"stage": "kaldor", "hero": "mara"},   # only the hero's reveal at the rebel camp (a short take)
+	# the second trailer: every fighter at level 30 (all moves), some in their alternate outfits
+	"ivo": {"stage": "kaldor", "hero": "ivo", "max": true},
+	"yard": {"stage": "yard", "hero": "ivo", "max": true},
+	"cavalry": {"stage": "kaldor", "hero": "ivo", "max": true},
+	"mara_o": {"stage": "kaldor", "hero": "mara", "max": true, "outfit": 3},
+	"tomas_o": {"stage": "foundry", "hero": "tomas", "max": true, "outfit": 2},
+	"vesna_o": {"stage": "radio", "hero": "vesna", "max": true, "outfit": 2},
 }
 const PATTERNS := {
 	# the hero's button rhythm: [action, seconds until the next press]
@@ -23,6 +31,8 @@ const PATTERNS := {
 		["attack", 0.34], ["charge", 1.1]],
 	"vesna": [["attack", 0.16], ["attack", 0.16], ["attack", 0.16], ["attack", 0.16], ["attack", 0.18],
 		["charge", 0.7]],
+	"ivo": [["attack", 0.2], ["attack", 0.2], ["attack", 0.2], ["attack", 0.22], ["charge", 1.0],
+		["attack", 0.2], ["charge", 1.3]],
 }
 const FPS := 30                                     # must match --fixed-fps on the command line
 const GRUNTS := [1.0, 0.3, 0.3]                     # grunt, rifle, shield weights (see BattleBase._mix_kind)
@@ -69,6 +79,11 @@ func _ready() -> void:
 	Enemy.barks = false               # no shouts written over the soldiers' heads
 	Settings.quality = 2
 	Game.skip_cutscenes = not cfg.get("intro", false)
+	Settings.colorblind = 0
+	Settings.outfits = {}
+	Campaign.training = cfg.stage == "yard"
+	if Campaign.training:
+		TrainingYard.fight_back = true
 	Campaign.current = maxi(0, Campaign.index_of(cfg.stage))
 	_pattern = PATTERNS[cfg.hero]
 	dcam = Camera3D.new()
@@ -89,6 +104,14 @@ func _run() -> void:
 		AudioServer.set_bus_mute(bus, true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Dismember.warm()
+	var cfg: Dictionary = TAKES[take]
+	var pl: Player = battle.player
+	if cfg.get("max", false) and pl:
+		pl.level = Progression.MAX_LEVEL   # every move unlocked
+		pl._apply_level()
+		pl.heal(pl.max_hp)
+	if cfg.has("outfit") and pl:
+		Outfits.apply(pl.model, String(cfg.hero), int(cfg.outfit))
 	await call("_take_" + take)
 	var f := FileAccess.open("%s/%s.json" % [out, take], FileAccess.WRITE)
 	f.store_string(JSON.stringify({"take": take, "fps": FPS, "final_frame": Engine.get_frames_drawn(),
@@ -774,3 +797,352 @@ func _take_radio() -> void:
 		3.6: func(): boss_to(kreutz, 0.3)})
 	await film("duel_ring", 4.2, orbit_at(duel_at, 16.5, 9.0, 220.0, 258.0, 0.5))
 	fight(false)
+
+
+# --- the second trailer: Ivo, the new enemies, the outfits -------------------------------------------------
+
+## Starts one of the hero's moves at once, turned towards `dir`.
+func strike(n: String, dir := Vector3.ZERO) -> void:
+	var pl: Player = battle.player
+	if dir != Vector3.ZERO:
+		pl.face_now(dir)
+	if n == "musou":
+		fury_now()
+	else:
+		pl._begin(n, 1.0)
+
+
+## A few rebels at a point; they fight whoever is near.
+func rebels(c: Vector3, n: int, spread := 3.0) -> Array:
+	var out := []
+	for i in n:
+		var a := Ally.new()
+		a.position = c + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
+		battle.units_root.add_child(a)
+		out.append(a)
+	return out
+
+
+func _nest_near(p: Vector3) -> MgNest:
+	var best: MgNest = null
+	for n in MgNest.nests:
+		if is_instance_valid(n) and (best == null or n.global_position.distance_to(p) < best.global_position.distance_to(p)):
+			best = n
+	return best
+
+
+## The angle (degrees, as orbit() counts it) of the camera in front of a unit facing `face`.
+static func _front(face: Vector3) -> float:
+	return rad_to_deg(atan2(face.x, face.z))
+
+
+func _take_ivo() -> void:
+	var pl: Player = battle.player
+	var north := Vector3(0, 0, -1)
+	var south := Vector3(0, 0, 1)
+	time_of_day(0.2)
+	await prerun(0.6)
+
+	# the officer who would not fire: Ivo at the rebel camp at dusk
+	var p: Vector3 = battle.level.player_start * Vector3(1, 0, 1)
+	clear(p, 60.0)
+	place_hero(p, north)
+	for u in Game.units_near(p, 40.0, Game.TEAM_REBEL):
+		if u is Ally and not u.named:
+			retire(u)
+	for o in [Vector3(-3.4, 0, 1.2), Vector3(3.6, 0, 1.6), Vector3(-5.8, 0, 3.4), Vector3(6.2, 0, 3.0)]:
+		var al := Ally.new()
+		al.position = p + o
+		battle.units_root.add_child(al)
+		al.guard_home = true
+		al.guard_dir = north
+	await prerun(0.5)
+	await film("ivo_reveal", 7.6, dolly(p + Vector3(2.2, 0.45, -7.4), p + Vector3(0.7, 1.3, -3.0),
+		p + Vector3(0, 1.45, 0), p + Vector3(0, 1.62, 0)), {3.4: func(): pl.celebrate()})
+	pl.state = Unit.State.IDLE
+
+	# the Iron Guard marches on him; he fans the hammer at the front rank
+	p = Vector3(0, 0, 40)
+	clear(Vector3(0, 0, 20), 40.0)
+	clear(p, 60.0)
+	place_hero(p, north)
+	clear_allies(p, 30.0)
+	for row in 4:
+		for col in 3:
+			crowd(Vector3(-9.0 + col * 9.0, 0, 12.0 - row * 9.0), 11, GRUNTS if (row + col) % 2 == 0 else MIXED)
+	await prerun(0.3)
+	await film("army", 7.6, dolly(p + Vector3(2.2, 0.5, 4.5), p + Vector3(1.4, 3.2, 6.5),
+		p + Vector3(0, 1.6, -12), p + Vector3(0, 0.9, -20)), {5.6: func(): strike("charge2", north)})
+	clear(Vector3(0, 0, 20), 45.0)
+
+	# the open square north of the fountain: the Ministry rises behind it
+	p = Vector3(0, 0, 30)
+	var spot := func(r := 30.0) -> void:
+		clear(p, r)
+		clear_allies(p, r)
+		_clear_pickups(p, r)
+
+	# a grenadier lobs one at him: the ring, the fuse, the burst among the soldiers round him
+	spot.call()
+	place_hero(p + Vector3(6, 0, 0), Vector3(-1, 0, 0))
+	crowd(p + Vector3(8.0, 0, 0.5), 5, GRUNTS, false)
+	var g := Enemy.create(Enemy.Kind.GRENADIER)
+	g.position = p + Vector3(-8, 0, 0)
+	battle.units_root.add_child(g)
+	g.face_now(Vector3(1, 0, 0))
+	g.alert()
+	g._gas_cd = 9.0
+	await prerun(0.4)
+	await film("grenade", 4.8, dolly(p + Vector3(-1.5, 1.5, 9.5), p + Vector3(0.5, 1.7, 8.6),
+		p + Vector3(0, 1.4, 0), p + Vector3(2.5, 1.0, 0)), {0.1: func(): g._gas_cd = 0.0})
+	retire(g)
+
+	# Ivo in his winter coat (an outfit), among a few soldiers
+	spot.call()
+	place_hero(p, south)
+	crowd(p + Vector3(0, 0, 3), 5, GRUNTS)
+	Outfits.apply(pl.model, "ivo", 2)
+	fight(true)
+	await prerun(0.8)
+	await film("ivo_coat", 3.0, orbit(3.9, 1.5, -25.0, 15.0, 1.35))
+	fight(false)
+	Outfits.apply(pl.model, "ivo", 0)
+
+	# --- his signature moves --------------------------------------------------------------------------------
+	# Six Shooter: six shots fanned over the crowd
+	spot.call()
+	place_hero(p, north)
+	crowd(p + Vector3(0, 0, -9), 9, GRUNTS, false)
+	crowd(p + Vector3(-7, 0, -7), 6, MIXED, false)
+	crowd(p + Vector3(7, 0, -7), 6, GRUNTS, false)
+	await prerun(0.5)
+	await film("six_shooter", 3.6, dolly(p + Vector3(1.3, 1.5, 3.0), p + Vector3(2.1, 1.75, 2.2),
+		p + Vector3(0, 1.2, -10), p + Vector3(0, 1.1, -10)), {0.35: func(): strike("charge2", north)})
+	# Lancer's Charge: a dash and a thrust through a line of soldiers
+	spot.call()
+	place_hero(p + Vector3(7, 0, 0), Vector3(-1, 0, 0))
+	crowd(p + Vector3(-1, 0, 0), 6, GRUNTS, false)
+	crowd(p + Vector3(-5, 0, 0), 6, GRUNTS, false)
+	await prerun(0.4)
+	await film("lancer", 3.6, dolly(p + Vector3(5.5, 1.1, 6.5), p + Vector3(-1.0, 1.3, 6.8),
+		p + Vector3(4, 1.1, 0), p + Vector3(-4, 1.1, 0)), {0.3: func(): strike("charge5", Vector3(-1, 0, 0))})
+	# Iron Rain: he leaps and fires down into the crowd all round
+	spot.call()
+	place_hero(p, north)
+	crowd(p + Vector3(-3, 0, -3), 6, GRUNTS, false)
+	crowd(p + Vector3(3, 0, -2), 6, MIXED, false)
+	crowd(p + Vector3(0, 0, 3.5), 6, GRUNTS, false)
+	await prerun(0.4)
+	await film("iron_rain", 3.8, orbit(7.5, 0.9, -20.0, 15.0, 2.2), {0.25: func(): strike("charge7", north)})
+	# Deserter's Verdict: a sweep of the sabre, then three shots at the riflemen down the street
+	spot.call()
+	place_hero(p, south)
+	crowd(p + Vector3(0, 0, 2.5), 5, GRUNTS, false)
+	crowd(p + Vector3(-8, 0, 12), 3, [0.0, 1.0], false)
+	crowd(p + Vector3(0, 0, 15), 3, [0.0, 1.0], false)
+	crowd(p + Vector3(8, 0, 12), 3, [0.0, 1.0], false)
+	await prerun(0.4)
+	await film("verdict", 3.8, dolly(p + Vector3(0.6, 3.4, -6.0), p + Vector3(0.4, 2.9, -4.6),
+		p + Vector3(0, 1.0, 8), p + Vector3(0, 1.0, 9)), {0.3: func(): strike("atk7", south)})
+
+	# in front of the Ministry: grenades on a crowd, and the Fury
+	p = Vector3(0, 0, -20)
+	spot.call(32.0)
+	place_hero(p, north)
+	crowd(p, 12, GRUNTS, false)
+	for gx in [-11.0, 0.0, 11.0]:
+		var gg := Enemy.create(Enemy.Kind.GRENADIER)
+		gg.position = p + Vector3(gx, 0, 13)
+		battle.units_root.add_child(gg)
+		gg.face_now(Vector3(-gx, 0, -13).normalized())
+		gg.alert()
+		gg._gas_cd = 0.2 + absf(gx) * 0.03
+	await prerun(1.2)
+	await film("grenades", 4.0, orbit(14.0, 7.0, 160.0, 135.0, 0.5))
+	# Deserter's Fury: the crowd closes in, he draws on the Fury, the blast
+	spot.call(32.0)
+	place_hero(p, south)
+	crowd(p + Vector3(-5, 0, -5), 10, GRUNTS)
+	crowd(p + Vector3(5, 0, -5), 10, MIXED)
+	crowd(p + Vector3(0, 0, 6), 9, GRUNTS)
+	fight(true)
+	await prerun(1.4)
+	await film("ivo_fury", 9.0, orbit(9.5, 2.2, -20.0, 30.0, 1.3, 7.0, 1.7), {4.0: func():
+		fight(false)
+		mark("fury")
+		fury_now()})
+	fight(false)
+
+	# --- the machine-gun nest after dark --------------------------------------------------------------------
+	time_of_day(0.3)
+	var n := _nest_near(Vector3(6, 0, -40))
+	if n == null:
+		return
+	var c := n.global_position
+	var f := n.facing()
+	var side := f.cross(Vector3.UP)
+	clear(c, 45.0)
+	clear_allies(c, 45.0)
+	_clear_pickups(c, 45.0)
+	n.man(battle.units_root).drop_chance = 0.0
+	place_hero(c - f * 14.0 + side * 6.0, f)
+	rebels(c + f * 20.0, 6, 4.0)
+	rebels(c + f * 27.0 + side * 5.0, 6, 4.0)
+	await prerun(1.6)
+	# over the gunner's shoulder: tracers down the street
+	await film("nest_night", 4.4, dolly(c + side * 2.2 - f * 2.2 + Vector3(0, 1.7, 0),
+		c + side * 1.7 - f * 1.8 + Vector3(0, 1.8, 0), c + f * 22.0 + Vector3(0, 0.6, 0),
+		c + f * 22.0 + side * 2.0 + Vector3(0, 0.6, 0)))
+	# the flank: he runs wide round the side while the gun sweeps the street, and in from behind
+	rebels(c + f * 22.0 - side * 4.0, 6, 4.0)
+	place_hero(c + side * 12.0 + f * 4.0, -side)
+	await prerun(0.2)
+	var back := c - f * 2.8 + side * 0.6
+	walk((back - pl.global_position) * Vector3(1, 0, 1))
+	await film("flank_wide", 4.6, dolly(c + f * 9.0 + side * 9.0 + Vector3(0, 6.5, 0),
+		c + f * 7.5 + side * 8.0 + Vector3(0, 6.0, 0), c + side * 4.0, c + side * 1.0 - f * 1.0),
+		{1.6: func(): fight(true, n.gunner)})
+	fight(false)
+	# the execution: a thrust and a shot point-blank, from behind
+	for kill_shot in ["flank_kill", "nest_kill"]:
+		clear(c, 45.0)
+		clear_allies(c, 45.0)
+		_clear_pickups(c, 45.0)
+		var gunner := n.man(battle.units_root)
+		gunner.drop_chance = 0.0
+		rebels(c + f * 22.0, 6, 4.0)
+		await prerun(0.6)
+		place_hero(c - f * 2.2 + side * 0.2, f)
+		gunner.died.connect(func(_u): mark("kill"), CONNECT_ONE_SHOT)
+		var execute := func():
+			strike("charge6", f)
+			await wait(0.32)
+			if is_instance_valid(gunner) and not gunner.dead:
+				kill(gunner)
+		if kill_shot == "flank_kill":
+			await film(kill_shot, 3.8, dolly(c - f * 4.2 + side * 2.6 + Vector3(0, 1.2, 0),
+				c - f * 3.8 + side * 2.1 + Vector3(0, 1.3, 0), c + f * 1.5 + Vector3(0, 0.9, 0),
+				c + f * 2.5 + Vector3(0, 0.9, 0)), {0.9: execute})
+		else:
+			await film(kill_shot, 3.2, dolly(c + side * 4.6 + f * 2.2 + Vector3(0, 1.7, 0),
+				c + side * 4.0 + f * 2.0 + Vector3(0, 1.6, 0), c + Vector3(0, 0.9, 0), c + Vector3(0, 0.9, -0.3)),
+				{0.6: execute})
+
+
+## Takes away dropped supplies (their green glow) from a spot.
+func _clear_pickups(c: Vector3, r: float) -> void:
+	for nd in battle.find_children("*", "", true, false):
+		if nd is Pickup and (nd as Node3D).global_position.distance_to(c) < r:
+			nd.queue_free()
+
+
+func _take_yard() -> void:
+	var yard := battle as TrainingYard
+	await prerun(0.8)
+	# the drill yard behind the barracks: dummies along the wall
+	await film("yard_wide", 4.4, dolly(Vector3(-14, 5.0, -14), Vector3(-9, 3.6, -18), Vector3(0, 1.0, -31),
+		Vector3(1, 1.0, -31)))
+	# Ivo works a dummy; its tally climbs
+	var d: TrainingDummy = yard.dummies[mini(2, yard.dummies.size() - 1)]
+	var dp := d.global_position
+	place_hero(dp + Vector3(0, 0, 2.5), Vector3(0, 0, -1))
+	fight(true, d)
+	await prerun(0.6)
+	await film("yard_dummy", 5.4, orbit_at(dp + Vector3(0, 0, 1.2), 4.4, 1.6, 30.0, 58.0, 1.7))
+	fight(false)
+
+
+## The mounted police on the open square north of the fountain: a rider rears and charges, a charge
+## through the rebels, riders wheeling through a melee, a rider unhorsed.
+func _take_cavalry() -> void:
+	time_of_day(0.2)
+	await prerun(0.6)
+	if not Enemy.can_field(Enemy.Kind.MOUNTED):
+		push_warning("trailer: no mounted_police model")
+		return
+	var p := Vector3(0, 0, 30)
+	var east := Vector3(1, 0, 0)
+	var spot := func() -> void:
+		clear(p, 45.0)
+		clear_allies(p, 45.0)
+		_clear_pickups(p, 45.0)
+	# a rider rears at the hero (the red flash) and charges
+	spot.call()
+	place_hero(p + east * 8.0, -east)
+	var r := _rider(p - east * 10.0, east)
+	await prerun(0.3)
+	await film("cav_rear", 4.4, dolly(p + Vector3(3.5, 0.6, 5.0), p + Vector3(2.4, 0.8, 4.6),
+		p + Vector3(-8, 2.0, 0), p + Vector3(-2, 1.8, 0)))
+	retire(r)
+	# a charge through a line of rebels
+	spot.call()
+	place_hero(p + east * 16.0, -east)
+	rebels(p + Vector3(5, 0, -3.5), 5, 2.5)
+	rebels(p + Vector3(5, 0, 3.5), 5, 2.5)
+	var riders := [_rider(p + Vector3(-20, 0, -4), east), _rider(p + Vector3(-23, 0, 0), east),
+		_rider(p + Vector3(-20, 0, 4), east)]
+	await prerun(0.6)
+	await film("cav_charge", 4.4, dolly(p + Vector3(7, 1.0, 12), p + Vector3(2, 1.2, 10), p + Vector3(2, 1.3, 0),
+		p + Vector3(-1, 1.3, 0)))
+	for x in riders:
+		retire(x)
+	# riders wheel through the melee
+	spot.call()
+	place_hero(p, -east)
+	rebels(p + Vector3(-4, 0, -6), 8, 4.0)
+	crowd(p + Vector3(-6, 0, 4), 10, GRUNTS)
+	riders = [_rider(p + Vector3(-20, 0, -8), east), _rider(p + Vector3(20, 0, 6), -east)]
+	fight(true)
+	await prerun(1.0)
+	await film("cav_wheel", 5.0, orbit(16.0, 8.0, -20.0, 25.0, 0.8))
+	fight(false)
+	for x in riders:
+		retire(x)
+	# unhorsed: a sweep of the sabre throws the rider off
+	spot.call()
+	place_hero(p, Vector3(0, 0, 1))
+	var u := _rider(p + Vector3(-2.6, 0, 2.2), east)
+	u.tree_exiting.connect(func(): mark("unhorse"), CONNECT_ONE_SHOT)
+	await prerun(0.3)
+	await film("unhorse", 3.6, orbit(7.0, 1.4, 20.0, 50.0, 1.6), {0.5: func(): strike("charge3", Vector3(-0.6, 0, 1))})
+
+
+func _rider(at: Vector3, face: Vector3) -> Enemy:
+	var r := Enemy.create(Enemy.Kind.MOUNTED)
+	r.position = at
+	battle.units_root.add_child(r)
+	r.face_now(face)
+	r.alert()
+	return r
+
+
+## One of the other fighters in an alternate outfit: a close look, then a wider fight.
+func _outfit_take(p: Vector3, face: Vector3, tod: float) -> void:
+	time_of_day(tod)
+	await prerun(0.6)
+	var side := face.cross(Vector3.UP)
+	clear(p, 30.0)
+	clear_allies(p, 25.0)
+	_clear_pickups(p, 30.0)
+	place_hero(p, face)
+	crowd(p + face * 3.0, 5, GRUNTS)
+	fight(true)
+	await prerun(0.8)
+	await film("pose", 3.0, orbit(3.9, 1.5, _front(face) - 25.0, _front(face) + 15.0, 1.35))
+	crowd(p + face * 6.0 - side * 4.0, 9, MIXED)
+	crowd(p + face * 6.0 + side * 4.0, 9, GRUNTS)
+	await prerun(0.8)
+	await film("fight", 4.4, orbit(7.0, 2.6, _front(face) + 30.0, _front(face) + 80.0, 1.1))
+	fight(false)
+
+
+func _take_mara_o() -> void:
+	await _outfit_take(Vector3(0, 0, 30), Vector3(0, 0, 1), 0.08)
+
+
+func _take_tomas_o() -> void:
+	await _outfit_take(Vector3(0, 0, -30), Vector3(0, 0, -1), 0.965)
+
+
+func _take_vesna_o() -> void:
+	await _outfit_take(Vector3(0, 0, 8), Vector3(0, 0, -1), 0.05)

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Edits the game trailer from the takes filmed by tools/trailer.gd.
-
-    python3 trailer/build_trailer.py <takes_dir> <work_dir> <out.mp4>
-
-<takes_dir> holds <take>.avi and <take>.json for the takes kaldor, foundry, prison and radio (see the
-header of tools/trailer.gd). The edit (which shot plays when), the title cards, the music and the sound
-hits are all in edit.py next to this file. Needs ffmpeg/ffprobe and Pillow."""
+    python3 trailer/build_trailer.py <takes_dir> <work_dir> <out.mp4> [<edit>]
+<takes_dir> holds <take>.avi and <take>.json for every take the edit uses (see the header of
+tools/trailer.gd). The edit (which shot plays when), the title cards, the music and the sound hits are
+in edit.py next to this file (the current trailer); edit_first.py is the first trailer's edit
+(pass "edit_first" as <edit>). Needs ffmpeg/ffprobe and Pillow."""
 import io
 import json
 import os
@@ -15,7 +14,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import edit      # noqa: E402  (the edit decision list)
+import importlib  # noqa: E402
+edit = importlib.import_module(sys.argv[4] if len(sys.argv) > 4 else "edit")   # the edit decision list
 from PIL import Image  # noqa: E402
 import titles    # noqa: E402
 
@@ -260,6 +260,6 @@ def build(takes_dir, work, out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)
-    build(*sys.argv[1:])
+    build(*sys.argv[1:4])
