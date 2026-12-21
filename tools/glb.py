@@ -80,7 +80,54 @@ PALETTE = {
     # wounds (the severed parts and stumps of tools/gen_gore.py)
     "gore_flesh": (116, 16, 20), "gore_meat": (80, 8, 12), "gore_dark": (40, 3, 6), "gore_fat": (176, 146, 104),
     "gore_bone": (218, 206, 178), "gore_marrow": (104, 26, 22),
+    # Ivo Raszek's faded officer's greatcoat and riding breeches (tools/gen_recruits.py)
+    "greatcoat": (80, 82, 76), "greatcoat_fold": (58, 60, 56), "greatcoat_dark": (54, 56, 52),
+    "greatcoat_worn": (112, 110, 100), "breeches": (66, 58, 50), "breeches_fold": (48, 42, 36),
+    # police horse (tools/gen_cavalry.py): dark bay coat, black points, mane and tail
+    "horse_coat": (70, 44, 30), "horse_coat_dark": (46, 30, 22), "horse_hair": (24, 20, 19),
+    "horse_muzzle": (40, 34, 32), "horse_hoof": (36, 33, 31),
+    # training yard and machine-gun nest props (tools/gen_props.py)
+    "straw": (196, 164, 92), "straw_dark": (150, 120, 66), "brass_shell": (190, 150, 70),
 }
+
+# Fighter outfits: every garment colour an alternate outfit recolours has palette cells of its own, so
+# the game can repaint them in a model's palette texture (tools/build_assets.py writes their indices to
+# scripts/data/asset_meta.gd as OUTFIT_SLOTS / OUTFIT_SHADES). Per fighter and slot: the colour it
+# starts as, and its shades (folds, trims, worn patches) as (suffix, colour). An entry starts as exactly
+# the colour it stands for (OUTFIT_SRC), and tools/gen_character_shading.py gives it that colour's
+# material class, so the default look is unchanged.
+OUTFITS = {
+    "mara": {"main": ("olive", (("fold", "olive_fold"), ("dark", "olive_dark"), ("dark_fold", "olive_dark_fold"))),
+             "second": ("brown", (("fold", "brown_fold"), ("worn", "leather_worn"))),
+             "accent": ("red", (("fold", "red_fold"), ("dark", "red_dark"), ("dark_fold", "red_dark_fold")))},
+    "tomas": {"main": ("cream", (("fold", "cream_fold"),)),
+              "second": ("brown_dark", (("fold", "brown_dark_fold"),)),
+              "accent": ("red", (("fold", "red_fold"), ("dark", "red_dark"), ("dark_fold", "red_dark_fold")))},
+    "vesna": {"main": ("charcoal", (("fold", "charcoal_fold"),)),
+              "second": ("denim", (("fold", "denim_fold"), ("worn", "denim_worn"))),
+              "accent": ("red", (("fold", "red_fold"), ("dark", "red_dark")))},
+    "ivo": {"main": ("greatcoat", (("fold", "greatcoat_fold"), ("dark", "greatcoat_dark"), ("worn", "greatcoat_worn"))),
+            "second": ("breeches", (("fold", "breeches_fold"),)),
+            "accent": ("red", (("fold", "red_fold"), ("dark", "red_dark")))},
+}
+OUTFIT_SRC = {}  # outfit palette entry -> the colour it starts as
+for _fid, _slots in OUTFITS.items():
+    for _slot, (_base, _shades) in _slots.items():
+        OUTFIT_SRC[f"{_fid}_{_slot}"] = _base
+        for _suf, _src in _shades:
+            OUTFIT_SRC[f"{_fid}_{_slot}_{_suf}"] = _src
+for _name, _src in OUTFIT_SRC.items():
+    PALETTE[_name] = PALETTE[_src]
+
+
+def outfit_colors(fid):
+    """Source colour -> outfit palette entry for one fighter ({"olive": "mara_main", ...})."""
+    out = {}
+    for slot, (base, shades) in OUTFITS[fid].items():
+        out[base] = f"{fid}_{slot}"
+        for suf, src in shades:
+            out[src] = f"{fid}_{slot}_{suf}"
+    return out
 
 PAL_CELL = 8  # each palette colour occupies an 8x8 block
 PAL_COLS = 16

@@ -22,8 +22,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import gen_characters as C  # noqa: E402
 import gen_characters_extra as X  # noqa: E402
+import gen_recruits as N  # noqa: E402
 import gen_roster as V  # noqa: E402
 import gen_textures as T  # noqa: E402
+import glb  # noqa: E402
 from glb import write_character  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,6 +65,8 @@ def characters():
         "brask": (V.build_brask, V.brask_anims),
         "warden": (V.build_warden, V.warden_anims),
         "kreutz": (V.build_kreutz, V.kreutz_anims),
+        # Ivo the Deserter, the grenadier and the machine gunner (tools/gen_recruits.py)
+        "ivo": (N.build_ivo, N.ivo_anims),
     }
 
 
@@ -140,7 +144,34 @@ def write_meta_gd(anims, props):
         f.write("## Animation length / hit timings per model and animation.\n")
         f.write("const ANIMS := " + json.dumps(anims, sort_keys=True) + "\n\n")
         f.write("## Collision boxes (center c, size s) per prop model.\n")
-        f.write("const PROPS := " + json.dumps(props, sort_keys=True) + "\n")
+        f.write("const PROPS := " + json.dumps(props, sort_keys=True) + "\n\n")
+        slots, shades = outfit_meta()
+        f.write("## The models' palette textures: one PALETTE_CELL x PALETTE_CELL pixel block per colour, PALETTE_COLS\n"
+                "## colours to a row (colour i at column i % PALETTE_COLS, row i / PALETTE_COLS).\n")
+        f.write(f"const PALETTE_CELL := {glb.PAL_CELL}\n")
+        f.write(f"const PALETTE_COLS := {glb.PAL_COLS}\n\n")
+        f.write("## Alternate outfits: per fighter the palette index of each recolourable garment slot (main: the\n"
+                "## largest garment, second: trousers / shirt, accent: scarf, sash or armband). Each holds the\n"
+                "## default colour; paint a new colour into that cell of the fighter's palette texture.\n")
+        f.write("const OUTFIT_SLOTS := " + json.dumps(slots, sort_keys=True) + "\n")
+        f.write("## The slots' shades (folds, trims, worn patches): [palette index, r, g, b] with r, g, b the shade's\n"
+                "## colour over the slot's default colour per channel; paint them as the slot's new colour times\n"
+                "## these factors.\n")
+        f.write("const OUTFIT_SHADES := " + json.dumps(shades, sort_keys=True) + "\n")
+
+
+def outfit_meta():
+    """OUTFIT_SLOTS and OUTFIT_SHADES (see write_meta_gd) from glb.OUTFITS."""
+    slots, shades = {}, {}
+    for fid, fs in glb.OUTFITS.items():
+        slots[fid], shades[fid] = {}, {}
+        for slot, (base, sh) in fs.items():
+            slots[fid][slot] = glb.PAL_INDEX[f"{fid}_{slot}"]
+            b = glb.PALETTE[base]
+            shades[fid][slot] = [[glb.PAL_INDEX[f"{fid}_{slot}_{suf}"]] +
+                                 [round(c / max(bc, 1), 3) for c, bc in zip(glb.PALETTE[src], b)]
+                                 for suf, src in sh]
+    return slots, shades
 
 
 if __name__ == "__main__":

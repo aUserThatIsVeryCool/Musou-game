@@ -59,6 +59,9 @@ EXPLICIT = {
     # wounds: wet meat glistens, fat takes the light like skin, bone is a dull ivory
     "gore_flesh": ("eye", "eye"), "gore_meat": ("eye", "eye"), "gore_dark": ("eye", "eye"),
     "gore_marrow": ("eye", "eye"), "gore_fat": ("skin", "skin"), "gore_bone": ("paint", "paint"),
+    # the police horse: a short glossy coat, bare dark skin on the muzzle, horn hooves
+    "horse_coat": ("hair", "hair"), "horse_muzzle": ("skin", "skin"), "horse_hoof": ("leather", "leather"),
+    "brass_shell": ("brass", "brass"), "straw": ("canvas", "canvas"),
 }
 RULES = [  # (substring, matt class, metal class)
     ("glow", "glow", "glow"), ("skin", "skin", "skin"), ("lip", "skin", "skin"), ("stubble", "skin", "skin"),
@@ -82,8 +85,8 @@ SUFFIXES = ("_fold", "_worn", "_hi", "_lo", "_crease", "_sheen", "_light", "_dar
 
 
 def palette_class(name):
-    """(matt class, metal class) of a palette colour."""
-    base = name
+    """(matt class, metal class) of a palette colour (a fighter's outfit colour: the colour it starts as)."""
+    base = glb.OUTFIT_SRC.get(name, name)
     while True:
         if base in EXPLICIT:
             return EXPLICIT[base]
@@ -110,13 +113,15 @@ GLOVES = ("black", "black_sheen", "brown_dark", "brown_dark_fold", "brown", "lea
 
 def _override(names, parent, pal_names, mat, jnt):
     """Class override (or -1) per triangle from the mesh: which bone it is on and the skeleton."""
-    quadruped = not any(n.startswith(("thigh", "upperarm")) for n in names)
+    # (a horse's tack keeps its own classes: its coat is coloured as hair in the palette)
+    quadruped = not any(n.startswith(("thigh", "upperarm", "horse")) for n in names)
     out = np.full(len(jnt), -1, np.int32)
     if mat != "cloth":
         return out
     for t, (pn, j) in enumerate(zip(pal_names, jnt)):
         if pn is None:
             continue
+        pn = glb.OUTFIT_SRC.get(pn, pn)  # an outfit colour behaves as the colour it starts as
         cls = palette_class(pn)[0]
         bone = names[j] if 0 <= j < len(names) else ""
         if quadruped:
