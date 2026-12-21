@@ -110,6 +110,7 @@ func _run() -> void:
 		pl.level = Progression.MAX_LEVEL   # every move unlocked
 		pl._apply_level()
 		pl.heal(pl.max_hp)
+		battle._waiting.clear()            # the stage's own squads stay away: only the shots' crowds take the field
 	if cfg.has("outfit") and pl:
 		Outfits.apply(pl.model, String(cfg.hero), int(cfg.outfit))
 	await call("_take_" + take)
@@ -337,7 +338,15 @@ func walk(dir: Vector3) -> void:
 
 
 func crowd(c: Vector3, n: int, mix: Array = GRUNTS, aggro := true) -> Array:
-	return battle._spawn_squad(c, n, mix, aggro)
+	# the second trailer's takes: no riot police (their tear gas hazes the shot), no dropped supplies (their glow)
+	var fresh: bool = TAKES[take].get("max", false)
+	if fresh and mix.size() > 4:
+		mix = mix.slice(0, 4)
+	var us: Array = battle._spawn_squad(c, n, mix, aggro)
+	if fresh:
+		for u in us:
+			(u as Enemy).drop_chance = 0.0
+	return us
 
 
 ## Sends the rebels (not the named ones) away from a point, so they don't walk through a shot.
@@ -871,7 +880,7 @@ func _take_ivo() -> void:
 		for col in 3:
 			crowd(Vector3(-9.0 + col * 9.0, 0, 12.0 - row * 9.0), 11, GRUNTS if (row + col) % 2 == 0 else MIXED)
 	await prerun(0.3)
-	await film("army", 7.6, dolly(p + Vector3(2.2, 0.5, 4.5), p + Vector3(1.4, 3.2, 6.5),
+	await film("army", 7.6, dolly(p + Vector3(2.4, 1.3, 5.5), p + Vector3(1.5, 3.6, 8.0),
 		p + Vector3(0, 1.6, -12), p + Vector3(0, 0.9, -20)), {5.6: func(): strike("charge2", north)})
 	clear(Vector3(0, 0, 20), 45.0)
 
@@ -900,12 +909,11 @@ func _take_ivo() -> void:
 	# Ivo in his winter coat (an outfit), among a few soldiers
 	spot.call()
 	place_hero(p, south)
-	crowd(p + Vector3(0, 0, 3), 5, GRUNTS)
+	crowd(p + Vector3(3, 0, -10), 5, GRUNTS, false)   # in the background, behind him
 	Outfits.apply(pl.model, "ivo", 2)
-	fight(true)
-	await prerun(0.8)
-	await film("ivo_coat", 3.0, orbit(3.9, 1.5, -25.0, 15.0, 1.35))
-	fight(false)
+	await prerun(0.6)
+	await film("ivo_coat", 3.0, orbit(3.9, 1.5, -25.0, 15.0, 1.35), {0.2: func(): pl.celebrate()})
+	pl.state = Unit.State.IDLE
 	Outfits.apply(pl.model, "ivo", 0)
 
 	# --- his signature moves --------------------------------------------------------------------------------
@@ -986,8 +994,8 @@ func _take_ivo() -> void:
 	_clear_pickups(c, 45.0)
 	n.man(battle.units_root).drop_chance = 0.0
 	place_hero(c - f * 14.0 + side * 6.0, f)
-	rebels(c + f * 20.0, 6, 4.0)
-	rebels(c + f * 27.0 + side * 5.0, 6, 4.0)
+	rebels(c + f * 26.0, 6, 4.0)
+	rebels(c + f * 32.0 + side * 5.0, 6, 4.0)
 	await prerun(1.6)
 	# over the gunner's shoulder: tracers down the street
 	await film("nest_night", 4.4, dolly(c + side * 2.2 - f * 2.2 + Vector3(0, 1.7, 0),
@@ -1029,11 +1037,14 @@ func _take_ivo() -> void:
 				{0.6: execute})
 
 
-## Takes away dropped supplies (their green glow) from a spot.
+## Takes away dropped supplies (their green glow) and lingering smoke and gas from a spot.
 func _clear_pickups(c: Vector3, r: float) -> void:
 	for nd in battle.find_children("*", "", true, false):
 		if nd is Pickup and (nd as Node3D).global_position.distance_to(c) < r:
 			nd.queue_free()
+	for e in Effects.gases + Effects.smokes:
+		if is_instance_valid(e) and (e as Node3D).global_position.distance_to(c) < r + 8.0:
+			e.queue_free()
 
 
 func _take_yard() -> void:
@@ -1110,6 +1121,7 @@ func _take_cavalry() -> void:
 func _rider(at: Vector3, face: Vector3) -> Enemy:
 	var r := Enemy.create(Enemy.Kind.MOUNTED)
 	r.position = at
+	r.drop_chance = 0.0
 	battle.units_root.add_child(r)
 	r.face_now(face)
 	r.alert()
@@ -1125,10 +1137,14 @@ func _outfit_take(p: Vector3, face: Vector3, tod: float) -> void:
 	clear_allies(p, 25.0)
 	_clear_pickups(p, 30.0)
 	place_hero(p, face)
+	crowd(p - face * 10.0 - side * 3.0, 5, GRUNTS, false)   # in the background, behind the hero
+	await prerun(0.6)
+	var pl: Player = battle.player
+	await film("pose", 3.0, orbit(3.9, 1.5, _front(face) - 25.0, _front(face) + 15.0, 1.35),
+		{0.2: func(): pl.celebrate()})
+	pl.state = Unit.State.IDLE
 	crowd(p + face * 3.0, 5, GRUNTS)
 	fight(true)
-	await prerun(0.8)
-	await film("pose", 3.0, orbit(3.9, 1.5, _front(face) - 25.0, _front(face) + 15.0, 1.35))
 	crowd(p + face * 6.0 - side * 4.0, 9, MIXED)
 	crowd(p + face * 6.0 + side * 4.0, 9, GRUNTS)
 	await prerun(0.8)
