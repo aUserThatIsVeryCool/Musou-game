@@ -350,6 +350,8 @@ func _on_boss_died(_u: Unit) -> void:
 		if u is Ally:
 			u.cheer()
 	civilians.celebrate()
+	audio.toll()
+	await get_tree().create_timer(2.2, false).timeout
 	Sfx.play("victory", null, -2.0, 1.0, 0.0)
 	Sfx.play("crowd_cheer", null, -6.0, 1.0, 0.0)
 	_radio("He's down! Vorn is down! Kaldor... Kaldor is free!")
@@ -652,6 +654,7 @@ func _on_apc_died(_u: Unit) -> void:
 	Game.add_morale(15.0, "The armored car is burning!")
 	if phase != Phase.BOSS:
 		audio.set_mode("auto")
+		audio.breath(1.2)
 	_radio("The Iron Fist is burning! Did you see that?")
 
 

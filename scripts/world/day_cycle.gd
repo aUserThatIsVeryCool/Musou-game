@@ -33,6 +33,7 @@ var t := 0.0           # current time of day (0 dusk .. 0.5 night .. 1 sunrise)
 var target := 0.0
 var rate := 0.006      # how fast t follows target (per second)
 var rain := 0.0        # 0..1, set by Weather
+var fog_scale := 1.0   # Atmosphere lowers the distance fog while the volumetric fog is on
 var _flash := 0.0
 var _sky_t := 0.0
 
@@ -103,7 +104,7 @@ func _apply(update_sky: bool) -> void:
 	sun.light_specular = 0.5 * (1.0 - 0.75 * r)   # overcast: no blinding sun glare on the wet streets
 	env.ambient_light_energy = k[9] * (1.0 - 0.12 * r) + fl * 0.9
 	env.fog_light_color = (k[10] as Color).lerp(grey * 1.4, r * 0.55).lerp(Color(0.8, 0.85, 1.0), fl * 0.5)
-	env.fog_density = k[11] * (1.0 + 1.1 * r)
+	env.fog_density = k[11] * (1.0 + 1.1 * r) * fog_scale
 	env.tonemap_exposure = k[13] + fl * 0.25
 	# the characters' faint rim light from the sky, and how wet they are (CharShading)
 	var hz: Color = (k[6] as Color).lerp(grey * 1.2, r * 0.55)

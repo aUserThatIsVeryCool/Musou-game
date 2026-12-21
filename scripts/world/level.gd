@@ -12,6 +12,9 @@ extends Node3D
 ## alleys round a courtyard) and the rail yard where an armoured train patrols; east the Old Market
 ## (stalls and kiosks) and the park with the regime's parade ground.
 
+## A district has been freed (liberate_area): the battle's music holds its breath (BattleAudio.breath).
+signal area_liberated(center: Vector3)
+
 const HALF := 176.0
 const BOUNDS := Rect2(-176, -112, 352, 288)
 const NAV_CELL := 2.0
@@ -99,6 +102,10 @@ const GATE_POS := Vector3(0, 0, -55)
 
 const FILL_BUILDINGS := ["bld_block_a", "bld_block_b", "bld_block_c", "bld_house_a", "bld_house_b",
 	"bld_house_c", "bld_shop"]
+const WANTED_Y := 1.75        # eye level: the centre of a wanted poster above the street
+const WANTED_PIXEL := 0.0026  # 1.0 x 1.33 m
+const WANTED_ROOM := 1.3      # the bare wall a wanted poster needs
+
 
 ## Rough sizes of the newer props, used as grey stand-in boxes if a model file is missing.
 const PLACEHOLDER := {
@@ -912,6 +919,7 @@ func _camp() -> void:
 	fire.omni_range = 12.0
 	fire.position = c + Vector3(0, 1.5, 4)
 	add_child(fire)
+	fire.add_to_group("glint")
 	var flick := fire.create_tween().set_loops()
 	flick.tween_property(fire, "light_energy", 2.2, 0.17)
 	flick.tween_property(fire, "light_energy", 3.3, 0.23)
@@ -1420,6 +1428,7 @@ func liberate_area(center: Vector3, r: float) -> void:
 			posters.erase(s)
 			_tear_poster(s, 0.4 + randf() * 3.0)
 	silence_speakers(flat, r + 6.0)
+	area_liberated.emit(flat)
 
 
 ## The Directorate retakes an area: the lights go out again and its banners return.
@@ -1467,6 +1476,101 @@ func _tear_poster(s: Sprite3D, delay: float) -> void:
 	t.parallel().tween_property(s, "rotation:x", -PI * 0.45, 0.9)
 	t.tween_property(s, "modulate:a", 0.0, 1.5).set_delay(2.0)
 	t.tween_callback(s.queue_free)
+
+
+## Wanted posters of the hero, pasted at eye level on bare stretches of wall: between the garage doors on
+## the sides of the apartment blocks, between the windows on the sides of the town houses and the shop (the
+## generator's facade layouts, see tools/gen_props.py), and only where the wall faces open ground. Picked
+## with their own random numbers, so the city's layout stays the same. Torn down with the propaganda when
+## their district is freed.
+func add_wanted_posters(share := 0.4) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242
+	for b in buildings:
+		var spots := _wanted_spots(String(b.name))
+		if spots.is_empty() or r.randf() > share:
+			continue
+		var basis := Basis(Vector3.UP, deg_to_rad(float(b.rot)))
+		var first := r.randi() % spots.size()
+		for i in spots.size():
+			var sp: Array = spots[(first + i) % spots.size()]
+			var nrm: Vector3 = basis * (sp[1] as Vector3)
+			var p: Vector3 = (b.pos as Vector3) + basis * (sp[0] as Vector3)
+			if not _open_ground(p + nrm * 3.0):
+				continue
+			var w := WantedPoster.sprite(self)
+			w.pixel_size = WANTED_PIXEL
+			w.position = p + nrm * 0.04 + Vector3(0, WANTED_Y, 0)
+			w.rotation = Vector3(0, atan2(nrm.x, nrm.z), r.randf_range(-0.035, 0.035))
+			props_root.add_child(w)
+			posters.append(w)
+			break
+
+
+## Bare stretches of ground-floor wall on a building model: [point on the wall (local), outward normal].
+func _wanted_spots(n: String) -> Array:
+	if not AssetMeta.PROPS.has(n):
+		return []
+	var box: Array = AssetMeta.PROPS[n]["boxes"][0]["s"]
+	var w: float = box[0] - 0.3   # the model's own footprint (its collision box is 0.15 larger all round)
+	var d: float = box[2] - 0.3
+	var out: Array = []
+	for side in [1.0, -1.0]:      # the right (+x) and the left (-x) side wall
+		var taken: Array = []     # [from, to] along the wall, from its front corner
+		var length := d
+		var face := w / 2.0
+		if n.begins_with("bld_block"):
+			# rusticated ground floor 0.15 proud of the wall; a garage door (2.9 m with its lintel) per 5.5 m
+			length = d + 0.3
+			face += 0.15
+			var m := maxi(1, int(length / 5.5))
+			for k in m:
+				var gx := (k + 0.5) * length / m
+				taken.append([gx - 1.45, gx + 1.45])
+		elif n.begins_with("bld_house"):
+			# a window (1.24 m with its surround) in each column; a utility box on the right side
+			var cols := maxi(1, int(d / 2.4))
+			for c in cols:
+				var cx := (c + 0.5) * d / cols
+				taken.append([cx - 0.62, cx + 0.62])
+			if side > 0.0:
+				taken.append([d * 0.3 - 0.25, d * 0.3 + 0.25])
+		elif n == "bld_shop":
+			var cols := maxi(1, int(d / 3.2))
+			for c in cols:
+				var cx := (c + 0.5) * d / cols
+				taken.append([cx - 0.55, cx + 0.55])
+			if side > 0.0:
+				taken.append([d * 0.7 - 0.25, d * 0.7 + 0.25])
+		else:
+			return []
+		for t in _free_stretches(taken, length):
+			# the right wall runs from the front corner backwards, the left one from the back corner forwards
+			var z: float = length / 2.0 - t if side > 0.0 else -length / 2.0 + t
+			out.append([Vector3(side * face, 0, z), Vector3(side, 0, 0)])
+	return out
+
+
+## The middles of the stretches of a wall of this length that are free and wide enough for a wanted poster.
+static func _free_stretches(taken: Array, length: float) -> Array:
+	taken.sort_custom(func(a, b): return a[0] < b[0])
+	var out: Array = []
+	var at := 0.3                 # keep off the corners
+	for iv in taken + [[length - 0.3, length]]:
+		if float(iv[0]) - at >= WANTED_ROOM:
+			out.append((at + float(iv[0])) * 0.5)
+		at = maxf(at, float(iv[1]))
+	return out
+
+
+## Open ground: inside the map and not inside a building.
+func _open_ground(p: Vector3) -> bool:
+	if not bounds.has_point(Vector2(p.x, p.z)):
+		return false
+	for f in _footprints:
+		if (f as Rect2).grow(0.5).has_point(Vector2(p.x, p.z)):
+			return false
+	return true
 
 
 ## Victory: every banner and flag in the city turns red.

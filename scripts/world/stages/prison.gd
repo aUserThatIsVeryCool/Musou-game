@@ -449,6 +449,7 @@ func _on_roadblock_down(_u: Unit, i: int) -> void:
 	_set_objective()
 	Game.add_morale(8.0, "Roadblock broken!")
 	Sfx.play("crowd_cheer", null, -8.0, 1.0, 0.05)
+	audio.breath(0.8)
 	_spawn_allies(PrisonLevel.ROADBLOCKS[i] + Vector3(0, 0, 6), 3, ["prisoner_a", "prisoner_b"] if _prisoners_can_fight() else [])
 	if _blocks_cleared >= PrisonLevel.ROADBLOCKS.size():
 		_start_boss()

@@ -91,7 +91,7 @@ func _ready() -> void:
 		Settings.touch_controls = i
 		Settings.apply())
 
-	var hint := UiKit.label("Low: 75 % render scale, no glow / SSAO / surface grain  -  High: full quality.  Weather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
+	var hint := UiKit.label("Low: 75 % render scale, no glow / SSAO / surface grain  -  Medium: wet-street reflections  -  High: volumetric fog (light beams, mist, smoke).\nWeather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
 			UiKit.S, UiKit.CREAM_DIM, 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)

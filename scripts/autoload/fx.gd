@@ -531,6 +531,7 @@ func _make_scorch() -> Array:
 
 ## Fireball, flash, smoke column, flying sparks and debris, a shock ring, a scorch mark and a light.
 func explosion(pos: Vector3, size: float = 1.0) -> void:
+	Atmosphere.add_smoke(pos, 0.35 * size)
 	var d := _cam_dist(pos)
 	if d < FAR + 10.0 * size:
 		var s: Array = _next("boom")
@@ -633,6 +634,7 @@ func muzzle_flash(pos: Vector3, dir: Vector3 = Vector3.ZERO) -> void:
 	if dir == Vector3.ZERO and Time.get_ticks_msec() - _shot_ms < 80 and pos.distance_to(_shot_pos) < 0.8:
 		dir = _shot_dir
 	dir = dir.normalized() if dir.length_squared() > 0.01 else Vector3.ZERO
+	Atmosphere.add_smoke(pos, 0.025)
 	var d := _cam_dist(pos)
 	if d > FAR * 0.8:
 		return

@@ -13,6 +13,8 @@ const POOL_R := 4.2            # the pool's radius on the ground (the hero is sp
 const RUN_ON := 1.45           # the cones run on past the aim point into the ground, which hides their ends
 const ALARM := Color(1.0, 0.3, 0.2)
 const LIGHT_AHEAD := 1.8         # metres between the lens and the light that throws the pool
+const VOLUMETRIC_CONES := 0.4    # the painted cones' strength while the volumetric fog is on (High)
+const FOG_ENERGY := 0.6          # how strongly the lamp lights the volumetric fog
 
 var path: Array = []           # ground points the beam sweeps between
 var speed := 6.0
@@ -54,6 +56,7 @@ func _ready() -> void:
 	_light.shadow_enabled = Settings.quality >= 2
 	_light.shadow_bias = 0.06
 	_light.shadow_normal_bias = 1.2
+	_light.light_volumetric_fog_energy = FOG_ENERGY
 	add_child(_light)
 	_core = _cone()
 	_core_mat = _core.material_override
@@ -202,6 +205,8 @@ func _place(origin: Vector3) -> void:
 	var zax := xax.cross(yax).normalized()
 	var mid := origin + dir * cone_len * 0.5
 	var a := 0.085 if alarm else 0.06 + warn * 0.03
+	if Atmosphere.enabled():
+		a *= VOLUMETRIC_CONES   # the real light in the volumetric fog draws most of the beam
 	_core.global_transform = Transform3D(Basis(xax * far_r * 0.7, yax * cone_len, zax * far_r * 0.7), mid)
 	_core_mat.set_shader_parameter("top_r", lens_r * 0.9 / (far_r * 0.7))
 	_core_mat.set_shader_parameter("color", Color(col, a))

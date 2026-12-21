@@ -135,6 +135,9 @@ func _end(victory: bool, msg: String) -> void:
 		if pl and not pl.dead:
 			pl.add_fury(50.0)
 		Sfx.play("crowd_cheer", null, -6.0, 1.0, 0.0)
+		var b = Game.battle
+		if b != null and is_instance_valid(b) and b.get("audio") != null:
+			b.audio.breath(1.5)
 		for e in ring:
 			if is_instance_valid(e) and not e.dead:
 				e.passive = 1

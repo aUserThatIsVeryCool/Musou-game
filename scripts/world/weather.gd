@@ -1,7 +1,7 @@
 class_name Weather
 extends Node3D
-## Optional rain: streaks and splashes that follow the camera, wet and glossy streets,
-## lightning and thunder. Turned on per battle by Settings.weather (Clear / Rain / Random).
+## Optional rain: streaks and splashes that follow the camera, wet and glossy streets with reflections
+## and puddles (WetStreets), lightning and thunder. Turned on per battle by Settings.weather (Clear / Rain / Random).
 
 var day: DayCycle
 var level: Level
@@ -35,6 +35,11 @@ func setup(lv: Level, dc: DayCycle) -> void:
 	_ripples = _make_ripples()
 	add_child(_ripples)
 	_thunder_t = randf_range(12.0, 30.0)
+	# reflections, puddles and the streaks of the lamps on the wet cobbles (Medium and High quality)
+	var wet := WetStreets.new()
+	wet.name = "WetStreets"
+	add_child(wet)
+	wet.setup(self, level, day.env if day else null)
 	_apply()
 
 

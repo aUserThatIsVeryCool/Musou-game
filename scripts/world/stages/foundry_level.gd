@@ -104,6 +104,7 @@ func _f_works() -> void:
 	l.omni_range = 22.0
 	l.position = FURNACE + Vector3(0, 3, 7)
 	add_child(l)
+	l.add_to_group("glint")
 	var t := l.create_tween().set_loops()
 	t.tween_property(l, "light_energy", 3.0, 0.4)
 	t.tween_property(l, "light_energy", 4.5, 0.6)

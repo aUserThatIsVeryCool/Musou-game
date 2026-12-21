@@ -37,9 +37,11 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![Kaldor is free](docs/screenshots/kaldor_free.jpg) | ![Choose your fighter](docs/screenshots/fighter_select.jpg) |
 | ![A watchtower comes down on the Directorate's soldiers](docs/screenshots/tower_collapse.jpg) | ![Touch controls on a phone or tablet](docs/screenshots/touch_controls.jpg) |
 | ![Kaldor's skyline runs on to the hills on the horizon](docs/screenshots/kaldor_skyline.jpg) | ![Past the edge of the map the streets carry on](docs/screenshots/kaldor_street_edge.jpg) |
+| ![Searchlights cut through the night fog at Blackwater Prison (High quality)](docs/screenshots/searchlights_fog.jpg) | ![Street lamps and a burning house mirrored on the wet square](docs/screenshots/wet_streets.jpg) |
 
-*Screenshots from the automated test, rendered in software (compatibility renderer). On a real GPU the game
-uses the Forward+ renderer with shadows, glow and ambient occlusion.*
+*Screenshots from the automated test, rendered in software (most in the compatibility renderer; the main menu,
+the searchlights in the fog and the wet square in Forward+ at High quality). On a real GPU the game uses the
+Forward+ renderer with shadows, glow, ambient occlusion and, at High quality, volumetric fog.*
 
 ## How to play
 
@@ -306,7 +308,15 @@ and no sniper is posted there again.
   They are cheap to draw: merged into a few big meshes, about 4 % more draw calls.
 - **Fires spread:** burning buildings send up smoke columns you can see across the city, and every so often
   the fire jumps to a neighbouring building.
-- **Rain (optional):** wet, shiny streets, lightning and thunder.
+- **Rain (optional):** wet, shiny streets, lightning and thunder. On Medium and High quality the wet street
+  mirrors the houses, the lit windows and the fighters, puddles lie in the same places every time, and every
+  street lamp and fire draws a long, broken streak of light across the wet cobbles towards you, the way a
+  real wet street at night does. The streets dry out as the rain eases at dawn.
+- **Wanted posters:** the Directorate has pasted wanted posters of your fighter over the city, beside its
+  propaganda: a halftone print of your face, your name, "DEAD OR ALIVE", an "ENEMY OF THE STATE" stamp and
+  the reward. The reward climbs while you fight (5,000 crowns, 2,500 more for every stage you have reached
+  and 25 for every soldier you knock out). When a district is freed its posters are torn down with the rest
+  of the propaganda.
 - **Sound:** the music shifts between a calm theme, combat music, boss music and a dawn theme for the
   ending. The loudspeakers blare propaganda until their district is free, the crowd's chants swell with
   morale, flamethrowers roar, the armored car's engine growls and sniper bullets crack past your head.
@@ -321,6 +331,10 @@ and no sniper is posted there again.
   you from zone to zone. Fury, boss entrances, radio lines and big explosions duck the music, slow motion
   muffles the world, and a heartbeat sets in at low health. The nearest and loudest sounds win when a
   fight gets busy (your own always do), and a limiter keeps the mix from clipping.
+- **Moments of silence:** when a district falls, a duel is won or the armored car burns out, the music drops
+  away for a few seconds: only the wind, a church bell far off and distant cheering, then the music comes
+  back. When a boss falls, the bell tolls before the victory fanfare. The contrast makes the next fight hit
+  harder (at most one silence every 40 seconds, never during a cut-scene).
 
 ### Effects
 
@@ -341,11 +355,25 @@ and no sniper is posted there again.
 - **Searchlights:** a real light throws a hot-centred pool with a soft rim (the area where you are spotted),
   and figures caught in it cast long shadows (High quality). The beam is a shaft of lit air, thin at the
   lens and widening to the pool, with dust drifting through it; it is brightest near the lamp, glows when
-  it points your way and fades softly into the ground. The lamp only blinds you when it looks straight at
+  it points your way and fades softly into the ground. At High quality the lamp also lights the fog itself, so
+  the beam is a real shaft of light through the mist and the gun smoke. The lamp only blinds you when it looks straight at
   you. The pool warms as it settles on you and turns red when the alarm goes up, and the operators ease
   the heavy lamps into each turn of their sweep.
 - **Performance:** burst effects are reused from a pool instead of being created on every hit, particle
   counts follow the graphics quality setting, and small effects far from the camera are skipped.
+
+### Atmosphere
+
+- **Real volumetric fog (High quality):** the air itself is lit. Searchlights cut solid beams through the
+  night, street lamps glow in a halo of mist and fires light the smoke around them. A ground mist lies in
+  the streets at night (thicker in the rain) and thins out towards dawn, and a light haze softens the far
+  end of every street.
+- **Gun smoke:** every rifle shot, explosion and knockout leaves smoke in the air where it happened. After a
+  big fight a grey veil hangs over the street and thins out over about a minute. The smoke follows the
+  fighting: the smokiest spots near you are drawn, as soft drifting clouds lit by the lamps and fires around
+  them.
+- **Cost:** volumetric fog is the most expensive effect in the game, so it is on only at High quality. On
+  Medium the game keeps the wet-street reflections and the painted light beams; on Low both are off.
 
 ### Blood and gore
 
@@ -598,10 +626,17 @@ photo without the panel and saves it as a PNG to `user://screenshots` (the path 
 **Tab** hides the panel, **Esc** returns to the pause menu. The HUD, damage numbers and the ring under the
 hero are left out of the photos.
 
+### Main menu
+
+The title screen is a night square by the prison wall: the rebels round a campfire, a street lamp glowing in
+the mist, lit windows in the houses, embers rising. On the wall hangs the Directorate's wanted poster of the
+fighter you last chose, with a reward that grows with their level. The title, emblem and buttons sit in one
+column on the left, so all eight buttons fit on a 1080p screen.
+
 ### Settings
 
 Main menu or pause menu: music, effects and voice volume, mouse sensitivity, invert mouse Y, graphics quality
-(Low / Medium / High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
+(Low / Medium / High; Medium adds the wet-street reflections, High adds volumetric fog), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
 numbers, blood and gore (Off / Blood / Full), controller vibration, touch controls (Auto / On / Off), crowd detail (Low / Medium / High: how far
 out soldiers stay fully simulated, 26 / 34 / 46 m), **colour-blind mode** (Off / Red-green / Blue-yellow, see
 *Red flash = dodge!*) and **Controls** (button remapping, see *Controls*). Settings, the chosen fighter and the difficulty are
@@ -634,7 +669,9 @@ scripts/
                   A* grid, liberated districts), backdrop.gd (the plain city past the map edge and the
                   horizon), outpost.gd, civilians.gd, destructible.gd, duel.gd,
                   search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
-                  battle_audio.gd (dynamic music, loudspeakers, crowd), barrel.gd, pickup.gd,
+                  atmosphere.gd (volumetric fog: ground mist, lit air, gun smoke), wet_streets.gd (reflections,
+                  puddles and light streaks in the rain), wanted_poster.gd (the wanted poster, drawn live),
+                  battle_audio.gd (dynamic music, loudspeakers, crowd, moments of silence), barrel.gd, pickup.gd,
                   train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram), mg_nest.gd (the
                   machine-gun nest), stages/training_yard.gd + training_level.gd (the drill yard)
   ui/             hud.gd (the battle HUD, pause menu, full map), ui_kit.gd (the poster look: colours, fonts,
@@ -874,7 +911,7 @@ EricsSoundschmiede, eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays, Jest
 kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick, saturdaysoundguy,
 SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijohnstone, FlaxGod, gmsmith1918, GreatNate98,
 greenlinker, lolamadeus, MaddieCooper, minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow,
-sound_and_fury, Valerie-Vivegnis and Vinni_R from https://freesound.org and
+sound_and_fury, Valerie-Vivegnis, Vinni_R and aoristos from https://freesound.org and
 https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition.
 
 **Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by

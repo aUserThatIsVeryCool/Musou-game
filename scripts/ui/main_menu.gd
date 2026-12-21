@@ -89,6 +89,7 @@ var _stage_head: Label
 var _stage_i := 0
 var _leaving := false
 var _leave := 0.0      # 0..1: the camera pushing in on the chosen fighter as the stage starts
+var _wanted: WantedPoster   # the wanted poster on the wall: shows the fighter in the spotlight
 
 
 func _ready() -> void:
@@ -126,35 +127,55 @@ func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0
 
 
 func _scene() -> void:
+	# night over the city: a deep blue sky with the last of the dusk low behind the houses, cool moonlight
+	# from behind, the warm fire and the street lamp as the only strong lights (the red is in the banners)
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.08, 0.07, 0.13)
-	sm.sky_horizon_color = Color(0.7, 0.28, 0.16)
-	sm.ground_bottom_color = Color(0.05, 0.04, 0.04)
-	sm.ground_horizon_color = Color(0.45, 0.2, 0.14)
+	sm.sky_top_color = Color(0.035, 0.045, 0.1)
+	sm.sky_horizon_color = Color(0.42, 0.22, 0.17)
+	sm.sky_curve = 0.09
+	sm.ground_bottom_color = Color(0.03, 0.03, 0.035)
+	sm.ground_horizon_color = Color(0.2, 0.13, 0.12)
+	sm.sun_angle_max = 2.0
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.08
 	env.glow_enabled = true
-	env.glow_intensity = 0.8
+	env.glow_intensity = 0.75
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 0.9
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.45, 0.25, 0.2)
-	env.fog_density = 0.02
+	env.fog_light_color = Color(0.17, 0.16, 0.22)
+	env.fog_density = 0.008
+	env.fog_sky_affect = 0.3
+	env.ssao_enabled = true
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.02
 	var we := WorldEnvironment.new()
 	we.environment = env
 	we.add_to_group("world_env")
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.add_to_group("sun")
-	sun.light_color = Color(1.0, 0.55, 0.35)
-	sun.light_energy = 0.9
-	sun.rotation_degrees = Vector3(-15, 150, 0)
+	sun.light_color = Color(0.62, 0.7, 1.0)
+	sun.light_energy = 0.42
+	sun.light_specular = 0.3
+	sun.rotation_degrees = Vector3(-32, 205, 0)
 	sun.shadow_enabled = true
 	add_child(sun)
+	# volumetric fog on High quality: the fire, the lamp and the spotlight on a fighter throw light into the
+	# mist (Atmosphere, with a fixed night)
+	var atmo := Atmosphere.new()
+	atmo.night = 0.62
+	atmo.mist_scale = 0.8
+	add_child(atmo)
+	atmo.setup(env)
 
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -193,21 +214,36 @@ func _scene() -> void:
 	_model("ministry", Vector3(0, 0, -70), 0.0, "")
 	_model("watchtower", Vector3(-24, 0, -30), 0.0, "")
 	_model("lamp", Vector3(8, 0, -6), 0.0, "")
+	_model("wall", Vector3(12.6, 0, -8.6), -36.0, "")
+	_posters(Vector3(12.6, 0, -8.6), -36.0)
 	var fire := OmniLight3D.new()
-	fire.light_color = Color(1.0, 0.5, 0.2)
-	fire.light_energy = 3.0
-	fire.omni_range = 10.0
+	fire.light_color = Color(1.0, 0.52, 0.22)
+	fire.light_energy = 3.4
+	fire.omni_range = 13.0
+	fire.shadow_enabled = true
+	fire.shadow_bias = 0.08
 	fire.position = Vector3(2.4, 1.2, -3.6)
+	fire.light_volumetric_fog_energy = Atmosphere.FIRE_FOG
 	add_child(fire)
 	var tw := fire.create_tween().set_loops()
-	tw.tween_property(fire, "light_energy", 2.2, 0.15)
-	tw.tween_property(fire, "light_energy", 3.4, 0.2)
+	tw.tween_property(fire, "light_energy", 2.6, 0.15)
+	tw.tween_property(fire, "light_energy", 3.8, 0.2)
+	# the street lamp's light (the model only has the glowing glass)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.76, 0.48)
+	lamp.light_energy = 2.2
+	lamp.omni_range = 11.0
+	lamp.position = Vector3(8.0, 4.9, -5.1)
+	lamp.light_volumetric_fog_energy = Atmosphere.LAMP_FOG
+	add_child(lamp)
+	# a warm rim from the fire side, so the fighters stand out from the night
 	var rim := OmniLight3D.new()
-	rim.light_color = Color(1.0, 0.2, 0.15)
-	rim.light_energy = 2.0
+	rim.light_color = Color(1.0, 0.45, 0.25)
+	rim.light_energy = 1.1
 	rim.omni_range = 8.0
 	rim.position = Vector3(5, 3, 3)
 	add_child(rim)
+	_light_windows()
 	_spot = SpotLight3D.new()
 	_spot.light_color = Color(1.0, 0.85, 0.6)
 	_spot.light_energy = 0.0
@@ -238,6 +274,53 @@ func _scene() -> void:
 	add_child(cam)
 	cam.current = true
 	_update_cam()
+
+
+## Posters on the old wall at the edge of the square: the Directorate's, one half torn away, and a wanted
+## poster of the fighter in the spotlight (WantedPoster; the reward grows with their level).
+func _posters(at: Vector3, rot: float) -> void:
+	var b := Basis(Vector3.UP, deg_to_rad(rot))
+	var front := b * Vector3(0, 0, 0.47)   # just off the panel face (the pilasters stand out to 0.56)
+	var right := b * Vector3(1, 0, 0)
+	# one poster per wall panel (the pilasters are 2 m apart, 1.58 m clear between them), above the
+	# heads of the people in the square, so the wanted poster can be read
+	var list := [["poster_1", -2.0, 3.35, 0.0], ["wanted", 0.0, 3.25, 0.0], ["poster_3", 2.0, 3.4, 0.05]]
+	for e in list:
+		var s := Sprite3D.new()
+		if e[0] == "wanted":
+			s.texture = WantedPoster.texture_for(self, false)
+			s.pixel_size = 0.0039
+			_wanted_level()
+		else:
+			s.texture = load("res://assets/textures/%s.png" % e[0])
+			s.pixel_size = 0.0037
+		s.shaded = true
+		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		s.position = at + front + right * float(e[1]) + Vector3(0, float(e[2]), 0)
+		s.rotation = Vector3(0, deg_to_rad(rot), float(e[3]))
+		add_child(s)
+
+
+func _wanted_level() -> void:
+	if _wanted == null:
+		_wanted = WantedPoster.current
+	if is_instance_valid(_wanted):
+		_wanted.set_fighter(Game.character if FIGHTERS.has(Game.character) else "mara")
+		_wanted.set_reward(WantedPoster.BASE_REWARD + 1000 * Campaign.fighter_level(_wanted.fighter))
+
+
+## A few lit windows in the houses round the square: people are still awake.
+func _light_windows() -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 0.74, 0.42)
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.7, 0.38)
+	m.emission_energy_multiplier = 1.2
+	for c in get_children():
+		if c is Node3D and (c.scene_file_path.contains("bld_house") or c.scene_file_path.contains("bld_block_b")):
+			var w := (c as Node3D).find_child("win_a", true, false) as MeshInstance3D
+			if w:
+				w.material_override = m
 
 
 func _update_cam() -> void:
@@ -284,37 +367,43 @@ func _ui() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
 
+	# the title block, top left: the emblem beside the poster-style title, the tagline under both
 	var col := VBoxContainer.new()
 	_col = col
-	col.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	col.position = Vector2(90, -300)
-	col.custom_minimum_size = Vector2(560, 600)
-	col.add_theme_constant_override("separation", 10)
+	col.position = Vector2(84, 56)
+	col.add_theme_constant_override("separation", 8)
 	root.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 18)
+	col.add_child(head)
 	var emblem := TextureRect.new()
 	emblem.texture = load("res://assets/textures/icon_rebel.png")
-	emblem.custom_minimum_size = Vector2(96, 96)
+	emblem.custom_minimum_size = Vector2(118, 118)
 	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-	col.add_child(emblem)
+	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(emblem)
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", 6)
+	head.add_child(titles)
 	# the title as a poster: cream letters knocked out of a red block, the subtitle on a paper strip
 	var title_block := PaperPanel.create(PaperPanel.Look.RED, Vector4(30, 0, 48, 4), 3)
 	title_block.slant = 22.0
 	title_block.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	title_block.add_child(UiKit.label("RED BANNER", 92, UiKit.CREAM, 0, UiKit.display_font()))
-	col.add_child(title_block)
+	title_block.add_child(UiKit.label("RED BANNER", 88, UiKit.CREAM, 0, UiKit.display_font()))
+	titles.add_child(title_block)
 	var sub_strip := PaperPanel.create(PaperPanel.Look.PAPER, Vector4(22, 2, 26, 4), 4)
 	sub_strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	sub_strip.add_child(UiKit.label("U P R I S I N G", 34, UiKit.INK, 0, UiKit.display_font()))
-	col.add_child(sub_strip)
+	sub_strip.add_child(UiKit.label("U P R I S I N G", 32, UiKit.INK, 0, UiKit.display_font()))
+	titles.add_child(sub_strip)
 	var tag := UiKit.label("One fighter. One city. A thousand soldiers of the Directorate.", 20, UiKit.CREAM, 4,
 			UiKit.italic_font())
 	col.add_child(tag)
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 26)
+	spacer.custom_minimum_size = Vector2(0, 22)
 	col.add_child(spacer)
 	_menu = VBoxContainer.new()
-	_menu.add_theme_constant_override("separation", 10)
+	_menu.add_theme_constant_override("separation", 8)
 	col.add_child(_menu)
 	var start := Hud.make_button("Campaign", func():
 		_training_pick = false
@@ -332,6 +421,8 @@ func _ui() -> void:
 	_menu.add_child(Hud.make_button("Controls", func(): _show_panel("CONTROLS", Hud.controls_text(), false)))
 	_menu.add_child(Hud.make_button("Credits", func(): _show_panel("CREDITS", CREDITS, false)))
 	_menu.add_child(Hud.make_button("Quit", func(): get_tree().quit()))
+	for b in _menu.get_children():
+		(b as Button).custom_minimum_size = Vector2(380, 47)
 	start.grab_focus()
 
 	var ver := Hud.make_label("Godot 4.8  -  fictional setting", 13, Color(1, 1, 1, 0.5), 3)
@@ -474,6 +565,7 @@ func _pick(id: String) -> void:
 		var bar: ProgressBar = _sel_stats[i]
 		bar.create_tween().tween_property(bar, "value", f.stats[i] / 5.0, 0.25)
 	_outfit_text(id)
+	_wanted_level()
 	var hero: Node3D = _heroes[id]
 	_spot.light_energy = 4.0
 	_spot.position = hero.position + Vector3(0, 6.5, 2.5)

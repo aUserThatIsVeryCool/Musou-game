@@ -71,6 +71,7 @@ func ignite(b: Dictionary, instant := false) -> void:
 	l.omni_range = maxf(size.x, size.y) + 8.0
 	l.position = Vector3(0, h * 0.6, size.y * 0.5 + 2.0)
 	root.add_child(l)
+	l.add_to_group("glint")   # its reflection on a wet street (WetStreets)
 	var t := l.create_tween()
 	t.tween_property(l, "light_energy", 3.0, 0.1 if instant else 4.0)
 	t.tween_callback(func():

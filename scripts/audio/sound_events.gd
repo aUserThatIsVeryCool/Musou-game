@@ -37,7 +37,7 @@ const LEGACY_CAT := {
 	"gunshot": "gun", "sniper_shot": "gun", "mg_burst": "gun", "bullet_whiz": "gun", "explosion": "blast",
 	"statue_crash": "blast", "wood_crash": "impact", "door_break": "impact", "glass_break": "impact",
 	"footstep": "step", "ui_move": "ui", "ui_confirm": "ui", "broadcast": "world", "pa_chime": "world",
-	"mortar_whistle": "world", "thunder": "world",
+	"mortar_whistle": "world", "thunder": "world", "bell_toll_distant": "world", "cheer_distant": "world",
 	"revolver": "gun", "mg_start": "gun", "mg_tail": "gun", "horse_neigh": "shout", "horse_snort": "pain",
 	"horse_fall": "impact", "dummy_hit": "hit", "dummy_wood": "foley", "revolver_cock": "foley",
 }

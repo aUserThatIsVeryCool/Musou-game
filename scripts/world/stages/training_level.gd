@@ -102,6 +102,7 @@ func _t_camp() -> void:
 	fire.omni_range = 10.0
 	fire.position = Vector3(-25, 1.5, 2)
 	add_child(fire)
+	fire.add_to_group("glint")
 	var flick := fire.create_tween().set_loops()
 	flick.tween_property(fire, "light_energy", 1.6, 0.17)
 	flick.tween_property(fire, "light_energy", 2.5, 0.23)

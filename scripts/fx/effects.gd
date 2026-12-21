@@ -112,6 +112,7 @@ func _ready() -> void:
 			_light.omni_range = radius * 3.0
 			_light.position = Vector3(0, 1.2, 0)
 			add_child(_light)
+			_light.add_to_group("glint")
 			_snd = Sfx.loop3d(self, "fire_loop", -6.0, 30.0, 5.0)
 		"smoke":
 			smokes.append(self)

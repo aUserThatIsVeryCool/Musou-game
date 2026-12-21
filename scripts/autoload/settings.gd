@@ -222,6 +222,11 @@ func apply_graphics() -> void:
 		env.ssao_enabled = quality >= 2
 		env.glow_enabled = quality >= 1
 		env.ssil_enabled = false
+	# volumetric fog (High only) and the wet streets' reflections (Medium and High)
+	for a in get_tree().get_nodes_in_group("atmosphere"):
+		a.apply_quality()
+	for w in get_tree().get_nodes_in_group("wet_streets"):
+		w.apply_quality()
 	for s in get_tree().get_nodes_in_group("sun"):
 		var sun := s as DirectionalLight3D
 		sun.shadow_enabled = true

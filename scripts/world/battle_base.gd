@@ -36,6 +36,7 @@ var phase := 0
 var day: DayCycle
 var weather: Weather
 var fires: Fires
+var atmosphere: Atmosphere
 var audio: BattleAudio
 var cine: Cinematics
 var civilians: Civilians
@@ -75,6 +76,8 @@ func _ready() -> void:
 	add_child(level)
 	Game.level = level
 	level.build()
+	if not Campaign.training:
+		level.add_wanted_posters()
 	Loader.pulse()
 	day = DayCycle.new()
 	day.name = "DayCycle"
@@ -85,6 +88,11 @@ func _ready() -> void:
 	weather.name = "Weather"
 	add_child(weather)
 	weather.setup(level, day)
+	atmosphere = Atmosphere.new()
+	atmosphere.name = "Atmosphere"
+	add_child(atmosphere)
+	atmosphere.setup(_env, day, weather)
+	level.area_liberated.connect(func(_c: Vector3): audio.breath())
 	fires = Fires.new()
 	fires.name = "Fires"
 	add_child(fires)
@@ -417,6 +425,7 @@ func _burning(p: Vector3) -> void:
 	l.omni_range = 9.0
 	l.position = p + Vector3(0, 2.2, 0)
 	add_child(l)
+	l.add_to_group("glint")
 	Sfx.loop3d(l, "fire_loop", -9.0, 24.0, 5.0)
 	var t := l.create_tween().set_loops()
 	t.tween_property(l, "light_energy", 1.4, randf_range(0.12, 0.2))
@@ -891,6 +900,9 @@ func stage_won(headline: String, radio_line: String = "") -> void:
 		if u is Ally:
 			u.cheer()
 	civilians.celebrate()
+	# a moment of silence first: the wind and a bell over the city, then the fanfare
+	audio.toll()
+	await get_tree().create_timer(2.2, false).timeout
 	Sfx.play("victory", null, -2.0, 1.0, 0.0)
 	Sfx.play("crowd_cheer", null, -6.0, 1.0, 0.0)
 	if radio_line != "":

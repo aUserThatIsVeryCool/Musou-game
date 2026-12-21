@@ -361,28 +361,31 @@ func foley_slot(u: Node, d2: float) -> bool:
 
 # --- mix: ducking, slow motion, low health ----------------------------------------------------------------------
 
-## Lowers the music (and the ambience a little less) by depth_db for `hold` seconds, then lets it back
-## up over `release` seconds. Overlapping requests keep the deepest.
-func duck(depth_db: float, hold: float = 0.6, release: float = 1.0) -> void:
-	_ducks.append([Game.clock(), minf(depth_db, 0.0), maxf(hold, 0.0), maxf(release, 0.05)])
+## Lowers the music (and the ambience by `world` times as much) by depth_db over `attack` seconds, holds
+## it for `hold` seconds, then lets it back up over `release` seconds. Overlapping requests keep the deepest.
+func duck(depth_db: float, hold: float = 0.6, release: float = 1.0, attack: float = 0.06, world: float = 0.7) -> void:
+	_ducks.append([Game.clock(), minf(depth_db, 0.0), maxf(hold, 0.0), maxf(release, 0.05), maxf(attack, 0.01), world])
 
 
-func _duck_level(now: float) -> float:
-	var lvl := 0.0
+## The ducking now: x for the music, y for the ambience (World).
+func _duck_level(now: float) -> Vector2:
+	var lvl := Vector2.ZERO
 	for i in range(_ducks.size() - 1, -1, -1):
 		var d: Array = _ducks[i]
 		var t := now - float(d[0])
+		var at := float(d[4])
 		var g := 0.0
-		if t < 0.06:
-			g = float(d[1]) * t / 0.06
-		elif t < 0.06 + float(d[2]):
+		if t < at:
+			g = float(d[1]) * t / at
+		elif t < at + float(d[2]):
 			g = float(d[1])
-		elif t < 0.06 + float(d[2]) + float(d[3]):
-			g = float(d[1]) * (1.0 - (t - 0.06 - float(d[2])) / float(d[3]))
+		elif t < at + float(d[2]) + float(d[3]):
+			g = float(d[1]) * (1.0 - (t - at - float(d[2])) / float(d[3]))
 		else:
 			_ducks.remove_at(i)
 			continue
-		lvl = minf(lvl, g)
+		lvl.x = minf(lvl.x, g)
+		lvl.y = minf(lvl.y, g * float(d[5]))
 	return lvl
 
 
@@ -406,13 +409,14 @@ func _slow_amount(now: float) -> float:
 
 
 func _update_mix(now: float) -> void:
-	_duck_now = _duck_level(now)
+	var dk := _duck_level(now)
+	_duck_now = dk.x
 	var amp := AudioBuses.effect("Music", AudioBuses.FX_DUCK) as AudioEffectAmplify
 	if amp:
-		amp.volume_db = _duck_now
+		amp.volume_db = dk.x
 	amp = AudioBuses.effect("World", AudioBuses.FX_DUCK) as AudioEffectAmplify
 	if amp:
-		amp.volume_db = _duck_now * 0.7
+		amp.volume_db = dk.y
 	# low health: a heartbeat and a gentle muffle
 	var low := 0.0
 	var pl = Game.player
@@ -663,6 +667,21 @@ func set_loop(sound: String, volume_db: float, fade: float = 1.0, bus: StringNam
 	if l.is_empty():
 		return
 	_fade_layer(l, volume_db + linear_to_db(master_volume) if volume_db > -59.0 else -60.0, fade)
+
+
+## Brings the stage's ambience layers back to what the hero's place wants (after a moment of silence, see
+## BattleAudio.breath); `extra` layers that the stage does not use fade out.
+func restore_loops(extra: Array = [], fade: float = 2.5) -> void:
+	var used: Dictionary = _base_loops.duplicate()
+	for z in _zones:
+		for k in z.loops:
+			used[k] = true
+	if _has_space:
+		_zone_i = -2   # the next zone update sets every layer again
+		_zone_t = 0.0
+	for k in extra:
+		if not used.has(k):
+			set_loop(String(k), -60.0, fade)
 
 
 ## A looping positional sound attached to a node (fire, engine, flamethrower). Returns null if missing.

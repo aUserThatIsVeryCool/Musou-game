@@ -4,7 +4,9 @@ extends Node
 ## - dynamic music: calm exploring music, combat music when soldiers close in, boss music for the
 ##   armoured car and Vorn, a dawn theme for the ending;
 ## - the Directorate's loudspeakers, which crackle out propaganda until their district is liberated;
-## - the crowd's chants, which swell as the uprising's morale rises.
+## - the crowd's chants, which swell as the uprising's morale rises;
+## - moments of silence: when a district or a named enemy falls the music drops away for a few seconds -
+##   only the wind, a bell somewhere across the city and distant cheering - then it comes back (breath).
 
 const PROPAGANDA := [
 	"Citizens: remain in your homes. The disturbance is being corrected.",
@@ -29,6 +31,11 @@ var _line := 0
 var _has_explore := false
 var explore_track := "music_explore"   # stages may swap these (e.g. the prison's stealth theme)
 var combat_track := "music_battle"
+var _breath_last := -100.0
+var _breath_until := -100.0
+
+const BREATH_GAP := 40.0     # seconds between two moments of silence at the most
+const BREATH_HOLD := 5.8     # seconds the music stays away (the bell tolls twice in it)
 
 
 func _ready() -> void:
@@ -117,7 +124,7 @@ func _update_intensity(pl: Node3D) -> void:
 
 
 func _update_crowd() -> void:
-	if Game.cinematic:
+	if Game.cinematic or Game.clock() < _breath_until:
 		return
 	var m := Game.morale
 	var vol := -60.0 if m < 15.0 else lerpf(-30.0, -12.0, clampf((m - 15.0) / 85.0, 0.0, 1.0))
@@ -140,3 +147,43 @@ func _broadcast(p: Vector3) -> void:
 		if top.distance_to(p) < 38.0:
 			Game.talk("vorn:Loudspeaker", PROPAGANDA[_line % PROPAGANDA.size()], "broadcast_ambient")
 			_line += 1)
+
+
+## A moment of silence after a district or a named enemy falls: the music fades away and the sounds of the
+## fight with it; the wind comes up, a bell tolls across the city, people cheer far off; then the music
+## returns. Not during cut-scenes or boss music, and not more often than every BREATH_GAP seconds.
+func breath(delay: float = 0.5) -> void:
+	if battle == null or battle.ended or mode != "auto" or Game.cinematic:
+		return
+	var now := Game.clock()
+	if now - _breath_last < BREATH_GAP:
+		return
+	_breath_last = now
+	get_tree().create_timer(delay, false).timeout.connect(_breathe)
+
+
+func _breathe() -> void:
+	if battle == null or battle.ended or mode != "auto":
+		return
+	_breath_until = Game.clock() + BREATH_HOLD + 1.0
+	Sfx.duck(-42.0, BREATH_HOLD, 3.2, 1.1, 0.0)   # the music fades out over a second, back after the hold
+	Sfx.set_loop("battle_distant_loop", -60.0, 1.4)
+	Sfx.set_loop("crowd_chant_loop", -60.0, 1.4)
+	Sfx.set_loop("wind_city_loop", -12.0, 2.0)
+	get_tree().create_timer(0.6, false).timeout.connect(func():
+		Sfx.play("bell_toll_distant", null, -6.0, 1.0, 0.03, 0.0))
+	get_tree().create_timer(2.3, false).timeout.connect(func():
+		Sfx.play("cheer_distant", null, -8.0, 1.0, 0.05, 0.0))
+	get_tree().create_timer(BREATH_HOLD + 0.6, false).timeout.connect(func():
+		_breath_until = -100.0
+		Sfx.restore_loops(["wind_city_loop", "battle_distant_loop"], 3.0)
+		_update_crowd())
+
+
+## The stage is won: the wind and a bell over the silent city before the fanfare (stage_won).
+func toll() -> void:
+	Sfx.set_loop("battle_distant_loop", -60.0, 1.0)
+	Sfx.set_loop("wind_city_loop", -13.0, 1.5)
+	Sfx.play("bell_toll_distant", null, -5.0, 1.0, 0.0, 0.0)
+	get_tree().create_timer(1.0, false).timeout.connect(func():
+		Sfx.play("cheer_distant", null, -9.0, 1.0, 0.03, 0.0))
