@@ -1105,6 +1105,7 @@ class Anim:
         self.overlays = []  # callables (bone, t) -> (dx, dy, dz)
         self.chain = "auto"
         self.springs = True
+        self.sparse = False  # True: a channel gets a key only where a key names it (nothing carried forward)
 
     def key(self, t, pose, ease_kind="smooth"):
         self.keys.append((t, dict(pose), ease_kind))
@@ -1131,6 +1132,8 @@ class Anim:
             for t, pose, e in keys:
                 if b in pose:
                     cur = pose[b]
+                elif self.sparse and len(tr):
+                    continue
                 tr.append((t, tuple(float(x) for x in cur), e))
             if tr[-1][0] < self.length:
                 tr.append((self.length, tr[0][1] if self.loop else tr[-1][1], "smooth"))
@@ -1311,7 +1314,8 @@ HUMAN_PHASE = {
     "upperarm_L": 0.55, "forearm_L": 0.78, "hand_L": 1.0, "upperarm_R": 0.55, "forearm_R": 0.78, "hand_R": 1.0,
     "weapon": 1.0, "weapon_L": 1.0, "scarf_1": 0.75, "scarf_2": 1.0,
 }
-DOG_PHASE = {"neck": 0.35, "head": 0.6, "jaw": 0.8, "tail_1": 0.4, "tail_2": 0.75}
+DOG_PHASE = {"neck": 0.35, "head": 0.6, "jaw": 0.8, "tail_1": 0.4, "tail_2": 0.75,
+             "horse_neck": 0.3, "horse_head": 0.55}
 
 # Bones that hang on a damped spring in world space: (frequency Hz, damping ratio, max lag in degrees).
 SPRINGS = {
@@ -1575,9 +1579,11 @@ def ground_frames(skel, frames, an, feet):
 # beside the joint keeps to its bone.
 SOFT_CHILDREN = ("spine", "chest", "neck", "upperarm", "forearm", "hand", "thigh", "shin", "foot",
                  "front_upper", "front_lower", "front_paw", "back_upper", "back_lower", "back_paw",
-                 "tail_2", "scarf_2", "cloth_")
+                 "tail_2", "scarf_2", "cloth_",
+                 "front_pastern", "back_pastern", "horse_hind", "horse_neck", "horse_head")
 SOFT_PARENTS = ("hips", "spine", "chest", "neck", "upperarm", "forearm", "thigh", "shin",
-                "front_upper", "front_lower", "back_upper", "back_lower", "tail_1", "scarf_1", "cloth_")
+                "front_upper", "front_lower", "back_upper", "back_lower", "tail_1", "scarf_1", "cloth_",
+                "front_pastern", "back_pastern", "horse")
 
 
 def _soft_pair(parent, child):

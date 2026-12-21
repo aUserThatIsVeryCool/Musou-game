@@ -21,6 +21,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import gen_cavalry as H  # noqa: E402
 import gen_characters as C  # noqa: E402
 import gen_characters_extra as X  # noqa: E402
 import gen_recruits as N  # noqa: E402
@@ -70,6 +71,9 @@ def characters():
         "ivo": (N.build_ivo, N.ivo_anims),
         "grenadier": (N.build_grenadier, N.grenadier_anims),
         "mg_gunner": (N.build_mg_gunner, N.mg_gunner_anims),
+        # the police horse, and the mounted policeman on it as one model (tools/gen_cavalry.py)
+        "horse": (H.build_horse, H.horse_anims),
+        "mounted_police": (H.build_mounted_police, H.mounted_anims),
     }
 
 
