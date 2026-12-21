@@ -34,8 +34,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "models", "gore.glb")
 
 # the soldier models that can lose a part (Enemy kinds: grunt and rifleman, shield trooper, officer,
-# flamethrower trooper, sniper, riot police)
-MODELS = ("soldier", "shield_trooper", "officer", "flamer", "sniper", "riot_police")
+# flamethrower trooper, sniper, riot police, grenadier, machine gunner)
+MODELS = ("soldier", "shield_trooper", "officer", "flamer", "sniper", "riot_police", "grenadier", "mg_gunner")
 
 # part: (bones it takes, root bone it is placed on, cut: the joint it is cut off at, or None)
 PARTS = {

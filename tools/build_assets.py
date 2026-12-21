@@ -4,6 +4,7 @@
     python3 tools/build_assets.py            # everything
     python3 tools/build_assets.py hero       # only models whose name contains "hero"
     python3 tools/build_assets.py props      # only the props / buildings
+    python3 tools/build_assets.py field      # only the machine-gun nest and training yard props
     python3 tools/build_assets.py textures   # only the textures
     python3 tools/build_assets.py gore       # only the soldiers' severed parts (any soldier model rebuilds them too)
 
@@ -67,6 +68,8 @@ def characters():
         "kreutz": (V.build_kreutz, V.kreutz_anims),
         # Ivo the Deserter, the grenadier and the machine gunner (tools/gen_recruits.py)
         "ivo": (N.build_ivo, N.ivo_anims),
+        "grenadier": (N.build_grenadier, N.grenadier_anims),
+        "mg_gunner": (N.build_mg_gunner, N.mg_gunner_anims),
     }
 
 
@@ -121,9 +124,15 @@ def main():
         print(name)
 
     props_path = os.path.join(CACHE, "props_meta.json")
-    if not only or only in ("props", "prop"):
+    if not only or only in ("props", "prop", "field"):
         import gen_props as P
-        P.build_all(MODELS)
+        if only == "field":  # just the machine-gun nest and the training yard (tools/gen_field.py)
+            import gen_field as F
+            P.OUT = MODELS
+            F.build_all()
+            P.META = dict(json.load(open(props_path)) if os.path.exists(props_path) else {}, **P.META)
+        else:
+            P.build_all(MODELS)
         with open(props_path, "w") as f:
             json.dump(P.META, f, indent=1, sort_keys=True)
         import gen_detail_textures as D  # the palette -> surface detail map follows the palette

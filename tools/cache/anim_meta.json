@@ -485,6 +485,103 @@
    "loop": true
   }
  },
+ "grenadier": {
+  "air": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "attack": {
+   "hits": [
+    0.53
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.5
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "backstep": {
+   "ground_speed": -1.631,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
+  "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "death": {
+   "hits": [],
+   "length": 1.1,
+   "loop": false
+  },
+  "down": {
+   "hits": [],
+   "length": 1.0,
+   "loop": true
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.8,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.5,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "hit2": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.2,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.6,
+   "loop": false
+  },
+  "run": {
+   "ground_speed": 4.93,
+   "hits": [],
+   "length": 0.62,
+   "loop": true
+  },
+  "shoot": {
+   "hits": [
+    0.82
+   ],
+   "length": 1.4,
+   "loop": false
+  },
+  "throw": {
+   "hits": [
+    1.0
+   ],
+   "length": 1.4,
+   "loop": false
+  }
+ },
  "hero": {
   "atk1": {
    "hits": [
@@ -938,6 +1035,106 @@
    "hits": [],
    "length": 0.58,
    "loop": true
+  }
+ },
+ "mg_gunner": {
+  "air": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "attack": {
+   "hits": [
+    0.53
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.5
+   ],
+   "length": 1.0,
+   "loop": false
+  },
+  "backstep": {
+   "ground_speed": -1.631,
+   "hits": [],
+   "length": 0.9,
+   "loop": true
+  },
+  "cheer": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "cower": {
+   "hits": [],
+   "length": 1.2,
+   "loop": true
+  },
+  "death": {
+   "hits": [],
+   "length": 1.1,
+   "loop": false
+  },
+  "down": {
+   "hits": [],
+   "length": 1.0,
+   "loop": true
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.8,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.5,
+   "loop": false
+  },
+  "gun_fire": {
+   "hits": [],
+   "length": 0.4,
+   "loop": true
+  },
+  "gun_idle": {
+   "hits": [],
+   "length": 2.0,
+   "loop": true
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "hit2": {
+   "hits": [],
+   "length": 0.4,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.2,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.6,
+   "loop": false
+  },
+  "run": {
+   "ground_speed": 4.93,
+   "hits": [],
+   "length": 0.62,
+   "loop": true
+  },
+  "shoot": {
+   "hits": [
+    0.82
+   ],
+   "length": 1.4,
+   "loop": false
   }
  },
  "militia_a": {
