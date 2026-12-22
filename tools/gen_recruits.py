@@ -144,6 +144,7 @@ def build_ivo():
     b.torso(C, C, O("breeches"), neckline=0.088, dip=0.03, open_neck="charcoal")
     b.limbs(C, C, "black", O("breeches"), O("breeches"), "black", boot_top=0.5, boot="jack", cuff=CD, worn=True, blouse=False)
     # greatcoat to below the knees, its hem darker with wear and torn
+    b.belt(1.0, 1.055, 0.016, "leather")
     b.coat(C, length=0.62, flare=0.095, folds=10, depth=0.042, lining=CD, hem=CD, opening=0.13, overlap=0.05, back=0.045, ragged=0.030, seed=4)
     # wide turned-down collar over a dark shirt, broad lapels with a double row of buttons (two torn off)
     b.collar("charcoal", h=0.036, gap=0.004, front=0.0)
@@ -160,7 +161,6 @@ def build_ivo():
                 continue
             b.button(sx * 0.07, y, "steel_dark", j, 0.0095, inflate=0.006)
     # belt over the coat, cross strap from the right shoulder, holster on the left hip, cartridge pouch
-    b.band(1.0, 1.055, 0.016, "leather", "spine")
     buckle(b, 1.028, "steel", "spine", 0.022, w=0.054, h=0.048)
     torso_strap(b, -0.108, 1.46, 0.148, 1.05, 0.032, "leather", inflate=0.014)
     holster(b, 0.165, "leather", "spine", y=1.02, drop=0.16)
@@ -826,7 +826,7 @@ def build_mg_gunner():
     canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
     for s in ("L", "R"):
         b.knee_cup(s, "leather", w=0.058, h=0.070, rise=0.018, edge="black", mat="cloth")
-        b.limb_band(s, "shin", 0.12, 0.16, "black", gap=0.003, lip=0.002)
+        b.knee_strap(s, "black", 0.12, 0.17)
     # small pack: the tool roll and the spare-barrel case
     p, R = b.on(0, 1.3, -1, 0.0)
     b.rbox(p + R @ v3(0, 0, 0.06), (0.26, 0.22, 0.1), "army", "chest", bevel=0.035, rot=R, taper=(0.95, 0.9))

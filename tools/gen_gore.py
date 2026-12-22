@@ -72,12 +72,14 @@ def part_bones(sk):
 COLS = {"pos": slice(0, 3), "nrm": slice(3, 6), "uv": slice(6, 8), "col": slice(8, 12), "cuv": slice(12, 14)}
 LIMBS = ("head", "arm_L", "arm_R", "leg_L", "leg_R")
 ALPHA, WEIGHT = 11, 14
+WHOLE = 16   # added to the owner of gear that is not cut: what hangs from the forearm or the hand
 
 
 def _soup(sk, geo):
     """The model's triangles as glb.write_character leaves them: {mat: (corners (T, 3, columns), owner)}.
-    owner: index of the part (in PARTS) a piece of gear belongs to, -1 for the figure's own surface (skin
-    and clothes), which runs on from the trunk into the limbs and is cut."""
+    owner: index of the part (in PARTS) a piece of gear belongs to (+ WHOLE if it hangs from the forearm or the
+    hand, like a shield that reaches above the shoulder), -1 for the figure's own surface (skin and clothes),
+    which runs on from the trunk into the limbs and is cut."""
     if hasattr(geo, "host"):  # the folds of the clothes, as in the finished model
         import people
         people.settle(geo, sk)
@@ -88,24 +90,29 @@ def _soup(sk, geo):
     for i, part in enumerate(order):
         part_of[[sk.idx(b) for b in bones[part]]] = i
     torso = order.index("torso")
+    held = np.array([b.startswith(("forearm_", "hand_")) for b in sk.names])
     out = {}
     for m, (pos, nrm, uv, jnt) in geo.arrays().items():
         e = extra[m]
         n = len(pos)
         w = np.zeros((n, len(LIMBS)))
-        own = part_of[jnt[0::3]].copy()
+        own, whole = part_of[jnt[0::3]].copy(), held[jnt[0::3]]
         for o, c in geo._chunk_rows(m):
             k = len(c["pos"])
             t = slice(o // 3, (o + k) // 3)
+            if c.get("owner"):  # armour laid over a joint goes with the limb as a whole
+                own[t], whole[t] = part_of[sk.idx(c["owner"])], False
+                continue
             if c.get("gear"):  # coat tails and skirts swing with the legs, but they stay with the coat
                 if (own[t] == torso).any():
                     q = own[t]
                     q[np.isin(q, [order.index(x) for x in LIMBS[1:]])] = torso
-                    own[t] = q
+                    own[t], whole[t] = q, False
                 continue
-            own[t] = -1
+            own[t], whole[t] = -1, False
             for i, limb in enumerate(LIMBS):
                 w[o:o + k, i] = (c["weights"] * (part_of[c["joints"]] == order.index(limb))).sum(1)
+        own[whole] += WHOLE
         cuv = e.get("TEXCOORD_3", np.zeros((n, 2)))
         a = np.concatenate([pos, nrm, uv, e["COLOR_0"], cuv, w], 1).astype(np.float64)
         out[m] = (a.reshape(n // 3, 3, -1), own)
@@ -188,8 +195,9 @@ def take(soup, part, plane):
     for mat, (a, own) in soup.items():
         w = a[:, :, WEIGHT + li]
         body = (own < 0) & (w > 0.02).any(1)
-        gear = own == pi
-        keep, kown = [a[~body & ~gear]], [own[~body & ~gear]]
+        gear, whole = own == pi, own == pi + WHOLE
+        limb.put(mat, a[whole])
+        keep, kown = [a[~body & ~gear & ~whole]], [own[~body & ~gear & ~whole]]
 
         def stays(q, who):
             keep.append(q)

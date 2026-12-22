@@ -523,7 +523,8 @@ func _ui() -> void:
 	root.add_child(_panel)
 	var pv := VBoxContainer.new()
 	pv.set_anchors_preset(Control.PRESET_CENTER)
-	pv.position = Vector2(-480, -330)
+	pv.grow_horizontal = Control.GROW_DIRECTION_BOTH   # stays in the middle however long the text is
+	pv.grow_vertical = Control.GROW_DIRECTION_BOTH
 	pv.custom_minimum_size = Vector2(960, 660)
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
 	pv.add_theme_constant_override("separation", 18)

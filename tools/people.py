@@ -377,6 +377,29 @@ class People:
                 self.limb_band(s, "forearm", 0.0, 0.12, rolled, gap=0.0025, lip=0.006, grow=0.002)
             self.hand(s, glove)
             self.boot(s, boots, boot_top, style=boot, lr=1.0, laces=laces, sole=sole, worn=worn, tread_r=tread_r)
+        J = self.fig.J
+        # what coats, capes and aprons must stay clear of: below the knee it is the shaft of the boot, not the leg in it
+        top = float(figure_y(boot_top))
+        for S, sx in (("L", 1.0), ("R", -1.0)):
+            if boot_top <= 0.16:
+                break
+            axis, rad = self._leg_outline(S)
+            j, ex, ez = J[f"shin_{S}"], np.array([1.0, 0, 0]), np.array([0, 0, 1.0])
+            leg = [x for x in self.sk.limbs if x[0] == f"shin_{S}"]
+            old = [(j + a / self.s, r) for _, a, _, _, _, r, _ in leg] + [(j + leg[-1][2] / self.s, leg[-1][6])]
+            ys = np.array([p[1] for p, _ in old])[::-1]
+            at = lambda y, k: float(np.interp(y, ys, np.array([(p[0], p[2], r[0], r[1]) for p, r in old])[::-1, k]))
+            q = [old[0]]
+            if top < old[0][0][1] - 0.03:      # the leg above the boot as it is
+                q.append((np.array([at(top + 0.012, 0), top + 0.012, at(top + 0.012, 1)]), (at(top + 0.012, 2), at(top + 0.012, 3))))
+            y0 = min(top - 0.004, old[0][0][1] - 0.012)
+            for y in np.linspace(y0, 0.14, max(2, int(math.ceil((y0 - 0.14) / 0.075)) + 1)):
+                c = axis(np.array(y))
+                f, o, b, i = (float(rad(y, a)) for a in (0.0, 90.0, 180.0, -90.0))
+                q.append((np.array([c[0] + sx * (o - i) / 2, y, c[1] + (f - b) / 2]),
+                          (max((o + i) / 2 * self.s, at(y, 2)), max((f + b) / 2 * self.s, at(y, 3)))))
+            self.sk.limbs[:] = [x for x in self.sk.limbs if x[0] != f"shin_{S}"] + [
+                (f"shin_{S}", (a - j) * self.s, (b - j) * self.s, ex, ez, ra, rb) for (a, ra), (b, rb) in zip(q[:-1], q[1:])]
 
     def _shape_arms(self, taper=0.16):
         """Sleeves narrowing towards the wrist (never closer than 4 mm to the arm)."""
@@ -395,7 +418,7 @@ class People:
                 A[m] = C + (A[m] - C) * (rr / np.maximum(r, 1e-6))[:, None]
 
     def _shape_legs(self, thigh_r, blouse, boot_top):
-        """Breeches (wide thighs) and trouser legs bunching over the boots."""
+        """Breeches (wide thighs), trouser legs bunching over the boots, or hanging straight down over a shoe."""
         c = self.cloth
         J = self.fig.J
         P = c.P
@@ -413,7 +436,21 @@ class People:
             C[:, 1] = P[m, 1]
             w = (1 + (f[m] - 1) * H.smooth(ll[m], 0.2, 0.95))[:, None]
             P[m] = C + (P[m] - C) * w
-            if boot_top > 0.16:  # the trouser leg goes into the shaft
+            if boot_top <= 0.16:  # from the knee down a wide tube, that ends round the ankle and the upper of the shoe
+                q, y = P[m], P[m, 1]
+                k = H.smooth(b[1] - 0.02 - y, 0.0, b[1] - 0.22)
+                cx, cz = C[:, 0] + (d[0] - C[:, 0]) * k, C[:, 2] + (-0.020 - C[:, 2]) * k
+                u, v = q[:, 0] - cx, q[:, 2] - cz
+                r = np.maximum(np.hypot(u, v), 1e-6)
+                tube = 1.0 / np.sqrt((u / r / 0.060) ** 2 + (v / r / 0.075) ** 2)
+                end = H.smooth(0.21 - y, 0.0, 0.06)
+                rr = np.maximum(r, tube * k) * (1 - end) + tube * end
+                q[:, 0], q[:, 2] = cx + u / r * rr, cz + v / r * rr
+                P[m] = q
+                i, j = (self.fig.bones.index(f"{n}_{S}") for n in ("shin", "foot"))
+                c.W[m, i] += c.W[m, j]      # and does not bend with the foot
+                c.W[m, j] = 0.0
+            else:  # the trouser leg goes into the shaft
                 y = float(figure_y(boot_top))
                 r = np.linalg.norm((P[m] - C)[:, [0, 2]], axis=1)
                 r0 = np.linalg.norm((c.S[m] - C)[:, [0, 2]], axis=1) + 0.0015
@@ -442,11 +479,31 @@ class People:
         self.put(s.take(u >= width), color)
         self.put(s.take(u < width), c2)
 
+    def _tuck_in(self, y):
+        """Cuts the trouser legs at the height where they go into the boots and puts that line inside the shaft, so that no
+        triangle of the cloth cuts through its rim."""
+        s = self.surface = self.surface.cut("y", y)
+        for S, sx in (("L", 1.0), ("R", -1.0)):
+            m = np.nonzero((np.abs(s.P[:, 1] - y) < 1e-5) & (s.f["leg"] * sx > 0.4))[0]
+            if not len(m):
+                continue
+            a, b = float(self.fig.J[f"shin_{S}"][1]), float(self.fig.J[f"foot_{S}"][1])
+            ring = np.array(self._shin_skin(S).ring((a - y) / (a - b), 48, 0.0, 1.0))
+            c = ring.mean(0)
+            u, q = s.P[m] - c, ring - c
+            th, r = np.arctan2(q[:, 0], q[:, 2]), np.hypot(q[:, 0], q[:, 2])
+            o = np.argsort(th)
+            lim = np.interp(np.arctan2(u[:, 0], u[:, 2]), th[o], r[o], period=2 * math.pi) + 0.0015
+            f = np.minimum(1.0, lim / np.maximum(np.hypot(u[:, 0], u[:, 2]), 1e-6))
+            s.P[m, 0], s.P[m, 2] = c[0] + u[:, 0] * f, c[2] + u[:, 2] * f
+
     def _dress(self):
         """Cuts the clothes into their coloured pieces and adds them."""
         self._cs = self._sk_shape = None
         chest, belly, pelvis, (nr, dip, rise), open_neck = self._worn["torso"]
         L = self._worn["limbs"]
+        if L["boot_top"] > 0.16:
+            self._tuck_in(float(figure_y(L["boot_top"])) + 0.002)
         s = self.surface
         s.f["aa"], s.f["ll"] = np.abs(s.f["arm"]), np.abs(s.f["leg"])
         # the neckline: a ring round the axis of the neck, which leans forward
@@ -457,7 +514,12 @@ class People:
         back = H.smooth(-c, 0.0, 0.7)
         low = 1.40 - dip
         lim = (nr + dip * np.clip(c, 0, 1) ** 3) * H.smooth(y, low * (1 - back) + 1.445 * back, (low + 0.012) * (1 - back) + 1.488 * back)
-        s.f["nl"] = np.maximum(lim - r, y - (1.500 + rise + 0.016 * back + 0.07 * (1 - np.abs(c))))  # and nothing up the nape
+        end = 1.500 + rise + 0.016 * back + 0.07 * (1 - np.abs(c))      # nothing up the nape
+        beside = (np.abs(c + 0.42) < 0.16) & (r > nr + 0.036) & (y < 1.60)
+        if beside.any():                          # but over the muscles that rise from the shoulders to the neck
+            up = min(float(y[beside].max()), 1.585 + rise / 2)
+            end = end + np.maximum(up - end, 0) * H.smooth(c, -0.98, -0.5) * (1 - H.smooth(c, -0.1, 0.5))
+        s.f["nl"] = np.maximum(lim - r, y - end)
         s = s.cut("nl")
         s = s.take(~s.where("nl", 0.0))
         self._neckline(s)
@@ -466,8 +528,15 @@ class People:
         # -- sleeves
         A = s.take(arm)
         end = L["end"] if L["end"] is not None else (1.09 if L["bare"] else 1.86)
-        A = A.cut("t", end)
-        A = A.take(~A.where("t", end))
+        sq = np.zeros(len(A.P))  # cut square to the forearm as its hem or roll is, and the folds run out towards it
+        for S, sx in (("L", 1.0), ("R", -1.0)):
+            p, q = self.fig.J[f"forearm_{S}"], self.fig.J[f"hand_{S}"]
+            m = A.f["arm"] * sx > 0
+            sq[m] = 1.0 + (A.P[m] - p) @ (q - p) / float((q - p) @ (q - p))
+        k = 1.0 - H.smooth(sq, end - 0.26, end - 0.03)
+        A.f = {**A.f, "sq": sq, **{c: A.f[c] * k for c in ("ox", "oy", "oz")}}
+        A = A.cut("sq", end)
+        A = A.take(~A.where("sq", end))
         if not L["bare"] and L["forearm"] != L["sleeve"]:
             A = A.cut("t", 1.0)
             lo = A.where("t", 1.0)
@@ -475,20 +544,20 @@ class People:
             self._put_cloth(A.take(lo), L["forearm"])
         else:
             self._put_cloth(A, L["sleeve"])
-        if L["bare"]:
-            self.hem(A, "t", end, L["sleeve"])
-        else:
+        if L["bare"] and not L["rolled"]:
+            self.hem(A, "sq", end, L["sleeve"])
+        elif not L["bare"]:
             for S in ("L", "R"):
                 self.sleeve_end(S, L["forearm"])
         # -- trunk and legs
         B = s.take(~arm)
         tall = L["boot_top"] > 0.16
         foot = float(figure_y(L["boot_top"] - 0.022 if tall else 0.088))
-        if tall:  # no folds inside the boot
-            y = float(figure_y(L["boot_top"]))
-            k = np.where(B.f["ll"] > 0.5, H.smooth(B.f["y"], y + 0.004, y + 0.05), 1.0)
-            for c in ("ox", "oy", "oz"):
-                B.f[c] = B.f[c] * k
+        # no folds inside the boot, and over a shoe they run out towards the hem
+        y, w = (float(figure_y(L["boot_top"])) + 0.004, 0.046) if tall else (foot + 0.012, 0.08)
+        k = np.where(B.f["ll"] > 0.5, H.smooth(B.f["y"], y, y + w), 1.0)
+        for c in ("ox", "oy", "oz"):
+            B.f[c] = B.f[c] * k
         B = B.cut("y", foot)
         B = B.take(B.where("y", foot))
         if not tall:
@@ -678,6 +747,7 @@ class People:
             s = s.cut("y", y)
             s = s.take(~s.where("y", y))
         self.put(s, skin)
+        self.bare_head = None if face else self.g.chunks["cloth"][-1]   # what a mask is laid over
         if face:
             for g in ("eye_l", "eye_r"):
                 self.skin(g, "eye_white")
@@ -712,34 +782,42 @@ class People:
         return hair.Hair(self, color, **kw)
 
     # -- straps ------------------------------------------------------------------------------------------------------------
-    def loop(self, o, n, width, inflate, segs=48, trunk=None):
+    def loop(self, o, n, width, inflate, segs=48, trunk=None, over=None):
         """A strap pulled tight round the trunk along the plane through o with normal n (figure space):
-        [(left edge, right edge, outward)] in order round the body. A taut strap spans the hollows, so its
-        line is the convex hull of the body's section."""
+        [(left edge, right edge, outward, middle)] in order round the body. A taut strap spans the hollows, so
+        its line is the convex hull of the body's section. over: triangles (n, 3, 3) of things it lies over."""
         P, T = self.surface.P, self._trunk_T if trunk is None else trunk
-        n = normalize(v3(n))
+        if over is not None and len(over):
+            T = np.concatenate([T, len(P) + np.arange(len(over) * 3).reshape(-1, 3)])
+            P = np.concatenate([P, over.reshape(-1, 3)])
+        o, n = v3(o), normalize(v3(n))
         u = normalize(np.cross(n, (0.0, 1.0, 0.0)) if abs(n[1]) < 0.95 else v3(1, 0, 0))
         w = np.cross(n, u)
-        edges = []
-        cen = None
-        for k in (-0.5, 0.5):
-            X = section(P, T, v3(o) + n * (k * width), n)
-            q = np.stack([(X - o) @ u, (X - o) @ w], 1)
-            h = hull(q)
-            c = h.mean(0) if cen is None else cen
-            cen = c
-            r = np.array([ray_hull(h, c, 2 * math.pi * j / segs) for j in range(segs)]) + inflate
-            edges.append([v3(o) + n * (k * width) + u * (c[0] + r[j] * math.cos(2 * math.pi * j / segs))
-                          + w * (c[1] + r[j] * math.sin(2 * math.pi * j / segs)) for j in range(segs)])
-        mid = [(a + b) / 2 for a, b in zip(*edges)]
-        cc = v3(o) + u * cen[0] + w * cen[1]
-        out = []
-        for j in range(segs):
-            t = normalize(mid[(j + 1) % segs] - mid[j - 1])
-            nn = np.cross(t, n)
-            nn = normalize(nn if float(np.dot(nn, mid[j] - cc)) > 0 else -nn)
-            out.append((edges[0][j], edges[1][j], nn))
-        return out
+        K = np.linspace(-0.5, 0.5, 9)
+        H2 = [hull(np.stack([(X - o) @ u, (X - o) @ w], 1)) for X in (section(P, T, o + n * (k * width), n) for k in K)]
+        c = H2[4].mean(0)
+        ang = 2 * math.pi * np.arange(segs) / segs
+        R = np.array([[ray_hull(h, c, a) for a in ang] for h in H2])
+        ring = np.array([[1.0, 2.0, 1.0]]).T / 4
+
+        def soft(V):  # evened out round the loop
+            return sum(np.roll(V, i - 1, 0) * ring[i, 0] for i in range(3))
+
+        def at(k, r):
+            return o + np.outer(k * width, n) + np.outer(c[0] + r * np.cos(ang), u) + np.outer(c[1] + r * np.sin(ang), w)
+        # where the body lies aslant to the plane the strap would spread out: there its edges are closer to the middle
+        q = 0.5 * soft(np.clip(width / np.maximum(np.linalg.norm(at(K[-1], R[-1]) - at(K[0], R[0]), axis=1), 1e-6), 0.4, 1.0))
+        lo, hi = (np.array([np.interp(e, K, R[:, j]) for j, e in enumerate(sg * q)]) for sg in (-1, 1))
+        mid = np.maximum(R[4], (lo + hi) / 2)      # it arches over what bulges, never the other way
+        k = np.minimum(np.abs(K)[:, None] / q, 1.0)
+        over_it = np.where(np.abs(K)[:, None] < q, R - (mid * (1 - k) + np.where(K[:, None] < 0, lo, hi) * k), 0.0).max(0)
+        lift = soft(np.maximum.reduce([np.roll(np.maximum(over_it, 0.0), i) for i in (-1, 0, 1)]))
+        A, B, M = at(-q, lo + lift), at(q, hi + lift), at(q * 0.0, mid + lift)
+        N = np.cross(np.roll(M, -1, 0) - np.roll(M, 1, 0), B - A)
+        N *= np.sign((N * (M - o - u * c[0] - w * c[1])).sum(1))[:, None]
+        N = soft(N / np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None])
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
+        return [(A[j] + N[j] * inflate, B[j] + N[j] * inflate, N[j], M[j] + N[j] * inflate) for j in range(segs)]
 
     def trunk_joint(self, p):
         """Bone of the trunk at a height (mannequin space, scaled)."""
@@ -749,9 +827,9 @@ class People:
     def ribbon(self, loop, thick, color, closed=True, mat="cloth", joint=None):
         """Lays a strap (Body.loop, or part of one) as a ribbon with rounded edges."""
         rings = []
-        for a, b, o in loop:
+        for a, b, o, m in loop:
             e = (b - a) * 0.1
-            pts = [a, a + e + o * thick, b - e + o * thick, b, b - e - o * thick * 0.3, a + e - o * thick * 0.3]
+            pts = [a, a + e + o * thick, m + o * thick, b - e + o * thick, b, m - o * thick * 0.3]
             pts = [v3(p) for p in pts]
             for p in pts:
                 p[1] = float(mannequin_y(p[1]))
@@ -820,15 +898,10 @@ def settle(geo, skel):
     arm = lambda b: b.startswith(("upperarm", "forearm", "hand"))
     skip = {i for i, b in enumerate(names) if b.startswith(("weapon", "head", "hair", "item", "hand", "finger", "thumb"))}
     side = np.array([0 if not arm(b) else (1 if b.endswith("L") else -1) for b in names])
-    G, GN, GS = [], [], []
-    for mat, m in geo.mats.items():
-        if not m["pos"]:
-            continue
-        q = np.array(m["pos"], float).reshape(-1, 3, 3)
-        j = np.array(m["jnt"])[0::3]
-        q, j = q[~np.isin(j, list(skip))], j[~np.isin(j, list(skip))]
-        if not len(q):
-            continue
+    G, GN, GS, GE = [], [], [], []
+
+    def spread(q, s, deep=None):
+        """Points spread over triangles, close enough together that no corner of the cloth finds a gap between them."""
         fn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
         fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
         size = np.sqrt(np.maximum(np.linalg.norm(q[:, 1] - q[:, 0], axis=1), np.linalg.norm(q[:, 2] - q[:, 0], axis=1))
@@ -842,20 +915,24 @@ def settle(geo, skel):
             pts = t[:, None, 0] + u[None, :, None] * (t[:, None, 1] - t[:, None, 0]) + v[None, :, None] * (t[:, None, 2] - t[:, None, 0])
             G.append(pts.reshape(-1, 3))
             GN.append(np.repeat(fn[k == kk], on.sum(), 0))
-            GS.append(np.repeat(side[j[k == kk]], on.sum()))
+            GS.append(np.repeat(s[k == kk], on.sum()))
+            e = np.zeros((len(t), 3)) if deep is None else deep.reshape(-1, 3)[k == kk]
+            GE.append((e[:, :1] + u[None] * (e[:, 1:2] - e[:, :1]) + v[None] * (e[:, 2:3] - e[:, :1])).reshape(-1))
+    for mat, m in geo.mats.items():
+        if not m["pos"]:
+            continue
+        q = np.array(m["pos"], float).reshape(-1, 3, 3)
+        j = np.array(m["jnt"])[0::3]
+        q, j = q[~np.isin(j, list(skip))], j[~np.isin(j, list(skip))]
+        if len(q):
+            spread(q, side[j])
     press = np.zeros(n)
     for c in [c for cs in geo.chunks.values() for c in cs if c.get("gear")]:
         q = c["pos"].astype(float).reshape(-1, 3, 3)
-        fn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
-        fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
-        w = np.array([(1 / 3, 1 / 3, 1 / 3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.05, .475, .475), (.475, .05, .475),
-                      (.475, .475, .05)])
-        G.append(np.einsum("kb,tbc->tkc", w, q).reshape(-1, 3))
-        GN.append(np.repeat(fn, len(w), 0))
-        GS.append(np.zeros(len(q) * len(w), int))
+        spread(q, np.zeros(len(q), int), c.get("cover"))
     h0 = np.einsum("ij,ij->i", d, nr)
     if G:
-        G, GN, GS = np.concatenate(G), np.concatenate(GN), np.concatenate(GS)
+        G, GN, GS, GE = [np.concatenate(a) for a in (G, GN, GS, GE)]
         mine = np.zeros(n, int)
         mine[inv] = side[jn]
         limit = np.full(n, 9.0)
@@ -875,7 +952,7 @@ def settle(geo, skel):
                 lat = np.linalg.norm(rel - hh[:, None] * nr[i], axis=1)
                 ok = (lat < 0.0065) & (GN[q] @ nr[i] > 0.25) & (hh > -0.014)
                 if ok.any():
-                    limit[i] = hh[ok].max() - 0.0035
+                    limit[i] = (hh - GE[q])[ok].max() - 0.0035
         press = np.maximum(h0 - limit, 0.0)
         hit = np.nonzero(press > 0)[0]
         if len(hit):  # the cloth beside the strap slopes down to it
@@ -883,6 +960,14 @@ def settle(geo, skel):
             dist, idx = dist.reshape(n, -1), idx.reshape(n, -1)
             val = np.where(np.isfinite(dist), press[hit][np.minimum(idx, len(hit) - 1)] * (1 - np.minimum(dist, 0.022) / 0.022), 0.0)
             press = np.maximum(press, val.max(1))
+    # what is sewn on the cloth (armbands, patches, stripes) stays above it: the cloth goes down as far as it does
+    lift = mean(np.concatenate([c["lift"] if c.get("lift") is not None else np.zeros((len(c["pos"]), 3)) for _, c in rows]).astype(float))
+    top = np.linalg.norm(lift, axis=1)
+    on, under = np.nonzero(top > 1e-5)[0], np.nonzero(top <= 1e-5)[0]
+    if len(on) and len(under):
+        dist, idx = cKDTree(p[under]).query(p[on] - lift[on], distance_upper_bound=3e-4)
+        ok = np.isfinite(dist)
+        np.maximum.at(press, under[idx[ok]], press[on[ok]] - top[on[ok]] + np.minimum(top[on[ok]], 0.0025))
     q = (p + d - nr * press[:, None])[inv]
     o = 0
     for _, c in rows:
@@ -938,10 +1023,19 @@ def follow_host(geo, skel, mat, pos, jnt, joints, weights, reach=0.035):
     w = 1.0 / np.maximum(dist, 1e-4)
     w /= w.sum(1, keepdims=True)
     W = np.einsum("nk,nkb->nb", w, HW[idx])
-    own = W[np.arange(len(on)), jnt[on]]
+    # its own joint must have a hold there; the trunk counts as one, for a belt reaches from the hips to the spine
+    core = [names.index(b) for b in ("hips", "spine", "chest")]
+    own = np.where(np.isin(jnt[on], core), W[:, core].sum(1), W[np.arange(len(on)), jnt[on]])
     ok &= (dist[:, 0] < reach * float(skel.gpos["head"][1]) / 1.57) & (own > 0.02)
     sel = on[ok]
     W = W[ok]
+    belt = getattr(geo, "belt", None)
+    if belt is not None:  # the belt and what runs under it do not lean with a raised knee
+        y = pos[sel][:, 1]
+        m = (y > belt[0] - 0.006) & (y < belt[1] + 0.006)
+        th = [names.index("thigh_L"), names.index("thigh_R")]
+        W[m, names.index("hips")] += W[m][:, th].sum(1)
+        W[np.ix_(m, th)] = 0.0
     top = np.argsort(-W, axis=1, kind="stable")[:, :4]
     tw = np.take_along_axis(W, top, 1)
     tw = np.where(tw < 0.02, 0.0, tw)

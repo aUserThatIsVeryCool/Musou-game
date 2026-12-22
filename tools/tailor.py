@@ -77,15 +77,16 @@ class Tailor:
         return self._cs
 
     def grid(self, R, color, inner=None, thick=0.004, closed=False, W=None, mat="cloth", cls=None, out=None,
-             edge=None, colors=None, ends=(True, True, True, True), up=None, rim=None):
+             edge=None, colors=None, ends=(True, True, True, True), up=None, rim=None, cover=None):
         """A piece of cloth from a grid of points R (rows, columns, 3) in the figure's space: smooth, `thick`
         thick with closed edges. closed: the columns run all round. W: weights (rows, columns, bones), else
         those of the clothes underneath. out: a point on its inner side (which way is outside), or up: the
         direction its outside faces, for every row. inner: colour
         of the lining, edge: colour of the rim. colors(i, j): colour of single cells. ends: rims at the
-        first row, last row, first column, last column. rim: how much of the edge light a wide loose piece takes
-        on its outside (0..1; its inside gets none), else as much as the body: on a flat panel seen from the side
-        it would not stay at the edge."""
+        first row, last row, first column, last column. thick: one number, or one for every row. rim: how much of
+        the edge light a wide loose piece takes on its outside (0..1; its inside gets none), else as much as the
+        body: on a flat panel seen from the side it would not stay at the edge. cover (rows, columns): by how much
+        more than usual the clothes under it are pressed in, for pieces that move against them."""
         R = np.asarray(R, float)
         nr, nc = R.shape[:2]
         nxt = (lambda j: (j + 1) % nc) if closed else (lambda j: min(j + 1, nc - 1))
@@ -106,14 +107,16 @@ class Tailor:
         if W is None:
             W = self.coat_surface.near(R.reshape(-1, 3))[2].reshape(nr, nc, -1)
         W = np.asarray(W, float)
-        I = R - N * thick
+        I = R - N * (thick if np.ndim(thick) == 0 else np.asarray(thick, float)[:, None, None])
+        thick = float(np.max(thick))
         cols = nc if closed else nc - 1
         s = self.s
         groups = {}
 
-        def quad(a, b, c_, d, na, nb, nc_, nd, wa, wb, wc, wd, col, lit=1.0):
-            g = groups.setdefault(col, ([], [], [], []))
+        def quad(a, b, c_, d, na, nb, nc_, nd, wa, wb, wc, wd, col, lit=1.0, deep=(0.0, 0.0, 0.0, 0.0)):
+            g = groups.setdefault(col, ([], [], [], [], []))
             g[3].extend([lit] * 6)
+            g[4].extend(deep[q] for q in (0, 1, 2, 0, 2, 3))
             for tri in (((a, na, wa), (b, nb, wb), (c_, nc_, wc)), ((a, na, wa), (c_, nc_, wc), (d, nd, wd))):
                 for p, n, w in tri:
                     g[0].append(p)
@@ -125,7 +128,8 @@ class Tailor:
             ids = [(i, j), (i, k), (i + 1, k), (i + 1, j)]
             if rev:
                 ids = ids[::-1]
-            quad(*[P[q] for q in ids], *[NN[q] for q in ids], *[W[q] for q in ids], col, lit)
+            quad(*[P[q] for q in ids], *[NN[q] for q in ids], *[W[q] for q in ids], col, lit,
+                 (0.0,) * 4 if cover is None else [float(cover[q]) for q in ids])
         for i in range(nr - 1):
             for j in range(cols):
                 col = colors(i, j) if colors else color
@@ -155,11 +159,332 @@ class Tailor:
                     strip([(i, 0) for i in range(nr)], [R[i, 0] - R[i, 1] for i in range(nr - 1)])
                 if ends[3]:
                     strip([(i, nc - 1) for i in range(nr)], [R[i, -1] - R[i, -2] for i in range(nr - 1)])
-        for col, (p, n, w, lit) in groups.items():
+        for col, (p, n, w, lit, deep) in groups.items():
             self.g.add_mesh(mat, np.array(p) * s, np.array(n), glb.pal_uv(col), np.array(w), cls)
             self.g.chunks[mat][-1]["gear"] = True
+            if cover is not None:
+                self.g.chunks[mat][-1]["cover"] = np.array(deep) * s
             if rim is not None:
                 self.g.chunks[mat][-1]["rim"] = np.array(lit, np.float32)
+
+    # -- the belt, and what lies under it --------------------------------------------------------------------
+    def belt(self, y0, y1, inflate, color, joint="spine", **kw):
+        """A belt over everything: skirts, coats, aprons and straps made after it are drawn in under it."""
+        kw.setdefault("segs", 44 if self.hi else 30)
+        self.band(y0, y1, inflate, color, joint, **kw)
+        self._belt = (float(self.fy(y0)), float(self.fy(y1)), inflate)
+        self.g.belt = (self._belt[0] * self.s, self._belt[1] * self.s)     # for people.follow_host
+
+    def _waist(self):
+        """Height where a skirt begins: just inside the upper edge of the belt."""
+        b = getattr(self, "_belt", None)
+        return float(self.fy(1.045)) if b is None else b[1] - 0.008
+
+    def under_belt(self, P, room=0.0065, up=0.35, least=-0.002):
+        """Points pulled in so that they pass under the belt: at its height they stay `room` inside its outer
+        face, above it they may stand off by `up` per metre more. least: how far into the jacket at most."""
+        b = getattr(self, "_belt", None)
+        P = np.array(P, float)
+        if b is None:
+            return P
+        lo, hi, inflate = b
+        q = P.reshape(-1, 3)
+        r0, zc = self._girth(q[:, 1], q[:, 0], q[:, 2])
+        lim = r0 + max(inflate - room, least) + np.maximum(q[:, 1] - hi - 0.003, 0) * up
+        d = np.stack([q[:, 0], q[:, 2] - zc], 1)
+        r = np.maximum(np.linalg.norm(d, axis=1), 1e-6)
+        k = np.where(q[:, 1] > lo - 0.004, np.minimum(1.0, lim / r), 1.0)
+        q[:, 0], q[:, 2] = d[:, 0] * k, zc + d[:, 1] * k
+        return q.reshape(P.shape)
+
+    def _girth(self, y, x, z):
+        """(radius of the trunk's clothes in the direction of (x, z), depth of their middle) at heights y."""
+        m = self.ts.m
+        u = np.clip((y - m.ys[0]) / m.dy, 0, len(m.ys) - 1.000001)
+        i = u.astype(int)
+        f = u - i
+        zc = m.zc[i] * (1 - f) + m.zc[i + 1] * f
+        v = (np.arctan2(z - zc, x) / (2 * math.pi)) % 1.0 * m.nang
+        j = np.floor(v).astype(int)
+        g = v - j
+        j0, j1 = j % m.nang, (j + 1) % m.nang
+        R = m.R
+        return (R[i, j0] * (1 - g) + R[i, j1] * g) * (1 - f) + (R[i + 1, j0] * (1 - g) + R[i + 1, j1] * g) * f, zc
+
+    def _belted(self, R, W, y0):
+        """Weights of a skirt or coat R: at the waist it moves with the belt and the jacket above, a hand's
+        breadth further down as W says."""
+        b = getattr(self, "_belt", None)
+        lo = y0 - 0.012 if b is None else b[0]
+        own = self._upright(self.coat_surface.near(R.reshape(-1, 3))[2]).reshape(W.shape)
+        m = H.smooth(R[..., 1], lo - 0.055, lo + 0.002)[..., None]
+        return W * (1 - m) + own * m
+
+    def _upright(self, W):
+        """Weights without the thighs, their share goes to the hips: a belt does not lean with a raised knee."""
+        n = self.sk
+        th = [n.idx("thigh_L"), n.idx("thigh_R")]
+        W = np.array(W, float)
+        W[..., n.idx("hips")] += W[..., th].sum(-1)
+        W[..., th] = 0.0
+        return W
+
+    # -- sewn on ---------------------------------------------------------------------------------------------
+    def overlay(self, s, color, lift=0.004, rim=True):
+        """A piece of the clothes once more, `lift` further out, its edges closed down to the cloth: an armband or a
+        stripe that folds and moves exactly like the sleeve or the trouser leg it is sewn to."""
+        if not len(s.T):
+            return
+        s = s.compact()
+        top = s.P + s.N * lift
+        self.put(H.Surf(top, s.T, s.W, s.N, s.f), color)
+        chunks = self.g.chunks["cloth"]
+        chunks[-1]["lift"] = (s.N * lift * self.s)[s.T.reshape(-1)]   # people.settle keeps the cloth below under it
+        if not rim:
+            return
+        e = np.concatenate([s.T[:, [0, 1]], s.T[:, [1, 2]], s.T[:, [2, 0]]])
+        _, inv, c = np.unique(np.sort(e, 1), axis=0, return_inverse=True, return_counts=True)
+        e = e[c[np.asarray(inv).reshape(-1)] == 1]
+        ids, ii = np.unique(e, return_inverse=True)
+        a, b = np.asarray(ii).reshape(-1, 2).T
+        n = len(ids)
+        d = np.cross(s.P[e[:, 1]] - s.P[e[:, 0]], s.N[e[:, 0]] + s.N[e[:, 1]])  # out of the piece, along the cloth
+        D = np.stack([np.bincount(a, d[:, k], n) + np.bincount(b, d[:, k], n) for k in range(3)], 1)
+        D /= np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-9)
+        N = s.N[ids]
+        two = lambda A: np.concatenate([A[ids], A[ids]])
+        T = np.concatenate([np.stack([b, a, a + n], 1), np.stack([b, a + n, b + n], 1)])
+        self.put(H.Surf(np.concatenate([top[ids], s.P[ids] - N * 0.002]), T, two(s.W), np.concatenate([D * 0.75 + N * 0.66, D]),
+                        {k: two(v) for k, v in s.f.items()}), color)
+        chunks[-1]["lift"] = (np.concatenate([N * lift, N * -0.002]) * self.s)[T.reshape(-1)]
+
+    def arm_band(self, s, color, stripe=None, t0=0.38, t1=0.63, lift=0.004):
+        """An armband round the upper arm between t0 and t1 of the way to the elbow, with a lighter stripe. It is a part of
+        the sleeve, so it folds and moves exactly like it."""
+        A = self._limb_part("arm", s, "upperarm", "forearm")
+        w = (t1 - t0) * 0.36
+        m0, m1 = t0 + w, t1 - w
+        for t in (t0, t1) + ((m0, m1) if stripe else ()):
+            A = A.cut("u", t)
+        A = A.take(A.where("u", t0, t1))
+        if not stripe:
+            return self.overlay(A, color, lift)
+        self.overlay(A.take(A.where("u", m0, m1)), stripe, lift, rim=False)
+        for lo, hi in ((t0, m0), (m1, t1)):
+            self.overlay(A.take(A.where("u", lo, hi)), color, lift)
+
+    def front_strip(self, color, x0, x1, y0, y1, lift=0.0024):
+        """A strip or panel down the front of the jacket from x0 to x1 (placket, zip, piping, waistcoat), a part of the cloth
+        itself: it follows the chest and its folds. Heights as the mannequin's. x0, x1: numbers or [(height, x)]."""
+        c = self.surface
+        T = c.T
+        A = c.take((np.abs(c.f["arm"][T]) < 0.4).all(1) & (c.N[T][:, :, 2].mean(1) > -0.5) & (c.P[T][:, :, 2].mean(1) > 0.0)).compact()
+        for f, x in (("e0", x0), ("e1", x1)):
+            A.f[f] = A.P[:, 0] - (x if np.isscalar(x) else np.interp(A.P[:, 1], [float(self.fy(q[0])) for q in x], [q[1] for q in x]))
+        for f, lo, hi in (("e0", 0.0, 9.0), ("e1", -9.0, 0.0), ("y", float(self.fy(y0)), float(self.fy(y1)))):
+            A = A.cut(f, lo).cut(f, hi)
+            A = A.take(A.where(f, lo, hi))
+        if "nl" in A.f:                       # not beyond the neckline
+            A = A.cut("nl")
+            A = A.take(~A.where("nl", 0.0))
+        self.overlay(A, color, lift)
+
+    def half_belt(self, y0, y1, color, reach=96.0, button=None, inflate=0.0065, thick=0.004):
+        """A cloth belt sewn across the back of a jacket, over the seam of its skirt; its ends are buttoned down at the
+        sides. reach: how far it goes round (degrees from the middle of the back)."""
+        m = self._skirt_shape()
+        ny, na = 5, 31 if self.hi else 21
+        ys = np.linspace(float(self.fy(y0)), float(self.fy(y1)), ny)
+        a = np.radians(np.linspace(180.0 - reach, 180.0 + reach, na))
+        R = np.zeros((ny, na, 3))
+        outl = [m.outline(float(y)) for y in ys]
+        rad = [np.interp(np.where(a > math.pi, a - 2 * math.pi, a), q[0], q[1]) for q in outl]
+        for i, y in enumerate(ys):
+            r = np.maximum(rad[i], np.mean(rad, 0) - 0.002) + inflate
+            R[i] = np.stack([r * np.sin(a), np.full(na, y), outl[i][2] + r * np.cos(a)], 1)
+        self.grid(R, color, thick=thick, out=(0, (ys[0] + ys[-1]) / 2, 0))
+        self.g.chunks["cloth"][-1]["gear"] = True
+        if button:
+            for j, k in ((1, 0), (na - 2, na - 1)):
+                n = v3(R[2, j][0], 0.0, R[2, j][2] - outl[2][2])
+                p = R[2, j] + n / np.linalg.norm(n) * 0.002
+                p[1] = float(self._my(p[1]))
+                self.ball(p, (0.009, 0.009, 0.009), button, "spine", rings=3, segs=7)
+
+    def _my(self, y):
+        import people
+        return people.mannequin_y(y)
+
+    def _limb_part(self, field, s, start, end):
+        """The sleeve or trouser leg of side s with a field u: the way along the bone from its joint to the next, so that a
+        cut at one u goes straight across the limb."""
+        c = self.surface
+        a, b = self.fig.J[f"{start}_{s}"], self.fig.J[f"{end}_{s}"]
+        A = c.take((c.f[field][c.T] * (1.0 if s == "L" else -1.0) > 0.4).all(1)).compact()
+        A.f["u"] = (A.P - a) @ (b - a) / float((b - a) @ (b - a))
+        return A
+
+    def knee_strap(self, s, color, t0=0.10, t1=0.15, lift=0.004):
+        """A strap round the trouser leg just below the knee, between t0 and t1 of the way to the ankle."""
+        A = self._limb_part("leg", s, "shin", "foot").cut("u", t0).cut("u", t1)
+        self.overlay(A.take(A.where("u", t0, t1)), color, lift)
+
+    def side_stripe(self, color, width=0.022, y0=None, y1=None, lift=0.0015):
+        """A stripe down the outside of both trouser legs from height y1 to y0."""
+        c = self.surface
+        for S, sx in (("L", 1.0), ("R", -1.0)):
+            J = [self.fig.J[f"{q}_{S}"] for q in ("foot", "shin", "thigh")]
+            ax = lambda y, k: np.interp(y, [j[1] for j in J], [j[k] for j in J])
+            A = c.take((c.f["leg"][c.T] * sx > 0.15).all(1)).compact()
+            A.f["side"] = A.P[:, 2] - ax(A.P[:, 1], 2)
+            A = A.take((A.P[A.T][:, :, 0].mean(1) - ax(A.P[A.T][:, :, 1].mean(1), 0)) * sx > 0.01)
+            for v in (-width / 2, width / 2):
+                A = A.cut("side", v)
+            A = A.take(A.where("side", -width / 2, width / 2))
+            for v, up in ((y0, True), (y1, False)):
+                if v is not None:
+                    A = A.cut("y", v)
+                    A = A.take(A.where("y", v) if up else A.where("y", -np.inf, v))
+            self.overlay(A, color, lift, rim=False)
+
+    def knee_patch(self, s, color, w=0.094, h=0.120, drop=0.010, lift=0.0018):
+        """A patch sewn on the knee of the trousers: it bends and folds with them."""
+        c, sx = self.surface, 1.0 if s == "L" else -1.0
+        J = [self.fig.J[f"{q}_{s}"] for q in ("foot", "shin", "thigh")]
+        ax = lambda y, k: np.interp(y, [j[1] for j in J], [j[k] for j in J])
+        A = c.take((c.f["leg"][c.T] * sx > 0.15).all(1)).compact()
+        A = A.take(A.P[A.T][:, :, 2].mean(1) > ax(A.P[A.T][:, :, 1].mean(1), 2) + 0.004)
+        A.f["px"] = A.P[:, 0] - ax(A.P[:, 1], 0)
+        y = float(J[1][1]) - drop
+        for f, lo, hi in (("px", -w / 2, w / 2), ("y", y - h / 2, y + h / 2)):
+            A = A.cut(f, lo).cut(f, hi)
+            A = A.take(A.where(f, lo, hi))
+        self.overlay(A, color, lift)
+
+    # -- armour ----------------------------------------------------------------------------------------------
+    @property
+    def dressed(self):
+        """All the clothes, sleeves and trouser legs too, as something to lay things on."""
+        if getattr(self, "_ds", None) is None:
+            self._ds = Surface(self.surface.P, self.surface.T, self.sk_weights(self.surface.W))
+        return self._ds
+
+    def shoulder_cup(self, s, color, lame=None, edge=None, gap=0.007, rise=0.011, reach=(63.0, 66.0, 42.0), mat="metal", lame_t=(0.10, 0.47),
+                     thick=0.005, wrap=92.0):
+        """A shoulder plate moulded over the sleeve: a dome with a turned-out rim, and under it a second plate
+        (lame) round the outside of the upper arm. reach: how far the dome comes down the arm, to the front and
+        back, and up to the neck (degrees); wrap: how far the lame goes round the arm. Returns the dome's grid."""
+        from scipy.ndimage import gaussian_filter
+        from scipy.spatial import cKDTree
+        sx = 1.0 if s == "L" else -1.0
+        n0 = {m: len(c) for m, c in self.g.chunks.items()}
+        C = np.asarray(self.fig.J[f"upperarm_{s}"], float) + (-sx * 0.012, -0.030, 0.0)
+        u0 = v3(sx * 0.80, 0.60, 0.0)
+        down = v3(sx * 0.60, -0.80, 0.0)
+        q = self.dressed.P - C
+        r = np.linalg.norm(q, axis=1)
+        k = (r < 0.22) & (r > 0.02)
+        q, r = q[k], r[k]
+        tree = cKDTree(q / r[:, None])
+        nr, nc = (9, 32) if self.hi else (7, 26)
+        p = np.linspace(0, 1, nr) ** 0.85
+        b = 2 * math.pi * np.arange(nc) / nc
+        far = lambda cb: np.radians(reach[1] + (reach[0] - reach[1]) * np.clip(cb, 0, 1) + (reach[2] - reach[1]) * np.clip(-cb, 0, 1))
+        cb = np.cos(b)
+        amax = far(cb)
+        a = p[:, None] * amax[None]
+        d = np.cos(a)[..., None] * u0 + np.sin(a)[..., None] * (cb[:, None] * down + np.sin(b)[:, None] * v3(0, 0, 1))[None]
+        # how far the clothes reach out in these directions: their outer limit, drawn smooth
+        raw = np.array([r[i].max() if len(i) else np.nan for i in tree.query_ball_point(d.reshape(-1, 3), 0.085)]).reshape(nr, nc)
+        raw = np.where(np.isfinite(raw), raw, np.nanmedian(raw))
+        g = raw
+        for _ in range(3):
+            g = np.maximum(gaussian_filter(g, (1.0, 1.6), mode=("nearest", "wrap")), raw - 0.001)
+        g[0] = g[0].mean()
+        pp = p[:, None]
+        rad = g + gap + rise * np.sqrt(np.maximum(1 - pp ** 2.4, 0)) + 0.006 * np.exp(-(1 - pp) / 0.10)
+        R = C + d * rad[..., None]
+        self.grid(R, color, thick=thick, closed=True, mat=mat, edge=edge or color, out=C, ends=(False, True, True, True), inner=False,
+                  W=self.dressed.near(R.reshape(-1, 3))[2].reshape(nr, nc, -1))
+        if lame:
+            L = self.limb_shape[f"upperarm_{s}"]
+            nt, na = (7, 21) if self.hi else (5, 15)
+            t = np.linspace(lame_t[0], lame_t[1], nt)
+            u = np.linspace(-1, 1, na)
+            Q = np.zeros((nt, na, 3))
+            for i, tt in enumerate(t):
+                f = i / (nt - 1)
+                for j, w in enumerate(u):
+                    aa = math.radians(wrap * w)
+                    ang = aa if sx > 0 else math.pi - aa
+                    rr = max(L.m.radius(ang + e, tt + h) for e in (-0.2, 0.0, 0.2) for h in (0.0, 0.05))
+                    lift = gap - 0.002 + 0.007 * f ** 1.5 + 0.003 * math.exp(-(1 - f) / 0.12)
+                    tj = tt - f * (lame_t[1] - lame_t[0]) * 0.38 * abs(w) ** 3      # rounded corners
+                    Q[i, j] = L.point(tj, ang, lift + rr - L.m.radius(ang, tj))
+            # it slides under the dome and stays under it
+            q = Q - C
+            l = np.linalg.norm(q, axis=2)
+            e = q / l[..., None]
+            az = np.arctan2(e[..., 2], e @ down)
+            f = np.arccos(np.clip(e @ u0, -1, 1)) / far(np.cos(az))
+            v = az / (2 * math.pi) * nc
+            j0 = np.floor(v).astype(int) % nc
+            col = lambda j: np.stack([np.interp(f[i, k], p, rad[:, j[i, k]]) for i in range(nt) for k in range(na)]).reshape(nt, na)
+            w = v - np.floor(v)
+            roof = col(j0) * (1 - w) + col((j0 + 1) % nc) * w - thick - 0.0015 + 0.10 * np.maximum(f - 1.04, 0)
+            Q = C + e * np.minimum(l, roof)[..., None]
+            # under the dome it moves with the dome, below it with the arm
+            stiff = np.zeros((nt, na, len(self.sk.names)))
+            stiff[..., self.sk.idx(f"upperarm_{s}")] = 1.0
+            m = H.smooth(f, 0.95, 1.55)[..., None]
+            W = self.dressed.near(Q.reshape(-1, 3))[2].reshape(nt, na, -1) * (1 - m) + stiff * m
+            self.grid(Q, lame, thick=thick * 0.8, mat=mat, edge=edge or lame, out=np.asarray(L.a) + L.d * (0.3 * L.L), inner=False, W=W)
+        for m, c in self.g.chunks.items():
+            for x in c[n0.get(m, 0):]:
+                x["owner"] = f"upperarm_{s}"  # it goes with the arm (gen_gore)
+        return R
+
+    def worn(self, cloth=False):
+        """The triangles (n, 3, 3) of everything put on the trunk so far, in the figure's space; cloth: the clothes too."""
+        trunk = [self.sk.idx(b) for b in ("hips", "spine", "chest")]
+        t = [np.zeros((0, 3, 3))]
+        for m in self.g.mats.values():
+            if len(m["pos"]):
+                t.append(np.array(m["pos"], float).reshape(-1, 3, 3)[np.isin(np.array(m["jnt"])[::3], trunk)])
+        for c in [c for cs in self.g.chunks.values() for c in cs]:
+            if cloth or c.get("gear"):
+                t.append(c["pos"].astype(float).reshape(-1, 3, 3)[np.isin(c["jnt"][::3], trunk)])
+        return np.concatenate(t) / self.s
+
+    # -- cords -----------------------------------------------------------------------------------------------
+    def drape(self, pts, gap=0.004, n=15):
+        """A line through the points (x, y), as the mannequin's heights are given, laid over the front of everything
+        worn so far, `gap` in front of it: for cords and chains. They span the hollows."""
+        from scipy.interpolate import CubicSpline
+        pts = np.asarray(pts, float)
+        u = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+        c = CubicSpline(u, pts, bc_type="natural")(np.linspace(0, u[-1], n))
+        t = self.worn(cloth=True)
+        t = t[(t[..., 2].max(1) > 0) & (np.abs(t[..., 0]).min(1) < 0.24) & (t[..., 1].min(1) > 1.0) & (t[..., 1].max(1) < 1.58)]
+        A, B, Cc = t[:, 0], t[:, 1], t[:, 2]
+        den = (B[:, 1] - Cc[:, 1]) * (A[:, 0] - Cc[:, 0]) + (Cc[:, 0] - B[:, 0]) * (A[:, 1] - Cc[:, 1])
+        ok = np.abs(den) > 1e-10
+        A, B, Cc, den = A[ok], B[ok], Cc[ok], den[ok]
+        z = np.zeros(n)
+        for i, (x, y) in enumerate(c):
+            best = -9.0
+            for dx, dy in ((0, 0), (0.004, 0), (-0.004, 0), (0, 0.004), (0, -0.004)):
+                px, py = x + dx, float(self.fy(y)) + dy
+                l0 = ((B[:, 1] - Cc[:, 1]) * (px - Cc[:, 0]) + (Cc[:, 0] - B[:, 0]) * (py - Cc[:, 1])) / den
+                l1 = ((Cc[:, 1] - A[:, 1]) * (px - Cc[:, 0]) + (A[:, 0] - Cc[:, 0]) * (py - Cc[:, 1])) / den
+                m = (l0 >= 0) & (l1 >= 0) & (l0 + l1 <= 1)
+                if m.any():
+                    best = max(best, float((l0 * A[:, 2] + l1 * B[:, 2] + (1 - l0 - l1) * Cc[:, 2])[m].max()))
+            z[i] = best if best > -9.0 else (z[i - 1] if i else 0.0)
+        low = z.copy()
+        for _ in range(12):
+            z[1:-1] = np.maximum(0.5 * z[1:-1] + 0.25 * (z[:-2] + z[2:]), low[1:-1])
+        return [v3(x, y, q + gap) for (x, y), q in zip(c, z)]
 
     # -- the neck --------------------------------------------------------------------------------------------
     def _neckline(self, cut):
@@ -378,9 +703,14 @@ class Tailor:
         ph = ph / ph[-1]
         R = np.zeros((rows, cols, 3))
         A = np.zeros((rows, cols))
+        # down to the lower edge of the belt (without one: over the seam at the waist) it is held tight
+        belt = getattr(self, "_belt", None)
+        held = min(0.014 if belt is None else max(y0 - belt[0] + 0.003, 0.01), (y0 - y1) * 0.5)
+        tight = 0.0025 if belt is None else 0.0035
+        ys = np.concatenate([[y0], np.linspace(y0 - held, y1, rows - 1)])
         for i in range(rows):
-            s = i / (rows - 1)
-            y = y0 + (y1 - y0) * s
+            y = float(ys[i])
+            s = max(0.0, (y0 - held - y) / (y0 - held - y1))
             q = m.outline(min(y0, max(y, m.low)))
             ref = m.outline(y0)
             # radius by angle: the body's own outline where there is one, never tighter than above
@@ -388,11 +718,11 @@ class Tailor:
             r = np.interp(ang, q[0], q[1])
             r0 = np.interp(ang, ref[0], ref[1])
             r = np.maximum(r, r0 * (1.0 if s > 0 else 0))
-            if not hasattr(self, "_hang_env") or i == 0:
+            if i == 0:
                 env = r
             env = np.maximum(env, r)
             zc = q[2] * (1 - s) + ref[2] * s if s < 0.3 else q[2]
-            e = env + gap + flare * s ** 0.9
+            e = env + (tight if i or belt is not None else 0.0010) + (gap - tight) * float(H.smooth(s, 0.0, 0.12)) + flare * s ** 0.9
             e = e + (back * np.clip(-np.cos(ang), 0, 1) ** 1.5 + front * np.clip(np.cos(ang), 0, 1) ** 1.5
                      + side * np.abs(np.sin(ang)) ** 1.5) * s
             if even:
@@ -413,9 +743,10 @@ class Tailor:
                 f = f + np.exp(-((u - c) / w) ** 2) * (0.7 + 0.6 * ((k * 37 + seed) % 7) / 7.0)
             amp = depth * H.smooth(s, 0.05, 1.0) * (0.55 + 0.45 * s)
             rr = rr + amp * (f - 0.55) * (np.clip(np.minimum(u, 1 - u) / 0.03, 0.3, 1))
-            if overlap:  # the left edge lies over the right one
+            if overlap > 0:  # the left edge lies over the right one
                 rr = rr + 0.005 * H.smooth(-u, -0.07, -0.0) * (1 - s)
             R[i] = np.stack([rr * np.sin(t), np.full(cols, y) + wave * np.sin(3 * t + seed) * s, zc + rr * np.cos(t)], 1)
+        R[:2] = self.under_belt(R[:2])
         return R, A
 
     def _skirt_shape(self):
@@ -431,25 +762,46 @@ class Tailor:
         t = np.where(A > math.pi, A - 2 * math.pi, A)
         s = np.clip((y0 - R[..., 1]) / (y0 - y1), 0, 1)
         left = 0.5 + 0.5 * np.sin(t) / np.maximum(np.abs(np.sin(t)) ** 0.35, 1e-3)
-        k = follow * H.smooth(s, 0.0, 1.0)
-        W[..., n.idx("hips")] = 1 - k
-        W[..., n.idx("thigh_L")] = k * left
-        W[..., n.idx("thigh_R")] = k * (1 - left)
-        return W
+        low = np.maximum(float(self.fig.J["thigh_L"][1]) - R[..., 1], 0.0)     # the further below the hip, the more: a raised thigh takes it along
+        k = np.minimum(follow + 2.8 * low, 0.96) * H.smooth(s, 0.0, 1.0)
+        # never less than the trousers right under it: else a raised thigh comes through
+        own = self.coat_surface.near(R.reshape(-1, 3))[2].reshape(W.shape)
+        th = [n.idx("thigh_L"), n.idx("thigh_R")]
+        W[..., th] = np.maximum(np.stack([k * left, k * (1 - left)], -1), own[..., th])
+        W[..., th] /= np.maximum(W[..., th].sum(-1, keepdims=True), 1.0)
+        W[..., n.idx("hips")] = 1 - W[..., th].sum(-1)
+        # the middle of a short one lies on the trousers in front and goes with them there; a long one parts over the knee
+        c = np.exp(-(t / 0.42) ** 2) * (1.0 - H.smooth(low, 0.02, 0.10)) * (1.0 - float(H.smooth(y0 - y1, 0.17, 0.22)))
+        c = np.maximum(c, 1.0 - float(H.smooth(y0 - y1, 0.08, 0.12)))[..., None]       # a mere hem all of it
+        return W * (1 - c) + own * c
 
     def tunic(self, color, length=0.17, flare=0.02, hem=None, y0=None, follow=0.62, folds=7, seed=2, depth=0.006,
-              lining=None, opening=0.03, vent=False):
-        """The skirt of a uniform tunic below the belt: one piece, open in front."""
-        y0 = float(self.fy(1.045)) if y0 is None else y0
+              lining=None, opening=0.03, front=0.0, overlap=0.03):
+        """The skirt of a uniform tunic below the belt: one piece, open in front (front: how much further it stands
+        off there at the hem; overlap: below 0 it is open at the waist too)."""
+        y0 = self._waist() if y0 is None else y0
         y1 = y0 - length
         hi = self.hi
-        R, A = self.hang(y0, y1, flare=flare, folds=folds, depth=depth, seed=seed, opening=opening, overlap=0.03,
-                         rows=9 if hi else 6, cols=52 if hi else 32)
-        W = self.thigh_weights(R, A, y0, y1, follow)
+        R, A = self.hang(y0, y1, flare=flare, folds=folds, depth=depth, seed=seed, opening=opening, overlap=overlap, front=front,
+                         rows=10 if hi else 7, cols=52 if hi else 32)
+        W = self._belted(R, self.thigh_weights(R, A, y0, y1, follow), y0)
         k = len(R) - 2
-        self.grid(R, color, inner=lining, W=W, out=(0, y0, 0), ends=(False, True, True, True),
+        # the trousers under it draw in, but not at its hem: there they can be seen
+        cover = 0.016 * H.smooth(R[..., 1] - R[-1:, :, 1], 0.010, 0.045)
+        if getattr(self, "_belt", None) is None:      # and not at the seam of the waist, where no belt hides it
+            cover = cover * H.smooth(y0 - R[..., 1], 0.012, 0.060)
+        self.grid(R, color, inner=lining, W=W, out=(0, y0, 0), ends=(False, True, True, True), thick=self._flush(len(R), 0.004),
+                  cover=cover,
                   colors=(lambda i, j: hem if i >= k else color) if hem else None)
         return R
+
+    def _flush(self, rows, thick):
+        """Thickness of a skirt row by row: under a belt all the same, else it runs out at the top, so that no edge shows
+        where it goes over into the jacket."""
+        t = np.full(rows, thick)
+        if getattr(self, "_belt", None) is None:
+            t[:2] = 0.0004, thick * 0.6
+        return t
 
     def fy(self, y):
         import people
@@ -486,6 +838,7 @@ class Tailor:
         n = self.sk
         fo, sh = n.idx(f"foot_{s}"), n.idx(f"shin_{s}")
         base = 0.022
+        before = {m: len(cs) for m, cs in self.g.chunks.items()}
         toe = lambda z: 0.004 * sx * H.smooth(z, 0.05, 0.18)  # the foot curves in a little
 
         def one(i, m):
@@ -564,9 +917,12 @@ class Tailor:
             if low > 0:  # into the upper
                 q = np.stack([x0 + 0.036 * k * u[:, 0], np.full(nc, y), -0.018 + 0.056 * u[:, 2]], 1)
                 p = p * (1 - low) + q * low
+            if top <= 0.16:  # the collar of a shoe stays inside the trouser leg (people._shape_legs)
+                k = np.maximum(np.hypot((p[:, 0] - x0) / 0.050, (p[:, 2] + 0.020) / 0.064), 1.0)
+                p[:, 0], p[:, 2] = x0 + (p[:, 0] - x0) / k, -0.020 + (p[:, 2] + 0.020) / k
             p[:, 1] = y
             rows.append(p)
-            m = float(H.smooth(y, 0.075, 0.15))
+            m = float(H.smooth(y, 0.075, 0.15) if top > 0.16 else H.smooth(y, 0.064, 0.094))
             wt.append(np.repeat((one(sh, m) + one(fo, 1 - m))[None], nc, 0))
         self.grid(np.array(rows[::-1]), color, thick=0.004, closed=True, W=np.array(wt[::-1]), out=(x0, 0.2, -0.01),
                   inner="black", ends=(True, False, False, False))
@@ -589,7 +945,9 @@ class Tailor:
                 m = float(H.smooth(y, 0.075, 0.15))
                 WW = np.broadcast_to(one(sh, m) + one(fo, 1 - m), RR.shape[:2] + (len(n.names),))
                 self.grid(RR, laces, thick=0.0, W=WW, out=(x0, y, zf - 0.004), inner=False)
-        self.g.chunks["cloth"][-1]["gear"] = True
+        for m, cs in self.g.chunks.items():      # trousers go into a boot and are pressed flat in it, but hang over a shoe
+            for c in cs[before.get(m, 0):]:
+                c["gear"] = top > 0.16
 
     # -- armour on the legs -------------------------------------------------------------------------------------
     def _leg_outline(self, s):
@@ -685,7 +1043,8 @@ class Tailor:
         y = ky + h * p[:, None] * np.cos(th)[None] * np.where(np.cos(th) > 0, 1.0, 0.92)[None]
         a = np.degrees(w * p[:, None] * np.sin(th)[None] / r0)
         base = rad(y, a)
-        r = np.maximum(base, base.max() * 0.90) + gap + rise * np.sqrt(np.maximum(1 - p[:, None] ** 2.6, 0.0))
+        hug = H.smooth(p, 0.40, 1.0)[:, None]      # its rim lies on the leg, also where the leg gets narrower
+        r = np.maximum(base, base.max() * 0.90 * (1 - hug)) + gap * (1 - 0.5 * hug) + rise * np.sqrt(np.maximum(1 - p[:, None] ** 2.6, 0.0))
         c = axis(y)
         q = np.radians(a)
         R = np.stack([c[..., 0] + sx * r * np.sin(q), y, c[..., 1] + r * np.cos(q)], -1)
@@ -725,11 +1084,37 @@ class Tailor:
         d /= np.maximum(np.linalg.norm(d, axis=2, keepdims=True), 1e-9)
         R = R + d * off
         self._mask = R
+        self._under_mask(R)
         G = (R - o) * k + o
         W = np.zeros(R.shape[:2] + (len(self.sk.names),))
         W[..., self.sk.idx("head")] = 1
         self.grid(G[::-1], color, thick=0.006, W=W, out=(0, 1.68, -0.02), edge=strap)
         return R
+
+    def _under_mask(self, R, depth=0.012, slope=0.012):
+        """Presses the head in under the mask with the surface R (rows, columns, 3; as hats are modelled), so that
+        neither nose nor brow nor cheek comes through it: `depth` deep, less towards its edge."""
+        from scipy.interpolate import RegularGridInterpolator
+        c = self.bare_head
+        if c is None:
+            return
+        k, oy = self.head_k * self.s, self.fig.J["head"][1]
+        P = c["pos"].astype(float)
+        x, y, z = P[:, 0] / k, (P[:, 1] / self.s - oy) / self.head_k + oy, P[:, 2] / k
+        a, r = np.arctan2(x, z + 0.01), np.hypot(x, z + 0.01)
+        A, L = np.arctan2(R[..., 0], R[..., 2] + 0.01), np.hypot(R[..., 0], R[..., 2] + 0.01)
+        t = np.linspace(-1.0, 1.0, 81)      # from one edge of the mask to the other
+        half = np.minimum(A[:, -1], -A[:, 0])
+        rows = np.array([np.interp(t * h, A[i], L[i]) for i, h in enumerate(half)])
+        ys = R[..., 1].mean(1)
+        h = np.interp(y, ys, half)
+        inside = np.minimum(np.minimum(y - ys[0], ys[-1] - y), (h - np.abs(a)) * r)
+        on = inside > 0
+        lim = RegularGridInterpolator((ys, t), rows)(np.stack([y[on], a[on] / h[on]], 1))
+        f = np.minimum(1.0, (lim - 0.0055 - (depth - 0.0055) * H.smooth(inside[on], 0.0, slope)) / r[on])
+        P[on, 0] *= f
+        P[on, 2] = ((z[on] + 0.01) * f - 0.01) * k
+        c["pos"] = P.astype(c["pos"].dtype)
 
     def mask_point(self, x, y):
         """(point, frame) on the gas mask at (x, y), as hats are modelled."""
@@ -760,10 +1145,10 @@ class Tailor:
         """The skirt of a coat, one piece from the waist to the hem, on six chains of two bones that swing
         with every step (tools/cloth_anim.py). ragged: how deep its hem is torn; pleat: how far below the waist the
         pleat in the back begins (None: no pleat)."""
-        y0 = float(self.fy(1.045)) if y0 is None else y0
+        y0 = self._waist() if y0 is None else y0
         y1 = y0 - length
         hi = self.hi
-        rows, cols = (17, 72) if hi else (11, 44)
+        rows, cols = (18, 72) if hi else (12, 44)
         R, A = self.hang(y0, y1, flare=flare, folds=folds, depth=depth, seed=seed, opening=opening, overlap=overlap,
                          rows=rows, cols=cols, back=back, side=side, front=front, even=0.25)
         if pleat is not None:  # its two edges fold inwards
@@ -810,10 +1195,14 @@ class Tailor:
         for k, (c, _) in enumerate(self.COAT):
             W[..., n.idx(f"coat_{c}1")] = share[..., k] * a * (1 - b)
             W[..., n.idx(f"coat_{c}2")] = share[..., k] * a * b
+        W = self._belted(R, W, y0)
         kk = rows - 1 - hem_rows
         c = cols // 2 - 1
         slit = [pleat is not None and y0 - R[i + 1, 0, 1] > pleat for i in range(rows - 1)]
-        self.grid(R, color, inner=lining, W=W, out=(0, y0, 0), ends=(False, True, True, True), thick=thick, edge=edge, rim=0.3,
+        # the trousers draw in under it at the hips, most of all in front, where a leg put forward would press through
+        cover = (0.013 + 0.011 * H.smooth(np.cos(np.radians(t)), 0.35, 0.8)) * H.smooth(
+            y0 - R[..., 1], 0.0 if getattr(self, "_belt", None) is not None else 0.012, 0.045) * (1.0 - H.smooth(y0 - R[..., 1], 0.15, 0.27))
+        self.grid(R, color, inner=lining, W=W, out=(0, y0, 0), ends=(False, True, True, True), thick=self._flush(rows, thick), edge=edge, rim=0.3, cover=cover,
                   colors=lambda i, j: (lining or color) if j == c and slit[i] else hem if hem and i >= kk else color, mat=mat)
         self._swings("coat", R, W)
         return R
@@ -824,9 +1213,9 @@ class Tailor:
         belt) that spans the hollows of the body, and a skirt round the front of the legs on four chains: two
         ride on the thighs, two hang beside them."""
         hi = self.hi
-        y0 = float(self.fy(1.045)) if y0 is None else y0
+        y0 = self._waist() if y0 is None else y0
         yt = float(self.fy(top))
-        nb, ns, cols = (13, 14, 25) if hi else (8, 9, 15)
+        nb, ns, cols = (13, 15, 25) if hi else (8, 10, 15)
         u = np.linspace(-1, 1, cols)
         # the bib, pulled taut
         B = []
@@ -857,7 +1246,7 @@ class Tailor:
         for i in range(nb):
             k = float(H.smooth((i + 1) / nb, 0.55, 1.05))
             B[i, :, [0, 2]] = (B[i, :, [0, 2]].T * (1 - k) + S[0][:, [0, 2]] * k).T
-        R = np.concatenate([B, S])
+        R = np.concatenate([self.under_belt(B, up=0.5), S])
         jy = [y0 - 0.07, y0 - 0.07 - (length - 0.07) * 0.5, y0 - length]
         hung = (("sr", -0.84), ("fr", -0.30), ("fl", 0.30), ("sl", 0.84))    # across the apron, + the wearer's left
         for c, g in hung:
@@ -874,7 +1263,9 @@ class Tailor:
             W[..., n.idx(f"apron_{c}1")] += a * (1 - b) * q
             W[..., n.idx(f"apron_{c}2")] += a * b * q
         last = (len(R) - 2, cols - 2)
-        self.grid(R, color, thick=thick, W=W, out=(0, y0, -0.05), edge=edge, mat=mat, rim=0.3,
+        # as under a coat, but further down: the front of a raised thigh comes up right behind the top of it
+        cover = 0.026 * H.smooth(y0 - y, 0.0, 0.03) * (1.0 - H.smooth(y0 - y, 0.29, 0.40))
+        self.grid(R, color, thick=thick, W=W, out=(0, y0, -0.05), edge=edge, mat=mat, rim=0.3, cover=cover,
                   colors=(lambda i, j: edge if i in (0, last[0]) or j in (0, last[1]) else color) if edge else None)
         self._swings("apron", R, W)
         return R

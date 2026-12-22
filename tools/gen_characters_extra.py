@@ -11,7 +11,7 @@ import numpy as np
 
 import animals
 import gen_characters as C
-from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, blade_sec, breathe_overlay, buckle, collar, flat_cap, kerchief, lapels, make_skeleton,
+from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, blade_sec, braid, breathe_overlay, buckle, collar, flat_cap, kerchief, lapels, make_skeleton,
                             merge, periodic, place, pouch, run_overlay, shoulder_boards, soldier_stance, sweep_arm, torso_strap, weapon_origin)
 from glb import Anim, Skeleton, evaluate_pose, normalize, rot_x, v3
 
@@ -483,6 +483,7 @@ def build_riot_police(weapon=None):
     b.human(muscle=0.60, weight=0.40, arm=1.05, leg=1.04, width=1.03, depth=1.05, loose=1.25, folds=("uniform", "uniform"))
     b.torso(V, V, U)
     b.limbs(U, U, "black", U, U, "black", tread_r=1.03, boot_top=0.34, boot="laced", cuff=A)
+    b.belt(0.99, 1.045, 0.014, "black")
     b.tunic(U, length=0.17)
     # quilted vest: raised seams across the front and the back
     for y, j in ((1.085, "spine"), (1.150, "spine")):
@@ -496,7 +497,6 @@ def build_riot_police(weapon=None):
                    mat="metal")
     b.collar(V, h=0.052, gap=0.018, thick=0.012)  # padded throat guard
     # belt, buckle, pouches and the gas-grenade satchel on the left hip
-    b.band(0.99, 1.045, 0.014, "black", "spine")
     buckle(b, 1.017, "steel_dark", "spine", 0.018, w=0.05, h=0.042)
     pouch(b, -0.13, 0.99, "black", "spine", 0.018, w=0.07, h=0.06, d=0.04)
     q = b.ts.point(math.radians(-8), 0.94, 0.045)
@@ -505,19 +505,14 @@ def build_riot_police(weapon=None):
     b.rbox(q + v3(0, 0.040, 0) + F @ v3(0, 0, 0.028), (0.194, 0.080, 0.026), "olive_dark", "hips", bevel=0.008, rot=F)
     gas_canister(b, q + v3(0, 0.092, 0) + F @ v3(0.03, 0, 0), (0, 1, 0), "hips", r=0.022, h=0.07)
     # bandolier from the right shoulder to the left hip, carrying three canisters
-    torso_strap(b, -0.108, 1.46, 0.145, 1.07, 0.040, "olive_dark", inflate=0.036, n=3)
+    torso_strap(b, -0.108, 1.46, 0.145, 1.07, 0.040, "olive_dark", inflate=0.005, over=True)
     for t in (0.22, 0.45, 0.68):
         x, y = -0.108 + 0.253 * t, 1.46 - 0.39 * t
         p, R = b.on(x, y, 1, 0.052 if y > 1.21 else 0.044)
         gas_canister(b, p + R[:, 2] * 0.006, R @ normalize(v3(-0.25, 1, 0)), "chest" if y > 1.22 else "spine")
     # armour: layered shoulder plates, elbow cops, forearm guards, knee cups and long shin guards
     for s, sx in (("L", 1), ("R", -1)):
-        ua = b.P(f"upperarm_{s}") / b.s
-        ax = normalize(v3(sx * 0.60, 1, 0))
-        for k, col, dy in ((1.0, A, 0.0), (0.90, "gunmetal", -0.060)):  # big shoulder plate over a lower lame
-            b.revolve(ua + v3(sx * 0.010, -0.010 + dy, 0), ax,
-                      [(0.092 * k, -0.080), (0.102 * k, -0.074), (0.107 * k, -0.042), (0.102 * k, 0.004), (0.080 * k, 0.044), (0.042 * k, 0.064), (0.0, 0.069)], col,
-                      f"upperarm_{s}", "metal", segs=18)
+        b.shoulder_cup(s, A, lame="gunmetal")  # big shoulder plate over a lower lame
         c, d, x, z, rx, rz = b.limb_sec(s, "forearm", 0.04)
         b.ball(c - z * (rz * 0.55), (rx * 0.92, 0.056, rz * 0.80), A, f"forearm_{s}", "metal", rings=5, segs=12)
         b.limb_band(s, "forearm", 0.26, 0.86, A, gap=0.008, lip=0.007, mat="metal")
@@ -597,6 +592,7 @@ def build_duelist():
     b.torso(COAT, COAT, COAT, neckline=0.082)
     b.limbs(COAT, COAT, "white", "black", "black", "black", boot_top=0.47, cuff=FACING, blouse=False)
     # long coat to below the knees, flaring wide, with a black hem
+    b.belt(0.995, 1.070, 0.014, "red")  # red silk sash round the waist
     b.coat(COAT, length=0.62, flare=0.105, folds=11, depth=0.040, lining="red_dark", hem=FACING, opening=0.12, back=0.05, seed=21)
     b.collar(FACING, h=0.050, gap=0.008, piping="steel")
     lapels(b, FACING, low=1.245, w=0.95, inflate=0.004, thick=0.008, edge="steel", top=1.478)
@@ -605,18 +601,17 @@ def build_duelist():
             b.button(sx * 0.055, y, "steel", j, 0.0085, inflate=0.003)
     C.collar_tabs(b, "red", pip="steel", stripe="black", y=1.532)
     shoulder_boards(b, "steel", pip="red", mat="metal", w=0.95)
-    # red silk sash round the waist, knotted on the left hip, tails hanging over the coat
-    b.band(0.995, 1.070, 0.014, "red", "spine")
+    # the sash is knotted on the left hip, its tails hang over the coat
     p, R = b.on(0.115, 1.03, 1, 0.022)
     b.ball(p, (0.028, 0.027, 0.018), "red", "spine", rings=5, segs=12)
     for dx, l in ((-0.012, 0.2), (0.02, 0.16)):
         q, Rq = b.on(0.115 + dx, 1.01, 1, 0.026)
         b.strap([q, q + v3(dx * 0.3, -l * 0.5, 0.014), q + v3(dx * 0.6, -l, 0.022)], 0.04, 0.005, "red", "coat_fl1", outs=[Rq[:, 2]], widths=[0.028, 0.040, 0.044])
-    # silver aiguillette from the right shoulder to the lapel
-    for pts in (((-0.132, 1.462), (-0.138, 1.39), (-0.112, 1.34), (-0.072, 1.37)), ((-0.136, 1.455), (-0.142, 1.35), (-0.118, 1.29), (-0.072, 1.35))):
-        cord = [b.on(x, y, 1, 0.012)[0] for x, y in pts]
-        b.tube_path(cord, [0.0042] * len(cord), "steel", "chest", "metal", sides=6)
-    q = b.on(-0.07, 1.35, 1, 0.014)[0]
+    # silver aiguillette: two braided cords from under the right shoulder board to a button on the lapel
+    braid(b, [((-0.118, 1.486), (-0.136, 1.430), (-0.112, 1.372), (-0.060, 1.352)), ((-0.128, 1.482), (-0.156, 1.400), (-0.126, 1.318), (-0.060, 1.346))],
+          "steel", 0.0050)
+    q = b.drape([(-0.060, 1.349), (-0.058, 1.347)], gap=0.004, n=2)[0]
+    b.ball(q, (0.0095, 0.0095, 0.006), "steel", "chest", "metal", rings=4, segs=10)
     b.capsule(q, q + v3(0.004, -0.06, 0.004), 0.005, 0.006, "steel", "chest", "metal", sides=6, rings=1)
     p, R = b.on(0.09, 1.38, 1, 0.012)  # breast badge
     b.ball(p, (0.017, 0.017, 0.006), "steel", "chest", "metal", rings=3, segs=12)
@@ -675,19 +670,14 @@ def build_worker(variant=0, armed=False):
         gauntlets(b, "leather", r=0.052)
         b.collar(SUIT, h=0.026, gap=0.008, fall=0.036, front=0.26, point=0.058, spread=0.7)
         # button placket, chest pocket, belt, knee patches of the overall
-        b.applique([(-0.016, 1.065), (0.016, 1.065), (0.016, 1.435), (-0.016, 1.435)], SUIT, "chest", inflate=0.0, thick=0.004)
+        b.front_strip(SUIT, -0.016, 0.016, 1.045, 1.435, lift=0.0034)
         for y, j in ((1.10, "spine"), (1.17, "spine"), (1.24, "spine"), (1.31, "chest"), (1.38, "chest")):
             b.button(0.0, y, "steel", j, 0.0072, inflate=0.003)
         b.pocket(0.085, 1.355, 0.070, 0.074, SUIT, SUIT, "chest", inflate=0.0, button="steel")
-        b.band(1.0, 1.042, 0.010, "black", "spine")
+        b.belt(1.0, 1.042, 0.010, "black")
         buckle(b, 1.021, "steel", "spine", 0.013, w=0.044, h=0.036)
-        for s in ("L", "R"):  # knee patches
-            pts, outs = [], []
-            for part, t in (("thigh", 0.86), ("thigh", 0.97), ("shin", 0.06), ("shin", 0.16)):
-                c, d, x, z, rx, rz = b.limb_sec(s, part, t)
-                pts.append(c + z * (rz + 0.002))
-                outs.append(z)
-            b.strap(pts, 0.085, 0.003, "denim_worn", f"shin_{s}", outs=outs[1:])
+        for s in ("L", "R"):
+            b.knee_patch(s, "denim_worn")
         # a red rag in the back pocket
         p, R = b.on(0.08, 0.96, -1, 0.010)
         b.strap([p, p + v3(0.004, -0.07, -0.012), p + v3(0.014, -0.14, -0.01)], 0.05, 0.005, "red_dark", "hips", outs=[R[:, 2]], widths=[0.036, 0.05, 0.044])
@@ -702,11 +692,11 @@ def build_worker(variant=0, armed=False):
         b.limbs("grey", "skin", "leather", "charcoal", "charcoal", "black", boot_top=0.3, worn=True, boot="laced", rolled="grey")
         gauntlets(b, "leather", r=0.058, length=0.1)
         boot_cuffs(b, "brown_dark", 0.3)
+        b.belt(1.018, 1.050, 0.017, "brown_dark")  # apron ties round the back
         b.apron("brown", top=1.42, bib=0.130, waist=0.175, length=0.50, wrap=78, flare=0.055, folds=5, depth=0.009, thick=0.007, edge="brown_dark")
         for sx in (1, -1):
-            torso_strap(b, sx * 0.104, 1.46, -sx * 0.110, 1.10, 0.030, "brown_dark", inflate=0.005, thick=0.006, front=1.40)
+            torso_strap(b, sx * 0.104, 1.46, -sx * 0.070, 1.04, 0.030, "brown_dark", inflate=0.0055 + 0.001 * sx, thick=0.006, front=1.40)
             b.button(sx * 0.112, 1.405, "steel", "chest", 0.0075, inflate=0.014)
-        b.band(1.018, 1.050, 0.017, "brown_dark", "spine")  # apron ties round the back
         for x, y, w, h_, t, j in ((0.06, 1.3, 0.05, 0.034, 0.5, "chest"), (-0.07, 1.17, 0.044, 0.044, -0.3, "spine")):
             b.patch(x, y, w, h_, "brown_dark", j, inflate=0.0165, thick=0.002, tilt=t)  # scorch marks
         # head: dark hair and a heavy moustache, cotton scarf, welding goggles pushed up on the forehead

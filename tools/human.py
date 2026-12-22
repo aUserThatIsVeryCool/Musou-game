@@ -890,8 +890,11 @@ class Garment:
         if panel == "trunk":
             g, zc = self.trunk
             x, z = B[:, 0], B[:, 2] - np.interp(B[:, 1], g, zc)
-            r = np.hypot(x, z)
-            return np.arctan2(x, z) / (2 * math.pi), -(B[:, 1] - 0.75 * np.maximum(r - 0.05, 0.0))
+            r = np.hypot(x, z) - 0.05
+            # on the shoulders and under the seat the surface lies nearly flat: there the way out from the axis counts
+            # too, above in one direction, below in the other
+            up = np.clip(B[:, 1] / 0.34, 0.0, 1.0)
+            return np.arctan2(x, z) / (2 * math.pi), -B[:, 1] + 0.75 * (up * np.maximum(r, 0.0) - (1.0 - up) * r)
         A, t, e0, e1, g, c, _ = self.ax[panel]
         p = B - A
         al = p @ t

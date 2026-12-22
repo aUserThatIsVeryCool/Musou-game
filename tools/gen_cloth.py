@@ -305,6 +305,37 @@ def smooth_field(A, f, n):
     return f
 
 
+def comb(P0, X, T, least=0.4, rounds=80):
+    """Where cloth was crushed onto itself (between the legs, in the armpits) its surface lies the wrong way
+    round, which shades as jagged marks: there the folds are eased until all of it faces outwards again."""
+    A = H.adjacency(T, len(P0))
+    n0, d = H.tri_normals(P0, T), X - P0
+    for _ in range(rounds):
+        bad = np.einsum("ij,ij->i", H.tri_normals(P0 + d, T), n0) < least
+        if not bad.any():
+            break
+        w = np.clip(3.0 * smooth_field(A, bad.astype(float), 4), 0.0, 1.0)[:, None]
+        d = (1.0 - w) * d + w * (A @ d)
+    return P0 + d
+
+
+def reach(g, panel, B, arm, leg, T, rows=6):
+    """The vertices a panel is baked from: its own triangles and some rows round them, as long as they do not run
+    back over the panel."""
+    share = np.stack([g.weight(p, arm, leg)[T].mean(1) for p in g.NAMES], 1)
+    mine = share.argmax(1) == g.NAMES.index(panel)
+    th, v = g.coords(panel, B)
+    a, b = th[T], v[T]
+    a = a - np.round(a - a[:, :1])
+    turn = (a[:, 1] - a[:, 0]) * (b[:, 2] - b[:, 0]) - (a[:, 2] - a[:, 0]) * (b[:, 1] - b[:, 0])
+    right = turn * np.sign(np.median(turn[mine])) > 0
+    on = np.zeros(len(B), bool)
+    on[T[mine & right]] = True
+    for _ in range(rows):
+        on[T[on[T].any(1) & right]] = True
+    return np.nonzero(on)[0]
+
+
 def bake(name, r):
     """The two layers of a garment kind: (folds: change of the normal in the rest pose, cavity),
     (dirt, wear, seams, -)."""
@@ -315,6 +346,7 @@ def bake(name, r):
     P0, X, Q, B, arm, leg, t = [r[k] for k in ("P0", "X", "Q", "B", "arm", "leg", "t")]
     T = H.quads_to_tris(Q)
     n = len(P0)
+    X = comb(P0, X, T)
     n0, n1 = H.tri_normals(P0, T), H.tri_normals(X, T)
     A = H.adjacency(T, n)
     h = np.einsum("ij,ij->i", X - P0, n0)
@@ -327,8 +359,7 @@ def bake(name, r):
     wear = np.zeros((Hh, W, 4), np.float32)
     seed = CUTS[name]["seed"]
     for panel in g.NAMES:
-        w = g.weight(panel, arm, leg)
-        m = np.nonzero(w > 0.10)[0]
+        m = reach(g, panel, B, arm, leg, T)
         th, v = g.coords(panel, B[m])
         lo, hi = g.range[panel]
         ok = (v > lo - 0.03) & (v < hi + 0.03)
