@@ -1,7 +1,7 @@
 class_name DialogueBox
 extends PanelContainer
-## Spoken lines as subtitles low on the screen: a small portrait, the speaker's name and typewriter text on a
-## soft ink band. Three styles: in person; "radio" (the portrait breaks up into static and scanlines, a crackling
+## Spoken lines as subtitles low on the screen: a small portrait that blinks and speaks the line, the speaker's
+## name and typewriter text on a soft ink band. Three styles: in person; "radio" (the portrait breaks up into static and scanlines, a crackling
 ## RADIO tag); "broadcast" (the regime's loudspeakers: a red-tinted portrait and a MINISTRY BROADCAST tag).
 ## Lines arrive through Game.talk(); they queue up and are shown one after another.
 
@@ -23,7 +23,8 @@ const SPEAKERS := {
 	"citizen": {"name": "Citizen of Kaldor", "portrait": "citizen", "side": "people"},
 }
 const WIDTH := 1040.0
-const PORTRAIT := 76.0
+const PORTRAIT := 92.0
+const FACES := 4            # pictures in a portrait's strip (tools/portraits.gd): at rest, eyes shut, talking, mouth open
 
 var _queue: Array = []
 var _cur: Dictionary = {}
@@ -38,6 +39,10 @@ var _side := "rebel"
 var _mode := ""
 var _tex_cache: Dictionary = {}
 var _jitter := 0.0
+var _moves := false         # the portrait has a strip of faces
+var _blink := 2.0           # seconds until its eyes shut (below zero while they are shut)
+var _syllable := 0.0        # seconds until its lips move on
+var _mouth := 0             # which picture of the strip its lips are at
 
 
 func _ready() -> void:
@@ -171,6 +176,13 @@ func _next() -> void:
 	_text.visible_ratio = 0.0
 	_portrait.texture = _portrait_tex(info.portrait)
 	var sm := _portrait.material as ShaderMaterial
+	_moves = ResourceLoader.exists("res://assets/portraits/%s_face.png" % info.portrait)
+	_mouth = 0
+	_syllable = 0.15
+	sm.set_shader_parameter("faces", FACES if _moves else 0)
+	sm.set_shader_parameter("face", 0)
+	if _moves:
+		sm.set_shader_parameter("strip", _portrait_tex(info.portrait + "_face"))
 	match _mode:
 		"radio":
 			_tag.visible = true
@@ -213,6 +225,8 @@ func _process(delta: float) -> void:
 	var total: float = _cur.type_time + _cur.hold
 	var elapsed: float = total - _t
 	_text.visible_ratio = clampf(elapsed / maxf(_cur.type_time, 0.01), 0.0, 1.0)
+	if _moves:
+		_move_face(real, elapsed / maxf(_cur.speak, 0.1))
 	if _mode != "":
 		_jitter += real
 		(_portrait.material as ShaderMaterial).set_shader_parameter("t", _jitter)
@@ -222,6 +236,26 @@ func _process(delta: float) -> void:
 		if _cur.mode == "radio" and (_queue.is_empty() or _queue[0].mode != "radio"):
 			Sfx.play("radio_off", null, -8.0, 1.0, 0.05, 0.0)
 		_next()
+
+
+## The portrait blinks now and then, and its lips move while the line is said (said: 0..1), resting at commas and
+## full stops.
+func _move_face(dt: float, said: float) -> void:
+	_blink -= dt
+	if _blink < -0.13:
+		_blink = randf_range(1.6, 4.5)
+	_syllable -= dt
+	if _syllable <= 0.0:
+		_syllable = randf_range(0.08, 0.15)
+		var at := int(String(_cur.text).length() * said)
+		var pause := false
+		for c in String(_cur.text).substr(maxi(at - 2, 0), 3):
+			pause = pause or c in ".,;:!?-"
+		var now := _mouth
+		while now == _mouth and said < 1.0 and not pause:   # another picture than before
+			now = [0, 2, 2, 3][randi() % 4]
+		_mouth = 0 if said >= 1.0 or pause else now
+	(_portrait.material as ShaderMaterial).set_shader_parameter("face", 1 if _blink < 0.0 else _mouth)
 
 
 ## Skips the rest of the typewriter / the current line (used by cut-scenes when skipped).
@@ -236,6 +270,10 @@ static func _portrait_shader() -> Shader:
 // 2: the Ministry's broadcast - the same in red.
 uniform int mode = 0;
 uniform float t = 0.0;
+// the moving portrait: a strip of faces, and which of them to show
+uniform sampler2D strip : filter_linear, repeat_disable;
+uniform int faces = 0;
+uniform int face = 0;
 varying vec4 vcol;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -251,7 +289,12 @@ void fragment() {
 		float tear = step(0.9, hash(vec2(row, floor(t * 9.0))));
 		uv.x += (hash(vec2(floor(uv.y * 70.0), floor(t * 22.0))) - 0.5) * 0.025 + tear * 0.05;
 	}
-	vec4 c = texture(TEXTURE, uv);
+	vec4 c;
+	if (faces > 0) {
+		c = texture(strip, vec2((float(face) + clamp(uv.x, 0.005, 0.995)) / float(faces), uv.y));
+	} else {
+		c = texture(TEXTURE, uv);
+	}
 	if (mode > 0) {
 		float l = smoothstep(0.08, 0.8, dot(c.rgb, vec3(0.3, 0.59, 0.11)));
 		vec3 lite = mode == 2 ? vec3(0.95, 0.32, 0.22) : vec3(0.95, 0.91, 0.82);
