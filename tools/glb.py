@@ -12,6 +12,8 @@ import struct
 from collections import defaultdict
 
 import numpy as np
+
+import cloth_anim
 from PIL import Image
 
 # ---------------------------------------------------------------------------
@@ -88,6 +90,8 @@ PALETTE = {
     "horse_muzzle": (40, 34, 32), "horse_hoof": (36, 33, 31),
     # training yard and machine-gun nest props (tools/gen_props.py)
     "straw": (196, 164, 92), "straw_dark": (150, 120, 66), "brass_shell": (190, 150, 70),
+    # masks, hoods and trousers of the troops
+    "rubber_mask": (78, 84, 76), "hood_dark": (58, 60, 56), "trousers": (47, 49, 55), "trousers_grey": (72, 74, 76),
 }
 
 # Fighter outfits: every garment colour an alternate outfit recolours has palette cells of its own, so
@@ -301,6 +305,36 @@ class Geo:
     def __init__(self):
         self.mats = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "jnt": []})
         self.xf_stack = [(np.eye(3), np.zeros(3))]
+        self.chunks = defaultdict(list)   # material -> meshes added whole (add_mesh)
+        self.textures = {}                # material -> PNG bytes, or a function that makes them
+
+    def add_mesh(self, mat, pos, nrm, uv, weights, cls=None, shapes=None, cuv=None, off=None):
+        """Adds triangles in bulk: arrays with three rows per triangle, already in place. weights: (N,
+        bones) the share every bone of the skeleton has in a vertex (smooth skinning; the four largest
+        count). cls: material class per vertex that overrides the palette's (-1: none). shapes:
+        {name: (moved positions, moved normals)} for the blend shapes of a face. cuv: place in the fold
+        textures (kind of cloth + u, v; human.Garment); off: how far the folds move each corner, applied
+        once all the gear is on (people.settle)."""
+        w = np.asarray(weights, np.float64)
+        top = np.argsort(-w, axis=1, kind="stable")[:, :4]
+        if top.shape[1] < 4:
+            top = np.pad(top, ((0, 0), (0, 4 - top.shape[1])))
+            tw = np.pad(np.take_along_axis(w, top[:, :w.shape[1]], 1), ((0, 0), (0, 4 - w.shape[1])))
+        else:
+            tw = np.take_along_axis(w, top, 1)
+        tw = np.where(tw < 0.004, 0.0, tw)
+        tw = tw / np.maximum(tw.sum(1, keepdims=True), 1e-9)
+        top = np.where(tw > 0, top, 0)
+        n = len(pos)
+        # one bone per triangle, as everywhere else (dismemberment and the class rules go by it)
+        s = w.reshape(-1, 3, w.shape[1]).sum(1).argmax(1)
+        self.chunks[mat].append({
+            "pos": np.asarray(pos, np.float32), "nrm": np.asarray(nrm, np.float32),
+            "uv": np.broadcast_to(np.asarray(uv, np.float32), (n, 2)).copy(), "jnt": np.repeat(s, 3).astype(np.int32),
+            "joints": top.astype(np.uint8), "weights": tw.astype(np.float32),
+            "cls": np.full(n, -1, np.int32) if cls is None else np.broadcast_to(np.asarray(cls, np.int32), (n,)).copy(),
+            "shapes": shapes or {}, "cuv": None if cuv is None else np.asarray(cuv, np.float32),
+            "off": None if off is None else np.asarray(off, np.float64)})
 
     # -- transform stack --------------------------------------------------
     def push(self, rot=None, offset=(0, 0, 0)):
@@ -790,12 +824,56 @@ class Geo:
 
     # -- export arrays --------------------------------------------------------
     def arrays(self):
+        """{material: (positions, normals, uvs, bone)}, three rows per triangle: the single triangles
+        first, then the meshes added whole."""
         out = {}
-        for mat, m in self.mats.items():
-            if not m["pos"]:
-                continue
-            out[mat] = (np.array(m["pos"], np.float32), np.array(m["nrm"], np.float32),
-                        np.array(m["uv"], np.float32), np.array(m["jnt"], np.int32))
+        for mat in list(self.mats) + [m for m in self.chunks if m not in self.mats]:
+            m = self.mats[mat] if mat in self.mats else {"pos": []}
+            parts = []
+            if m["pos"]:
+                parts.append((np.array(m["pos"], np.float32), np.array(m["nrm"], np.float32),
+                              np.array(m["uv"], np.float32), np.array(m["jnt"], np.int32)))
+            parts += [(c["pos"], c["nrm"], c["uv"], c["jnt"]) for c in self.chunks.get(mat, ())]
+            if parts:
+                out[mat] = tuple(np.concatenate(x) for x in zip(*parts)) if len(parts) > 1 else parts[0]
+        return out
+
+    def _chunk_rows(self, mat):
+        """(first row, chunk) of the meshes added whole, in the order of arrays()."""
+        o = len(self.mats[mat]["pos"]) if mat in self.mats else 0
+        for c in self.chunks.get(mat, ()):
+            yield o, c
+            o += len(c["pos"])
+
+    def smooth_weights(self, mat, joints, weights):
+        """Puts the weights of the meshes added whole over those worked out for the single triangles."""
+        for o, c in self._chunk_rows(mat):
+            joints[o:o + len(c["pos"])] = c["joints"]
+            weights[o:o + len(c["pos"])] = c["weights"]
+        return joints, weights
+
+    def classes(self, mat, n):
+        """Material class given with a mesh per vertex, -1 where the palette decides."""
+        out = np.full(n, -1, np.int32)
+        for o, c in self._chunk_rows(mat):
+            out[o:o + len(c["pos"])] = c["cls"]
+        return out
+
+    def cloth_uv(self, mat, n):
+        """Place in the fold textures per vertex, (0, 0) where there are none."""
+        out = np.zeros((n, 2), np.float32)
+        for o, c in self._chunk_rows(mat):
+            if c["cuv"] is not None:
+                out[o:o + len(c["pos"])] = c["cuv"]
+        return out
+
+    def blend_shapes(self, mat, n):
+        """{name: (position offsets, normal offsets)} over all rows of a material."""
+        out = {}
+        for o, c in self._chunk_rows(mat):
+            for name, (dp, dn) in c["shapes"].items():
+                a, b = out.setdefault(name, (np.zeros((n, 3), np.float32), np.zeros((n, 3), np.float32)))
+                a[o:o + len(dp)], b[o:o + len(dn)] = dp, dn
         return out
 
 
@@ -894,19 +972,39 @@ class GLTF:
         return idx
 
     # -- meshes -----------------------------------------------------------------
-    def mesh(self, name, geo, textures=None, skinned=False, skin_fn=None, extra=None):
+    def sparse_vec3(self, arr):
+        """A float VEC3 accessor that only stores the rows that are not zero (blend shape offsets)."""
+        arr = np.ascontiguousarray(arr, np.float32)
+        nz = np.nonzero(np.abs(arr).max(1) > 1e-7)[0]
+        if len(nz) == 0:
+            nz = np.array([0])
+        acc = {"componentType": FLOAT, "count": len(arr), "type": "VEC3",
+               "min": [float(x) for x in arr.min(0)], "max": [float(x) for x in arr.max(0)],
+               "sparse": {"count": len(nz),
+                          "indices": {"bufferView": self._view(nz.astype(np.uint32).tobytes()), "componentType": UINT},
+                          "values": {"bufferView": self._view(arr[nz].tobytes())}}}
+        self.j["accessors"].append(acc)
+        return len(self.j["accessors"]) - 1
+
+    def mesh(self, name, geo, textures=None, skinned=False, skin_fn=None, extra=None, only=None, shapes=None,
+             opaque=()):
         """textures: dict material_name -> png bytes for textured materials.
-        skin_fn(pos, jnt) -> (joints[N,4], weights[N,4]) replaces rigid one-bone skinning.
+        skin_fn(mat, pos, jnt) -> (joints[N,4], weights[N,4]) replaces rigid one-bone skinning.
         extra: dict material_name -> {attribute: (N, k) float array} of more vertex attributes, in the
-        order of geo.arrays() (COLOR_0 is stored as normalised bytes, anything else as floats)."""
+        order of geo.arrays() (COLOR_0 is stored as normalised bytes, anything else as floats).
+        only: write just these materials. shapes: {material: {name: (position, normal offsets)}} blend
+        shapes, the same names for every material. opaque: textured materials without cut-outs."""
         textures = textures or {}
         extra = extra or {}
         prims = []
+        names = sorted({n for m in (shapes or {}).values() for n in m})
         for mat, (pos, nrm, uv, jnt) in geo.arrays().items():
+            if only is not None and mat not in only:
+                continue
             more = extra.get(mat, {})
             if skinned:
                 if skin_fn is not None:
-                    joints, weights = skin_fn(pos, jnt)
+                    joints, weights = skin_fn(mat, pos, jnt)
                 else:
                     joints = np.zeros((len(pos), 4), np.uint8)
                     joints[:, 0] = jnt
@@ -918,6 +1016,8 @@ class GLTF:
             if skinned:
                 cols += [joints.astype(np.float64), np.round(weights * 1e4)]
             cols += [np.round(np.asarray(more[k], np.float64) * 1e4) for k in sorted(more)]
+            sh = (shapes or {}).get(mat, {})
+            cols += [np.round(sh[k][0] * 1e5) for k in sorted(sh)]
             key = np.ascontiguousarray(np.concatenate(cols, axis=1).astype(np.int64))
             _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
             inv = np.asarray(inv).reshape(-1)
@@ -945,13 +1045,22 @@ class GLTF:
                 attrs["WEIGHTS_0"] = self.accessor(np.ascontiguousarray(weights[first], np.float32), FLOAT, "VEC4",
                                                    ARRAY_BUFFER)
             if mat in textures:
-                mi = self.material(mat, png=textures[mat], double=True, alpha=True)
+                solid = mat in opaque
+                mi = self.material(mat, png=textures[mat], double=not solid, alpha=not solid)
             else:
                 mi = self.material(mat)
             prims.append({"attributes": attrs,
                           "indices": self.accessor(idx, UINT, "SCALAR", ELEMENT_ARRAY_BUFFER),
                           "material": mi})
+            if names:
+                zero = np.zeros((len(first), 3), np.float32)
+                prims[-1]["targets"] = [{"POSITION": self.sparse_vec3(sh[n][0][first] if n in sh else zero),
+                                         "NORMAL": self.sparse_vec3(sh[n][1][first] if n in sh else zero)}
+                                        for n in names]
         self.j["meshes"].append({"name": name, "primitives": prims})
+        if names:
+            self.j["meshes"][-1]["extras"] = {"targetNames": names}
+            self.j["meshes"][-1]["weights"] = [0.0] * len(names)
         return len(self.j["meshes"]) - 1
 
     def node(self, name, parent=None, translation=None, rotation=None, scale=None, mesh=None, skin=None):
@@ -1225,6 +1334,139 @@ SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim")
 # "scale:<bone>" tracks (value (s, -, -)) key a uniform scale on that bone, e.g. to show an item in a hand.
 
 
+HAND_BEND = math.radians(42.0)    # how far a hand leans over towards what it holds
+HAND_TWIST = math.radians(125.0)  # and how far the forearm turns with it
+
+
+def _rot(axis, ang):
+    x, y, z = normalize(v3(axis))
+    c, s = math.cos(ang), math.sin(ang)
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + s * K + (1 - c) * K @ K
+
+
+def _hand_on(f, shaft, base):
+    """Rotation of a hand that grips a shaft (its own Z axis lies along it, its fingers point down -Y) at
+    the end of a forearm pointing along f; base: the hand's rotation if it just followed the forearm.
+    The hand stays in line with the forearm as far as the shaft allows. Returns (rotation, twist)."""
+    a = normalize(shaft)
+    sn = float(np.dot(f, a))
+    d = f - a * sn
+    if np.linalg.norm(d) < 0.05:  # the shaft runs along the arm
+        d = -base[:, 1] - a * float(np.dot(-base[:, 1], a))
+    d = normalize(d)
+    # d leans away from f by asin(sn): only so far
+    lean = math.asin(max(-1.0, min(1.0, sn)))
+    if abs(lean) > HAND_BEND:
+        q = normalize(np.cross(f, a))
+        d = _rot(q, math.copysign(abs(lean) - HAND_BEND, lean)) @ d
+        z = normalize(a - d * float(np.dot(a, d)))
+    else:
+        z = a
+    y = -d
+    R = np.column_stack([np.cross(y, z), y, z])
+    # the turn about the forearm between the two
+    e = align(d, f) @ R
+    rel = base.T @ e
+    tw = math.atan2(rel[0, 2] - rel[2, 0], rel[0, 0] + rel[2, 2])
+    return R, tw
+
+
+def _set_hand(skel, local, G, side, R, tw):
+    """Turns the hand of `side` to the global rotation R; half of the turn about the forearm goes into the
+    forearm, as in life, so no wrist is wrung out."""
+    fa, hd = f"forearm_{side}", f"hand_{side}"
+    rest = normalize(skel.gpos[hd] - skel.gpos[fa])
+    if abs(tw) > HAND_TWIST:  # past what an arm can do the grip slips
+        f = G[fa] @ rest
+        R = _rot(f, -math.copysign(abs(tw) - HAND_TWIST, tw) * (-1.0 if rest[1] < 0 else 1.0)) @ R
+        tw = math.copysign(HAND_TWIST, tw)
+    half = _rot(rest, -0.5 * tw if rest[1] < 0 else 0.5 * tw)
+    local[fa] = local[fa] @ half
+    G[fa] = G[fa] @ half
+    local[hd] = G[fa].T @ R
+    G[hd] = R
+
+
+def _hold(skel, local, G, side, Gw, bone="weapon"):
+    """The hand that carries a weapon turns with it."""
+    fa, hd = f"forearm_{side}", f"hand_{side}"
+    rest = normalize(skel.gpos[hd] - skel.gpos[fa])
+    R, tw = _hand_on(G[fa] @ rest, Gw[:, 2], G[fa])
+    _set_hand(skel, local, G, side, R, tw)
+    local[bone] = R.T @ Gw
+
+
+def _bring(skel, local, G, P, move):
+    """Moves the right hand (and the weapon in it) by `move`, the elbow staying where it points."""
+    ua, fa, hd = "upperarm_R", "forearm_R", "hand_R"
+    S, E, W = P[ua], P[fa], P[hd]
+    l1, l2 = float(np.linalg.norm(E - S)), float(np.linalg.norm(W - E))
+    Gw = G["weapon"].copy()
+    d_vec = W + move - S
+    d = min(max(float(np.linalg.norm(d_vec)), abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3)
+    n = normalize(d_vec)
+    a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+    h = math.sqrt(max(0.0, l1 * l1 - a * a))
+    out = E - S
+    out = out - n * float(np.dot(out, n))
+    out = normalize(out) if np.linalg.norm(out) > 1e-4 else normalize(np.cross(n, v3(0, 0, 1)))
+    E2, W2 = S + n * a + out * h, S + n * d
+    Gua = align(E - S, E2 - S) @ G[ua]
+    Gfa = align(W - E, W2 - E2) @ G[fa]
+    local[ua] = G[skel.parent[ua]].T @ Gua
+    local[fa] = Gua.T @ Gfa
+    Gh = Gfa @ local[hd]
+    local["weapon"] = Gh.T @ Gw
+
+
+def _reach(skel, local, G, S, target, shaft, w, pole, hips_aim, probe=False):
+    """The left hand takes hold of a shaft at `target`: the arm is solved for the wrist, the hand closes
+    round the shaft. probe: only say how the wrist would have to move to be in reach (None: it is)."""
+    ua, fa, hd = "upperarm_L", "forearm_L", "hand_L"
+    l1 = float(np.linalg.norm(skel.gpos[fa] - skel.gpos[ua]))
+    l2 = float(np.linalg.norm(skel.gpos[hd] - skel.gpos[fa]))
+    g = getattr(skel, "grip", 0.09)
+    rest_ua = normalize(skel.gpos[fa] - skel.gpos[ua])
+    rest_fa = normalize(skel.gpos[hd] - skel.gpos[fa])
+    pole_dir = v3(0.7, -1.0, -0.4) if pole is None or not np.any(pole) else v3(pole)
+    pole_dir = hips_aim @ pole_dir
+    Gp = G[skel.parent[ua]]
+    f = normalize(target - S)
+    Gfa = align(rest_fa, f)
+    for _ in range(5):
+        base = Gfa
+        best = None
+        for sg in (1.0, -1.0):
+            R, tw = _hand_on(f, shaft * sg, base)
+            if best is None or abs(tw) < abs(best[1]) - 0.35:
+                best = (R, tw)
+        R, tw = best
+        W = target + R[:, 1] * g
+        d_vec = W - S
+        d = min(max(float(np.linalg.norm(d_vec)), abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3)
+        n = normalize(d_vec)
+        a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+        h = math.sqrt(max(0.0, l1 * l1 - a * a))
+        perp = normalize(pole_dir - n * np.dot(pole_dir, n))
+        E = S + n * a + perp * h
+        T = S + n * d
+        Gua = align(rest_ua, E - S)
+        Gfa = Gua @ align(rest_fa, Gua.T @ (T - E))
+        f = normalize(T - E)
+    if probe:
+        far = float(np.linalg.norm(W - S)) - (l1 + l2) * 0.975
+        return normalize(S - W) * far if far > 1e-3 else None
+    want = {ua: Gp.T @ Gua, fa: Gua.T @ Gfa}
+    L2 = dict(local)
+    L2.update(want)
+    G2 = dict(G)
+    G2[ua], G2[fa] = Gua, Gfa
+    _set_hand(skel, L2, G2, "L", R, tw)
+    for bone in (ua, fa, hd):
+        local[bone] = quat_to_mat(slerp(mat_to_quat(local[bone]), mat_to_quat(L2[bone]), w))
+
+
 def evaluate_pose(skel, tracks, overlays, t, times=None):
     """Returns (local rotation matrices per bone, root offset).
 
@@ -1272,11 +1514,31 @@ def evaluate_pose(skel, tracks, overlays, t, times=None):
         want = hips_aim @ euler_deg(x, y, z)
         local["weapon_L"] = G[skel.parent["weapon_L"]].T @ want
         G, P = globals_()
+    real = getattr(skel, "real_hands", False)  # fingers that close round a grip: they follow what they hold
+    if real and "weapon" in skel.parent:
+        _hold(skel, local, G, "R", G["weapon"])
+        G, P = globals_()
+    if real and "weapon_L" in skel.parent and "weaponL@aim" in eul:
+        _hold(skel, local, G, "L", G["weapon_L"], "weapon_L")
+        G, P = globals_()
     if "ikL" in eul and eul["ikL"][0] > 0.01 and "hand_L" in skel.parent:
         w, dist, out = eul["ikL"]
         w = min(1.0, w)
         target = P["weapon"] + G["weapon"] @ v3(0, 0, dist)
         S = P["upperarm_L"]
+        if real:
+            pole = eul.get("ikL@pole", None)
+            for _ in range(3):  # out of reach: the right hand brings the weapon closer
+                short = _reach(skel, local, G, S, target, G["weapon"][:, 2], w, pole, hips_aim, probe=True)
+                if short is None:
+                    break
+                _bring(skel, local, G, P, short * w)
+                G, P = globals_()
+                _hold(skel, local, G, "R", G["weapon"])
+                G, P = globals_()
+                target = P["weapon"] + G["weapon"] @ v3(0, 0, dist)
+            _reach(skel, local, G, S, target, G["weapon"][:, 2], w, pole, hips_aim)
+            return local, root_off
         l1 = np.linalg.norm(skel.gpos["forearm_L"] - skel.gpos["upperarm_L"])
         l2 = np.linalg.norm(skel.gpos["hand_L"] - skel.gpos["forearm_L"]) + 0.04
         d_vec = target - S
@@ -1425,7 +1687,8 @@ def _globals(skel, local):
 def apply_springs(skel, frames, an):
     """Follow-through: spring bones chase their authored world orientation with a damped spring,
     so they drag behind fast moves and settle after them. frames: list of (local, root_off)."""
-    bones = [b for b in skel.names if b in SPRINGS and skel.parent[b]]
+    loose = cloth_anim.bones(skel) if getattr(skel, "real_hands", False) else ()  # those are simulated
+    bones = [b for b in skel.names if b in SPRINGS and skel.parent[b] and b not in loose]
     if not bones or not an.springs or len(frames) < 3:
         return frames
     n = len(frames)
@@ -1663,12 +1926,35 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
                          "inverseBindMatrices": ibm_acc,
                          "skeleton": joint_nodes[skel.names[0]]})
     extra = None
+    if hasattr(geo, "host"):
+        import people
+        people.settle(geo, skel)
     if shade:
         import gen_character_shading
         extra = gen_character_shading.attributes(skel, geo)
-    mesh = g.mesh("body", geo, textures=textures, skinned=True,
-                  skin_fn=(lambda pos, jnt: soft_skin(skel, pos, jnt)) if soft else None, extra=extra)
+    tex = dict(textures or {})
+    tex.update({m: (t() if callable(t) else t) for m, t in geo.textures.items()})
+
+    def skin_fn(mat, pos, jnt):
+        if soft:
+            j, w = soft_skin(skel, pos, jnt)
+        else:
+            j, w = np.zeros((len(pos), 4), np.uint8), np.zeros((len(pos), 4), np.float32)
+            j[:, 0], w[:, 0] = jnt, 1.0
+        if hasattr(geo, "host"):
+            import people
+            j, w = people.follow_host(geo, skel, mat, pos, jnt, j, w)
+        return geo.smooth_weights(mat, j, w)
+    mats = [m for m in geo.arrays()]
+    face = [m for m in mats if m.startswith("face")]  # a mesh of its own: it carries the expressions
+    mesh = g.mesh("body", geo, textures=tex, skinned=True, skin_fn=skin_fn, extra=extra,
+                  only=[m for m in mats if m not in face], opaque=tuple(geo.textures))
     g.node("body", root, mesh=mesh, skin=0)
+    if face:
+        n = {m: len(geo.arrays()[m][0]) for m in face}
+        mesh = g.mesh("face", geo, textures=tex, skinned=True, skin_fn=skin_fn, extra=extra, only=face,
+                      shapes={m: geo.blend_shapes(m, n[m]) for m in face}, opaque=tuple(geo.textures))
+        g.node("face", root, mesh=mesh, skin=0)
 
     meta = {}
     hips = skel.names[0]
@@ -1702,6 +1988,8 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
         frames, ground_speed = ground_frames(skel, frames, an, feet)
         if ground_speed and an.loop:
             an.meta["ground_speed"] = round(ground_speed, 3)
+        if getattr(skel, "real_hands", False):
+            frames = cloth_anim.apply(skel, frames, an, ground_speed)
         for local, off in frames:
             for b in skel.names:
                 q = mat_to_quat(local[b])

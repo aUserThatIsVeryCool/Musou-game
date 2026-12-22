@@ -35,7 +35,7 @@ import gen_detail_textures as D
 
 # the order is the shader's (CharShading.SHADER: CLS arrays) - append only
 CLASSES = ["skin", "hair", "cloth", "knit", "denim", "canvas", "leather", "boot", "rubber", "steel", "brass",
-           "gunmetal", "glass", "glow", "wood", "paint", "eye", "matte"]
+           "gunmetal", "glass", "glow", "wood", "paint", "eye", "matte", "mouth"]
 C = {n: i for i, n in enumerate(CLASSES)}
 # detail layers (char_detail.png), in this order
 LAYERS = ["weave", "knit", "denim", "canvas", "leather", "brushed", "wood", "matte", "hair"]
@@ -54,7 +54,7 @@ EXPLICIT = {
     "boot_scuff": ("leather", "leather"), "mud": ("matte", "matte"), "rope": ("canvas", "canvas"),
     "filter": ("rubber", "paint"), "tire": ("rubber", "rubber"), "window": ("glass", "glass"),
     "iron": ("gunmetal", "gunmetal"), "rust": ("matte", "matte"), "yellow": ("cloth", "paint"),
-    "steel_dark": ("gunmetal", "gunmetal"),
+    "steel_dark": ("gunmetal", "gunmetal"), "hood_dark": ("canvas", "canvas"),
     "lash": ("hair", "hair"), "nostril": ("skin", "skin"), "steel_edge": ("steel", "steel"),
     # wounds: wet meat glistens, fat takes the light like skin, bone is a dull ivory
     "gore_flesh": ("eye", "eye"), "gore_meat": ("eye", "eye"), "gore_dark": ("eye", "eye"),
@@ -209,12 +209,18 @@ def attributes(skel, geo):
         cell = cell.astype(np.int64)
         pal = [names[c] if 0 <= c < len(names) else None for c in cell]
         ov = _override(skel.names, skel.parent, pal, m, j[0::3])
-        a = (np.repeat(np.where(ov >= 0, ov + 1, 0), 3) + 32 * rim[o:o + k]) / 255.0
-        col = np.stack([occ[o:o + k]] * 3 + [a], 1).astype(np.float32)
+        given = geo.classes(m, k)[0::3]  # a mesh that names its material itself (faces)
+        ov = np.where(given >= 0, given, ov)
+        mouth = np.repeat(ov == C["mouth"], 3)  # dark in there even when it opens (it is baked closed)
+        a = (np.repeat(np.where(ov >= 0, ov + 1, 0), 3) + 32 * np.where(mouth, 7, rim[o:o + k])) / 255.0
+        col = np.stack([np.where(mouth, 0.42, occ[o:o + k])] * 3 + [a], 1).astype(np.float32)
         rest = p.astype(np.float32)
         out[m] = {"COLOR_0": col,
                   "TEXCOORD_1": rest[:, :2].copy(),
                   "TEXCOORD_2": np.stack([rest[:, 2], _pack_normal(n.astype(np.float64))], 1).astype(np.float32)}
+        cuv = geo.cloth_uv(m, k)  # clothes: their place in the fold textures
+        if cuv.any():
+            out[m]["TEXCOORD_3"] = cuv
         o += k
     return out
 

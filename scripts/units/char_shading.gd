@@ -9,7 +9,9 @@ extends RefCounted
 ##   surfaces, G on metal ones), or the class the vertex colour's alpha overrides it with;
 ## - baked ambient occlusion and cavity in the vertex colour (creases, armpits, under brims and collars);
 ## - the rest-pose position and normal (UV2, CUSTOM0), on which the detail normal is projected so it
-##   stays put on the skinned body.
+##   stays put on the skinned body;
+## - on clothes the place in the fold textures (CUSTOM0.zw, assets/textures/cloth_folds.png): folds from a
+##   cloth simulation, seams, dirt and wear (tools/gen_cloth.py).
 ## Per class: roughness, metallic, specular, a tileable detail (cloth weave, knit, denim, canvas,
 ## leather grain, brushed steel, wood, hair strands; none on skin), how it darkens in the rain. Skin
 ## takes the light softly round the terminator with a warm scatter, hair gets a broad second sheen.
@@ -19,7 +21,7 @@ extends RefCounted
 ## a mask baked with the model.
 ## Glowing parts (gas-mask lenses) keep the emission of their source material.
 ##
-## Quality (Settings.quality): Low has the occlusion and the class values only (built-in lighting);
+## Quality (Settings.quality): Low has the occlusion, the folds and the class values only (built-in lighting);
 ## Medium and High add the lighting model and the detail (fading out by 14 m / 24 m).
 ## The crowd (Crowd) draws far-off soldiers with the same classes, occlusion and lighting (crowd_code()).
 ## material_overlay (the hit flash, the red danger glow) is untouched.
@@ -42,7 +44,7 @@ const CHAR_VERTEX := """
 
 ## The class tables, the class lookup and the lighting model, shared with the crowd shader.
 ## Classes (tools/gen_character_shading.py CLASSES): skin, hair, cloth, knit, denim, canvas, leather,
-## boot, rubber, steel, brass, gunmetal, glass, glow, wood, paint, eye, matte.
+## boot, rubber, steel, brass, gunmetal, glass, glow, wood, paint, eye, matte, mouth.
 const COMMON := """
 global uniform vec4 char_rim;   // rgb: faint rim light from the sky (linear), a: wetness (rain)
 global uniform vec4 char_fill;  // rgb: the characters' own soft light (linear), a: how much of it black cloth returns
@@ -57,26 +59,26 @@ uniform sampler2D emission_tex : source_color, filter_nearest, hint_default_blac
 uniform bool emission_add = true;
 
 // x roughness, y metallic, z specular, w detail layer (-1: none)
-const vec4 CLS_A[18] = vec4[18](
+const vec4 CLS_A[19] = vec4[19](
 	vec4(0.5, 0.0, 0.5, -1.0), vec4(0.45, 0.0, 0.35, 8.0), vec4(0.88, 0.0, 0.32, 0.0), vec4(0.95, 0.0, 0.28, 1.0),
 	vec4(0.82, 0.0, 0.32, 2.0), vec4(0.86, 0.0, 0.32, 3.0), vec4(0.52, 0.0, 0.45, 4.0), vec4(0.27, 0.0, 0.55, 4.0),
 	vec4(0.62, 0.0, 0.4, 7.0), vec4(0.3, 0.92, 0.5, 5.0), vec4(0.28, 0.95, 0.5, 5.0), vec4(0.44, 0.8, 0.5, 5.0),
 	vec4(0.06, 0.0, 0.9, -1.0), vec4(0.6, 0.0, 0.3, -1.0), vec4(0.5, 0.0, 0.42, 6.0), vec4(0.42, 0.1, 0.5, 7.0),
-	vec4(0.18, 0.0, 0.6, -1.0), vec4(0.95, 0.0, 0.3, 7.0));
+	vec4(0.18, 0.0, 0.6, -1.0), vec4(0.95, 0.0, 0.3, 7.0), vec4(0.55, 0.0, 0.2, -1.0));
 // x detail tile (m), y normal strength, z colour / roughness variation, w porosity (darkens when wet)
-const vec4 CLS_B[18] = vec4[18](
+const vec4 CLS_B[19] = vec4[19](
 	vec4(0.1, 0.0, 0.0, 0.3), vec4(0.05, 0.7, 0.8, 0.5), vec4(0.06, 0.8, 1.0, 1.0), vec4(0.07, 1.0, 1.0, 1.0),
 	vec4(0.05, 0.8, 1.0, 1.0), vec4(0.05, 0.8, 1.0, 1.0), vec4(0.08, 0.45, 0.6, 0.4), vec4(0.16, 0.35, 0.6, 0.1),
 	vec4(0.06, 0.3, 0.5, 0.0), vec4(0.12, 0.3, 1.0, 0.0), vec4(0.1, 0.25, 0.8, 0.0), vec4(0.1, 0.2, 0.8, 0.0),
 	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.1, 0.0, 0.0, 0.0), vec4(0.2, 0.5, 1.0, 0.5), vec4(0.06, 0.15, 0.6, 0.0),
-	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.4, 1.0, 0.8));
+	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.4, 1.0, 0.8), vec4(0.1, 0.0, 0.0, 0.0));
 // x skin wrap, y hair sheen, z rim (0..1)
-const vec3 CLS_C[18] = vec3[18](
+const vec3 CLS_C[19] = vec3[19](
 	vec3(0.7, 0.0, 0.35), vec3(0.0, 1.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
 	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.6),
 	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.8),
 	vec3(0.0, 0.0, 0.5), vec3(0.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
-	vec3(0.0, 0.0, 0.3), vec3(0.0, 0.0, 1.0));
+	vec3(0.0, 0.0, 0.12), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.0));
 
 // From the vertex colour's alpha (CHAR_VERTEX): the class override, constant over a triangle
 // (class + 1, 0 = the palette cell's), and where the rim may show (1 on broad surfaces, 0 on seams).
@@ -86,16 +88,36 @@ varying float v_mask;
 // The class of this fragment: the palette cell's, or the override.
 int char_class(vec2 uv) {
 	if (v_ov > 0) {
-		return clamp(v_ov - 1, 0, 17);
+		return clamp(v_ov - 1, 0, 18);
 	}
 	ivec2 cell = ivec2(uv * vec2(textureSize(palette, 0))) / 8;
 	vec2 cv = texelFetch(classes, cell, 0).rg;
-	return clamp(int((metal > 0.5 ? cv.y : cv.x) * 255.0 + 0.5), 0, 17);
+	return clamp(int((metal > 0.5 ? cv.y : cv.x) * 255.0 + 0.5), 0, 18);
 }
 
 // Baked occlusion: darkens the colour a little and the ambient and direct light (AO / AO_LIGHT_AFFECT).
 vec3 char_occlude(vec3 alb, float occ) {
 	return alb * mix(1.0, occ, 0.45);
+}
+
+// A change of the normal given in the rest pose, carried onto the skinned surface by the shortest rotation
+// from the rest normal to the current one (twist about the normal does not matter here).
+vec3 char_bend(mat3 mv, vec3 rn, vec3 nrm, vec3 pert) {
+	vec3 ra = normalize(mv * rn);
+	vec3 d = mv * pert;
+	vec3 q = cross(ra, nrm);
+	d += cross(q, d) + cross(q, cross(q, d)) / max(1.0 + dot(ra, nrm), 0.05);
+	return normalize(nrm + d);
+}
+
+// The rest normal packed in CUSTOM0.y (gen_character_shading.py).
+vec3 char_rest_normal(float packed) {
+	float a = floor(packed / 2048.0);
+	vec2 o = vec2(a, packed - a * 2048.0) * (2.0 / 2047.0) - 1.0;
+	vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
+	float t = max(-n.z, 0.0);
+	n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
+	return normalize(n);
 }
 
 // The rain: porous materials darken, everything gets glossier.
@@ -144,6 +166,35 @@ vec3 char_own_light(vec3 nrm, vec3 alb, float occ) {
 vec3 char_emission(vec2 uv, vec3 base) {
 	vec3 e = texture(emission_tex, uv).rgb;
 	return (emission_add ? emission_color.rgb + e : emission_color.rgb * e) * emission_energy;
+}
+"""
+
+## The clothes (tools/gen_cloth.py): two layers per kind of cloth - the change of the rest-pose normal and
+## how deep it lies in a fold; dirt, wear and seams.
+const FOLDS := """
+uniform sampler2DArray folds : filter_linear_mipmap_anisotropic, repeat_disable;
+varying vec2 v_fold;   // kind of cloth + u, v; 0 off the clothes
+
+// x: how dirty, y: how worn a kind of cloth is (uniform, work clothes, heavy cloth and leather)
+const vec2 FOLD_K[3] = vec2[3](vec2(0.5, 0.55), vec2(0.8, 0.8), vec2(0.65, 0.7));
+const vec3 DIRT = vec3(0.052, 0.042, 0.032);   // linear: dried mud and soot
+
+// Darkens the hollows, rubs the ridges pale, puts dirt and seams on; returns the change of the normal.
+vec3 char_cloth(inout vec3 alb, inout float rough, inout float occ) {
+	int kind = clamp(int(v_fold.x), 0, 2);
+	vec2 uv = vec2(v_fold.x - float(kind), v_fold.y);
+	vec4 f = texture(folds, vec3(uv, float(kind * 2)));
+	vec4 w = texture(folds, vec3(uv, float(kind * 2 + 1)));
+	float dirt = w.r * FOLD_K[kind].x;
+	float worn = w.g * FOLD_K[kind].y;
+	float lum = dot(alb, vec3(0.3, 0.59, 0.11));
+	alb *= mix(0.80, 1.0, f.a);
+	alb = mix(alb, mix(vec3(lum), alb, 0.78) * 1.32 + 0.005, worn);
+	alb = mix(alb, mix(DIRT, alb, 0.4), dirt * 0.7);
+	alb *= 1.0 - 0.5 * w.b;
+	rough = mix(rough, 0.95, dirt * 0.7);
+	occ *= mix(0.66, 1.0, f.a);
+	return (f.rgb * 255.0 - 128.0) / 127.0;
 }
 """
 
@@ -287,18 +338,15 @@ uniform float detail_range = 24.0;
 %s
 %s
 %s
+%s
 varying vec3 rest_p;
 varying vec3 rest_n;
 
 void vertex() {
 %s
 	rest_p = vec3(UV2, CUSTOM0.x);
-	float a = floor(CUSTOM0.y / 2048.0);
-	vec2 o = vec2(a, CUSTOM0.y - a * 2048.0) * (2.0 / 2047.0) - 1.0;
-	vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
-	float t = max(-n.z, 0.0);
-	n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
-	rest_n = normalize(n);
+	v_fold = CUSTOM0.zw;
+	rest_n = char_rest_normal(CUSTOM0.y);
 }
 
 void fragment() {
@@ -312,10 +360,15 @@ void fragment() {
 	float rough = ca.x;
 	vec3 nrm = NORMAL;
 	v_gn = normalize(NORMAL);
+	float occ = COLOR.r;
 	float dist = length(VERTEX);
+	vec3 rn = normalize(rest_n) * (FRONT_FACING ? 1.0 : -1.0);
+	vec3 pert = vec3(0.0);   // change of the normal in the rest pose
+	if (v_fold.x > 0.001) {
+		pert = char_cloth(alb, rough, occ);
+	}
 	if (ca.w >= 0.0 && dist < detail_range) {
 		float fade = 1.0 - smoothstep(detail_range * 0.6, detail_range, dist);
-		vec3 rn = normalize(rest_n) * (FRONT_FACING ? 1.0 : -1.0);
 		vec3 w = pow(abs(rn), vec3(4.0));
 		w /= w.x + w.y + w.z;
 		vec3 p = rest_p / cb.x;
@@ -326,23 +379,15 @@ void fragment() {
 		vec2 dx = tx.rg * 2.0 - 1.0;
 		vec2 dy = ty.rg * 2.0 - 1.0;
 		vec2 dz = tz.rg * 2.0 - 1.0;
-		// perturbation in the rest pose, carried onto the skinned surface by the shortest rotation
-		// from the rest normal to the current one (twist about the normal does not matter here)
-		vec3 pert = (w.x * vec3(0.0, dx.y, dx.x) + w.y * vec3(dy.x, 0.0, dy.y) + w.z * vec3(dz.x, dz.y, 0.0))
+		pert += (w.x * vec3(0.0, dx.y, dx.x) + w.y * vec3(dy.x, 0.0, dy.y) + w.z * vec3(dz.x, dz.y, 0.0))
 				* cb.y * fade;
-		mat3 mv = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX);
-		vec3 ra = normalize(mv * rn);
-		vec3 d = mv * pert;
-		vec3 q = cross(ra, nrm);
-		d += cross(q, d) + cross(q, cross(q, d)) / max(1.0 + dot(ra, nrm), 0.05);
-		nrm = normalize(nrm + d);
 		alb *= 1.0 + (tex.b - 0.5) * cb.z * fade;
 		rough += (tex.a - 0.5) * cb.z * fade;
 	}
+	nrm = char_bend(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX), rn, nrm, pert);
 	char_wet(cb.w, alb, rough);
 	float met = ca.y;
 	char_bleed(rest_p, rest_n, alb, rough, met);
-	float occ = COLOR.r;
 	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
 	METALLIC = met;
@@ -360,7 +405,7 @@ void fragment() {
 %s
 """
 
-## Low quality: occlusion and the class values only, Godot's own lighting.
+## Low quality: occlusion, folds and the class values only, Godot's own lighting.
 const SHADER_LOW := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
@@ -368,11 +413,15 @@ instance uniform float near_fade = 1.0;
 global uniform float cam_near_fade;
 %s
 %s
+%s
 varying vec3 rest_p;
+varying vec3 rest_n;
 
 void vertex() {
 %s
 	rest_p = vec3(UV2, CUSTOM0.x);
+	rest_n = char_rest_normal(CUSTOM0.y);
+	v_fold = CUSTOM0.zw;
 }
 
 void fragment() {
@@ -382,22 +431,29 @@ void fragment() {
 	vec4 ca = CLS_A[c];
 	vec3 alb = base.rgb;
 	float rough = ca.x;
+	float occ = COLOR.r;
+	if (v_fold.x > 0.001) {
+		vec3 pert = char_cloth(alb, rough, occ);
+		NORMAL = char_bend(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX), normalize(rest_n) * (FRONT_FACING ? 1.0 : -1.0),
+				NORMAL, pert);
+	}
 	char_wet(CLS_B[c].w, alb, rough);
 	float met = ca.y;
 	char_bleed(rest_p, vec3(0.0, 0.0, 1.0), alb, rough, met);
-	ALBEDO = char_occlude(alb, COLOR.r);
+	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = rough;
 	METALLIC = met;
 	SPECULAR = ca.z;
-	AO = COLOR.r;
+	AO = occ;
 	AO_LIGHT_AFFECT = 0.75;
-	EMISSION = char_emission(UV, base.rgb) + char_own_light(NORMAL, alb, COLOR.r);
+	EMISSION = char_emission(UV, base.rgb) + char_own_light(NORMAL, alb, occ);
 }
 """
 
 static var _shaders := {}
 static var _mats: Array[ShaderMaterial] = []
 static var _detail: Texture2DArray
+static var _folds: TextureLayered
 static var _classes: Texture2D
 static var _ready := false
 static var _globals_done := false
@@ -444,6 +500,7 @@ static func mark_hero(node: Node) -> void:
 				var hm := sm.duplicate() as ShaderMaterial
 				hm.set_meta("char_src", src)
 				hm.set_meta("char_cull", sm.get_meta("char_cull", false))
+				hm.set_meta("char_face", sm.get_meta("char_face", false))
 				hm.set_meta("char_hero", true)
 				hm.shader = _shader_of(hm)
 				src.set_meta("char_mat_hero", hm)
@@ -469,10 +526,12 @@ static func material(src: StandardMaterial3D) -> ShaderMaterial:
 	sm.resource_name = src.resource_name
 	sm.set_meta("char_src", src)
 	sm.set_meta("char_cull", src.cull_mode == BaseMaterial3D.CULL_DISABLED)
+	sm.set_meta("char_face", src.resource_name.begins_with("face"))
 	sm.shader = _shader_of(sm)
 	sm.set_shader_parameter("detail_range", DETAIL_RANGE[clampi(Settings.quality, 0, 2)])
 	set_source_params(sm, src)
 	sm.set_shader_parameter("detail", _detail)
+	sm.set_shader_parameter("folds", _folds)
 	src.set_meta("char_mat", sm)
 	_mats.append(sm)
 	return sm
@@ -572,18 +631,23 @@ void fragment() {
 
 
 static func _shader_of(sm: ShaderMaterial) -> Shader:
-	return _shader("low" if Settings.quality < 1 else "full", sm.get_meta("char_cull", false), sm.get_meta("char_hero", false))
+	return _shader("low" if Settings.quality < 1 else "full", sm.get_meta("char_cull", false),
+			sm.get_meta("char_hero", false), sm.get_meta("char_face", false))
 
 
-static func _shader(kind: String, both_sides: bool, hero := false) -> Shader:
-	var key := "%s_%s_%s" % [kind, both_sides, hero]
+static func _shader(kind: String, both_sides: bool, hero := false, face := false) -> Shader:
+	var key := "%s_%s_%s_%s" % [kind, both_sides, hero, face]
 	if _shaders.has(key):
 		return _shaders[key]
-	var code := SHADER % [COMMON, BLOOD, LIGHT, CHAR_VERTEX, ""] if kind == "full" \
-			else SHADER_LOW % [COMMON, BLOOD, CHAR_VERTEX]
+	var code := SHADER % [COMMON, FOLDS, BLOOD, LIGHT, CHAR_VERTEX, ""] if kind == "full" \
+			else SHADER_LOW % [COMMON, FOLDS, BLOOD, CHAR_VERTEX]
 	code = code.replace("//NEAR_FADE//", CameraRig.near_fade_code(" && near_fade > 0.5"))   # people right in front of the lens fade
 	if both_sides:
 		code = code.replace("cull_back", "cull_disabled")
+	if face:   # a painted texture (tools/faces.py) in place of the palette, its alpha the roughness
+		code = code.replace("palette : source_color, filter_nearest, repeat_disable",
+				"palette : source_color, filter_linear_mipmap_anisotropic, repeat_enable")
+		code = code.replace("float rough = ca.x;", "float rough = base.a;")
 	if hero:
 		code = code.replace("instance uniform float near_fade", "stencil_mode write, compare_always, %d;\ninstance uniform float near_fade" % CameraRig.HERO_STENCIL)
 	var sh := Shader.new()
@@ -598,6 +662,7 @@ static func _setup() -> void:
 	_ready = true
 	_globals()
 	_classes = load("res://assets/textures/char_classes.png") as Texture2D
+	_folds = load("res://assets/textures/cloth_folds.png") as TextureLayered
 	var src := load("res://assets/textures/char_detail.png") as Texture2D
 	if src:
 		var img := src.get_image()

@@ -11,10 +11,10 @@ import math
 
 import numpy as np
 
-from gen_characters import (FOREARM, HAIR_SHADES, JOINTS, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband,
+from gen_characters import (HAIR_SHADES, JOINTS, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband,
                             blade_sec, breathe_overlay, edged, outfit,
                             buckle, collar, last_pose, make_skeleton, merge, moustache, neckerchief, place, pouch,
-                            prof_r, run_overlay, shirt_collar, shoulder_boards, stand_collar, sweep_arm, torso_strap,
+                            run_overlay, shirt_collar, shoulder_boards, stand_collar, sweep_arm, torso_strap,
                             stubble, tunic_skirt, wrap)
 from glb import SPECIAL_TRACKS, Anim, evaluate_pose, normalize, rot_x, rot_y, rot_z, v3
 
@@ -78,18 +78,14 @@ class posed:
         self.b.g.pop()
 
 
-def gauntlet(b: Body, s, color, rim, ar, t0=0.45, flare=1.25):
+def gauntlet(b: Body, s, color, rim, ar=1.0, t0=0.45, flare=1.25):
     """Flared work gauntlet cuff over the forearm."""
-    fa, hd = b.P(f"forearm_{s}") / b.s, b.P(f"hand_{s}") / b.s
-    ax = hd - fa
-    L = float(np.linalg.norm(ax))
-    r0 = prof_r(FOREARM, t0) * ar
-    r1 = prof_r(FOREARM, 1.0) * ar
-    b.revolve(fa + ax * t0, ax, [(r0 * flare + 0.002, -0.012), (r0 * flare + 0.01, -0.006),
-                                 (r0 * flare + 0.012, 0.0), (r0 * 1.12 + 0.008, L * 0.12),
-                                 (r0 * 1.04 + 0.006, L * 0.25), (r1 * 1.1 + 0.006, L * (1 - t0) + 0.01),
-                                 (r1 * 1.0, L * (1 - t0) + 0.02)], color, f"forearm_{s}",
-              segs=b.res("arm") + 2, colors=[rim, rim, color, color, color, color])
+    segs = b.res("arm") + 6
+    top = 0.045 * (flare - 1.0) + 0.006
+    rows = [(t0 - 0.045, top - 0.008), (t0 - 0.02, top + 0.002), (t0, top + 0.004), (t0 + 0.1, 0.0075 + top * 0.35),
+            (t0 + 0.24, 0.0065), (1.02, 0.005), (1.08, -0.001)]
+    rings = [b.limb_ring(s, "forearm", t, segs, g) for t, g in rows]
+    b.loft(rings, color, f"forearm_{s}", colors=[rim, rim, color, color, color, color], subdiv=0)
 
 
 # ---------------------------------------------------------------------------
