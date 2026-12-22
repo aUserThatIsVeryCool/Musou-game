@@ -503,7 +503,10 @@ func _run() -> void:
 		b.take_hit({"damage": b.max_hp, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
 		await finish(b)
 	if cine:
-		await wait(6.0)
+		var left := 14.0
+		while battle.cine.playing != "ending" and left > 0.0:   # it begins some seconds after his fall
+			await wait(0.25)
+			left -= 0.25
 		await wait_cine("ending", 900.0, [2.5, 5.0, 8.0, 10.5, 13.0, 17.0])
 		await wait(3.0)
 		await shot("end_screen")
@@ -844,6 +847,7 @@ func _run_cine_only() -> void:
 	await wait_cine("apc", 300.0, [0.5, 2.0])
 	if is_instance_valid(battle.apc):
 		kill(battle.apc)
+		await finish(battle.apc)
 	await wait(1.0)
 	# the gate opens; Vorn's entrance
 	for ob in battle.outposts:
@@ -857,7 +861,9 @@ func _run_cine_only() -> void:
 	await shot("boss_fight")
 	# the ending
 	if is_instance_valid(battle.boss):
-		battle.boss.take_hit({"damage": 999999.0, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
+		var vorn: Unit = battle.boss
+		vorn.take_hit({"damage": 999999.0, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
+		await finish(vorn)
 	await wait(1.0)
 	await shot("vorn_falls")
 	var t0 := Time.get_ticks_msec()
