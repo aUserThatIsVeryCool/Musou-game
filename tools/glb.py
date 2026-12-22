@@ -868,6 +868,14 @@ class Geo:
                 out[o:o + len(c["pos"])] = c["cuv"]
         return out
 
+    def edge_light(self, mat, n):
+        """How much of the edge light a vertex takes (1: all of it; loose cloth less, tailor.Tailor.grid)."""
+        out = np.ones(n, np.float32)
+        for o, c in self._chunk_rows(mat):
+            if "rim" in c:
+                out[o:o + len(c["pos"])] = c["rim"]
+        return out
+
     def blend_shapes(self, mat, n):
         """{name: (position offsets, normal offsets)} over all rows of a material."""
         out = {}
@@ -1043,15 +1051,17 @@ class GLTF:
             if skinned:
                 attrs["JOINTS_0"] = self.accessor(np.ascontiguousarray(joints[first], np.uint8), UBYTE, "VEC4",
                                                   ARRAY_BUFFER)
-                attrs["WEIGHTS_0"] = self.accessor(np.ascontiguousarray(weights[first], np.float32), FLOAT, "VEC4",
-                                                   ARRAY_BUFFER)
+                attrs["WEIGHTS_0"] = self.accessor(np.round(np.clip(weights[first], 0, 1) * 65535).astype(np.uint16),
+                                                   USHORT, "VEC4", ARRAY_BUFFER)
+                self.j["accessors"][attrs["WEIGHTS_0"]]["normalized"] = True
             if mat in textures:
                 solid = mat in opaque
                 mi = self.material(mat, png=textures[mat], double=not solid, alpha=not solid)
             else:
                 mi = self.material(mat)
             prims.append({"attributes": attrs,
-                          "indices": self.accessor(idx, UINT, "SCALAR", ELEMENT_ARRAY_BUFFER),
+                          "indices": self.accessor(idx.astype(np.uint16), USHORT, "SCALAR", ELEMENT_ARRAY_BUFFER)
+                          if len(first) < 65535 else self.accessor(idx, UINT, "SCALAR", ELEMENT_ARRAY_BUFFER),
                           "material": mi})
             if names:
                 zero = np.zeros((len(first), 3), np.float32)
@@ -1468,6 +1478,33 @@ def _reach(skel, local, G, S, target, shaft, w, pole, hips_aim, probe=False):
         local[bone] = quat_to_mat(slerp(mat_to_quat(local[bone]), mat_to_quat(L2[bone]), w))
 
 
+def _slide(skel, local, G, S, grip, shaft, dist, w, pole, hips_aim):
+    """Where along a shaft the left hand takes hold: at `dist` from the right hand if it can reach that far, else
+    it slides towards the right hand (down to skel.slide), as the upper hand does when a hammer goes up."""
+    lo = getattr(skel, "slide", None)
+    if not lo or abs(dist) <= lo:
+        return dist
+    sg = 1.0 if dist > 0 else -1.0
+
+    def short(q):
+        e = _reach(skel, local, G, S, grip + shaft * (q * sg), shaft, w, pole, hips_aim, probe=True)
+        return 0.0 if e is None else float(np.linalg.norm(e))
+    far = short(abs(dist))
+    if far == 0.0:
+        return dist
+    qs = np.linspace(abs(dist), lo, 9)[1:]
+    es = [short(q) for q in qs]
+    ok = next((i for i, e in enumerate(es) if e == 0.0), None)
+    if ok is None:  # out of reach everywhere: at the nearest place
+        i = int(np.argmin(es))
+        return sg * float(qs[i])
+    a, b = float(qs[ok]), float(qs[ok - 1]) if ok else abs(dist)   # a: in reach, b: not
+    for _ in range(6):
+        m = (a + b) / 2
+        a, b = (m, b) if short(m) == 0.0 else (a, m)
+    return sg * a
+
+
 def open_hands(skel, tracks, local, t, times=None):
     """Sets the finger bones (People._finger_bones): 0 closed round a grip .. 1 flat. The tracks "openL" and
     "openR" say how far; without one the left hand closes as it takes hold of a weapon ("ikL") and hangs
@@ -1546,6 +1583,8 @@ def evaluate_pose(skel, tracks, overlays, t, times=None):
         S = P["upperarm_L"]
         if real:
             pole = eul.get("ikL@pole", None)
+            dist = _slide(skel, local, G, S, P["weapon"], G["weapon"][:, 2], dist, w, pole, hips_aim)
+            target = P["weapon"] + G["weapon"] @ v3(0, 0, dist)
             for _ in range(3):  # out of reach: the right hand brings the weapon closer
                 short = _reach(skel, local, G, S, target, G["weapon"][:, 2], w, pole, hips_aim, probe=True)
                 if short is None:

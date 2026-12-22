@@ -22,15 +22,15 @@ import numpy as np
 # stiffness against swinging (1/s); flutter: how much it flaps in the wind; hit: what it collides with; stretch: how
 # far neighbouring chains let go of each other; cone: how far the first link may swing from the way it hangs, leaned
 # outwards by the last number, and how far the next ones bend (degrees) - nothing winds itself round the wearer in a
-# spin; pad: how far it stays off the legs
+# spin; pad: how far it stays off the legs, clear: how far at least once it is drawn
 KINDS = {
     "coat": dict(shape=(46.0, 20.0), drag=1.5, damp=2.2, flutter=0.5, hit=("hips", "thigh", "shin"), stretch=1.12, cone=(78, 62, 0.5), pad=0.014),
     "cape": dict(shape=(30.0, 10.0, 5.0), drag=2.0, damp=1.8, flutter=0.8, hit=("torso", "hips", "thigh", "shin"), stretch=1.10, cone=(74, 55, 0.6), pad=0.010),
-    "apron": dict(shape=(36.0, 14.0), drag=1.5, damp=2.4, flutter=0.5, hit=("hips", "thigh", "shin"), stretch=1.05, cone=(80, 60, 0.4), pad=0.014),
+    "apron": dict(shape=(110.0, 70.0), drag=2.5, damp=8.0, flutter=0.3, hit=("hips", "thigh", "shin"), stretch=1.06, cone=(74, 45, 0.4), pad=0.018, clear=0.014),
     "scarf": dict(shape=(5.0, 1.0), drag=3.6, damp=1.0, flutter=1.0, hit=("torso", "hips", "thigh"), stretch=1.1, cone=(66, 64, 0.8)),
     "hair": dict(shape=(70.0, 26.0), drag=1.8, damp=2.6, flutter=0.45, hit=("torso",), stretch=1.1, cone=(58, 50, 0.6)),
 }
-ORDER = {"coat": ("fl", "sl", "bl", "br", "sr", "fr")}
+ORDER = {"coat": ("fl", "sl", "bl", "br", "sr", "fr"), "apron": ("sl", "fl", "fr", "sr")}
 NAME = re.compile(r"^(coat|cape|apron|scarf|hair)_([a-z]*)(\d)$")
 SUB = 6            # steps per frame
 BREEZE = (0.25, 0.0, -0.45)
@@ -421,7 +421,7 @@ def apply(skel, frames, an, speed=None):
             w = over / ((1 - t) ** 2 + t ** 2)
             R0[j], R1[j] = max(R0[j] - float((w * (1 - t)).max()), 0.3 * R0[j]), max(R1[j] - float((w * t).max()), 0.3 * R1[j])
         L = np.linalg.norm(rest[:, 1:] - rest[:, :-1], axis=2)
-        near = np.linalg.norm(rest[1:, 1:] - rest[:-1, 1:], axis=2) if nc > 1 and kind in ("coat", "cape") else None
+        near = np.linalg.norm(rest[1:, 1:] - rest[:-1, 1:], axis=2) if nc > 1 and kind in ("coat", "cape", "apron") else None
         wind = np.array([0.0, 0.0, -sp]) + np.array(BREEZE) * (1.0 if abs(sp) < 1 else 0.4)
         cyc = lambda f: max(1, round(f * an.length)) / an.length if an.loop else f
         f1, f2 = cyc(0.7 + 0.42 * abs(sp)), cyc(0.4 + 0.27 * abs(sp))
@@ -432,7 +432,7 @@ def apply(skel, frames, an, speed=None):
             a, b = 2 * math.pi * f1 * t + ph, 2 * math.pi * f2 * t + ph * 0.6 + 1.0
             return amp * np.stack([0.9 * np.sin(b), 0.8 * np.sin(a), 0.6 * np.sin(a + 1.3)], 2)
         X = _simulate(kind, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, an.loop, 0.014 * k, gust, k)
-        X = _clear(skel, kind, rows, rest, X, A, poses, o, 0.004 * k)
+        X = _clear(skel, kind, rows, rest, X, A, poses, o, q.get("clear", 0.004) * k)
         for f in range(F):
             G, P = poses[f]
             local = out[f][0]

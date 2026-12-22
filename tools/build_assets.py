@@ -3,6 +3,7 @@
 
     python3 tools/build_assets.py            # everything
     python3 tools/build_assets.py hero       # only models whose name contains "hero"
+    python3 tools/build_assets.py people     # every character and the soldiers' severed parts, but no props
     python3 tools/build_assets.py props      # only the props / buildings
     python3 tools/build_assets.py field      # only the machine-gun nest and training yard props
     python3 tools/build_assets.py textures   # only the textures
@@ -18,7 +19,10 @@ Outputs:
 import json
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
+os.environ.setdefault("OMP_NUM_THREADS", "1")   # one model per core instead
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import gen_cavalry as H  # noqa: E402
@@ -81,6 +85,21 @@ def characters():
     }
 
 
+def build_character(name):
+    """Writes one character's GLB: (name, its animation timings, triangles)."""
+    build, anims = characters()[name]
+    sk, geo = build()
+    m = write_character(os.path.join(MODELS, f"{name}.glb"), sk, geo, anims())
+    return name, m, sum(len(a[0]) for a in geo.arrays().values()) // 3
+
+
+def build_gore(_):
+    """The severed parts of every soldier model, in one file: (None, None, triangles per model)."""
+    import gen_gore as GG
+    tris = GG.write({n: characters()[n][0]() for n in GG.MODELS})
+    return None, None, {n: sum(t.values()) for n, t in tris.items()}
+
+
 def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     os.makedirs(MODELS, exist_ok=True)
@@ -99,29 +118,21 @@ def main():
         print("textures ->", TEXTURES)
 
     import gen_gore as GG
-    shaded = False
-    gore = {}  # soldier models built in this run: their severed parts follow them
-    for name, (build, anims) in characters().items():
-        if only and only not in name:
-            continue
-        if not shaded:  # the material classes follow the palette (tools/gen_character_shading.py)
-            import gen_character_shading as CS
-            CS.write_classes(TEXTURES)
-            shaded = True
-        sk, geo = build()
-        m = write_character(os.path.join(MODELS, f"{name}.glb"), sk, geo, anims())
-        meta[name] = m
-        tri = sum(len(a[0]) for a in geo.arrays().values()) // 3
-        print(f"{name}: {tri} tris, {len(m)} anims")
-        if name in GG.MODELS:
-            gore[name] = (sk, geo)
-
-    if gore or only == "gore":
-        for name in GG.MODELS:  # the file holds every soldier model's parts
-            if name not in gore:
-                gore[name] = characters()[name][0]()
-        tris = GG.write({n: gore[n] for n in GG.MODELS})
-        print("gore:", {n: sum(t.values()) for n, t in tris.items()}, "tris")
+    names = [n for n in characters() if only in n or only == "people"]
+    if names:  # the material classes follow the palette (tools/gen_character_shading.py)
+        import gen_character_shading as CS
+        CS.write_classes(TEXTURES)
+    with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
+        jobs = [pool.submit(build_character, n) for n in names]
+        if only == "gore" or any(n in GG.MODELS for n in names):
+            jobs.insert(0, pool.submit(build_gore, None))
+        for job in jobs:
+            name, m, tri = job.result()
+            if name is None:
+                print("gore:", tri, "tris", flush=True)
+            else:
+                meta[name] = m
+                print(f"{name}: {tri} tris, {len(m)} anims", flush=True)
 
     for name, tex in (("flag_rebel", T.flag_rebel()), ("flag_regime", T.flag_regime())):
         if only and only not in name:

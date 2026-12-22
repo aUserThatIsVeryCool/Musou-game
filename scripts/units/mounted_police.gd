@@ -210,7 +210,7 @@ func _trample() -> void:
 			"source": self, "guard_break": true, "unblockable": true})
 		if res > 0:
 			Fx.hit_spark(u.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.7, 0.5), true, push)
-			Sfx.event("hit_heavy", u.global_position + Vector3(0, 1.0, 0), 0.0, 0.8, u == Game.player)
+			Sfx.event("hit_blunt_heavy", u.global_position + Vector3(0, 1.0, 0), 0.0, 0.8, u == Game.player)
 			if u == Game.player:
 				Game.shake(0.5)
 
@@ -239,7 +239,7 @@ func _on_attack_hit(n: String, _i: int) -> void:
 			"kind": "knockdown", "force": 7.0, "guard_break": true, "unblockable": true,
 			"spark": Color(1.0, 0.85, 0.6)})
 		Fx.dust(global_position + forward() * 1.6, 1.0)
-		Sfx.event("hit_heavy", global_position + forward() * 1.6, -2.0, 0.8)
+		Sfx.event("hit_blunt_heavy", global_position + forward() * 1.6, -2.0, 0.8)
 		weapon_sfx(true, hit)
 		return
 	if n != "attack":

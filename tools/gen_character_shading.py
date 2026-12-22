@@ -196,7 +196,8 @@ def attributes(skel, geo):
     grp = char_ao.groups(skel.names, skel.parent)[np.clip(jnt, 0, len(skel.names) - 1)]
     ao, cav, feet = char_ao.bake(pos, nrm, grp)
     occ = char_ao.shade(ao, cav, feet)
-    rim = 7 - np.round(rim_mask(pos, nrm, grp) * 7)
+    lit = np.concatenate([geo.edge_light(m, len(arrays[m][0])) for m in mats])
+    rim = 7 - np.round(rim_mask(pos, nrm, grp) * lit * 7)
     names = list(glb.PALETTE.keys())
     w, h = glb._PAL_SIZE
     out = {}

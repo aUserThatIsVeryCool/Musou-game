@@ -12,10 +12,10 @@ For every soldier model (MODELS) the file holds, as separate static meshes in th
     <model>__stump_*  the caps the game puts on a body where a part was cut off
 
 Each part is cut from the model's own triangles (the same occlusion, material classes and rest-pose
-data as the skinned body, so CharShading lights it the same way): the triangles of the part's bones,
-clipped where the blade went through - at the base of the neck, just below the shoulder and the
-hip joints - and the cut closed with a wound cap: a domed slab of meat the shape of the
-limb's section, a dark rim and a band of fat at the edge, the bone (or the windpipe and the spine in
+data as the skinned body, so CharShading lights it the same way): the gear on the part's bones and the
+skin and clothes that move with them, clipped where the blade went through - under the jaw, just below
+the shoulder and the hip joints - and the cut closed with a wound cap: a domed slab of meat the shape of
+the limb's section, a dark rim and a band of fat at the edge, the bone (or the windpipe and the spine in
 the neck) in the middle. A part's node is placed relative to its root bone (the game puts it where
 that bone is at the moment of the blow); its child `<part>__wound` marks the cap (+Y points out of
 the wound: the blood jet follows it). A stump's node is placed relative to the bone the part hung
@@ -33,19 +33,21 @@ from glb import GLTF, normalize, v3
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "models", "gore.glb")
 
-# the soldier models that can lose a part (Enemy kinds: grunt and rifleman, shield trooper, officer,
-# flamethrower trooper, sniper, riot police, grenadier, machine gunner)
-MODELS = ("soldier", "shield_trooper", "officer", "flamer", "sniper", "riot_police", "grenadier", "mg_gunner")
+# the soldier models that can lose a part (Enemy kinds: grunt and rifleman in their four kinds, shield trooper,
+# officer, flamethrower trooper, sniper, riot police, grenadier, machine gunner)
+MODELS = ("soldier", "soldier_b", "soldier_c", "soldier_d", "shield_trooper", "officer", "flamer", "sniper",
+          "riot_police", "grenadier", "mg_gunner")
 
-# part: (bones it takes, root bone it is placed on, cut: the joint it is cut off at, or None)
+# part: (the bone it is placed on, cut: the joint it is cut off at, or None). A part takes that bone and
+# everything that hangs from it (part_bones); the trunk is what is left, coat tails and cape included.
 PARTS = {
-    "head": (("neck", "head"), "neck", "neck"),
-    "arm_L": (("upperarm_L", "forearm_L", "hand_L"), "upperarm_L", "upperarm_L"),
-    "arm_R": (("upperarm_R", "forearm_R", "hand_R"), "upperarm_R", "upperarm_R"),
-    "leg_L": (("thigh_L", "shin_L", "foot_L"), "thigh_L", "thigh_L"),
-    "leg_R": (("thigh_R", "shin_R", "foot_R"), "thigh_R", "thigh_R"),
-    "torso": (("hips", "spine", "chest"), "hips", None),
-    "weapon": (("weapon",), "weapon", None),
+    "head": ("neck", "neck"),
+    "arm_L": ("upperarm_L", "upperarm_L"),
+    "arm_R": ("upperarm_R", "upperarm_R"),
+    "leg_L": ("thigh_L", "thigh_L"),
+    "leg_R": ("thigh_R", "thigh_R"),
+    "torso": ("hips", None),
+    "weapon": ("weapon", None),
 }
 # stump: (the bone the game collapses, the bone the cap rides on)
 STUMPS = {"head": ("neck", "chest"), "arm_L": ("upperarm_L", "chest"), "arm_R": ("upperarm_R", "chest"),
@@ -53,171 +55,157 @@ STUMPS = {"head": ("neck", "chest"), "arm_L": ("upperarm_L", "chest"), "arm_R": 
 SEGS = 18          # sides of a wound cap
 
 
+def part_bones(sk):
+    """{part: its bones}: what hangs from its root bone, except what belongs to another part."""
+    roots = {root: part for part, (root, _) in PARTS.items()}
+    out = {part: [] for part in PARTS}
+    for b in sk.names:
+        p = b
+        while p is not None and p not in roots:
+            p = sk.parent[p]
+        out[roots[p] if p else "torso"].append(b)
+    return out
+
+
+# what a corner of a triangle carries: position, normal, palette (or face) uv, colour, place in the fold
+# textures, and how much it belongs to each of LIMBS
+COLS = {"pos": slice(0, 3), "nrm": slice(3, 6), "uv": slice(6, 8), "col": slice(8, 12), "cuv": slice(12, 14)}
+LIMBS = ("head", "arm_L", "arm_R", "leg_L", "leg_R")
+ALPHA, WEIGHT = 11, 14
+
+
 def _soup(sk, geo):
-    """The model's triangles with the attributes write_character gives them: {mat: dict of arrays}."""
-    arrays = geo.arrays()
+    """The model's triangles as glb.write_character leaves them: {mat: (corners (T, 3, columns), owner)}.
+    owner: index of the part (in PARTS) a piece of gear belongs to, -1 for the figure's own surface (skin
+    and clothes), which runs on from the trunk into the limbs and is cut."""
+    if hasattr(geo, "host"):  # the folds of the clothes, as in the finished model
+        import people
+        people.settle(geo, sk)
     extra = CS.attributes(sk, geo)
+    bones = part_bones(sk)
+    order = list(PARTS)
+    part_of = np.zeros(len(sk.names), int)
+    for i, part in enumerate(order):
+        part_of[[sk.idx(b) for b in bones[part]]] = i
+    torso = order.index("torso")
     out = {}
-    for m, (pos, nrm, uv, jnt) in arrays.items():
+    for m, (pos, nrm, uv, jnt) in geo.arrays().items():
         e = extra[m]
-        out[m] = {"pos": pos.astype(np.float64), "nrm": nrm.astype(np.float64), "uv": uv.astype(np.float64),
-                  "jnt": jnt, "col": e["COLOR_0"].astype(np.float64)}
+        n = len(pos)
+        w = np.zeros((n, len(LIMBS)))
+        own = part_of[jnt[0::3]].copy()
+        for o, c in geo._chunk_rows(m):
+            k = len(c["pos"])
+            t = slice(o // 3, (o + k) // 3)
+            if c.get("gear"):  # coat tails and skirts swing with the legs, but they stay with the coat
+                if (own[t] == torso).any():
+                    q = own[t]
+                    q[np.isin(q, [order.index(x) for x in LIMBS[1:]])] = torso
+                    own[t] = q
+                continue
+            own[t] = -1
+            for i, limb in enumerate(LIMBS):
+                w[o:o + k, i] = (c["weights"] * (part_of[c["joints"]] == order.index(limb))).sum(1)
+        cuv = e.get("TEXCOORD_3", np.zeros((n, 2)))
+        a = np.concatenate([pos, nrm, uv, e["COLOR_0"], cuv, w], 1).astype(np.float64)
+        out[m] = (a.reshape(n // 3, 3, -1), own)
     return out
 
 
 class Mesh:
-    """Triangle soup per material, in the model's rest space (positions, normals, palette uvs, colour)."""
+    """Triangle soup per material, in the model's rest space."""
 
     def __init__(self):
         self.m = {}
 
+    def put(self, mat, att):
+        """Corners (T, 3, columns) as _soup makes them."""
+        if len(att):
+            self.m.setdefault(mat, []).append(att[:, :, :WEIGHT])
+
     def add(self, mat, pos, nrm, uv, col):
-        d = self.m.setdefault(mat, {"pos": [], "nrm": [], "uv": [], "col": []})
-        d["pos"].append(np.asarray(pos, np.float64).reshape(-1, 3))
-        d["nrm"].append(np.asarray(nrm, np.float64).reshape(-1, 3))
-        d["uv"].append(np.asarray(uv, np.float64).reshape(-1, 2))
-        d["col"].append(np.asarray(col, np.float64).reshape(-1, 4))
+        a = np.zeros((len(pos), WEIGHT))
+        for k, v in (("pos", pos), ("nrm", nrm), ("uv", uv), ("col", col)):
+            a[:, COLS[k]] = v
+        self.put(mat, a.reshape(-1, 3, WEIGHT))
 
     def extend(self, other):
-        for mat, d in other.m.items():
-            for i in range(len(d["pos"])):
-                self.add(mat, d["pos"][i], d["nrm"][i], d["uv"][i], d["col"][i])
+        for mat, parts in other.m.items():
+            for a in parts:
+                self.put(mat, a)
 
     def arrays(self):
         out = {}
-        for mat, d in self.m.items():
-            if d["pos"]:
-                out[mat] = {k: np.concatenate(v) for k, v in d.items()}
+        for mat, parts in self.m.items():
+            a = np.concatenate(parts).reshape(-1, WEIGHT)
+            out[mat] = {k: a[:, c] for k, c in COLS.items()}
         return out
 
     def centroid(self):
-        a = self.arrays()
-        pts = np.concatenate([v["pos"] for v in a.values()])
-        lo, hi = pts.min(0), pts.max(0)
-        return (lo + hi) / 2
+        pts = np.concatenate([a["pos"] for a in self.arrays().values()])
+        return (pts.min(0) + pts.max(0)) / 2
 
 
 # ---------------------------------------------------------------------------
 # cutting
 # ---------------------------------------------------------------------------
 
-def _clip_tri(p, n, uv, col, d):
-    """The part of one triangle where d <= 0 (d: signed distance of its corners): a list of
-    triangles (p, n, uv, col), and the segment where it crosses the plane (or None)."""
-    poly, seg = [], []
-    for i in range(3):
-        j = (i + 1) % 3
-        if d[i] <= 0:
-            poly.append((p[i], n[i], uv[i], col[i]))
-        if (d[i] <= 0) != (d[j] <= 0):
-            t = d[i] / (d[i] - d[j])
-            near = i if t < 0.5 else j  # the class / rim code in the colour's alpha is not blended
-            c = col[i] + (col[j] - col[i]) * t
-            c[3] = col[near][3]
-            q = p[i] + (p[j] - p[i]) * t
-            poly.append((q, normalize(n[i] + (n[j] - n[i]) * t), uv[i] + (uv[j] - uv[i]) * t, c))
-            seg.append(q)
-    tris = []
-    for k in range(1, len(poly) - 1):
-        tris.append((poly[0], poly[k], poly[k + 1]))
-    return tris, (seg if len(seg) == 2 else None)
+def split(att, d):
+    """Cuts triangles (T, 3, columns) where d (T, 3), given at their corners, is 0. Returns the part where
+    d <= 0, the rest, and the points of the cut (K, 3)."""
+    if not len(att):
+        return att, att, np.zeros((0, 3))
+    neg = d <= 0
+    a, b = [att[neg.all(1)]], [att[~neg.any(1)]]
+    seg = []
+    for t in np.nonzero(neg.any(1) & ~neg.all(1))[0]:
+        poly = ([], [])
+        for i in range(3):
+            j = (i + 1) % 3
+            poly[0 if neg[t, i] else 1].append(att[t, i])
+            if neg[t, i] != neg[t, j]:
+                k = d[t, i] / (d[t, i] - d[t, j])
+                q = att[t, i] + (att[t, j] - att[t, i]) * k
+                q[ALPHA] = att[t, i if k < 0.5 else j, ALPHA]  # the class code there is not blended
+                q[COLS["nrm"]] = normalize(q[COLS["nrm"]])
+                poly[0].append(q)
+                poly[1].append(q)
+                seg.append(q[:3])
+        for out, pl in zip((a, b), poly):
+            for k in range(1, len(pl) - 1):
+                out.append(np.stack([pl[0], pl[k], pl[k + 1]])[None])
+    return np.concatenate(a), np.concatenate(b), np.array(seg).reshape(-1, 3)
 
 
-def _skirts(soup, sk, bone, child):
-    """Triangle masks (per material) of what hangs loose round a thigh - a tunic or coat skirt, the
-    plates over it - rather than being the leg: whole pieces of surface (connected triangles) that
-    stand well off the leg's own surface at their height. A severed leg leaves those with the body."""
-    o, end = sk.gpos[bone], sk.gpos[child]
-    ax = end - o
-    L = float(np.linalg.norm(ax))
-    ax = ax / L
-    bi = sk.idx(bone)
-    nb = 24
-    core = np.full(nb, np.inf)
-    rad = {}
-    for mat, a in soup.items():
-        p = a["pos"]
-        t = (p - o) @ ax / L
-        r = np.linalg.norm((p - o) - np.outer(t * L, ax), axis=1)
-        rad[mat] = (t, r)
-        on = np.repeat(a["jnt"][0::3] == bi, 3) & (t > -0.1) & (t < 1.0)
-        b = np.clip(((t[on] + 0.1) / 1.1 * nb).astype(int), 0, nb - 1)
-        np.minimum.at(core, b, r[on])
-    good = np.isfinite(core)
-    core = np.interp(np.arange(nb), np.nonzero(good)[0], core[good])
-    out = {}
-    for mat, a in soup.items():
-        t, r = rad[mat]
-        mask = np.zeros(len(a["pos"]) // 3, bool)
-        tri = np.nonzero(a["jnt"][0::3] == bi)[0]
-        if len(tri):
-            # connected pieces of surface: triangles sharing a corner
-            key = np.round(a["pos"].reshape(-1, 3, 3)[tri] * 1e4).astype(np.int64).reshape(-1, 3)
-            _, vid = np.unique(key, axis=0, return_inverse=True)
-            vid = np.asarray(vid).reshape(-1, 3)
-            parent = list(range(len(tri)))
+def take(soup, part, plane):
+    """Takes a limb out of the soup: its gear and the figure's own surface as far as it belongs to the limb,
+    beyond plane = (point, normal pointing from the limb to the body). Returns (limb, what stays of the
+    model, points where the limb's surface crosses the plane)."""
+    o, nn = plane
+    pi, li = list(PARTS).index(part), LIMBS.index(part)
+    torso = list(PARTS).index("torso")
+    limb, rest, pts = Mesh(), {}, []
+    for mat, (a, own) in soup.items():
+        w = a[:, :, WEIGHT + li]
+        body = (own < 0) & (w > 0.02).any(1)
+        gear = own == pi
+        keep, kown = [a[~body & ~gear]], [own[~body & ~gear]]
 
-            def find(x):
-                while parent[x] != x:
-                    parent[x] = parent[parent[x]]
-                    x = parent[x]
-                return x
-            first = {}
-            for ti in range(len(tri)):
-                for v in vid[ti]:
-                    if v in first:
-                        ra, rb = find(first[v]), find(ti)
-                        if ra != rb:
-                            parent[ra] = rb
-                    else:
-                        first[v] = ti
-            comp = np.array([find(x) for x in range(len(tri))])
-            tt, rr = t.reshape(-1, 3)[tri].mean(1), r.reshape(-1, 3)[tri].mean(1)
-            bins = np.clip(((tt + 0.1) / 1.1 * nb).astype(int), 0, nb - 1)
-            gap = rr - core[bins]
-            for c in np.unique(comp):
-                sel = comp == c
-                if tt[sel].min() < 0.95 and np.percentile(gap[sel], 60) > 0.022:
-                    mask[tri[sel]] = True
-        out[mat] = mask
-    return out
-
-
-def take(soup, sk, bones, plane=None, section_bones=(), drop=None):
-    """The triangles of `bones`, clipped to the side of `plane` = (point, normal) the normal points
-    away from (and without those `drop` marks). Returns the Mesh and the points where triangles of
-    `section_bones` cross the plane."""
-    ids = {sk.idx(b) for b in bones}
-    sec_ids = {sk.idx(b) for b in section_bones}
-    out = Mesh()
-    cut_pts = []
-    for mat, a in soup.items():
-        j = a["jnt"][0::3]
-        sel = np.array([x in ids for x in j])
-        if drop is not None:
-            sel &= ~drop[mat]
-        if not sel.any():
-            continue
-        tri = np.nonzero(sel)[0]
-        P = a["pos"].reshape(-1, 3, 3)[tri]
-        N = a["nrm"].reshape(-1, 3, 3)[tri]
-        U = a["uv"].reshape(-1, 3, 2)[tri]
-        C = a["col"].reshape(-1, 3, 4)[tri]
-        if plane is None:
-            out.add(mat, P.reshape(-1, 3), N.reshape(-1, 3), U.reshape(-1, 2), C.reshape(-1, 4))
-            continue
-        o, nn = plane
-        D = (P - o) @ nn
-        keep = (D <= 0).all(1)
-        out.add(mat, P[keep].reshape(-1, 3), N[keep].reshape(-1, 3), U[keep].reshape(-1, 2), C[keep].reshape(-1, 4))
-        cross = np.nonzero(~keep & (D <= 0).any(1))[0]
-        for t in cross:
-            tris, seg = _clip_tri(P[t], N[t], U[t], C[t], D[t])
-            for c in tris:
-                out.add(mat, [x[0] for x in c], [x[1] for x in c], [x[2] for x in c], [x[3] for x in c])
-            if seg is not None and j[tri[t]] in sec_ids:
-                cut_pts.extend(seg)
-    return out, np.array(cut_pts).reshape(-1, 3)
+        def stays(q, who):
+            keep.append(q)
+            kown.append(np.full(len(q), who))
+        for sel, who in ((body, -1), (gear, torso)):
+            on = a[sel]
+            if who < 0 and part != "head":  # between arm and chest, thigh and hip: where it belongs to both alike
+                on, off, _ = split(on, 0.5 - on[:, :, WEIGHT + li])
+                stays(off, who)
+            on, off, seg = split(on, (on[:, :, :3] - o) @ nn)
+            stays(off, who)
+            if who < 0:
+                pts.append(seg)
+            limb.put(mat, on)
+        rest[mat] = (np.concatenate(keep), np.concatenate(kown))
+    return limb, rest, np.concatenate(pts)
 
 
 def section(pts, centre, e1, e2, fallback):
@@ -245,7 +233,7 @@ def section(pts, centre, e1, e2, fallback):
     rad = np.interp(idx, idx[good], rad[good], period=SEGS)
     # no sector much further out than its neighbours (a strap seen through a gap)
     sm = np.array([np.median(np.roll(rad, -k)[[-1, 0, 1]]) for k in range(SEGS)])
-    rad = np.minimum(rad, sm * 1.08)
+    rad = np.minimum(np.minimum(rad, sm * 1.08), 1.25 * np.median(rad))
     rad = 0.5 * rad + 0.25 * (np.roll(rad, 1) + np.roll(rad, -1))
     return np.zeros(2), rad
 
@@ -416,8 +404,10 @@ def cuts(sk):
     normal of the body's stump, the e1 hint of the outline (the body's left))."""
     g = sk.gpos
     out = {}
-    nk = g["neck"]
-    out["neck"] = (nk + v3(0, 0.012, 0), v3(0, -1, 0), v3(0, 1, 0), v3(1, 0, 0))
+    # the neck: half way up, sloping down to the front, so it shows above the collar
+    nk, up = g["neck"], normalize(v3(0, 1, 0.22))
+    k = float(np.linalg.norm(g["head"] - nk)) / 0.07
+    out["neck"] = (nk + v3(0, 0.036, 0.008) * k, -up, up, v3(1, 0, 0))
     for s, sx in (("L", 1.0), ("R", -1.0)):
         a = normalize(g["forearm_" + s] - g["upperarm_" + s])          # down the arm
         out["upperarm_" + s] = (g["upperarm_" + s] + a * 0.035, -a, normalize(v3(sx, -0.5, 0.0)), v3(0, 0, 1))
@@ -430,48 +420,48 @@ def model_parts(sk, geo, seed=1):
     """{node name: (Mesh in rest space, node origin, node basis, wound (origin, basis) or None)}."""
     soup = _soup(sk, geo)
     cs = cuts(sk)
-    out = {}
-    sections = {}
-    for part, (bones, root, cut) in PARTS.items():
-        if cut is None:
-            continue
-        o, nn, _, hint = cs[cut]
-        cut_bone = bones[0]
-        drop = _skirts(soup, sk, cut, "shin" + cut[5:]) if cut.startswith("thigh") else None
-        mesh, pts = take(soup, sk, bones, (o, nn), (cut_bone,), drop)
-        # the plane's own frame: e1 along the hint, e2 = n x e1 (for the piece, n faces the body)
-        n_piece = nn
-        e1 = normalize(hint - n_piece * np.dot(hint, n_piece))
-        e2 = np.cross(n_piece, e1)
-        fallback = 0.06
-        off, radii = section(pts, o, e1, e2, fallback)
-        sections[cut] = (radii * 1.03, e1, e2)
-        cap = wound_cap(o, n_piece, e1, radii * 1.03, "neck" if cut == "neck" else "limb", seed + len(out))
-        mesh.extend(cap)
-        c = mesh.centroid()
-        out[part] = (mesh, c, np.eye(3), (o, frame_for(n_piece, e1)))
-    # stumps: the same sections, on the body side, facing out of it
-    stumps = {}
-    for part, (cut, on_bone) in STUMPS.items():
+    order = list(PARTS)
+    out, stumps, shut = {}, {}, Mesh()
+
+    def across(n, hint):
+        e1 = normalize(hint - n * np.dot(hint, n))
+        return e1, np.cross(n, e1)
+    for part in LIMBS:
+        cut, on_bone = STUMPS[part]
         o, nn, n_out, hint = cs[cut]
-        radii, e1, e2 = sections[cut]
-        centre = sk.gpos[cut] if cut != "neck" else o - v3(0, 0.004, 0)
-        if cut.startswith("upperarm"):
-            centre = sk.gpos[cut] + n_out * 0.01
-        elif cut.startswith("thigh"):
-            centre = sk.gpos[cut] + n_out * 0.02
-        cap = wound_cap(centre, n_out, hint, radii * (0.96 if cut == "neck" else 0.92),
-                        "neck" if cut == "neck" else "limb", seed + 40 + len(stumps), lift=0.0)
-        stumps[part] = (cap, centre, frame_for(n_out, hint), on_bone)
+        kind = "neck" if part == "head" else "limb"
+        mesh, soup, pts = take(soup, part, (o, nn))
+        # the outline of the cut, seen from the body (the piece's cap) and from the piece (the body's)
+        e1, e2 = across(nn, hint)
+        _, radii = section(pts, o, e1, e2, 0.06)
+        mesh.extend(wound_cap(o, nn, e1, radii * 1.03, kind, seed + len(out)))
+        out[part] = (mesh, mesh.centroid(), np.eye(3), (o, frame_for(nn, e1)))
+        f1, f2 = across(-nn, hint)
+        _, rb = section(pts, o, f1, f2, 0.06)
+        end = wound_cap(o, -nn, f1, rb * 1.01, kind, seed + 40 + len(stumps))
+        shut.extend(end)
+        # what the game puts on the body, whose limb has shrunk into the joint: a neck standing in the
+        # collar, a cap over the hole at a shoulder or hip
+        if part == "head":
+            cap, centre, n_out = end, o, -nn
+            wide = 1.3 * float(np.median(rb))
+            for mat, (a, own) in soup.items():
+                r = np.hypot(a[:, :, 0] - o[0], a[:, :, 2] - sk.gpos["neck"][2])
+                near = (own < 0) & (a[:, :, WEIGHT] > 0.3).all(1) & (r < wide).all(1)
+                cap.put(mat, a[near])
+        else:
+            centre = sk.gpos[cut] + n_out * (0.01 if cut.startswith("upperarm") else 0.02)
+            cap = wound_cap(centre, n_out, hint, radii * 0.95, kind, seed + 40 + len(stumps))
+        stumps[part] = on_bone
         out["stump_" + part] = (cap, centre, frame_for(n_out, hint), None)
-    # the trunk, with the stumps of everything it lost
-    torso, _ = take(soup, sk, PARTS["torso"][0])
-    for part, (cap, _, _, _) in stumps.items():
-        torso.extend(cap)
-    out["torso"] = (torso, torso.centroid(), np.eye(3), None)
-    weapon, _ = take(soup, sk, PARTS["weapon"][0])
-    if weapon.m:
-        out["weapon"] = (weapon, weapon.centroid(), np.eye(3), None)
+    for part in ("torso", "weapon"):
+        mesh = Mesh()
+        for mat, (a, own) in soup.items():
+            mesh.put(mat, a[(own == order.index(part)) | ((own < 0) & (part == "torso"))])
+        if part == "torso":  # the trunk, with the stumps of everything it lost
+            mesh.extend(shut)
+        if mesh.m:
+            out[part] = (mesh, mesh.centroid(), np.eye(3), None)
     return out, stumps
 
 
@@ -491,7 +481,7 @@ def _quat(R):
     return glb.mat_to_quat(R)
 
 
-def _mesh_into(g, name, mesh, origin, basis):
+def _mesh_into(g, name, mesh, origin, basis, textures):
     """Adds the mesh (rest space) expressed in the node frame (origin, basis) to the GLTF."""
     arr = mesh.arrays()
     geo_arr, extra = {}, {}
@@ -504,7 +494,9 @@ def _mesh_into(g, name, mesh, origin, basis):
         extra[mat] = {"COLOR_0": a["col"].astype(np.float32),
                       "TEXCOORD_1": rest[:, :2].astype(np.float32),
                       "TEXCOORD_2": np.stack([rest[:, 2], CS._pack_normal(a["nrm"])], 1).astype(np.float32)}
-    return g.mesh(name, _Soup(geo_arr), extra=extra)
+        if a["cuv"].any():
+            extra[mat]["TEXCOORD_3"] = a["cuv"].astype(np.float32)
+    return g.mesh(name, _Soup(geo_arr), extra=extra, textures=textures, opaque=tuple(textures))
 
 
 def write(built, path=OUT):
@@ -515,14 +507,17 @@ def write(built, path=OUT):
     for model, (sk, geo) in built.items():
         parts, stumps = model_parts(sk, geo)
         tris[model] = {}
+        # a painted face: a material of its own for every model that has one (CharShading goes by "face")
+        textures = {f"{m}_{model}": (t() if callable(t) else t) for m, t in geo.textures.items()}
         for part, (mesh, origin, basis, wound) in parts.items():
             name = f"{model}__{part}"
-            mi = _mesh_into(g, name, mesh, origin, basis)
+            mesh.m = {f"{m}_{model}" if m in geo.textures else m: d for m, d in mesh.m.items()}
+            mi = _mesh_into(g, name, mesh, origin, basis, textures)
             if part.startswith("stump_"):
-                on_bone = stumps[part[6:]][3]
+                on_bone = stumps[part[6:]]
                 rel = origin - sk.gpos[on_bone]
             else:
-                rel = origin - sk.gpos[PARTS[part][1]]
+                rel = origin - sk.gpos[PARTS[part][0]]
             node = g.node(name, root, translation=rel, rotation=_quat(basis), mesh=mi)
             if wound is not None:
                 wo, wb = wound

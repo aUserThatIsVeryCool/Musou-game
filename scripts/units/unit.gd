@@ -22,6 +22,7 @@ var hp := 100.0
 var move_speed := 4.5
 var radius := 0.45
 var weight := 1.0
+var size_spread := 0.0   # how far its size may differ from its model's (0.045: up to 4.5 %)
 var super_armor := false        # light/heavy hits don't interrupt
 var named := false              # show a health bar when engaged
 var damage_scale := 1.0         # multiplies the damage this unit takes (sturdy story allies)
@@ -123,6 +124,7 @@ func setup_model(mname: String) -> void:
 		vis.name = "Vis"
 		add_child(vis)
 	vis.add_child(model)
+	model.scale = Vector3.ONE * randf_range(1.0 - size_spread, 1.0 + size_spread)
 	anim = model.find_child("AnimationPlayer", true, false)
 	skeleton = model.find_child("Skeleton3D", true, false)
 	for m in model.find_children("*", "MeshInstance3D", true, false):

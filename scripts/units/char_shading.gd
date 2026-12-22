@@ -188,13 +188,13 @@ vec3 char_cloth(inout vec3 alb, inout float rough, inout float occ) {
 	float dirt = w.r * FOLD_K[kind].x;
 	float worn = w.g * FOLD_K[kind].y;
 	float lum = dot(alb, vec3(0.3, 0.59, 0.11));
-	alb *= mix(0.80, 1.0, f.a);
+	alb *= mix(0.92, 1.0, f.a);
 	alb = mix(alb, mix(vec3(lum), alb, 0.78) * 1.32 + 0.005, worn);
 	alb = mix(alb, mix(DIRT, alb, 0.4), dirt * 0.7);
 	alb *= 1.0 - 0.5 * w.b;
 	rough = mix(rough, 0.95, dirt * 0.7);
-	occ *= mix(0.66, 1.0, f.a);
-	return (f.rgb * 255.0 - 128.0) / 127.0;
+	occ *= mix(0.86, 1.0, f.a);
+	return (f.rgb * 255.0 - 128.0) / 127.0 * 0.75;
 }
 """
 
@@ -526,20 +526,25 @@ static func material(src: StandardMaterial3D) -> ShaderMaterial:
 	sm.resource_name = src.resource_name
 	sm.set_meta("char_src", src)
 	sm.set_meta("char_cull", src.cull_mode == BaseMaterial3D.CULL_DISABLED)
-	sm.set_meta("char_face", src.resource_name.begins_with("face"))
+	sm.set_meta("char_face", is_face(src))
 	sm.shader = _shader_of(sm)
 	sm.set_shader_parameter("detail_range", DETAIL_RANGE[clampi(Settings.quality, 0, 2)])
 	set_source_params(sm, src)
 	sm.set_shader_parameter("detail", _detail)
-	sm.set_shader_parameter("folds", _folds)
 	src.set_meta("char_mat", sm)
 	_mats.append(sm)
 	return sm
 
 
+## Whether an imported material is a painted face (a texture of its own in place of the palette).
+static func is_face(src: BaseMaterial3D) -> bool:
+	return src.resource_name.begins_with("face")
+
+
 ## The source material's values (palette, tint, metal or not, emission) onto a character / crowd material.
 static func set_source_params(sm: ShaderMaterial, src: BaseMaterial3D) -> void:
 	_setup()
+	sm.set_shader_parameter("folds", _folds)
 	sm.set_shader_parameter("palette", src.albedo_texture)
 	sm.set_shader_parameter("classes", _classes)
 	sm.set_shader_parameter("tint", src.albedo_color)
@@ -591,9 +596,10 @@ static func set_fill(light: Color, lift := 0.02) -> void:
 	RenderingServer.global_shader_parameter_set(&"char_fill", Vector4(light.r, light.g, light.b, lift))
 
 
-## Crowd shader code (Crowd): its own vertex() (the baked flipbook) with the class values, occlusion
-## and, from Medium quality up, the same lighting as the full models. No detail: it is sub-pixel there.
-static func crowd_code(vertex_code: String, uniforms: String, low: bool) -> String:
+## Crowd shader code (Crowd): its own vertex() (the baked flipbook) with the class values, occlusion, the
+## shades of the folds (their places in UV2) and, from Medium quality up, the same lighting as the full
+## models. No detail and no bumps: they are sub-pixel there. face: for a painted face.
+static func crowd_code(vertex_code: String, uniforms: String, low: bool, face := false) -> String:
 	_globals()
 	var head := "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque, cull_back%s;\n" \
 			% (", diffuse_burley, specular_schlick_ggx" if low else "")
@@ -604,8 +610,11 @@ void fragment() {
 	vec4 ca = CLS_A[c];
 	vec3 alb = base.rgb;
 	float rough = ca.x;
-	char_wet(CLS_B[c].w, alb, rough);
 	float occ = COLOR.r;
+	if (v_fold.x > 0.001) {
+		char_cloth(alb, rough, occ);
+	}
+	char_wet(CLS_B[c].w, alb, rough);
 	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = rough;
 	METALLIC = ca.y;
@@ -625,9 +634,17 @@ void fragment() {
 	EMISSION += char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim);
 """
 	frag += "}\n"
-	var vert := vertex_code.replace("void vertex() {", "void vertex() {" + CHAR_VERTEX)
+	var vert := vertex_code.replace("void vertex() {", "void vertex() {" + CHAR_VERTEX + "\n\tv_fold = UV2;")
 	assert(vert != vertex_code, "CharShading.crowd_code: no vertex() to extend")
-	return head + uniforms + COMMON + ("" if low else LIGHT) + vert + frag
+	var code := head + uniforms + COMMON + FOLDS + ("" if low else LIGHT) + vert + frag
+	return _face_code(code) if face else code
+
+
+## The shader of a painted face: its texture (tools/faces.py) in place of the palette, the alpha the roughness.
+static func _face_code(code: String) -> String:
+	code = code.replace("palette : source_color, filter_nearest, repeat_disable",
+			"palette : source_color, filter_linear_mipmap_anisotropic, repeat_enable")
+	return code.replace("float rough = ca.x;", "float rough = base.a;")
 
 
 static func _shader_of(sm: ShaderMaterial) -> Shader:
@@ -644,10 +661,8 @@ static func _shader(kind: String, both_sides: bool, hero := false, face := false
 	code = code.replace("//NEAR_FADE//", CameraRig.near_fade_code(" && near_fade > 0.5"))   # people right in front of the lens fade
 	if both_sides:
 		code = code.replace("cull_back", "cull_disabled")
-	if face:   # a painted texture (tools/faces.py) in place of the palette, its alpha the roughness
-		code = code.replace("palette : source_color, filter_nearest, repeat_disable",
-				"palette : source_color, filter_linear_mipmap_anisotropic, repeat_enable")
-		code = code.replace("float rough = ca.x;", "float rough = base.a;")
+	if face:
+		code = _face_code(code)
 	if hero:
 		code = code.replace("instance uniform float near_fade", "stencil_mode write, compare_always, %d;\ninstance uniform float near_fade" % CameraRig.HERO_STENCIL)
 	var sh := Shader.new()

@@ -456,6 +456,7 @@ func _start_ilya() -> void:
 	_ilya_state = 1
 	ilya = Ally.new()
 	ilya.model_name = "rebel_a"
+	ilya.size_spread = 0.0
 	ilya.display_name = "Ilya Sorn"
 	ilya.named = true
 	ilya.max_hp = 1100.0

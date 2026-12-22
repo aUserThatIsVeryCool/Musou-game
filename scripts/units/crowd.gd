@@ -20,7 +20,8 @@ extends Node3D
 ## (blending between frames, each instance at its own phase and tempo) and extrapolates the march,
 ## so an instance only changes when its unit is updated. Same palette textures, baked occlusion and
 ## material classes as the full model (CharShading, without the close-up detail), reduced-detail
-## levels of its mesh (a coarser one beyond MESH_FAR), shadows only within shadow_range().
+## levels of its mesh (a coarser one beyond MESH_FAR; only their vertices are baked), shadows only within
+## shadow_range(). A model may consist of several skinned meshes (a body and a face).
 
 const THINK := 0.25            # seconds between updates of a crowd unit ...
 const THINK_FAR := 0.5         # ... and beyond FAR from the hero and the camera
@@ -103,7 +104,7 @@ void fragment() {
 }
 """
 
-static var _shaders := {}         # "plain" / "char_low" / "char" -> Shader
+static var _shaders := {}         # "plain" / "char_low" / "char", + "_face" -> Shader
 static var _globals := false
 
 
@@ -165,21 +166,21 @@ func _apply_settings() -> void:
 	_radius = RADII[q] if radius_override <= 0.0 else radius_override
 	_shadow_r = SHADOWS[q]
 	for mat in _char_mats:
-		mat.shader = _shader_for(true)
+		mat.shader = _shader_for(true, mat.get_meta("face", false))
 
 
 ## The crowd shader: the character shading (the same look as the full models beyond their detail
 ## range, CharShading) or, for a model without its data, Godot's material values.
-static func _shader_for(char_shading: bool) -> Shader:
+static func _shader_for(char_shading: bool, face := false) -> Shader:
 	var kind := "plain"
 	if char_shading:
-		kind = "char_low" if Settings.quality < 1 else "char"
+		kind = ("char_low" if Settings.quality < 1 else "char") + ("_face" if face else "")
 	if not _shaders.has(kind):
 		var sh := Shader.new()
 		if kind == "plain":
 			sh.code = SHADER_PLAIN % [VAT_UNIFORMS, VAT_VERTEX]
 		else:
-			sh.code = CharShading.crowd_code(VAT_VERTEX, VAT_UNIFORMS, kind == "char_low")
+			sh.code = CharShading.crowd_code(VAT_VERTEX, VAT_UNIFORMS, kind.begins_with("char_low"), face)
 		_shaders[kind] = sh
 	return _shaders[kind]
 
@@ -502,8 +503,9 @@ func _place(u: Unit, m: Model, p: Vector3) -> void:
 		_unplace(u)
 		_add(b, u)
 	var a: Array = m.anims[u.crowd_anim]
-	u.crowd_xf = Transform3D(Basis(Vector3.UP, u.rotation.y), p + Vector3(0.0, u.model.position.y, 0.0))
-	u.crowd_data = Color(float(int(a[0]) * 64 + int(a[1])) + u.crowd_ph * 0.998, u.crowd_cps, u.crowd_speed, time)
+	var size := u.model.scale.x   # no two men are quite the same height
+	u.crowd_xf = Transform3D(Basis(Vector3.UP, u.rotation.y).scaled(Vector3.ONE * size), p + Vector3(0.0, u.model.position.y, 0.0))
+	u.crowd_data = Color(float(int(a[0]) * 64 + int(a[1])) + u.crowd_ph * 0.998, u.crowd_cps, u.crowd_speed / size, time)
 	b.mm.set_instance_transform(u.crowd_slot, u.crowd_xf)
 	b.mm.set_instance_custom_data(u.crowd_slot, u.crowd_data)
 
@@ -601,22 +603,32 @@ func _bake_some(usec: int) -> void:
 			return
 
 
+## One surface of a model being baked, with only the vertices its two crowd levels of detail use.
+class Part:
+	var mat: Material          # as imported
+	var shading := false       # it has the characters' shading data
+	var arrays := []           # vertices, normals, uvs, colours, places in the fold textures (uv2), bones, weights
+	var near := PackedInt32Array()
+	var far := PackedInt32Array()
+	var offset := 0            # its first column in the vertex animation textures
+
+
 ## A model being baked: a hidden instance posed frame by frame, the vertex data so far.
 class BakeJob:
 	var name := ""
 	var inst: Node3D
 	var ap: AnimationPlayer
-	var mi: MeshInstance3D
 	var skel: Skeleton3D
-	var src: ArrayMesh
-	var offsets: Array[int] = []
+	var parts: Array[Part] = []
+	var skins: Array[MeshInstance3D] = []   # the reduced meshes on the model's skeleton, in the order of parts
+	var baked: Array[ArrayMesh] = []
 	var width := 0
+	var tris := [0, 0, 0]                   # triangles: full model, near mesh, far mesh
 	var model: Model
 	var draw := true
 	var pos := PackedByteArray()
 	var nrm := PackedByteArray()
 	var rows := 0
-	var baked: ArrayMesh
 	var todo: Array = []   # [animation, frames] still to bake
 	var frame := 0
 	var failed := false
@@ -632,21 +644,19 @@ func _bake_start(mname: String) -> BakeJob:
 		return null
 	var inst: Node3D = ps.instantiate()
 	var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false)
+	var skel: Skeleton3D = inst.find_child("Skeleton3D", true, false)
 	var mis := inst.find_children("*", "MeshInstance3D", true, false)
-	if ap == null or mis.size() != 1 or not ap.has_animation("idle") or (mis[0] as MeshInstance3D).skin == null \
-			or not (mis[0] as MeshInstance3D).mesh is ArrayMesh:
+	var ok := ap != null and skel != null and not mis.is_empty() and ap.has_animation("idle")
+	for m in mis:
+		ok = ok and (m as MeshInstance3D).skin != null and (m as MeshInstance3D).mesh is ArrayMesh
+	if not ok:
 		inst.free()
 		return null
 	var job := BakeJob.new()
 	job.name = mname
 	job.inst = inst
 	job.ap = ap
-	job.mi = mis[0]
-	job.skel = job.mi.get_node_or_null(job.mi.skeleton) as Skeleton3D
-	job.src = job.mi.mesh
-	for s in job.src.get_surface_count():
-		job.offsets.append(job.width)
-		job.width += job.src.surface_get_array_len(s)
+	job.skel = skel
 	job.model = Model.new()
 	job.model.ground_speed = float(Game.anim_meta(mname, "run").get("ground_speed", 0.0))
 	# without a renderer (headless runs) there is no skinning to bake from, and nothing is drawn:
@@ -657,10 +667,88 @@ func _bake_start(mname: String) -> BakeJob:
 			job.todo.append([an, ANIMS[an]])
 			job.model.anims[an] = [job.rows, ANIMS[an], ap.get_animation(an).length]
 			job.rows += ANIMS[an]
+	for m in mis:
+		var mi := m as MeshInstance3D
+		var src := mi.mesh as ArrayMesh
+		var skin := ArrayMesh.new()
+		for s in src.get_surface_count():
+			var p := _reduce(src, s, job.tris)
+			p.mat = mi.get_active_material(s)
+			p.offset = job.width
+			job.width += (p.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			job.parts.append(p)
+			if job.draw:
+				var a := p.arrays.duplicate()
+				a[Mesh.ARRAY_INDEX] = p.near
+				var eight := (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() \
+						== 8 * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+				skin.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {},
+						Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
+		if job.draw:
+			var lite := MeshInstance3D.new()
+			lite.mesh = skin
+			lite.skin = mi.skin
+			skel.add_child(lite)
+			lite.skeleton = NodePath("..")
+			job.skins.append(lite)
+			job.baked.append(null)
+		mi.mesh = null
 	inst.visible = false
 	add_child(inst)
 	job.usec = Time.get_ticks_usec() - t0
 	return job
+
+
+## One surface of a model with only the vertices that its two reduced levels of detail use.
+func _reduce(src: ArrayMesh, s: int, tris: Array) -> Part:
+	var p := Part.new()
+	p.shading = CharShading.has_data(src, s)
+	var arr := src.surface_get_arrays(s)
+	var full: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var lods := [_lod_indices(src, s, full, LOD_SHARE), _lod_indices(src, s, full, LOD_SHARE_FAR)]
+	var map := PackedInt32Array()
+	map.resize((arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	map.fill(-1)
+	var keep := PackedInt32Array()
+	for k in 2:
+		var from: PackedInt32Array = lods[k]
+		var to := PackedInt32Array()
+		to.resize(from.size())
+		for i in from.size():
+			var v := from[i]
+			if map[v] < 0:
+				map[v] = keep.size()
+				keep.append(v)
+			to[i] = map[v]
+		if k == 0:
+			p.near = to
+		else:
+			p.far = to
+		tris[k + 1] += to.size() / 3
+	tris[0] += full.size() / 3
+	p.arrays.resize(Mesh.ARRAY_MAX)
+	for a in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+		if arr[a] != null:
+			p.arrays[a] = _pick(arr[a], keep, arr[a].size() / map.size())
+	# where the clothes lie in the fold textures (the rest pose itself is not needed this far off)
+	var uv2 := PackedVector2Array()
+	uv2.resize(keep.size())
+	var c0 = arr[Mesh.ARRAY_CUSTOM0]
+	if c0 is PackedFloat32Array and c0.size() == map.size() * 4:
+		for i in keep.size():
+			uv2[i] = Vector2(c0[keep[i] * 4 + 2], c0[keep[i] * 4 + 3])
+	p.arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	return p
+
+
+## The entries of a vertex array (`stride` values each) at the places in `keep`.
+static func _pick(from: Variant, keep: PackedInt32Array, stride: int) -> Variant:
+	var to: Variant = from.duplicate()
+	to.resize(keep.size() * stride)
+	for i in keep.size():
+		for k in stride:
+			to[i * stride + k] = from[keep[i] * stride + k]
+	return to
 
 
 ## Bakes frames of the job for about `usec` microseconds (at least one). True when all are done.
@@ -678,16 +766,16 @@ func _bake_step(job: BakeJob, usec: int) -> bool:
 		job.ap.seek(anim.length * job.frame / frames, true)
 		# the bake reads the bone transforms the skeleton hands the renderer, which it otherwise only
 		# does once a frame (deferred): push this pose now, or every frame of the cycle gets the same one
-		if job.skel:
-			job.skel.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)
-		job.baked = job.mi.bake_mesh_from_current_skeleton_pose(job.baked)
-		if job.baked == null:
-			job.failed = true
-			break
-		for s in job.src.get_surface_count():
-			var arr := job.baked.surface_get_arrays(s)
-			job.pos.append_array((arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array())
-			job.nrm.append_array((arr[Mesh.ARRAY_NORMAL] as PackedVector3Array).to_byte_array())
+		job.skel.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)
+		for i in job.skins.size():
+			job.baked[i] = job.skins[i].bake_mesh_from_current_skeleton_pose(job.baked[i])
+			if job.baked[i] == null:
+				job.failed = true
+				break
+			for s in job.baked[i].get_surface_count():
+				var arr := job.baked[i].surface_get_arrays(s)
+				job.pos.append_array((arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array())
+				job.nrm.append_array((arr[Mesh.ARRAY_NORMAL] as PackedVector3Array).to_byte_array())
 		job.frame += 1
 		if job.frame >= frames:
 			job.frame = 0
@@ -701,11 +789,6 @@ func _bake_step(job: BakeJob, usec: int) -> bool:
 func _bake_finish(job: BakeJob) -> Model:
 	var t0 := Time.get_ticks_usec()
 	var mname := job.name
-	var src := job.src
-	var ns := src.get_surface_count()
-	var src_mats: Array[Material] = []
-	for s in ns:
-		src_mats.append(job.mi.get_active_material(s))
 	remove_child(job.inst)
 	job.inst.free()
 	if job.failed or job.rows == 0 or job.width > 16384:
@@ -722,15 +805,17 @@ func _bake_finish(job: BakeJob) -> Model:
 		ptex = ImageTexture.create_from_image(pimg)
 		ntex = ImageTexture.create_from_image(nimg)
 	var mats: Array[ShaderMaterial] = []
-	for s in ns:
+	for p in job.parts:
 		var mat := ShaderMaterial.new()
-		var sm := CharShading.source(src_mats[s])
-		var char_shading := sm != null and sm.albedo_texture != null and CharShading.has_data(src, s) \
+		var sm := CharShading.source(p.mat)
+		var char_shading := sm != null and sm.albedo_texture != null and p.shading \
 				and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
-		mat.shader = _shader_for(char_shading)
+		var face := char_shading and CharShading.is_face(sm)
+		mat.set_meta("face", face)
+		mat.shader = _shader_for(char_shading, face)
 		mat.set_shader_parameter("vat_pos", ptex)
 		mat.set_shader_parameter("vat_nrm", ntex)
-		mat.set_shader_parameter("vert_offset", job.offsets[s])
+		mat.set_shader_parameter("vert_offset", p.offset)
 		mat.set_shader_parameter("draw_range", DRAW_RANGE)
 		if char_shading:
 			CharShading.set_source_params(mat, sm)
@@ -747,36 +832,27 @@ func _bake_finish(job: BakeJob) -> Model:
 				mat.set_shader_parameter("emission_tex", sm.emission_texture)
 				mat.set_shader_parameter("emission_add", sm.emission_operator == BaseMaterial3D.EMISSION_OP_ADD)
 		mats.append(mat)
-	var tris := [0, 0, 0]   # triangles: full model, near mesh, far mesh
-	var mesh := _crowd_mesh(src, mats, LOD_SHARE, tris)
-	var mesh_far := _crowd_mesh(src, mats, LOD_SHARE_FAR, tris)
+	var mesh := _crowd_mesh(job.parts, mats, false)
 	m.shadow = _batch(mesh, true)
 	m.plain = _batch(mesh, false)
-	m.far = _batch(mesh_far, false)
+	m.far = _batch(_crowd_mesh(job.parts, mats, true), false)
 	job.usec += Time.get_ticks_usec() - t0
 	print("Crowd: baked %s (%d frames, %d vertices, %d / %d of %d triangles) in %.1f ms" % [mname, job.rows,
-			job.width, tris[1], tris[2], tris[0] / 2, job.usec / 1000.0])
+			job.width, job.tris[1], job.tris[2], job.tris[0], job.usec / 1000.0])
 	return m
 
 
-## The model's mesh for the crowd shader: rest-pose vertices (the shader replaces them), UVs,
-## vertex colours (the characters' baked occlusion) and the indices of a reduced level of detail. Counts triangles into tris (full model, near, far).
-func _crowd_mesh(src: ArrayMesh, mats: Array[ShaderMaterial], share: float, tris: Array) -> ArrayMesh:
+## The model's mesh for the crowd shader: rest-pose vertices (the shader replaces them), uvs, vertex colours
+## (the characters' baked occlusion), places in the fold textures and the indices of a level of detail.
+func _crowd_mesh(parts: Array[Part], mats: Array[ShaderMaterial], far_off: bool) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	for s in src.get_surface_count():
-		var arr := src.surface_get_arrays(s)
-		var out := []
-		out.resize(Mesh.ARRAY_MAX)
-		out[Mesh.ARRAY_VERTEX] = arr[Mesh.ARRAY_VERTEX]
-		out[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
-		out[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
-		out[Mesh.ARRAY_COLOR] = arr[Mesh.ARRAY_COLOR]   # baked occlusion and class overrides (or null)
-		var idx := _lod_indices(src, s, arr[Mesh.ARRAY_INDEX], share)
-		out[Mesh.ARRAY_INDEX] = idx
-		tris[0] += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		tris[1 if share >= LOD_SHARE else 2] += idx.size() / 3
+	for i in parts.size():
+		var out := parts[i].arrays.duplicate()
+		out[Mesh.ARRAY_BONES] = null
+		out[Mesh.ARRAY_WEIGHTS] = null
+		out[Mesh.ARRAY_INDEX] = parts[i].far if far_off else parts[i].near
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
-		mesh.surface_set_material(s, mats[s])
+		mesh.surface_set_material(i, mats[i])
 	return mesh
 
 

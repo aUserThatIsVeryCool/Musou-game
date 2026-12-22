@@ -28,6 +28,7 @@ static var vips: Array = []     # comrades the rebels must keep alive (Ilya, Dan
 func _init() -> void:
 	team = Game.TEAM_REBEL
 	model_name = "rebel_a" if randf() < 0.5 else "rebel_b"
+	size_spread = 0.04
 	max_hp = 220.0
 	move_speed = randf_range(5.4, 6.2)
 	radius = 0.42

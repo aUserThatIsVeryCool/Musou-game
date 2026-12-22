@@ -330,6 +330,7 @@ func _prisoners_can_fight() -> bool:
 func _free_ilya(at: Vector3) -> void:
 	ilya = Ally.new()
 	ilya.model_name = "rebel_a"
+	ilya.size_spread = 0.0
 	ilya.display_name = "Ilya Sorn"
 	ilya.named = true
 	ilya.max_hp = 1600.0

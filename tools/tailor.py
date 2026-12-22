@@ -81,13 +81,15 @@ class Tailor:
         return self._cs
 
     def grid(self, R, color, inner=None, thick=0.004, closed=False, W=None, mat="cloth", cls=None, out=None,
-             edge=None, colors=None, ends=(True, True, True, True), up=None):
+             edge=None, colors=None, ends=(True, True, True, True), up=None, rim=None):
         """A piece of cloth from a grid of points R (rows, columns, 3) in the figure's space: smooth, `thick`
         thick with closed edges. closed: the columns run all round. W: weights (rows, columns, bones), else
         those of the clothes underneath. out: a point on its inner side (which way is outside), or up: the
         direction its outside faces, for every row. inner: colour
         of the lining, edge: colour of the rim. colors(i, j): colour of single cells. ends: rims at the
-        first row, last row, first column, last column."""
+        first row, last row, first column, last column. rim: how much of the edge light a wide loose piece takes
+        on its outside (0..1; its inside gets none), else as much as the body: on a flat panel seen from the side
+        it would not stay at the edge."""
         R = np.asarray(R, float)
         nr, nc = R.shape[:2]
         nxt = (lambda j: (j + 1) % nc) if closed else (lambda j: min(j + 1, nc - 1))
@@ -109,27 +111,28 @@ class Tailor:
         s = self.s
         groups = {}
 
-        def quad(a, b, c_, d, na, nb, nc_, nd, wa, wb, wc, wd, col):
-            g = groups.setdefault(col, ([], [], []))
+        def quad(a, b, c_, d, na, nb, nc_, nd, wa, wb, wc, wd, col, lit=1.0):
+            g = groups.setdefault(col, ([], [], [], []))
+            g[3].extend([lit] * 6)
             for tri in (((a, na, wa), (b, nb, wb), (c_, nc_, wc)), ((a, na, wa), (c_, nc_, wc), (d, nd, wd))):
                 for p, n, w in tri:
                     g[0].append(p)
                     g[1].append(n)
                     g[2].append(w)
 
-        def cell(i, j, P, NN, col, rev):
+        def cell(i, j, P, NN, col, rev, lit=1.0):
             k = nxt(j)
             ids = [(i, j), (i, k), (i + 1, k), (i + 1, j)]
             if rev:
                 ids = ids[::-1]
-            quad(*[P[q] for q in ids], *[NN[q] for q in ids], *[W[q] for q in ids], col)
+            quad(*[P[q] for q in ids], *[NN[q] for q in ids], *[W[q] for q in ids], col, lit)
         for i in range(nr - 1):
             for j in range(cols):
                 col = colors(i, j) if colors else color
-                cell(i, j, R, N, col, not flip)
+                cell(i, j, R, N, col, not flip, 1.0 if rim is None else rim)
                 if inner is not False:
-                    cell(i, j, I, -N, inner or color, flip)
-        rim = edge or color
+                    cell(i, j, I, -N, inner or color, flip, 1.0 if rim is None else 0.0)
+        hem = edge or color
 
         def strip(ids, dirs):
             for (a, b), d in zip(zip(ids, ids[1:]), dirs):
@@ -140,7 +143,7 @@ class Tailor:
                 if float(np.dot(n, d)) < 0:
                     q, w = q[::-1], w[::-1]
                 nn = d / max(np.linalg.norm(d), 1e-9)
-                quad(*q, nn, nn, nn, nn, *w, rim)
+                quad(*q, nn, nn, nn, nn, *w, hem)
         if thick > 0:
             ring = list(range(nc)) + ([0] if closed else [])
             if ends[0]:
@@ -152,9 +155,11 @@ class Tailor:
                     strip([(i, 0) for i in range(nr)], [R[i, 0] - R[i, 1] for i in range(nr - 1)])
                 if ends[3]:
                     strip([(i, nc - 1) for i in range(nr)], [R[i, -1] - R[i, -2] for i in range(nr - 1)])
-        for col, (p, n, w) in groups.items():
+        for col, (p, n, w, lit) in groups.items():
             self.g.add_mesh(mat, np.array(p) * s, np.array(n), glb.pal_uv(col), np.array(w), cls)
             self.g.chunks[mat][-1]["gear"] = True
+            if rim is not None:
+                self.g.chunks[mat][-1]["rim"] = np.array(lit, np.float32)
 
     # -- the neck --------------------------------------------------------------------------------------------
     def _neckline(self, cut):
@@ -367,7 +372,7 @@ class Tailor:
             W[..., self.sk.idx(name)] = (left * k)[:, None]
             left = left * (1 - k)
         W[..., self.sk.idx(joint)] += left[:, None]
-        self.grid(R, color, inner=inner, thick=thick, W=W, up=n)
+        self.grid(R, color, inner=inner, thick=thick, W=W, up=n, rim=0.45)
         return R
 
     # -- skirts of tunics and coats ---------------------------------------------------------------------------
@@ -716,7 +721,7 @@ class Tailor:
         kk = rows - 1 - hem_rows
         c = cols // 2 - 1
         slit = [pleat is not None and y0 - R[i + 1, 0, 1] > pleat for i in range(rows - 1)]
-        self.grid(R, color, inner=lining, W=W, out=(0, y0, 0), ends=(False, True, True, True), thick=thick, edge=edge,
+        self.grid(R, color, inner=lining, W=W, out=(0, y0, 0), ends=(False, True, True, True), thick=thick, edge=edge, rim=0.3,
                   colors=lambda i, j: (lining or color) if j == c and slit[i] else hem if hem and i >= kk else color, mat=mat)
         self._swings("coat", R, W)
         return R
@@ -724,7 +729,8 @@ class Tailor:
     def apron(self, color, top=1.42, bib=0.125, waist=0.16, length=0.50, wrap=74.0, flare=0.05, folds=5, depth=0.007, thick=0.006,
               gap=0.010, seed=6, edge=None, y0=None, mat="cloth"):
         """A leather apron in one piece: a bib on the chest (half widths `bib` at its top and `waist` at the
-        belt) that spans the hollows of the body, and a skirt round the front of the legs on two chains."""
+        belt) that spans the hollows of the body, and a skirt round the front of the legs on four chains: two
+        ride on the thighs, two hang beside them."""
         hi = self.hi
         y0 = float(self.fy(1.045)) if y0 is None else y0
         yt = float(self.fy(top))
@@ -761,21 +767,22 @@ class Tailor:
             B[i, :, [0, 2]] = (B[i, :, [0, 2]].T * (1 - k) + S[0][:, [0, 2]] * k).T
         R = np.concatenate([B, S])
         jy = [y0 - 0.07, y0 - 0.07 - (length - 0.07) * 0.5, y0 - length]
-        for c, g in (("l", 0.72), ("r", 0.28)):
-            self.chain(f"apron_{c}", "hips", self._along(S, g * (cols - 1), jy))
+        hung = (("sr", -0.84), ("fr", -0.30), ("fl", 0.30), ("sl", 0.84))    # across the apron, + the wearer's left
+        for c, g in hung:
+            self.chain(f"apron_{c}", "hips", self._along(S, (g + 1) / 2 * (cols - 1), jy))
         n = self.sk
         W = np.zeros(R.shape[:2] + (len(n.names),))
         cw = self.coat_surface.near(R.reshape(-1, 3))[2].reshape(R.shape[0], cols, -1)
         y = R[..., 1]
         a = H.smooth(-y, -(jy[0] + 0.05), -(jy[0] - 0.05))
         b = H.smooth(-y, -(jy[1] + 0.07), -(jy[1] - 0.07))
-        l = H.smooth(u, -0.55, 0.55)[None]
         W[:] = cw * (1 - a)[..., None]
-        for c, q in (("l", l), ("r", 1 - l)):
+        for k, (c, _) in enumerate(hung):
+            q = np.interp(u, [g for _, g in hung], np.eye(4)[k])[None]
             W[..., n.idx(f"apron_{c}1")] += a * (1 - b) * q
             W[..., n.idx(f"apron_{c}2")] += a * b * q
         last = (len(R) - 2, cols - 2)
-        self.grid(R, color, thick=thick, W=W, out=(0, y0, -0.05), edge=edge, mat=mat,
+        self.grid(R, color, thick=thick, W=W, out=(0, y0, -0.05), edge=edge, mat=mat, rim=0.3,
                   colors=(lambda i, j: edge if i in (0, last[0]) or j in (0, last[1]) else color) if edge else None)
         self._swings("apron", R, W)
         return R
@@ -845,7 +852,7 @@ class Tailor:
             for b, w in ((1, k0 * (1 - k1)), (2, k0 * k1 * (1 - k2)), (3, k0 * k1 * k2)):
                 W[..., n.idx(f"cape_{'abcd'[k]}{b}")] += sh[None] * w
         rr = len(R) - 2
-        self.grid(R, color, inner=lining, W=W, out=(0, 1.1, 0.0), thick=thick, edge=edge,
+        self.grid(R, color, inner=lining, W=W, out=(0, 1.1, 0.0), thick=thick, edge=edge, rim=0.3,
                   colors=colors or ((lambda i, j: hem if i >= rr or j in (0, cols - 2) else color) if hem else None))
         self._swings("cape", R, W)
         return R

@@ -81,20 +81,36 @@ static func _count(what: String) -> void:
 	ai_stats[what] = ai_stats.get(what, 0) + 1
 
 
+## The rank and file come in four builds and kits (tools/gen_characters.py build_soldier): with a field
+## pack, a heavy man in a greatcoat, a slight one with a wireless set, a storm trooper. shares: how many
+## of each (adding up to 1).
+const SOLDIERS := ["soldier", "soldier_b", "soldier_c", "soldier_d"]
+
+
+static func _soldier(shares: Array) -> String:
+	var r := randf()
+	for i in SOLDIERS.size():
+		r -= float(shares[i])
+		if r < 0.0:
+			return SOLDIERS[i]
+	return SOLDIERS[0]
+
+
 func configure(k: int) -> Enemy:
 	kind = k
 	team = Game.TEAM_REGIME
+	size_spread = 0.0 if k in [Kind.BOSS, Kind.DOG, Kind.MOUNTED, Kind.GUNNER] else 0.045
 	_strafe = 1.0 if randf() < 0.5 else -1.0
 	_ring_r = randf_range(3.4, 5.2)
 	cooldown = randf_range(0.5, 2.0)
 	match k:
 		Kind.GRUNT:
-			model_name = "soldier"
+			model_name = _soldier([0.34, 0.2, 0.18, 0.28])
 			max_hp = 60.0
 			move_speed = randf_range(4.2, 4.8)
 			damage = 15.0
 		Kind.RIFLE:
-			model_name = "soldier"
+			model_name = _soldier([0.4, 0.3, 0.3, 0.0])
 			max_hp = 50.0
 			move_speed = 4.2
 			damage = 18.0

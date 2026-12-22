@@ -257,6 +257,7 @@ func _start_hold() -> void:
 		return
 	dana = Ally.new()
 	dana.model_name = "rebel_b"
+	dana.size_spread = 0.0
 	dana.display_name = "Dana Vell"
 	dana.named = true
 	dana.max_hp = 1300.0

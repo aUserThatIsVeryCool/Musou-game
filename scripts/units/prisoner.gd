@@ -12,6 +12,7 @@ var freed := false
 func _init() -> void:
 	team = Game.TEAM_NEUTRAL
 	model_name = "prisoner_a" if randf() < 0.5 else "prisoner_b"
+	size_spread = 0.04
 	max_hp = 1.0
 	invuln = true
 	move_speed = 2.7
