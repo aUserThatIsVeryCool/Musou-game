@@ -113,6 +113,7 @@ func setup_model(mname: String) -> void:
 	model = Game.model(mname).instantiate()
 	CharShading.apply(model)
 	if self is Player:
+		CharShading.mark_hero(model)
 		# the hero never fades out, even with the camera pressed close against a wall behind them
 		for mi in model.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).set_instance_shader_parameter(&"near_fade", 0.0)

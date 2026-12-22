@@ -157,11 +157,16 @@ static var _globals_done := false
 static var _xray: ShaderMaterial
 
 
+## The stencil value of the pixels where the hero is in plain view (CharShading.mark_hero).
+const HERO_STENCIL := 1
+
 ## The hero seen through whatever stands in front of them (soldiers in a crowd, a post): a faint
-## silhouette, drawn only where the hero is hidden, and only through the play camera.
+## silhouette, drawn only where the hero is hidden (no part of the hero in plain view on that pixel),
+## and only through the play camera.
 const XRAY_SHADER := """
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, cull_back, blend_mix, shadows_disabled;
+stencil_mode read, compare_not_equal, 1;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform vec4 color : source_color = vec4(1.0, 0.55, 0.25, 0.45);
 global uniform float cam_near_fade;

@@ -24,6 +24,10 @@ const KEYS := [
 
 ## How strongly the sky outlines the characters (CharShading's rim light).
 const RIM := 1.4
+## The characters' own soft light (CharShading.set_fill), so nobody turns into a black shape against the
+## sun: how strong it is on screen, and how far it takes the colour of the sky and the haze around them.
+const OWN_LIGHT := 0.8
+const OWN_LIGHT_HUE := 0.5
 ## Sunlight against sky light: a stronger sun, a little less fill, so the shadows read clearly.
 const SUN_BOOST := 1.3
 const FILL := 0.85
@@ -41,7 +45,8 @@ var _flash := 0.0
 var _sky_t := 0.0
 ## The stage's colour mood on top of the time of day (BattleBase._mood): any of
 ## sun (Color tint), sun_energy, fog (Color), fog_mix, fog_bright, fog_density, horizon (Color), sky_top (Color),
-## sky_mix, sky_bright, ambient, exposure, shadows / highlights (Color: split toning), saturation, contrast.
+## sky_mix, sky_bright, ambient, exposure, shadows / highlights (Color: split toning), saturation, contrast,
+## own_light (x the characters' own light).
 ## The fog and sky colours give the hue only: how bright they are still follows the time of day (`_hue`).
 var grade := {}
 
@@ -159,6 +164,10 @@ func _apply(update_sky: bool) -> void:
 	var hz: Color = horizon.lerp(grey * 1.2, r * 0.55)
 	var rim := hz.srgb_to_linear() * 0.7 + env.fog_light_color.srgb_to_linear() * 0.3
 	CharShading.set_sky(rim * (env.ambient_light_energy * RIM * (1.0 - 0.4 * r)), r)   # flat light in the rain
+	var lum := maxf(rim.get_luminance(), 0.0005)
+	var hue := Color(minf(rim.r / lum, 2.2), minf(rim.g / lum, 2.2), minf(rim.b / lum, 2.2))
+	CharShading.set_fill(Color.WHITE.lerp(hue, OWN_LIGHT_HUE)
+			* (OWN_LIGHT * g.get("own_light", 1.0) / env.tonemap_exposure + fl * 0.5))
 	for l in lamps:
 		if is_instance_valid(l):
 			l.light_energy = 1.25 * k[12]

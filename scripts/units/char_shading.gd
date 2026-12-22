@@ -45,6 +45,7 @@ const CHAR_VERTEX := """
 ## boot, rubber, steel, brass, gunmetal, glass, glow, wood, paint, eye, matte.
 const COMMON := """
 global uniform vec4 char_rim;   // rgb: faint rim light from the sky (linear), a: wetness (rain)
+global uniform vec4 char_fill;  // rgb: the characters' own soft light (linear), a: how much of it black cloth returns
 
 uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
 uniform sampler2D classes : filter_nearest, repeat_disable;
@@ -126,6 +127,18 @@ vec3 char_sky_rim(vec3 nrm, vec3 view, mat4 inv_view, vec3 alb, float k) {
 	float up = (inv_view * vec4(nrm, 0.0)).y;
 	float sky = clamp(0.55 + 0.6 * up, 0.0, 1.0);
 	return char_rim.rgb * (char_rim_edge(ndv) * sky * k * RIM_SKY) * char_rim_tint(alb);
+}
+
+// The characters' own light: soft, from above the camera's shoulder, on nobody and nothing else, so a
+// dark uniform with the sun behind it still shows its folds and straps instead of a black hole. It
+// models the shape (bright from the upper left of the picture, falling off to the lower right), stays
+// out of the creases, and black cloth returns a little more of it than its colour would.
+const vec3 FILL_DIR = vec3(-0.34, 0.56, 0.756);
+
+vec3 char_own_light(vec3 nrm, vec3 alb, float occ) {
+	float k = clamp(0.5 + 0.5 * dot(nrm, FILL_DIR), 0.0, 1.0);
+	float lum = dot(alb, vec3(0.3, 0.59, 0.11));
+	return char_fill.rgb * (alb + char_fill.a / (1.0 + 40.0 * lum)) * (k * k * occ);
 }
 
 vec3 char_emission(vec2 uv, vec3 base) {
@@ -341,7 +354,8 @@ void fragment() {
 	v_wrap = cc.x;
 	v_sheen = cc.y;
 	v_rim = cc.z * occ * v_mask;
-	EMISSION = char_emission(UV, base.rgb) + char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim);
+	EMISSION = char_emission(UV, base.rgb) + char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim)
+			+ char_own_light(nrm, alb, occ);
 }
 %s
 """
@@ -377,7 +391,7 @@ void fragment() {
 	SPECULAR = ca.z;
 	AO = COLOR.r;
 	AO_LIGHT_AFFECT = 0.75;
-	EMISSION = char_emission(UV, base.rgb);
+	EMISSION = char_emission(UV, base.rgb) + char_own_light(NORMAL, alb, COLOR.r);
 }
 """
 
@@ -413,6 +427,30 @@ static func apply_mesh(mi: MeshInstance3D) -> void:
 			mi.set_surface_override_material(s, sm)
 
 
+## The hero's own materials: they also mark the pixels where the hero is in plain view (stencil), so the
+## silhouette shown through a crowd (CameraRig.xray_material) never draws the hero's own far side - a
+## scarf, a buckle, the other knee - through the body in front of it.
+static func mark_hero(node: Node) -> void:
+	for n in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var sm := mi.get_surface_override_material(s) as ShaderMaterial
+			if sm == null or not sm.has_meta("char_src"):
+				continue
+			var src := sm.get_meta("char_src") as StandardMaterial3D
+			if not src.has_meta("char_mat_hero"):
+				var hm := sm.duplicate() as ShaderMaterial
+				hm.set_meta("char_src", src)
+				hm.set_meta("char_cull", sm.get_meta("char_cull", false))
+				hm.set_meta("char_hero", true)
+				hm.shader = _shader_of(hm)
+				src.set_meta("char_mat_hero", hm)
+				_mats.append(hm)
+			mi.set_surface_override_material(s, src.get_meta("char_mat_hero"))
+
+
 ## Whether a surface carries the characters' shading data (vertex colour, rest pose).
 static func has_data(m: ArrayMesh, s: int) -> bool:
 	var f: int = m.surface_get_format(s)
@@ -431,7 +469,7 @@ static func material(src: StandardMaterial3D) -> ShaderMaterial:
 	sm.resource_name = src.resource_name
 	sm.set_meta("char_src", src)
 	sm.set_meta("char_cull", src.cull_mode == BaseMaterial3D.CULL_DISABLED)
-	sm.shader = _shader("low" if Settings.quality < 1 else "full", sm.get_meta("char_cull"))
+	sm.shader = _shader_of(sm)
 	sm.set_shader_parameter("detail_range", DETAIL_RANGE[clampi(Settings.quality, 0, 2)])
 	set_source_params(sm, src)
 	sm.set_shader_parameter("detail", _detail)
@@ -488,6 +526,12 @@ static func set_sky(rim: Color, wet: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"char_rim", Vector4(rim.r, rim.g, rim.b, clampf(wet, 0.0, 1.0)))
 
 
+## The characters' own soft light (linear colour x strength) and how much of it black cloth returns (DayCycle).
+static func set_fill(light: Color, lift := 0.02) -> void:
+	_globals()
+	RenderingServer.global_shader_parameter_set(&"char_fill", Vector4(light.r, light.g, light.b, lift))
+
+
 ## Crowd shader code (Crowd): its own vertex() (the baked flipbook) with the class values, occlusion
 ## and, from Medium quality up, the same lighting as the full models. No detail: it is sub-pixel there.
 static func crowd_code(vertex_code: String, uniforms: String, low: bool) -> String:
@@ -509,7 +553,7 @@ void fragment() {
 	SPECULAR = ca.z;
 	AO = occ;
 	AO_LIGHT_AFFECT = 0.75;
-	EMISSION = char_emission(UV, base.rgb);
+	EMISSION = char_emission(UV, base.rgb) + char_own_light(NORMAL, alb, occ);
 """
 	if not low:
 		frag += """
@@ -527,8 +571,12 @@ void fragment() {
 	return head + uniforms + COMMON + ("" if low else LIGHT) + vert + frag
 
 
-static func _shader(kind: String, both_sides: bool) -> Shader:
-	var key := "%s_%s" % [kind, both_sides]
+static func _shader_of(sm: ShaderMaterial) -> Shader:
+	return _shader("low" if Settings.quality < 1 else "full", sm.get_meta("char_cull", false), sm.get_meta("char_hero", false))
+
+
+static func _shader(kind: String, both_sides: bool, hero := false) -> Shader:
+	var key := "%s_%s_%s" % [kind, both_sides, hero]
 	if _shaders.has(key):
 		return _shaders[key]
 	var code := SHADER % [COMMON, BLOOD, LIGHT, CHAR_VERTEX, ""] if kind == "full" \
@@ -536,6 +584,8 @@ static func _shader(kind: String, both_sides: bool) -> Shader:
 	code = code.replace("//NEAR_FADE//", CameraRig.near_fade_code(" && near_fade > 0.5"))   # people right in front of the lens fade
 	if both_sides:
 		code = code.replace("cull_back", "cull_disabled")
+	if hero:
+		code = code.replace("instance uniform float near_fade", "stencil_mode write, compare_always, %d;\ninstance uniform float near_fade" % CameraRig.HERO_STENCIL)
 	var sh := Shader.new()
 	sh.code = code
 	_shaders[key] = sh
@@ -575,10 +625,10 @@ static func _globals() -> void:
 	CameraRig.register_globals()
 	RenderingServer.global_shader_parameter_add(&"char_rim", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
 			Vector4(0.32, 0.1, 0.068, 0.0))
+	RenderingServer.global_shader_parameter_add(&"char_fill", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
 
 static func _on_settings() -> void:
-	var kind := "low" if Settings.quality < 1 else "full"
 	for sm in _mats:
-		sm.shader = _shader(kind, sm.get_meta("char_cull", false))
+		sm.shader = _shader_of(sm)
 		sm.set_shader_parameter("detail_range", DETAIL_RANGE[clampi(Settings.quality, 0, 2)])
