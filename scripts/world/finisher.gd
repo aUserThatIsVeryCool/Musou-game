@@ -706,6 +706,7 @@ func _start(e: Dictionary) -> bool:
 	Game.set_cinematic(true)
 	battle.hud.letterbox(true, 0.12)
 	battle.hud.dialogue.clear()                # nobody talks over the last blow
+	battle.hud.dialogue.modulate.a = 0.0
 	battle.hud.drop_prompt()
 	if p.lock_target != null:
 		p.set_lock(null)
@@ -1060,7 +1061,7 @@ func _event(e: Array) -> void:
 			Gore.splat(at + dir * 0.8, 0.35 * k)
 			Sfx.event(String(fs.swing), at, -2.0, 1.2, true)
 		"bash", "butt":
-			Fx.hit_spark(at, Color(1.0, 0.9, 0.75), e[1] == "butt", dir)
+			Fx.hit_spark(at, Color(1.0, 0.9, 0.75), false, dir)   # (the big one's ring would fill a close-up)
 			Sfx.event("hit_blunt_heavy", at, 2.0, 0.95, true)
 			_jolt(0.45 * k)
 		"grab":
@@ -1070,7 +1071,6 @@ func _event(e: Array) -> void:
 		"smash":
 			_wound(at, dir, 0.8 * k)
 			Fx.hit_spark(at, Color(1.0, 0.85, 0.6), true, dir)
-			Fx.shockwave(at - Vector3(0, at.y - _lift, 0), 2.6, Color(1.0, 0.75, 0.5), 0.35)
 			Sfx.event("hit_blunt_heavy", at, 4.0, 0.85, true)
 			Sfx.event("hit_finisher", at, 3.0, 0.9, true)
 			_jolt(0.8 * k)
@@ -1154,7 +1154,7 @@ func _wound(at: Vector3, dir: Vector3, k: float) -> void:
 		return
 	Gore.burst(at, dir, 1.15 * k)
 	Sfx.event("flesh_heavy", at, 3.0, 1.0, true)
-	Gore.stain(_b, 0.35 * k)
+	Gore.stain(_b, 0.2 * k)
 	Gore.stain(_a, 0.09 * k)
 	if Gore.level() >= 2 and k >= 0.9 and _b.skeleton:
 		var b := _b.skeleton.find_bone("chest")
@@ -1188,7 +1188,7 @@ func _slam(at: Vector3, k: float) -> void:
 		Sfx.event("shockwave", g, 0.0, 0.9, true)
 	if Gore.level() > 0:
 		Gore.burst(at, Vector3.UP, 0.9 * k)
-		Gore.stain(_b, 0.4 * k)
+		Gore.stain(_b, 0.22 * k)
 		Gore.pool(g, 0.8 * k, 4.0)
 		Sfx.event("flesh_crunch", at, 3.0, 0.95, true)
 	_crack(g, 3.4 * k)
@@ -1518,7 +1518,10 @@ func _release_hero() -> void:
 	p.cur_anim = ""
 	p.state = Unit.State.IDLE
 	p.state_time = 0.0
+	if p.skeleton:
+		p.skeleton.reset_bone_poses()          # the film also moved bones that the game's own clips leave alone (fingers, the grip)
 	p.play("idle", 0.0)
+	p.anim.advance(0.0)
 	if is_instance_valid(p.marker):
 		p.marker.visible = true
 	if not p.dead:

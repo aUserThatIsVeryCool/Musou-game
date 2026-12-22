@@ -282,7 +282,8 @@ def tomas_boss(f, k):
     # from the ground: he flies
     f.shot(tu - 0.05, tg + 0.02, ((2.30, 0.20, 0.05), (2.75, 0.22, 0.85)), f.mix(f.B("chest", r=0.25), f.A("chest", r=0.3), 0.24), (60, 54), "b")
     # beside his head: the last thing he sees
-    f.shot(tg + 0.02, ts - 0.05, (v3(0.62, 0.30, lie[2] + 1.85), v3(0.50, 0.34, lie[2] + 1.60)), f.mix(f.A("chest", r=0.25), f.B("head", r=0.3), 0.30), (50, 48), "a")
+    r = max(0.0, k - 1.2)
+    f.shot(tg + 0.02, ts - 0.05, (v3(0.62 + 1.6 * r, 0.30 + 0.5 * r, lie[2] + 1.85 + 2.4 * r), v3(0.50 + r, 0.34 + 0.5 * r, lie[2] + 1.60 + 2.4 * r)), f.mix(f.A("chest", r=0.25), f.B("head", r=0.3), 0.30), (50, 48), "a")
     # the slam
     f.shot(ts - 0.05, ts + 0.92, ((3.05, 0.62, lie[2] - 0.35), (3.30, 0.75, lie[2] - 0.55)), f.mix(f.A("chest", r=0.3), f.B("chest", r=0.3), 0.45), (46, 48), "", hand=1.6)
     # the hammer goes back on the shoulder
