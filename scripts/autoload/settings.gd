@@ -13,6 +13,7 @@ const HUD_NAMES := ["Full", "Minimal", "Hidden"]
 const TOUCH_NAMES := ["Auto", "On", "Off"]
 const CROWD_NAMES := ["Low", "Medium", "High"]
 const GORE_NAMES := ["Off", "Blood", "Full"]
+const FINISHER_NAMES := ["All", "Bosses only", "Off"]
 const COLORBLIND_NAMES := ["Off", "Red-green", "Blue-yellow"]
 ## The warning before unblockable blows, per colour-blind mode: red; amber for red-green colour blindness
 ## (protanopia, deuteranopia: red turns dull brown and sinks into the street); a pinkish red for blue-yellow
@@ -38,6 +39,8 @@ var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
 var crowd_detail := 1
 ## Blood and gore (see Gore): 0 off (hits show sparks only), 1 blood, 2 full (blood, dismemberment and gibs).
 var gore := 2
+## Films of the last blow (see Finisher): 0 bosses, officers, riders and vehicles, 1 the stages' bosses only, 2 none.
+var finishers := 0
 ## Colour-blind mode (0 off, 1 red-green, 2 blue-yellow): the danger warning's colour and a "!" sign.
 var colorblind := 0
 ## Remapped buttons (see Bindings): "action/slot" -> codes. Only what differs from the defaults.
@@ -87,6 +90,7 @@ func load_settings() -> void:
 	touch_controls = clampi(int(cf.get_value("input", "touch_controls", touch_controls)), 0, 2)
 	crowd_detail = clampi(int(cf.get_value("video", "crowd_detail", crowd_detail)), 0, 2)
 	gore = clampi(int(cf.get_value("gameplay", "gore", gore)), 0, 2)
+	finishers = clampi(int(cf.get_value("gameplay", "finishers", finishers)), 0, 2)
 	colorblind = clampi(int(cf.get_value("gameplay", "colorblind", colorblind)), 0, 2)
 	bindings = {}
 	for k in (cf.get_section_keys("bindings") if cf.has_section("bindings") else PackedStringArray()):
@@ -118,6 +122,7 @@ func save_settings() -> void:
 	cf.set_value("input", "touch_controls", touch_controls)
 	cf.set_value("video", "crowd_detail", crowd_detail)
 	cf.set_value("gameplay", "gore", gore)
+	cf.set_value("gameplay", "finishers", finishers)
 	cf.set_value("gameplay", "colorblind", colorblind)
 	for k in bindings:
 		cf.set_value("bindings", k, bindings[k])

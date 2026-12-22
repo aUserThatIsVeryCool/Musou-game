@@ -872,6 +872,18 @@ func _show_prompt(key: String, text: String, hold: float) -> void:
 	UiKit.show_item(_prompt, Vector2(0, 16))
 
 
+## Takes a control hint off the screen at once (a film begins).
+func drop_prompt() -> void:
+	if _prompt_t > 0.0:
+		_prompt_t = 0.0
+		UiKit.hide_item(_prompt, 0.08)
+
+
+## During a finisher's film: the first press of a button that also strikes only shows this (see Finisher).
+func skip_hint(hold: float) -> void:
+	_show_prompt("", "PRESS AGAIN TO SKIP", hold)
+
+
 func _wake(t: float) -> void:
 	_awake = maxf(_awake, t)
 

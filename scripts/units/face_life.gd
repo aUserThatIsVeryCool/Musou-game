@@ -83,6 +83,15 @@ static func shout(who: Node, seconds: float, strength := 1.0) -> void:
 		f.shout_k = strength
 
 
+## A film (Finisher) decides what a face shows whatever its owner is doing: "angry", "shout", "pain", "calm" or
+## "dead" (the eyes close); "" lets go of it.
+static func hold(who: Node, mood: String) -> void:
+	var f := of(who)
+	if f and f.held != mood:
+		f.held = mood
+		f.asleep = false
+
+
 ## Someone speaks a line of the dialogue box for `seconds`: the nearest one who looks like the speaker moves
 ## their lips. Voices from the radio or a loudspeaker belong to nobody in sight, unless it is the hero.
 static func say(speaker: String, text: String, seconds: float, mode := "") -> void:
@@ -196,6 +205,7 @@ class Face:
 	var _tense := 0.0                   # seconds of fight left in the face
 	var _dead_t := 0.0
 	var _last := -1                     # the unit's last state
+	var held := ""                      # what a film wants the face to show (FaceLife.hold)
 
 
 	func dead() -> bool:
@@ -204,7 +214,7 @@ class Face:
 
 	func tick(delta: float) -> void:
 		phase += delta
-		if dead():
+		if dead() or held == "dead":
 			_die(delta)
 			return
 		asleep = false
@@ -223,6 +233,19 @@ class Face:
 	## What the face says about what its owner is doing.
 	func _mood(delta: float) -> void:
 		want.fill(0.0)
+		match held:
+			"angry":
+				want[ANGRY] = 0.95
+			"shout":
+				want[SHOUT] = 1.0
+				want[ANGRY] = 0.7
+			"pain":
+				want[PAIN] = 0.95
+				want[OH] = 0.25 + 0.2 * sin(phase * 6.0)
+			"calm":
+				want[ANGRY] = 0.15
+		if held != "":
+			return
 		var an := ""
 		if unit and is_instance_valid(unit):
 			an = unit.cur_anim

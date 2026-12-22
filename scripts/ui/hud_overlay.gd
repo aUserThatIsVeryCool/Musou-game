@@ -26,12 +26,17 @@ var _tags: Array = []          # named soldiers near the hero
 var _threats: Array = []       # [unit, kind, on_screen]
 var _marks: Array = []         # the last soldiers of a nearby outpost
 var _seen: Dictionary = {}     # threats already announced (instance id -> true)
+var _blow := 0.0               # how far the "FINISH" sign is in (0..1)
+var _blow_at := Vector2.INF    # ... and where
+var _blow_left := 0.0
+var _beaten: Unit              # the one who waits, further away
 var _cam: Camera3D
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED   # for the print's grain
 
 
 func _process(delta: float) -> void:
@@ -41,6 +46,7 @@ func _process(delta: float) -> void:
 	if _scan <= 0.0:
 		_scan = 0.2
 		_rescan()
+	_find_blow(real)
 	queue_redraw()
 
 
@@ -99,6 +105,65 @@ func _rescan() -> void:
 	_seen = keep
 
 
+## Whether somebody beaten waits for the last blow at the hero's feet (Finisher), and where on the screen.
+func _find_blow(real: float) -> void:
+	var f := Finisher.current()
+	var p := f.prompt() if f else {}
+	var on := false
+	_beaten = p.get("unit") if not p.get("near", false) else null
+	if p.get("near", false):
+		_cam = _camera()
+		var u: Unit = p.unit
+		var up := 2.0 if u.radius < 1.0 else 3.1
+		if _cam and is_instance_valid(u):
+			var s := _on_screen(u.visual_origin() + Vector3(0, up, 0))
+			if s == Vector2.INF:
+				s = size * Vector2(0.5, 0.4)
+			_blow_at = s.clamp(size * Vector2(0.22, 0.24), size * Vector2(0.78, 0.7))
+			_blow_left = p.left
+			on = true
+	_blow = move_toward(_blow, 1.0 if on else 0.0, real * (7.0 if on else 5.0))
+
+
+## "[key] FINISH" on a torn red strip, large, with a ring that closes until the blow comes by itself. The word, the
+## key and the closing ring say it; no colour has to.
+func _draw_blow() -> void:
+	var k := _blow * _blow * (3.0 - 2.0 * _blow)
+	var big := 1.0 + 0.045 * sin(_t * 7.0) + 0.5 * (1.0 - k)
+	draw_set_transform(_blow_at, -0.035, Vector2.ONE * big)
+	var key := UiKit.key_for("attack")
+	var word := "FINISH"
+	var fs := UiKit.HEADLINE - 10
+	var font := UiKit.display_font()
+	var tw := UiKit.text_width(word, fs, font)
+	var kw := UiKit.text_width(key, UiKit.M) + 14.0
+	var w := kw + 16.0 + tw
+	var x := -w * 0.5
+	UiKit.draw_print(self, UiKit.torn(Rect2(x - 58.0, -40.0, w + 92.0, 66.0), 41), Color(UiKit.INK, 0.8 * k))
+	UiKit.draw_print(self, UiKit.torn(Rect2(x - 50.0, -35.0, w + 78.0, 56.0), 17), Color(UiKit.RED, 0.96 * k))
+	UiKit.key_cap(self, Vector2(x, 5.0), key, UiKit.M, Color(UiKit.CREAM, k))
+	UiKit.text(self, Vector2(x + kw + 16.0, 12.0), word, fs, Color(UiKit.CREAM, k), 0, font)
+	var c := Vector2(x - 28.0, -7.0)
+	draw_circle(c, 13.0, Color(UiKit.INK, 0.85 * k))
+	draw_arc(c, 9.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _blow_left), 28, Color(UiKit.CREAM, k), 5.0, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+## The same one from further away: a sign over the head (or on the screen's edge) that says where to go.
+func _draw_beaten() -> void:
+	var pl := Game.player as Node3D
+	if not is_instance_valid(pl):
+		return
+	var s := _on_screen(_beaten.visual_origin() + Vector3(0, 2.4 if _beaten.radius < 1.0 else 3.6, 0), 40.0)
+	if s == Vector2.INF:
+		s = _edge_point(edge_angle(_beaten.global_position), 120.0)
+	var txt := "FINISH   %d m" % int(pl.global_position.distance_to(_beaten.global_position))
+	var tw := UiKit.text_width(txt, UiKit.M)
+	var y := 4.0 * sin(_t * 6.0)
+	UiKit.draw_print(self, UiKit.torn(Rect2(s.x - tw * 0.5 - 16.0, s.y - 26.0 + y, tw + 32.0, 34.0), 23), Color(UiKit.RED, 0.92))
+	UiKit.text(self, s + Vector2(-tw * 0.5, y), txt, UiKit.M, UiKit.CREAM)
+
+
 ## A unit's number field read by name, so a renamed field only turns a warning off instead of failing.
 static func _num(u: Object, field: String, default := 0.0) -> float:
 	var v = u.get(field)
@@ -126,6 +191,10 @@ func _draw() -> void:
 			var u = th[0]
 			if is_instance_valid(u) and not u.dead:
 				_draw_threat(u, th[1])
+	if _blow > 0.01 and _blow_at != Vector2.INF:
+		_draw_blow()
+	elif is_instance_valid(_beaten) and not _beaten.dead:
+		_draw_beaten()
 
 
 # --- helpers ----------------------------------------------------------------------------------------------------

@@ -79,6 +79,9 @@ func _ready() -> void:
 	_choice(grid, "Blood and gore", Settings.GORE_NAMES, Settings.gore, func(i: int):
 		Settings.gore = i
 		Settings.apply())
+	_choice(grid, "Boss finishers", Settings.FINISHER_NAMES, Settings.finishers, func(i: int):
+		Settings.finishers = i
+		Settings.apply())
 	_choice(grid, "Colour-blind mode", Settings.COLORBLIND_NAMES, Settings.colorblind, func(i: int):
 		Settings.colorblind = i
 		Settings.apply())

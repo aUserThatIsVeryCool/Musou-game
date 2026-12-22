@@ -39,6 +39,7 @@ var fires: Fires
 var atmosphere: Atmosphere
 var audio: BattleAudio
 var cine: Cinematics
+var finisher: Finisher           # the last blow on bosses and officers
 var civilians: Civilians
 var _env: Environment
 var _embers: CPUParticles3D
@@ -108,6 +109,9 @@ func _ready() -> void:
 	cine = Cinematics.new()
 	cine.battle = self
 	add_child(cine)
+	finisher = Finisher.new()
+	finisher.battle = self
+	add_child(finisher)
 	units_root = Node3D.new()
 	units_root.name = "Units"
 	add_child(units_root)
@@ -527,6 +531,7 @@ func wake_squads() -> void:
 func _spawn_named(k: int, pos: Vector3, title: String) -> Enemy:
 	var e := Enemy.create(k)
 	e.display_name = title
+	e.story = true
 	e.position = pos
 	e.rotation.y = 0.0
 	units_root.add_child(e)
@@ -667,6 +672,7 @@ func _start_counterattack() -> void:
 	var names := counter_officers()
 	var officer := _spawn_named(Enemy.Kind.OFFICER, from, names[(counter_repelled + outposts_lost) % names.size()])
 	officer.home = o.global_position
+	officer.story = false   # one of many
 	officer.wakeful = true
 	var squad := _spawn_squad(from + Vector3(0, 0, 3), 11, reinforce_mix(), false)
 	for e in squad:
@@ -1002,16 +1008,18 @@ func stage_won(headline: String, radio_line: String = "") -> void:
 	ended = true
 	won = true
 	_set_objective()
-	Engine.time_scale = 0.3
-	Sfx.slow_motion(0.3, 1.6)
-	Sfx.duck(-8.0, 1.2, 1.0)
+	var filmed := finisher.just_shown()   # the last blow was a film: the moment has been seen
+	if not filmed:
+		Engine.time_scale = 0.3
+		Sfx.slow_motion(0.3, 1.6)
+		Sfx.duck(-8.0, 1.2, 1.0)
 	Game.say(headline, Game.COL_GOLD)
 	Sfx.stop_music(2.0)
 	hud.letterbox(true, 0.4)
-	if is_instance_valid(cam):
+	if is_instance_valid(cam) and not filmed:
 		cam.punch(18.0, 2.5, 1.4)
-	Game.rumble(0.8, 1.0, 0.8)
-	await get_tree().create_timer(1.6, true, false, true).timeout
+		Game.rumble(0.8, 1.0, 0.8)
+	await get_tree().create_timer(0.5 if filmed else 1.6, true, false, true).timeout
 	Engine.time_scale = 1.0
 	for u in Game.units.duplicate():
 		if u is Enemy or u is ArmoredCar:

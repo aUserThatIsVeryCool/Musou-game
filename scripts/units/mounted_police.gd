@@ -67,7 +67,8 @@ func _tick(delta: float) -> void:
 		_snort_t = randf_range(5.0, 11.0)
 		if _mode != "charge":
 			Sfx.event("horse_snort", global_position + Vector3(0, 2.0, 0) + forward() * 1.2)
-	if passive > 0 or hold:
+	awe_t = maxf(awe_t - delta, 0.0)
+	if passive > 0 or hold or awe_t > 0.0:
 		_mode = "ride"
 		if state in [State.IDLE, State.MOVE]:
 			if hold and Game.player:
@@ -265,11 +266,19 @@ func _try_block(_h: Dictionary, _dir: Vector3) -> bool:
 
 func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 	if k in ["launch", "blast", "knockdown"] or hp < max_hp * DISMOUNT_AT:
-		_dismount(dir)
+		if not Finisher.claim_rider(self, h, dir):
+			_dismount(dir)
 		return
 	knock += dir * 0.3   # a horse doesn't flinch at a sword cut
 	if randf() < 0.25:
 		Sfx.event("horse_snort", global_position + Vector3(0, 2.0, 0) + forward() * 1.2, 2.0, 1.2)
+
+
+func _on_broken() -> void:
+	super._on_broken()
+	_mode = "ride"
+	if _gallop:
+		_gallop.stop()
 
 
 ## Throws the rider. With the "fall" animation he is pitched out of the saddle and lands on his back

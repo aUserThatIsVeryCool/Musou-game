@@ -91,8 +91,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_t += delta
 	_mat.albedo_color.a = 0.5 + 0.25 * sin(_t * 4.0)
-	if Game.cinematic:
-		return
+	if Game.cinematic or (is_instance_valid(duelist) and duelist.broken):
+		return   # a cut-scene, or the duelist is beaten and waits for the last blow
 	time_left -= delta
 	var pl := Game.player as Unit
 	if pl == null or pl.dead or (Game.battle and Game.battle.ended):

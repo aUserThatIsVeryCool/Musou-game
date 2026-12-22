@@ -757,9 +757,9 @@ func _settle() -> void:
 		return
 	var keep: Array = []
 	for w in _waiting:
-		var u: Unit = w[0]
-		if not is_instance_valid(u):
+		if not is_instance_valid(w[0]):
 			continue
+		var u: Unit = w[0]
 		var since := _now - float(w[1])
 		if u.sinking and u.position.y < u.ground_y - 0.3:
 			continue   # gone under (the river)

@@ -60,6 +60,7 @@ var _gas_cd := 0.0             # riot police: tear gas
 var _barked := false           # dogs
 var duel: Node                 # duelists: the Duel they started
 var nest: MgNest               # machine gunners: the nest they man
+var story := false             # an officer with a part in the stage's story (BattleBase._spawn_named)
 var _blind_t := 0.0            # caught in a smoke screen
 # awareness (see _aware): fear of the hero, keeping clear of the hero's spins, officers' orders, riflemen's lanes
 const FEAR_DECAY := 9.0        # fear lost per second (twice as fast with an officer nearby)
@@ -330,7 +331,7 @@ func fall_from_perch(dir: Vector3) -> void:
 		return
 	var d := dir + Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.4, 0.4))
 	take_hit({"damage": hp + max_hp, "kind": "launch", "dir": d.normalized(), "force": 6.0, "lift": 4.0,
-		"source": Game.player, "guard_break": true})
+		"source": Game.player, "guard_break": true, "no_finisher": true})
 
 
 ## How many soldiers may swing at the hero at once: Easy 2, Normal 3, Hard 4 (others: 2).
@@ -353,6 +354,8 @@ func _tick(delta: float) -> void:
 			guard_hp = minf(GUARD_MAX, guard_hp + 22.0 * delta)
 	if passive > 0:
 		_passive(delta)
+		return
+	if _awed(delta):
 		return
 	if hold:
 		_hold_ground(delta)
@@ -1385,6 +1388,13 @@ func _roar() -> void:
 		invuln = false
 
 
+func _on_broken() -> void:
+	_release()
+	_fear_act = 0
+	_charge_t = 0.0
+	officers.erase(self)   # nobody takes heart from them any more
+
+
 func _on_death(h: Dictionary) -> void:
 	_release()
 	officers.erase(self)
@@ -1395,7 +1405,9 @@ func _on_death(h: Dictionary) -> void:
 		Game.add_ko(Progression.ko_xp(kind))
 	elif src is Unit and src.team == Game.TEAM_REBEL:
 		Game.add_ko(Progression.ko_xp(kind))
-	if kind == Kind.DOG:
+	if h.get("finisher", false):
+		pass   # the last cry was heard in the film
+	elif kind == Kind.DOG:
 		Sfx.play("dog_yelp", global_position + Vector3(0, 0.7, 0), -4.0, randf_range(0.9, 1.1), 0.1, 0.1)
 	else:
 		Sfx.event("death", global_position + Vector3(0, 1.4, 0), 0.0 if kind != Kind.BOSS else 7.0,
@@ -1410,7 +1422,7 @@ func _on_death(h: Dictionary) -> void:
 			pk.kind = "supply"
 		get_parent().add_child(pk)
 		pk.global_position = Vector3(global_position.x, 0.0, global_position.z)
-	if (kind == Kind.OFFICER or kind == Kind.DUELIST) and src == Game.player and src.has_method("officer_finisher"):
+	if (kind == Kind.OFFICER or kind == Kind.DUELIST) and src == Game.player and not h.get("finisher", false):
 		src.officer_finisher(self)
 	if named and kind == Kind.OFFICER:
 		Game.say("%s has been defeated!" % display_name, Game.COL_GOOD)
