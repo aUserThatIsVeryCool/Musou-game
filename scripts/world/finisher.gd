@@ -717,6 +717,7 @@ func _start(e: Dictionary) -> bool:
 	if what == "rider":
 		_saddle(u)
 	_clear_set()
+	Gore.wipe(0.2)
 	_put(p, "fin/f_%s%s" % [what, n])
 	if _b:
 		_put(_b, "fin/" + clip_b)
@@ -1037,7 +1038,7 @@ func _event(e: Array) -> void:
 		"ko_b":
 			_voice(_b, "death", at, 4.0)
 		"clash":
-			Fx.hit_spark(at, Color(1.0, 0.86, 0.55), true, dir)
+			Fx.hit_spark(at, Color(1.0, 0.86, 0.55), false, dir)   # (never the big one: its ring would fill a close-up)
 			Fx.flash_light(at, Color(1.0, 0.78, 0.45), 3.0 * k, 4.5, 0.16)
 			Sfx.event("parry", at, 4.0, 0.95, true)
 			_jolt(0.45 * k)
@@ -1048,7 +1049,7 @@ func _event(e: Array) -> void:
 			_wound(at, dir, k)
 			Sfx.event("hit_blade_heavy", at, 3.0, 0.95, true)
 			if e[1] == "scissor":
-				Fx.hit_spark(at, Color(1.0, 0.95, 0.85), true, dir)
+				Fx.hit_spark(at, Color(1.0, 0.95, 0.85), false, dir)   # (the big one's ring would hide the face)
 				Sfx.event("parry", at, 0.0, 1.3, true)
 			_jolt(0.4 * k)
 		"pull":
@@ -1061,7 +1062,7 @@ func _event(e: Array) -> void:
 			Gore.splat(at + dir * 0.8, 0.35 * k)
 			Sfx.event(String(fs.swing), at, -2.0, 1.2, true)
 		"bash", "butt":
-			Fx.hit_spark(at, Color(1.0, 0.9, 0.75), false, dir)   # (the big one's ring would fill a close-up)
+			Fx.hit_spark(at, Color(1.0, 0.9, 0.75), false, dir)
 			Sfx.event("hit_blunt_heavy", at, 2.0, 0.95, true)
 			_jolt(0.45 * k)
 		"grab":
@@ -1070,7 +1071,7 @@ func _event(e: Array) -> void:
 			_jolt(0.35 * k)
 		"smash":
 			_wound(at, dir, 0.8 * k)
-			Fx.hit_spark(at, Color(1.0, 0.85, 0.6), true, dir)
+			Fx.hit_spark(at, Color(1.0, 0.85, 0.6), false, dir)
 			Sfx.event("hit_blunt_heavy", at, 4.0, 0.85, true)
 			Sfx.event("hit_finisher", at, 3.0, 0.9, true)
 			_jolt(0.8 * k)
@@ -1150,12 +1151,12 @@ func _wound(at: Vector3, dir: Vector3, k: float) -> void:
 	if k >= 0.9:
 		Sfx.event("hit_finisher", at, 3.0, 1.0, true)
 	if Gore.level() == 0 or not Gore.bleeds(_b):
-		Fx.hit_spark(at, Color(1.0, 0.9, 0.75), true, dir)
+		Fx.hit_spark(at, Color(1.0, 0.9, 0.75), false, dir)
 		return
 	Gore.burst(at, dir, 1.15 * k)
 	Sfx.event("flesh_heavy", at, 3.0, 1.0, true)
-	Gore.stain(_b, 0.2 * k)
-	Gore.stain(_a, 0.09 * k)
+	Gore.stain(_b, 0.13 * k)
+	Gore.stain(_a, 0.05 * k)
 	if Gore.level() >= 2 and k >= 0.9 and _b.skeleton:
 		var b := _b.skeleton.find_bone("chest")
 		if b >= 0:

@@ -784,6 +784,8 @@ func block_event() -> String:
 # --- hit flash --------------------------------------------------------------------------------
 
 func _flash_hit() -> void:
+	if Game.film:
+		return   # white figures in slow motion
 	if _flash_mat == null:
 		_flash_mat = StandardMaterial3D.new()
 		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

@@ -338,7 +338,8 @@ def vesna_boss(f, k):
     tp, t1, t2, tk, r1, r2, tc, tl, tf = (m[n] for n in ("swing", "leg1", "leg2", "down", "step1", "step2", "blow", "land", "flick"))
     zl = a.pt("hips", (0, 0, 0), tl)[2]
     # low behind her: she runs at him
-    f.shot(0.0, tp - 0.12, ((-0.05, 0.55, -4.35), (0.02, 0.45, -3.25)), f.mix(f.A("chest", r=0.3), f.B("head", r=0.3), 0.60), (46, 46), "b")
+    z0 = min(-4.35, a.pt("hips", (0, 0, 0), 0.0)[2] - 1.70)
+    f.shot(0.0, tp - 0.12, ((-0.05, 0.55, z0), (0.02, 0.45, -3.25)), f.mix(f.A("chest", r=0.3), f.B("head", r=0.3), 0.60), (46, 46), "b")
     # along the ground beside her: under it and through both legs
     f.shot(tp - 0.12, t2 + 0.20, ((2.95, 0.36, -0.75), (2.65, 0.36, 0.35)), f.mix(f.A("hips", r=0.3), f.B("hips", r=0.3), 0.40), (48, 46), "")
     # up his back
@@ -403,7 +404,8 @@ def ivo_boss(f, k):
     # the weapon goes round, and away
     f.shot(tp + 0.20, t1 - 0.12, ((-2.35, 1.05, -1.95), (-2.15, 0.85, -1.75)), f.mix(f.mix(f.A("chest", r=0.3), f.B("chest", r=0.3)), f.B("weapon", r=0.3), 0.22), (46, 48), "")
     # past the knee into the muzzle
-    f.shot(t1 - 0.12, tst - 0.06, ((-0.90, 0.42, 0.55), (-0.84, 0.40, 0.45)), f.mix(f.A("chest", (0, -0.1, 0)), f.B("shin_L"), 0.25), (40, 38), "a")
+    x = -0.42 * k if b.rig.name in ("warden", "general") else 0.0   # (round the skirts of a long coat)
+    f.shot(t1 - 0.12, tst - 0.06, ((-0.90 + x, 0.42, 0.55), (-0.84 + x, 0.40, 0.45)), f.mix(f.A("chest", (0, -0.1, 0)), f.B("shin_L"), 0.25), (40, 38), "a")
     # it sticks where he cannot reach it
     f.shot(tst - 0.06, ts - 0.42, (v3(wp[0] + 0.75, 0.20, wp[2] + 1.05), v3(wp[0] + 0.62, 0.18, wp[2] + 0.85)), f.mix(f.B("chest", r=0.3), f.A("chest", r=0.3), 0.25), (38, 35), "b", blur=0.7)
     # the thrust

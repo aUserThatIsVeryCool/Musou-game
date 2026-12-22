@@ -1213,7 +1213,7 @@ var _recent_numbers: Array = []  # [position, msec] of numbers shown recently
 
 
 func damage_number(pos: Vector3, amount: float, crit: bool = false) -> void:
-	if not Settings.damage_numbers or amount < 1.0:
+	if not Settings.damage_numbers or amount < 1.0 or Game.film:
 		return
 	var l := _numbers[_i_num]
 	_i_num = (_i_num + 1) % _numbers.size()

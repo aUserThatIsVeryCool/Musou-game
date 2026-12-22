@@ -328,8 +328,8 @@ def mara_boss(victim):
     # -- the boss ---------------------------------------------------------------------------------------------------------
     b.key(tp + 0.10, "out", W=(q["hit"][0], q["hit"][1] - 3, 0))
     b.key(tp + 0.26, pel=(0.02 * k, 0.80, -0.46 * k), hips=(18, 14, 2), spine=(16, 12, 3), W=(q["hit"][0] + 4, q["hit"][1] + 2, 0))
-    b.key(td, "in", pel=(-0.02 * k, 0.76, -0.56 * k), hips=(30, 22, 0), spine=(24, 14, 0), chest=(14, 10, 0), RH=(0.10, -0.02, 0.56),
-          W=(30, 30 + 6 / k, 0), LH=(0.40, 0.16, -0.06), neck=(-10, -10, 0), head=(-16, -8, 0))
+    b.key(td, "in", pel=(-0.02 * k, 0.76, -0.54 * k), hips=(30, 10, 0), spine=(24, 4, 0), chest=(14, 2, 0), RH=(-0.10, -0.03, 0.54),
+          W=(-40, 23 if victim == "general" else 30 + 6 / k, 0), LH=(0.40, 0.16, -0.06), neck=(-10, -4, 0), head=(-16, -4, 0))
     b.hold(ts - 0.02, "pel", "fL", "liftL", "hips", "spine", "chest", "RH", "W", "LH")
     off = 0.12 if victim == "general" else 0.0       # (his arm is too short to follow that far)
     b.key(td - 0.10 - off, shaft=b.at("shaft", td - 0.10 - off))
@@ -367,12 +367,12 @@ def mara_boss(victim):
     a.hold(tp - 0.46, "pel", "hips", "RH", "W", "shaft")
     a.key(tp - 0.24, pel=(xh, 0.90, zh - 0.12), hips=(0, -14, 0), RH=(-0.22, 0.16, 0.30), W=(40, -10, 0), shaft=(1, 0.62))
     a.key(tp, "in", pel=(xh - 0.02, 0.84, zh), hips=(-4, 6, 0), spine=(-6, 0, 0), chest=(-4, 8, 0), RH=(-0.24, pc[1] - 1.03, 0.36), W=(72, -34, 0), shaft=(1, 0.62), RP=(-1.0, -0.6, 0))
-    a.touch(tp, 0.32, lambda t: b.wpt(q["u"], t), before=0.2, after=0.12, hard=td - tp - 0.06, name="parry")
+    a.touch(tp, 0.32, lambda t: b.wpt(q["u"], t), before=0.2, after=0.14, hard=0.24, name="parry")
     a.step(tp + 0.02, tp + 0.16, "R", xh - 0.22, zh - 0.46, -28, h=0.02)
     a.key(tp + 0.14, "out", pel=(xh - 0.02, 0.78, zh - 0.10), hips=(-6, 8, 0), spine=(-8, 0, 0))
-    a.key(tp + 0.26, pel=(xh, 0.80, zh - 0.06), W=(66, -30, 0), RH=(-0.22, pc[1] - 1.05, 0.36))
-    # down and out with it
-    a.key(td, "in", pel=(xh * 0.6, 0.78, zh + 0.04), yaw=0, hips=(8, -16, 0), spine=(12, -10, 0), chest=(6, -10, 0), RH=(-0.10, 0.26, 0.40), W=(-24, 38, 0))
+    a.key(tp + 0.26, pel=(xh - 0.06, 0.80, zh - 0.06), W=(66, -30, 0), RH=(-0.22, pc[1] - 1.05, 0.36))
+    # it is led down beside her, she turns away from it
+    a.key(td, "in", pel=(xh * 0.5, 0.78, zh + 0.04), yaw=0, hips=(8, -16, 0), spine=(12, -10, 0), chest=(6, -10, 0), RH=(-0.10, 0.26, 0.40), W=(-24, 38, 0))
     # round once, low, and the shaft takes his front leg away
     y0, y1 = 0.0, -360.0
     a.key(td + 0.02, yaw=y0)
@@ -673,7 +673,7 @@ def vesna_boss(victim):
     b.solve()
     # -- Vesna ------------------------------------------------------------------------------------------------------------
     xs = 0.60 * k                                   # she passes on the side of his weapon arm
-    z0 = -2.30 - 0.3 * k
+    z0 = -2.30 - 0.3 * k - (0.50 if victim == "general" else 0.0)   # (clear of the mace when he lifts it)
     calm = dict(RH=(-0.40, 0.02, 0.10), W=(-28, 24, 0), LH=(0.40, 0.02, 0.10), WL=(28, 24, 0), armL=0, armR=0, RP=(-0.8, -0.8, -0.8), LP=(0.8, -0.8, -0.8))
     a.pose(0.0, {}, at=(xs, z0), yaw=0)
     a.key(0.0, pel=(xs, 0.86, z0), hips=(18, 0, 0), spine=(10, 0, 0), chest=(4, 0, 0), neck=(-8, 0, 0), head=(-10, 0, 0), fL=(xs + 0.08, z0 + 0.22, 0), fR=(xs - 0.08, z0 - 0.42, 0), **calm)
