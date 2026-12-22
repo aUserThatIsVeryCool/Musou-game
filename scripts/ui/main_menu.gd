@@ -61,6 +61,14 @@ const FIGHTERS := {
 		"stats": [4, 4, 5, 3]},
 }
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
+# the fighter select: the chosen fighter runs forward to this spot, where a light waits, and the camera comes close
+const FRONT := Vector3(4.6, 0.0, 2.6)
+const CLOSE_YAW := 12.0       # degrees to the right of the street: their wanted poster stays in view
+const CLOSE_DIST := 4.5
+const CLOSE_FOV := 30.0
+const RUN_UP := 5.6           # m/s
+const PANEL_EDGE := 750.0     # right edge of the menu column; the fighter stands in the middle of the rest
+const STANCE := {"mara": -0.05, "tomas": 0.2, "vesna": 0.3, "ivo": 0.3}   # turned so far past the camera
 
 var cam: Camera3D
 var _t := 0.0
@@ -80,7 +88,14 @@ var _sel_stats: Array = []
 var _moves: MoveListPanel     # the move list while it is open
 var _training_pick := false   # the fighter select leads to the training yard, not a stage
 var _heroes: Dictionary = {}
+var _homes: Dictionary = {}    # fighter -> their place by the fire (position, turn)
+var _doing: Dictionary = {}    # fighter -> the animation they play
+var _shown := ""               # the fighter whose sheet is shown
+var _close := 0.0              # 0..1: the camera at the chosen fighter
+var _flare := 0.0              # 0..1: their light flares up as the stage starts
 var _spot: SpotLight3D
+var _back: SpotLight3D
+var _blur: CameraAttributesPractical
 var _settings_button: Button
 var _photos_button: Button
 var _stages: Control
@@ -198,6 +213,8 @@ func _scene() -> void:
 	_heroes["ivo"] = _model("ivo" if ResourceLoader.exists("res://assets/models/ivo.glb") else "hero",
 			Vector3(6.6, 0, 0.9), -32.0, "idle")
 	for id in _heroes:
+		_homes[id] = [(_heroes[id] as Node3D).position, (_heroes[id] as Node3D).rotation.y]
+		_doing[id] = "idle"
 		if id == "mara" or ResourceLoader.exists("res://assets/models/%s.glb" % id):
 			Outfits.apply(_heroes[id], id, Outfits.chosen(id))
 	_model("flag_rebel", Vector3(6.4, 0, -3.4), 0.0, "wave")
@@ -246,14 +263,14 @@ func _scene() -> void:
 	rim.position = Vector3(5, 3, 3)
 	add_child(rim)
 	_light_windows()
-	_spot = SpotLight3D.new()
-	_spot.light_color = Color(1.0, 0.85, 0.6)
-	_spot.light_energy = 0.0
-	_spot.spot_range = 9.0
-	_spot.spot_angle = 18.0
-	add_child(_spot)
-	_spot.position = Vector3(3.0, 6.5, 2.5)
-	_spot.look_at(Vector3(3.0, 1.0, 0.0), Vector3.UP)
+	# the lights of the fighter select, dark until it opens: a warm one from the front, the fire's from behind
+	_spot = _light_on(FRONT + Vector3(-2.6, 3.3, 3.2), FRONT + Vector3(0, 0.95, 0), Color(1.0, 0.9, 0.76), 20.0)
+	_spot.shadow_enabled = true
+	_back = _light_on(FRONT + Vector3(2.4, 2.7, -2.4), FRONT + Vector3(0, 1.25, 0), Color(1.0, 0.5, 0.28), 24.0)
+	_back.light_specular = 0.2
+	# everybody's own soft light, as DayCycle gives it in the stages (dry: the last stage may have been a wet one)
+	CharShading.set_sky(Color(0.05, 0.036, 0.034), 0.0)
+	CharShading.set_fill(Color(0.075, 0.07, 0.075), 0.03)
 
 	var embers := CPUParticles3D.new()
 	embers.amount = 60
@@ -273,9 +290,27 @@ func _scene() -> void:
 
 	cam = Camera3D.new()
 	cam.fov = 50.0
+	_blur = CameraAttributesPractical.new()
+	_blur.dof_blur_far_distance = CLOSE_DIST + 0.9
+	_blur.dof_blur_far_transition = 3.5
+	cam.attributes = _blur
 	add_child(cam)
 	cam.current = true
 	_update_cam()
+
+
+func _light_on(pos: Vector3, at: Vector3, col: Color, angle: float) -> SpotLight3D:
+	var l := SpotLight3D.new()
+	l.light_color = col
+	l.light_energy = 0.0
+	l.light_volumetric_fog_energy = 0.35
+	l.spot_range = 9.0
+	l.spot_angle = angle
+	l.spot_attenuation = 0.7
+	add_child(l)
+	l.position = pos
+	l.look_at(at, Vector3.UP)
+	return l
 
 
 ## Posters on the old wall at the edge of the square: the Directorate's, one half torn away, and a wanted
@@ -329,6 +364,19 @@ func _update_cam() -> void:
 	var a := -0.2 + sin(_t * 0.12) * 0.18
 	var pos := Vector3(2.0 + sin(a) * 7.8, 1.45, cos(a) * 7.8 + 0.5)
 	var look := Vector3(1.6, 2.0, -1.2)
+	cam.fov = 50.0
+	if _close > 0.0:
+		# the fighter select: head to foot, in the middle of the space beside the menu
+		var c := smoothstep(0.0, 1.0, _close)
+		var yaw := deg_to_rad(CLOSE_YAW)
+		var ahead := Vector3(sin(yaw), 0.0, -cos(yaw))
+		var right := Vector3(cos(yaw), 0.0, sin(yaw))
+		var view := get_viewport().get_visible_rect().size
+		var half := CLOSE_DIST * tan(deg_to_rad(CLOSE_FOV * 0.5)) * view.x / maxf(view.y, 1.0)
+		var eye := FRONT - ahead * CLOSE_DIST - right * (half * PANEL_EDGE / maxf(view.x, 1.0) + sin(_t * 0.3) * 0.05)
+		pos = pos.lerp(eye + Vector3(0, 1.3, 0), c)
+		look = look.lerp(eye + ahead * CLOSE_DIST + Vector3(0, 1.02, 0), c)
+		cam.fov = lerpf(50.0, CLOSE_FOV, c)
 	if _leave > 0.0 and _heroes.has(Game.character):
 		# leaving for a stage: the camera pushes in on the chosen fighter, to head and shoulders
 		var hero: Node3D = _heroes[Game.character]
@@ -336,14 +384,45 @@ func _update_cam() -> void:
 		var k := _leave * _leave * (3.0 - 2.0 * _leave)
 		pos = pos.lerp(hero.position + fwd * 2.3 + Vector3(0.3, 1.62, 0.0), k)
 		look = look.lerp(hero.position + Vector3(0.0, 1.45, 0.0), k)
-		cam.fov = lerpf(50.0, 36.0, k)
 	cam.position = pos
 	cam.look_at(look, Vector3.UP)
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	_close = move_toward(_close, 1.0 if _select.visible else 0.0, delta / 0.9)
+	var c := smoothstep(0.0, 1.0, _close)
+	_spot.light_energy = c * (5.0 + 3.5 * _flare)
+	_back.light_energy = c * 6.0
+	_blur.dof_blur_far_enabled = c > 0.02 and Settings.quality >= 1
+	_blur.dof_blur_amount = 0.07 * c
+	for id in _heroes:
+		_move_hero(id, delta)
 	_update_cam()
+
+
+## The chosen fighter runs forward into the light, faces the camera and raises their weapon once; the others go
+## back to their places by the fire.
+func _move_hero(id: String, delta: float) -> void:
+	var h: Node3D = _heroes[id]
+	var chosen := _select.visible and id == _shown
+	var to: Vector3 = (FRONT if chosen else _homes[id][0] as Vector3) - h.position
+	var left := to.length()
+	if left > 0.02:
+		h.position += to * minf(1.0, RUN_UP * delta / left)
+		if left > 0.35:
+			h.rotation.y = lerp_angle(h.rotation.y, atan2(to.x, to.z), 1.0 - exp(-14.0 * delta))
+			var run: Dictionary = AssetMeta.ANIMS[Player.CHARS[id].model].run
+			_hero_anim(id, "run", 0.12, RUN_UP / float(run.ground_speed))   # the feet do not slide
+			return
+	var turn: float = atan2(cam.position.x - FRONT.x, cam.position.z - FRONT.z) + float(STANCE[id]) if chosen else _homes[id][1]
+	h.rotation.y = lerp_angle(h.rotation.y, turn, 1.0 - exp(-9.0 * delta))
+	if _doing[id] == "run":
+		_hero_anim(id, "victory" if chosen else "idle")
+	elif _doing[id] == "victory":
+		var ap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap == null or ap.current_animation_position > ap.current_animation_length - 0.3 or not chosen:
+			_hero_anim(id, "idle", 0.35)
 
 
 # --- UI ----------------------------------------------------------------------------------------------
@@ -530,6 +609,7 @@ func _show_select() -> void:
 	_stages.visible = false
 	_select.visible = true
 	var id := Game.character if FIGHTERS.has(Game.character) else "mara"
+	_shown = ""
 	(_sel_buttons[id] as Button).grab_focus()
 	_pick(id)
 
@@ -546,15 +626,13 @@ func _hide_select() -> void:
 	_select.visible = false
 	_stages.visible = false
 	_col.visible = true
-	_spot.light_energy = 0.0
-	for id in _heroes:
-		_hero_anim(id, "idle")
 	_menu.get_child(0).grab_focus()
 
 
 func _pick(id: String) -> void:
-	if Game.character == id and _spot.light_energy > 0.0:
+	if _shown == id or _leaving:
 		return
+	_shown = id
 	Game.character = id
 	var f: Dictionary = FIGHTERS[id]
 	_sel_desc.text = f.text
@@ -571,12 +649,6 @@ func _pick(id: String) -> void:
 		bar.create_tween().tween_property(bar, "value", f.stats[i] / 5.0, 0.25)
 	_outfit_text(id)
 	_wanted_level()
-	var hero: Node3D = _heroes[id]
-	_spot.light_energy = 4.0
-	_spot.position = hero.position + Vector3(0, 6.5, 2.5)
-	_spot.look_at(hero.position + Vector3(0, 1.0, 0), Vector3.UP)
-	for other in _heroes:
-		_hero_anim(other, "victory" if other == id else "idle")
 
 
 func _open_moves() -> void:
@@ -634,7 +706,6 @@ func _show_stages() -> void:
 	_col.visible = false
 	_select.visible = false
 	_stages.visible = true
-	_spot.light_energy = 0.0
 	for i in _stage_buttons.size():
 		var st: Dictionary = Campaign.STAGES[i]
 		var b: Button = _stage_buttons[i]
@@ -702,11 +773,14 @@ func _stage_chosen(i: int) -> void:
 	_show_select()
 
 
-func _hero_anim(id: String, an: String) -> void:
+func _hero_anim(id: String, an: String, blend := 0.3, speed := 1.0) -> void:
+	if _doing[id] == an:
+		return
+	_doing[id] = an
 	var ap := (_heroes[id] as Node3D).find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and ap.has_animation(an):
 		ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
-		ap.play(an, 0.3)
+		ap.play(an, blend, speed)
 
 
 func _open_settings() -> void:
@@ -797,7 +871,7 @@ func _start() -> void:
 	tw.tween_property(_select, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(v, "position:x", v.position.x - 80.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(self, "_leave", 1.0, 1.6)
-	tw.tween_property(_spot, "light_energy", 7.5, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "_flare", 1.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	get_tree().create_timer(0.85).timeout.connect(func():
 		if _training_pick:
 			Campaign.start_training()

@@ -1275,9 +1275,6 @@ def shoulder_boards(b: Body, color, pip=None, mat="cloth", w=1.0):
                    inner=False)
 
 
-RIBBON_FLAT = [(1.0, 0.0), (0.86, 1.0), (-0.86, 1.0), (-1.0, 0.0), (-0.86, -0.5), (0.86, -0.5)]  # (across, up)
-
-
 def torso_strap(b: Body, x0, y0, x1, y1, width, color, inflate=0.01, thick=0.006, back=True, n=4, mat="cloth", front=None):
     """Strap over the shoulder at x0, down across the front to (x1, y1) and the same way down the back
     (back=False: only the front, from (x0, y0) to (x1, y1); front: the height at which it ends in front). It is
