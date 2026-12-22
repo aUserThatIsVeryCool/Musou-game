@@ -107,10 +107,14 @@ def _soup(sk, geo):
                 if (own[t] == torso).any():
                     q = own[t]
                     q[np.isin(q, [order.index(x) for x in LIMBS[1:]])] = torso
+                    if (q == order.index("head")).mean() < 0.5:     # a shoulder board that only touches the neck
+                        q[:] = torso
                     own[t], whole[t] = q, False
                 continue
             own[t], whole[t] = -1, False
             for i, limb in enumerate(LIMBS):
+                if limb == "head" and c.get("cuv") is not None:
+                    continue        # the clothes close round the neck, but no scrap of them goes with the head
                 w[o:o + k, i] = (c["weights"] * (part_of[c["joints"]] == order.index(limb))).sum(1)
         own[whole] += WHOLE
         cuv = e.get("TEXCOORD_3", np.zeros((n, 2)))
@@ -184,6 +188,37 @@ def split(att, d):
     return np.concatenate(a), np.concatenate(b), np.array(seg).reshape(-1, 3)
 
 
+def neck_wall(soup, o, up):
+    """Down at the cut the neck already runs out over the shoulders; on a head that comes off, that would stand
+    out like wings. Returns f(points) -> (points drawn in to the width the neck has a little higher up, the
+    way out from its middle, how far outside that width they lay)."""
+    P = np.concatenate([a[(own < 0) & (a[:, :, WEIGHT] > 0.5).all(1)][:, :, :3].reshape(-1, 3) for a, own in soup.values()])
+    h = (P - o) @ up
+    q = P[(h > 0.030) & (h < 0.055)]
+    if len(q) < 30:
+        return lambda p: (p, np.zeros_like(p), np.full(len(p), -1.0))
+    e1 = normalize(v3(1, 0, 0) - up * up[0])
+    e2 = np.cross(up, e1)
+    u, v = (q - o) @ e1, (q - o) @ e2
+    c = np.array([(u.min() + u.max()) / 2, (v.min() + v.max()) / 2])
+    n = 24
+    turn = lambda a, b: np.arctan2(b - c[1], a - c[0]) / (2 * math.pi) * n
+    sec, r = turn(u, v).round().astype(int) % n, np.hypot(u - c[0], v - c[1])
+    R = np.array([r[sec == k].max() if (sec == k).any() else np.nan for k in range(n)])
+    ok = ~np.isnan(R)
+    R = np.interp(np.arange(n), np.arange(n)[ok], R[ok], period=n)
+    R = np.minimum(R, 1.15 * np.median(R)) * 1.02
+
+    def f(p):
+        a, b, k = (p - o) @ e1, (p - o) @ e2, (p - o) @ up
+        r = np.maximum(np.hypot(a - c[0], b - c[1]), 1e-6)
+        lim = np.interp(turn(a, b), np.arange(n), R, period=n)
+        out = (np.outer(a - c[0], e1) + np.outer(b - c[1], e2)) / r[:, None]
+        far = np.where(k < 0.045, r - lim, -1.0)
+        return p - out * np.maximum(far, 0.0)[:, None], out, far
+    return f
+
+
 def take(soup, part, plane):
     """Takes a limb out of the soup: its gear and the figure's own surface as far as it belongs to the limb,
     beyond plane = (point, normal pointing from the limb to the body). Returns (limb, what stays of the
@@ -192,6 +227,7 @@ def take(soup, part, plane):
     pi, li = list(PARTS).index(part), LIMBS.index(part)
     torso = list(PARTS).index("torso")
     limb, rest, pts = Mesh(), {}, []
+    wall = neck_wall(soup, o, -nn) if part == "head" else None
     for mat, (a, own) in soup.items():
         w = a[:, :, WEIGHT + li]
         body = (own < 0) & (w > 0.02).any(1)
@@ -209,6 +245,13 @@ def take(soup, part, plane):
                 stays(off, who)
             on, off, seg = split(on, (on[:, :, :3] - o) @ nn)
             stays(off, who)
+            if who < 0 and wall and len(on):
+                q = on.reshape(-1, on.shape[2]).copy()
+                q[:, :3], out, far = wall(q[:, :3])
+                stays(split(on, far.reshape(-1, 3))[1], who)      # the shoulders stay with the body
+                q[far > 0, COLS["nrm"]] = out[far > 0]
+                on = q.reshape(on.shape)
+                seg = wall(seg)[0] if len(seg) else seg
             if who < 0:
                 pts.append(seg)
             limb.put(mat, on)
@@ -424,6 +467,28 @@ def cuts(sk):
     return out
 
 
+def collar_floor(mesh, soup, o, nn, e1, e2):
+    """Between a stump and the collar one would look into the hollow jacket: a dark floor that ends at the jacket or
+    the collar, whichever is closer."""
+    pts = []
+    for a, own in soup.values():
+        a = a[(own == list(PARTS).index("torso")) | a[:, :, COLS["cuv"]].any(axis=(1, 2))]     # (clothes have a place in the fold textures)
+        pts.append(split(a, (a[:, :, :3] - o) @ nn)[2])
+    q = np.concatenate(pts) - o
+    u, v = q @ e1, q @ e2
+    sec, d = (np.arctan2(v, u) / (2 * math.pi) * SEGS).round().astype(int) % SEGS, np.hypot(u, v)
+    near = d < 0.16
+    r = np.array([d[near & (sec == k)].min() if (near & (sec == k)).any() else np.nan for k in range(SEGS)])
+    ok = ~np.isnan(r)
+    if ok.sum() < 4:
+        return
+    r = np.interp(np.arange(SEGS), np.arange(SEGS)[ok], r[ok], period=SEGS)
+    r = np.minimum(np.minimum(r, np.roll(r, 1)), np.roll(r, -1)) * 0.99
+    ring = [o + (e1 * math.cos(t) + e2 * math.sin(t)) * r[k] for k, t in enumerate(2 * math.pi * np.arange(SEGS) / SEGS)]
+    for k in range(SEGS):
+        _tri(mesh, o, ring[k], ring[(k + 1) % SEGS], "gore_dark", -nn, occ=0.45)
+
+
 def model_parts(sk, geo, seed=1):
     """{node name: (Mesh in rest space, node origin, node basis, wound (origin, basis) or None)}."""
     soup = _soup(sk, geo)
@@ -441,18 +506,23 @@ def model_parts(sk, geo, seed=1):
         mesh, soup, pts = take(soup, part, (o, nn))
         # the outline of the cut, seen from the body (the piece's cap) and from the piece (the body's)
         e1, e2 = across(nn, hint)
+        if kind == "neck" and len(pts) > 20:    # round the middle of the neck, which lies behind its joint
+            mid = [np.percentile((pts - o) @ e, (10, 90)).mean() for e in (e1, e2)]
+            o = o + e1 * mid[0] + e2 * mid[1]
         _, radii = section(pts, o, e1, e2, 0.06)
         mesh.extend(wound_cap(o, nn, e1, radii * 1.03, kind, seed + len(out)))
         out[part] = (mesh, mesh.centroid(), np.eye(3), (o, frame_for(nn, e1)))
         f1, f2 = across(-nn, hint)
         _, rb = section(pts, o, f1, f2, 0.06)
         end = wound_cap(o, -nn, f1, rb * 1.01, kind, seed + 40 + len(stumps))
+        if kind == "neck":
+            collar_floor(end, soup, o + nn * 0.022, nn, f1, f2)
         shut.extend(end)
         # what the game puts on the body, whose limb has shrunk into the joint: a neck standing in the
         # collar, a cap over the hole at a shoulder or hip
         if part == "head":
             cap, centre, n_out = end, o, -nn
-            wide = 1.3 * float(np.median(rb))
+            wide = 2.2 * float(np.median(rb))       # as far as there is skin under the collar
             for mat, (a, own) in soup.items():
                 r = np.hypot(a[:, :, 0] - o[0], a[:, :, 2] - sk.gpos["neck"][2])
                 near = (own < 0) & (a[:, :, WEIGHT] > 0.3).all(1) & (r < wide).all(1)

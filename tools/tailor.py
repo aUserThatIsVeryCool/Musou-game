@@ -554,6 +554,7 @@ class Tailor:
         W[0, self.sk.idx("neck")] = 0.28
         cw = self.coat_surface.near(base)[2]
         wt = [cw * (1 - t) + W * t for t in (0.0, 0.2, 0.5, 0.8, 1.0, 1.0)]
+        n0 = len(self.g.chunks["cloth"])
         self.grid(np.array(rows), color, inner=lining, thick=thick, closed=closed, W=np.array(wt), out=ctr)
         self._collar_top = (th, rows[-1])
         if piping:
@@ -589,7 +590,8 @@ class Tailor:
             fw = [W.repeat(len(th), 0)] * 2 + [W * 0.8 + cw * 0.2] + [W * (1 - t) * 0.8 + cw * (1 - (1 - t) * 0.8) for t in (0.45, 0.75, 1.0)]
             self.grid(np.array(fr), color, inner=lining, thick=thick, closed=closed, W=np.array(fw), out=ctr)
             self.collar_edge = (th, E, En)
-
+        for c in self.g.chunks["cloth"][n0:]:
+            c["owner"] = "chest"        # it stays with the body, whatever happens to the head (gen_gore)
 
     def scarf(self, color, top=1.560, dark=None, thick=0.034, spread=0.052, dip=0.020, gap=0.004, folds=3, seed=1, rows=15, cols=56,
               amount=0.0045, turns=1.0, lean=0.0):
@@ -662,6 +664,8 @@ class Tailor:
         W[:, 0, self.sk.idx("neck")], W[:, 0, self.sk.idx("chest")] = (0.6, 0.4, 0.2), (0.4, 0.6, 0.8)
         self.grid(L, dark or color, thick=0.0, closed=True, W=np.repeat(W, cols, 1), out=ctr + v3(0, float(ty.mean()), 0), inner=False, turn=True)
         self.g.chunks["cloth"][-1]["gear"] = False    # (it lies under the clothes)
+        for c in self.g.chunks["cloth"][n0:]:
+            c["owner"] = "chest"    # it stays with the body, whatever happens to the head (gen_gore)
         self._scarf = (t, R)
         return R
 
