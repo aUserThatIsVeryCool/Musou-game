@@ -529,6 +529,7 @@ func bind(b: Node) -> void:
 	status.set_xp(p.level, float(prog.x) / float(prog.y) if prog.y > 0 else 1.0, false)
 	status.set_hp(p.hp, p.max_hp)
 	status.lag = status.hp_frac
+	status.fill = status.hp_frac
 	minimap.battle = b
 	_full_map.battle = b
 	overlay.battle = b

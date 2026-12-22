@@ -130,10 +130,12 @@ def main():
     props_path = os.path.join(CACHE, "props_meta.json")
     if not only or only in ("props", "prop", "field"):
         import gen_props as P
-        if only == "field":  # just the machine-gun nest and the training yard (tools/gen_field.py)
+        if only == "field":  # just the machine-gun nest, the training yard and the pickups (gen_field, gen_pickups)
             import gen_field as F
+            import gen_pickups as K
             P.OUT = MODELS
             F.build_all()
+            K.build_all()
             P.META = dict(json.load(open(props_path)) if os.path.exists(props_path) else {}, **P.META)
         else:
             P.build_all(MODELS)

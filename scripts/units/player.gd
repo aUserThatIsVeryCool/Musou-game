@@ -1340,8 +1340,11 @@ func _on_damaged(h: Dictionary) -> void:
 
 
 func heal(amount: float) -> void:
+	var before := hp
 	super.heal(amount)
 	hp_changed.emit(hp, max_hp)
+	if hp - before > max_hp * 0.02:   # a real heal, not the slow regeneration
+		Fx.heal_glow(self, (hp - before) / max_hp)
 
 
 func _on_death(_h: Dictionary) -> void:

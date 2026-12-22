@@ -17,6 +17,8 @@ var hp := 1.0
 var hp_max := 1.0
 var hp_frac := 1.0
 var lag := 1.0              # the cream "damage taken" trail behind the red
+var fill := 1.0             # the red as drawn: it grows up to hp_frac after a heal instead of jumping
+const HEAL_GLOW := Color(0.55, 1.0, 0.55)   # the colour of healing in the world (Fx.heal_glow, ration pickups)
 var regen := false
 var fury := 0.0             # 0..1
 var xp_frac := 0.0
@@ -24,6 +26,7 @@ var calm := 0.0             # 0 in combat .. 1 out of combat (name, fuse and exp
 var _xp_show := 0.0         # seconds the experience line still shows
 var _t := 0.0
 var _hit_flash := 0.0
+var _heal_flash := 0.0
 var _dirty := true
 
 
@@ -38,6 +41,8 @@ func set_hp(v: float, m: float) -> void:
 	var f := clampf(v / maxf(m, 1.0), 0.0, 1.0)
 	if f < hp_frac - 0.001:
 		_hit_flash = 1.0
+	if f > hp_frac + 0.02:   # a real heal (a ration, an outpost), not the slow regeneration
+		_heal_flash = 1.0
 	hp = v
 	hp_max = m
 	hp_frac = f
@@ -65,6 +70,12 @@ func _process(delta: float) -> void:
 	var animating := false
 	if lag > hp_frac:
 		lag = move_toward(lag, hp_frac, real * 0.35)
+		animating = true
+	if fill != hp_frac:
+		fill = hp_frac if fill > hp_frac else move_toward(fill, hp_frac, real * 0.9)
+		animating = true
+	if _heal_flash > 0.0:
+		_heal_flash = maxf(0.0, _heal_flash - real * 1.4)
 		animating = true
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(0.0, _hit_flash - real * 4.0)
@@ -126,18 +137,24 @@ func _draw_banner() -> void:
 	elif low:
 		col = UiKit.RED.lerp(UiKit.RED_BRIGHT, 0.5 + 0.5 * sin(_t * 9.0))
 	col = col.lerp(UiKit.CREAM, _hit_flash * 0.5)
-	if hp_frac > 0.0:
-		_fill(shape, hp_frac, col, 0.35)
+	var heal := _heal_flash * _heal_flash
+	if heal > 0.0:
+		col = col.lerp(HEAL_GLOW, heal * 0.3)
+		if hp_frac > fill + 0.002:   # the part about to fill, glowing ahead of the red
+			_fill(shape, hp_frac, Color(HEAL_GLOW, 0.75 * heal), 0.0)
+	if fill > 0.0:
+		_fill(shape, fill, col, 0.35)
 		# woodcut shading along the lower edge
 		var shade := Geometry2D.intersect_polygons(shape, PackedVector2Array([Vector2(0, BANNER_Y + BANNER_H * 0.62),
-			Vector2(W * hp_frac, BANNER_Y + BANNER_H * 0.62), Vector2(W * hp_frac, BANNER_Y + BANNER_H),
+			Vector2(W * fill, BANNER_Y + BANNER_H * 0.62), Vector2(W * fill, BANNER_Y + BANNER_H),
 			Vector2(0, BANNER_Y + BANNER_H)]))
 		for p in shade:
 			UiKit.draw_hatch(self, p, Color(UiKit.RED_DEEP, 0.8), 64.0)
 	draw_polyline(shape + PackedVector2Array([shape[0]]), Color(UiKit.INK, 0.9), 2.0)
 	var t := ("+ %d" if regen else "%d") % ceili(hp)
 	var tw := UiKit.text_width(t, UiKit.S, UiKit.bold_font())
-	UiKit.text(self, Vector2(W - 26 - tw, BANNER_Y + 19), t, UiKit.S, UiKit.CREAM, 4, UiKit.bold_font())
+	UiKit.text(self, Vector2(W - 26 - tw, BANNER_Y + 19), t, UiKit.S, UiKit.CREAM.lerp(HEAL_GLOW, heal * 0.8), 4,
+			UiKit.bold_font())
 
 
 func _fill(shape: PackedVector2Array, f: float, col: Color, grain: float) -> void:

@@ -325,6 +325,64 @@ func fury_burst(pos: Vector3) -> void:
 	flash_light(pos + Vector3(0, 1.2, 0), Color(1.0, 0.25, 0.12), 5.0, 9.0, 0.3)
 
 
+## Collecting a pickup (pos: where the item floated): a ring of its colour on the ground, motes rising
+## and a quick light.
+func pickup_burst(pos: Vector3, color: Color) -> void:
+	if _cam_dist(pos) > FAR:
+		return
+	_floor_ring(Vector3(pos.x, 0.0, pos.z), 1.3, color, 0.4)
+	_motes(Vector3(pos.x, 0.0, pos.z), color, 0.45)
+	flash_light(pos + Vector3(0, 0.4, 0), color, 3.0, 4.5, 0.3)
+
+
+const HEAL_COLOR := Color(0.42, 1.0, 0.5)
+
+## Healing (a ration, a liberated outpost, freed prisoners): soft green motes spiral up around the fighter
+## and follow them, a ring spreads at their feet and a warm light swells on them. frac: share of the
+## health bar restored (more motes for a bigger heal).
+func heal_glow(u: Node3D, frac: float) -> void:
+	if not is_instance_valid(u) or _cam_dist(u.global_position) > FAR:
+		return
+	var c := HEAL_COLOR
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.3
+	p.amount = maxi(6, _scaled(roundi(12.0 + 22.0 * clampf(frac / 0.3, 0.3, 1.0))))
+	p.lifetime = 1.3
+	p.mesh = FxAssets.quad("glow", 0.12)
+	p.local_coords = true   # rises with the fighter as they run on
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.6
+	p.emission_ring_inner_radius = 0.3
+	p.emission_ring_height = 1.2
+	p.direction = Vector3.UP
+	p.spread = 12.0
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 1.3
+	p.gravity = Vector3(0, 0.9, 0)
+	p.orbit_velocity_min = 0.25
+	p.orbit_velocity_max = 0.45
+	p.scale_amount_curve = FxAssets.curve([Vector2(0, 0.4), Vector2(0.3, 1.0), Vector2(1, 0.15)])
+	p.color_ramp = FxAssets.grad([0.0, 0.2, 1.0], [Color(c, 0.0), FxAssets.hdr(c, 2.2), Color(c, 0.0)])
+	p.position.y = 0.6
+	u.add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	_floor_ring(u.global_position, 1.6, c, 0.5)
+	flash_light(u.global_position + Vector3(0, 1.2, 0), c.lerp(Color(1.0, 0.95, 0.8), 0.4), 2.6, 4.5, 0.5)
+
+
+## A flat ring of light spreading on the ground (a shockwave without the dust).
+func _floor_ring(pos: Vector3, radius: float, color: Color, time: float) -> void:
+	var p: CPUParticles3D = _next("ring")[0]
+	p.lifetime = maxf(time, 0.05)
+	p.scale_amount_min = radius
+	p.scale_amount_max = radius
+	p.color = FxAssets.hdr(color, 1.4)
+	_fire(p, pos + Vector3(0, 0.07, 0))
+
+
 # --- dust, debris, shockwaves ----------------------------------------------------------------------
 
 func _make_dust() -> Array:

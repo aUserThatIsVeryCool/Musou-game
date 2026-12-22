@@ -811,6 +811,7 @@ MATERIAL_PRESETS = {
     "metal": dict(metal=0.75, rough=0.38),
     "glow": dict(metal=0.0, rough=0.6, emissive=True),
     "stone": dict(metal=0.0, rough=0.95),
+    "glass": dict(metal=0.0, rough=0.12),   # bottles (tools/gen_pickups.py)
 }
 
 
