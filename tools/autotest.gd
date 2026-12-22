@@ -155,6 +155,31 @@ func kill(u: Unit, kind := "blast") -> void:
 			"guard_break": true})
 
 
+## With the cut-scenes on, a beaten boss waits on one knee for the last blow (Finisher): steps up to them, strikes and
+## waits until the film is over.
+func finish(u: Unit) -> void:
+	if not cine or not is_instance_valid(u):
+		return
+	await wait(0.7)
+	if not is_instance_valid(u) or not u.broken:
+		log_line("finisher: %s is not waiting for one" % ("nobody" if not is_instance_valid(u) else str(u.name)))
+		return
+	teleport(u.global_position + Vector3(0, 0, 5.6 if u is ArmoredCar else 2.6), 0.0)
+	await wait(0.3)
+	await press("attack")
+	var f: Finisher = battle.finisher
+	var t0 := 0.0
+	while not f.playing and is_instance_valid(u) and u.broken and t0 < 10.0:
+		await wait(0.1)
+		t0 += 0.1
+	var began := f.playing
+	while f.playing and t0 < 60.0:
+		await wait(0.1)
+		t0 += 0.1
+	log_line("finisher %s: film=%s dead=%s cinematic=%s time=%.2f hero invuln=%s" % [f.take if began else "-", began,
+		not is_instance_valid(u) or u.dead, Game.cinematic, Engine.time_scale, (Game.player as Unit).invuln])
+
+
 func force_capture(o: Outpost) -> void:
 	var pl: Player = Game.player
 	o.strength = 1
@@ -476,6 +501,7 @@ func _run() -> void:
 		await wait(2.0)
 		await shot("boss_phase2")
 		b.take_hit({"damage": b.max_hp, "kind": "blast", "source": pl, "dir": Vector3.FORWARD})
+		await finish(b)
 	if cine:
 		await wait(6.0)
 		await wait_cine("ending", 900.0, [2.5, 5.0, 8.0, 10.5, 13.0, 17.0])
@@ -788,6 +814,7 @@ func _test_apc() -> void:
 	await combo(3, true)
 	log_line("apc: hp=%.0f/%.0f player hp=%.0f" % [car.hp, car.max_hp, pl.hp])
 	kill(car)
+	await finish(car)
 	await wait(1.2)
 	await shot("armored_car_destroyed")
 	pl.hp = pl.max_hp
@@ -1452,7 +1479,9 @@ func _stage_hook_after_capture() -> void:
 		log_line("duel: state=%d" % battle._duel_state)
 		if battle._duel_state == 1:
 			await shot("duel")
-			kill(battle._duel.duelist)
+			var foe: Unit = battle._duel.duelist
+			kill(foe)
+			await finish(foe)
 			await wait(1.5)
 			log_line("duel over: state=%d morale=%.0f" % [battle._duel_state, Game.morale])
 
@@ -1646,6 +1675,7 @@ func _boss_steps() -> void:
 		log_line("duel: state=%d" % battle._duel_state)
 		await shot("duel_ring")
 	kill(b)
+	await finish(b)
 	await wait(2.5)
 	await shot("victory")
 	var t1 := 0.0
