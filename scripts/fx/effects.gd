@@ -116,12 +116,12 @@ func _ready() -> void:
 			_snd = Sfx.loop3d(self, "fire_loop", -6.0, 30.0, 5.0)
 		"smoke":
 			smokes.append(self)
-			_parts = _particles(60, 4.5, "smoke", 4.6, 0.3, 1.0, Vector3(0, 0.12, 0))
+			_parts = _particles(60, 4.5, "smoke_thick", 4.6, 0.3, 1.0, Vector3(0, 0.12, 0))
 			_parts.color_ramp = FxAssets.grad([0.0, 0.3, 0.75, 1.0], [Color(0.66, 0.66, 0.64, 0.0),
 				Color(0.62, 0.62, 0.6, 0.9), Color(0.58, 0.58, 0.57, 0.7), Color(0.55, 0.55, 0.55, 0.0)])
 		"gas":
 			gases.append(self)
-			_parts = _particles(48, 3.6, "smoke", 3.7, 0.3, 1.0, Vector3(0, 0.1, 0))
+			_parts = _particles(48, 3.6, "smoke_thick", 3.7, 0.3, 1.0, Vector3(0, 0.1, 0))
 			_parts.color_ramp = FxAssets.grad([0.0, 0.3, 0.75, 1.0], [Color(0.86, 0.9, 0.72, 0.0),
 				Color(0.8, 0.86, 0.62, 0.7), Color(0.76, 0.82, 0.6, 0.5), Color(0.72, 0.78, 0.6, 0.0)])
 	if kind != "fire":
@@ -143,7 +143,7 @@ func _particles(n: int, life: float, tex: String, size: float, v0: float, v1: fl
 	# smoke layers start pre-warmed: alpha-blended particles that have not spawned yet would show up
 	# as a dark blot in the middle of the cloud (additive layers don't need it: black adds nothing).
 	# Set before add_child - the emitter takes its first step as it enters the tree.
-	p.preprocess = life if tex == "smoke" else 0.0
+	p.preprocess = life if tex.begins_with("smoke") else 0.0
 	if tex == "spark":
 		p.mesh = FxAssets.quad("spark", size, length)
 	else:

@@ -13,6 +13,7 @@ const HUD_NAMES := ["Full", "Minimal", "Hidden"]
 const TOUCH_NAMES := ["Auto", "On", "Off"]
 const CROWD_NAMES := ["Low", "Medium", "High"]
 const GORE_NAMES := ["Off", "Blood", "Full"]
+const FOG_NAMES := ["Off", "Light", "Full"]
 const COLORBLIND_NAMES := ["Off", "Red-green", "Blue-yellow"]
 ## The warning before unblockable blows, per colour-blind mode: red; amber for red-green colour blindness
 ## (protanopia, deuteranopia: red turns dull brown and sinks into the street); a pinkish red for blue-yellow
@@ -38,6 +39,9 @@ var touch_controls := 0      # 0 auto (on with a touchscreen), 1 always, 2 never
 var crowd_detail := 1
 ## Blood and gore (see Gore): 0 off (hits show sparks only), 1 blood, 2 full (blood, dismemberment and gibs).
 var gore := 2
+## Fog and smoke in the air (Atmosphere, High quality) and the smoke of fires and blasts: 0 off, 1 light (a hint
+## of mist in the distance, the air round the hero stays clear), 2 full (mist and gun smoke fill the streets).
+var fog := 1
 ## Colour-blind mode (0 off, 1 red-green, 2 blue-yellow): the danger warning's colour and a "!" sign.
 var colorblind := 0
 ## Remapped buttons (see Bindings): "action/slot" -> codes. Only what differs from the defaults.
@@ -86,6 +90,7 @@ func load_settings() -> void:
 	vibration = bool(cf.get_value("input", "vibration", vibration))
 	touch_controls = clampi(int(cf.get_value("input", "touch_controls", touch_controls)), 0, 2)
 	crowd_detail = clampi(int(cf.get_value("video", "crowd_detail", crowd_detail)), 0, 2)
+	fog = clampi(int(cf.get_value("video", "fog", fog)), 0, 2)
 	gore = clampi(int(cf.get_value("gameplay", "gore", gore)), 0, 2)
 	colorblind = clampi(int(cf.get_value("gameplay", "colorblind", colorblind)), 0, 2)
 	bindings = {}
@@ -117,6 +122,7 @@ func save_settings() -> void:
 	cf.set_value("input", "vibration", vibration)
 	cf.set_value("input", "touch_controls", touch_controls)
 	cf.set_value("video", "crowd_detail", crowd_detail)
+	cf.set_value("video", "fog", fog)
 	cf.set_value("gameplay", "gore", gore)
 	cf.set_value("gameplay", "colorblind", colorblind)
 	for k in bindings:
@@ -246,7 +252,8 @@ func apply_graphics() -> void:
 		env.ssil_intensity = 1.1
 		env.ssil_sharpness = 0.98
 		env.ssil_normal_rejection = 1.0
-	# volumetric fog (High only) and the wet streets' reflections (Medium and High)
+	# volumetric fog (High only), how thick smoke is, and the wet streets' reflections (Medium and High)
+	FxAssets.apply_smoke()
 	for a in get_tree().get_nodes_in_group("atmosphere"):
 		a.apply_quality()
 	for w in get_tree().get_nodes_in_group("wet_streets"):

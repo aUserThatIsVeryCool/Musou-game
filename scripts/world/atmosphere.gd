@@ -6,13 +6,21 @@ extends Node3D
 ## - ground mist that hangs in the streets around the camera, drifting slowly: thick in the dead of night,
 ##   thinning out towards dawn, a little heavier in the rain;
 ## - gun smoke: shots, blasts and the dust of a big fight collect in the street (cells of SMOKE_CELL metres)
-##   and hang there as a haze for half a minute or more before they thin out.
+##   and hang there as a haze before they thin out.
+## How much of it there is, is the player's choice (Settings.fog, LEVELS): Light keeps the air round the hero
+## clear, so nothing hides the fight; Off turns the volumetric fog off altogether.
 ## Below High nothing here runs: the ordinary distance fog and the particle smoke stay as they were.
 ## Battles make one (BattleBase), the title screen another with a fixed night (`night`).
 
 const SMOKE_CELL := 12.0       # metres: the street is split into cells that collect gun smoke
 const SMOKE_MAX := 12          # fog volumes for gun smoke at once (the smokiest cells near the camera)
-const SMOKE_LIFE := 38.0       # seconds for a cell's smoke to thin to about a third
+## Settings.fog -> [ground mist, haze in the air, gun smoke (shares of the full amount), seconds for gun smoke to
+## thin to about a third, radius of the clear air round the hero (m)]
+const LEVELS := [
+	[0.0, 0.0, 0.0, 10.0, 0.0],
+	[0.3, 0.5, 0.2, 12.0, 20.0],
+	[1.0, 1.0, 1.0, 38.0, 0.0],
+]
 const SMOKE_DENSITY := 0.06     # fog density of a cell with one unit of smoke
 const SMOKE_GLOW := 0.3        # how bright the smoke is by itself (the fog weighs it by the density)
 const SMOKE_RANGE := 75.0      # cells further from the camera than this are not drawn
@@ -33,6 +41,8 @@ uniform vec3 emission : source_color = vec3(0.0);
 uniform float height = 1.8;
 uniform float air_height = 14.0;
 uniform float floor_y = 0.0;
+uniform vec3 hero = vec3(0.0);
+uniform float clear_r = 0.0;       // no mist this close to the hero (0: everywhere)
 uniform sampler3D noise : repeat_enable, filter_linear;
 
 void fog() {
@@ -40,6 +50,9 @@ void fog() {
 	vec3 p = WORLD_POSITION * vec3(0.03, 0.07, 0.03) + vec3(TIME * 0.004, -TIME * 0.0015, TIME * 0.0025);
 	float n = texture(noise, p).r * 0.65 + texture(noise, p * 2.7 + 0.37).r * 0.35;
 	float d = density * exp(-h / height) * mix(0.2, 1.7, smoothstep(0.32, 0.72, n));
+	if (clear_r > 0.0) {
+		d *= smoothstep(clear_r * 0.5, clear_r * 1.6, distance(WORLD_POSITION.xz, hero.xz));
+	}
 	d += air * exp(-h / air_height) * mix(0.7, 1.3, n);
 	vec2 e = abs(UVW.xz * 2.0 - 1.0);
 	d *= 1.0 - smoothstep(0.75, 1.0, max(e.x, e.y));
@@ -55,6 +68,8 @@ shader_type fog;
 uniform float density = 0.0;
 uniform vec3 albedo : source_color = vec3(0.62, 0.6, 0.57);
 uniform vec3 glow = vec3(0.0);   // linear: a faint grey of its own, so the smoke reads in the dark too
+uniform vec3 hero = vec3(0.0);
+uniform float clear_r = 0.0;
 uniform sampler3D noise : repeat_enable, filter_linear;
 
 void fog() {
@@ -65,6 +80,9 @@ void fog() {
 	vec3 p = WORLD_POSITION * 0.07 + vec3(TIME * 0.012, TIME * 0.004, -TIME * 0.008);
 	float n = texture(noise, p).r * 0.6 + texture(noise, p * 2.3 + 0.61).r * 0.4;
 	float k = shape * mix(0.2, 1.5, smoothstep(0.3, 0.75, n));
+	if (clear_r > 0.0) {
+		k *= smoothstep(clear_r * 0.5, clear_r, distance(WORLD_POSITION.xz, hero.xz));
+	}
 	DENSITY = density * k;
 	ALBEDO = albedo;
 	EMISSION = glow * k;
@@ -170,7 +188,8 @@ func _exit_tree() -> void:
 
 ## Settings.apply_graphics calls this (group "atmosphere") when the quality changes.
 func apply_quality() -> void:
-	_on = Settings.quality >= 2 and RenderingServer.get_current_rendering_method() == "forward_plus" \
+	_on = Settings.quality >= 2 and Settings.fog > 0 \
+			and RenderingServer.get_current_rendering_method() == "forward_plus" \
 			and DisplayServer.get_name() != "headless"
 	if env == null:
 		return
@@ -228,13 +247,18 @@ func _process(delta: float) -> void:
 	var fc := env.fog_light_color
 	var alb := fc.lerp(Color(0.86, 0.87, 0.9), 0.55)
 	env.volumetric_fog_albedo = alb
-	env.volumetric_fog_emission = fc * 0.02
+	var lv: Array = LEVELS[Settings.fog]
+	env.volumetric_fog_emission = fc * 0.02 * float(lv[1])
 	var m := mist_amount() * mist_scale
-	_mist_mat.set_shader_parameter("density", 0.075 * m)
-	_mist_mat.set_shader_parameter("air", 0.006 + 0.01 * m)
+	var pl := Game.player as Node3D
+	var hero := pl.global_position if is_instance_valid(pl) else c
+	_mist_mat.set_shader_parameter("density", 0.075 * m * float(lv[0]))
+	_mist_mat.set_shader_parameter("air", (0.006 + 0.01 * m) * float(lv[1]))
 	_mist_mat.set_shader_parameter("albedo", alb)
-	_mist_mat.set_shader_parameter("emission", fc * 0.035 * m)
+	_mist_mat.set_shader_parameter("emission", fc * 0.035 * m * float(lv[0]))
 	_mist_mat.set_shader_parameter("floor_y", floor_y)
+	_mist_mat.set_shader_parameter("hero", hero)
+	_mist_mat.set_shader_parameter("clear_r", lv[4])
 	_scan -= delta
 	if _scan <= 0.0:
 		_update_cells(0.25 - _scan, c)
@@ -252,14 +276,19 @@ func _process(delta: float) -> void:
 			_puff_cell[i] = null
 			continue
 		f.visible = true
-		(f.material as ShaderMaterial).set_shader_parameter("density", d)
-		(f.material as ShaderMaterial).set_shader_parameter("albedo", alb.lerp(Color(0.6, 0.58, 0.55), 0.5))
-		(f.material as ShaderMaterial).set_shader_parameter("glow", Vector3(0.5, 0.52, 0.6) * SMOKE_GLOW)
+		var sm := f.material as ShaderMaterial
+		sm.set_shader_parameter("density", d)
+		sm.set_shader_parameter("albedo", alb.lerp(Color(0.6, 0.58, 0.55), 0.5))
+		sm.set_shader_parameter("glow", Vector3(0.5, 0.52, 0.6) * SMOKE_GLOW * float(lv[2]))
+		sm.set_shader_parameter("hero", hero)
+		sm.set_shader_parameter("clear_r", lv[4])
 
 
 ## Smoke thins out; the smokiest cells near the camera get a fog volume, which fades in and out smoothly.
 func _update_cells(dt: float, cam_pos: Vector3) -> void:
-	var keep := exp(-dt / SMOKE_LIFE)
+	var lv: Array = LEVELS[Settings.fog]
+	var keep := exp(-dt / float(lv[3]))
+	var dens := SMOKE_DENSITY * float(lv[2])
 	var want: Array = []
 	for k in _cells.keys():
 		var a: float = _cells[k] * keep
@@ -282,7 +311,7 @@ func _update_cells(dt: float, cam_pos: Vector3) -> void:
 		if k == null:
 			continue
 		if wanted.has(k):
-			_puff_want[i] = SMOKE_DENSITY * minf(float(wanted[k]), 1.5)
+			_puff_want[i] = dens * minf(float(wanted[k]), 1.5)
 			wanted.erase(k)
 		else:
 			_puff_want[i] = 0.0
@@ -292,7 +321,7 @@ func _update_cells(dt: float, cam_pos: Vector3) -> void:
 			if _puff_cell[i] == null:
 				_puff_cell[i] = k
 				_puff_dens[i] = 0.0
-				_puff_want[i] = SMOKE_DENSITY * minf(float(wanted[k]), 1.5)
+				_puff_want[i] = dens * minf(float(wanted[k]), 1.5)
 				var ctr := Vector3((k.x + 0.5) * SMOKE_CELL, floor_y + 2.4, (k.y + 0.5) * SMOKE_CELL)
 				_puffs[i].global_position = ctr
 				break

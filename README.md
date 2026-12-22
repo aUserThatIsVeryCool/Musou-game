@@ -405,13 +405,14 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
 ### Atmosphere
 
 - **Real volumetric fog (High quality):** the air itself is lit. Searchlights cut solid beams through the
-  night, street lamps glow in a halo of mist and fires light the smoke around them. A ground mist lies in
-  the streets at night (thicker in the rain) and thins out towards dawn, and a light haze softens the far
-  end of every street.
-- **Gun smoke:** every rifle shot, explosion and knockout leaves smoke in the air where it happened. After a
-  big fight a grey veil hangs over the street and thins out over about a minute. The smoke follows the
-  fighting: the smokiest spots near you are drawn, as soft drifting clouds lit by the lamps and fires around
-  them.
+  night, street lamps glow in a halo of mist and fires light the smoke around them. A thin ground mist lies
+  in the distance at night (a little thicker in the rain) and thins out towards dawn.
+- **Gun smoke:** rifle shots, explosions and knockouts leave a little smoke in the air where they happened.
+- **Fog and smoke setting (Off / Light / Full):** on *Light*, the default, the air for about 20 m around you stays
+  clear, so nothing hides the fight, and gun smoke is thin and gone after a few seconds. *Full* fills the
+  streets with ground mist and lets a grey veil hang over a battlefield for about a minute. *Off* switches the
+  volumetric fog off, which also saves graphics power. The setting also decides how thick the smoke of fires and
+  explosions is; a thrown smoke grenade always gives full cover.
 - **Cost:** volumetric fog is the most expensive effect in the game, so it is on only at High quality. On
   Medium the game keeps the wet-street reflections and the painted light beams; on Low both are off.
 
@@ -738,7 +739,7 @@ Main menu or pause menu: music, effects and voice volume, mouse sensitivity, inv
 (Low / Medium / High; Medium adds ground relief, the wet-street reflections and TAA, High adds deep ground
 relief, volumetric fog and light bouncing off walls), **smooth edges** (Auto / Fast FXAA / Sharp SMAA /
 Smooth SMAA + TAA; Auto uses Fast on Low and Smooth on Medium and High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
-numbers, blood and gore (Off / Blood / Full), controller vibration, touch controls (Auto / On / Off), crowd detail (Low / Medium / High: how far
+numbers, blood and gore (Off / Blood / Full), **fog and smoke** (Off / Light / Full, see *Atmosphere*), controller vibration, touch controls (Auto / On / Off), crowd detail (Low / Medium / High: how far
 out soldiers stay fully simulated, 26 / 34 / 46 m), **colour-blind mode** (Off / Red-green / Blue-yellow, see
 *Red flash = dodge!*) and **Controls** (button remapping, see *Controls*). Settings, the chosen fighter and the difficulty are
 saved to `user://settings.cfg` (with how often each prompt has been shown).

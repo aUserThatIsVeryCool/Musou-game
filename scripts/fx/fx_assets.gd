@@ -14,6 +14,7 @@ extends RefCounted
 ##   fireball     billowing puffs, additive
 ##   smoke        swirling smoke lit by the scene (SMOKE_SHADER), alpha   smoke_far   the same, fades out further
 ##                from the lens
+##   smoke_thick  the same for the thrown smoke screen (not thinned by Settings.fog)
 ##   chip         2x2 atlas of debris chips            scorch        blackened ground, flat
 ##   droplet      small soft dot, alpha (rain splashes)
 ##   trail        weapon trail ribbon (vertex colour + UV), additive
@@ -410,6 +411,8 @@ static func mat(mat_name: String) -> Material:
 			m = _billboard("smoke", true, 2)
 		"smoke":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8})
+		"smoke_thick":   # the thrown smoke screen: it hides people, so the "Fog and smoke" setting leaves it alone
+			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8})
 		"smoke_far":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 3.0, "fade_far": 14.0, "soft": 2.0,
 				"swirl": 0.7, "density": 1.25})
@@ -423,7 +426,15 @@ static func mat(mat_name: String) -> Material:
 			m = _billboard("scorch", false)
 			(m as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 	_mats[mat_name] = m
+	if mat_name == "smoke":
+		apply_smoke()
 	return m
+
+
+## How thick the smoke of fires, blasts and guns is (Settings.fog: off, light, full).
+static func apply_smoke() -> void:
+	if _mats.has("smoke"):
+		(_mats["smoke"] as ShaderMaterial).set_shader_parameter("density", [0.45, 0.65, 1.0][Settings.fog])
 
 
 ## A quad mesh with one of the materials above (cached per material and size).

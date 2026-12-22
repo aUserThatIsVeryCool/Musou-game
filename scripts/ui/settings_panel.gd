@@ -67,6 +67,9 @@ func _ready() -> void:
 	_choice(grid, "Crowd detail", Settings.CROWD_NAMES, Settings.crowd_detail, func(i: int):
 		Settings.crowd_detail = i
 		Settings.apply())
+	_choice(grid, "Fog and smoke", Settings.FOG_NAMES, Settings.fog, func(i: int):
+		Settings.fog = i
+		Settings.apply())
 	_toggle(grid, "Fullscreen", Settings.fullscreen, func(on: bool):
 		Settings.fullscreen = on
 		Settings.apply())
@@ -94,7 +97,7 @@ func _ready() -> void:
 		Settings.touch_controls = i
 		Settings.apply())
 
-	var hint := UiKit.label("Low: 75 % render scale, flat ground, no glow / SSAO / surface grain  -  Medium: ground relief, wet-street reflections, smooth edges (TAA)  -  High: deep ground relief, volumetric fog, light bouncing off walls (SSIL).\nSmooth edges: Fast (FXAA) is cheapest, Sharp (SMAA) keeps edges crisp, Smooth adds TAA so thin spears, wires and rain stop flickering.\nWeather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
+	var hint := UiKit.label("Low: 75 % render scale, flat ground, no glow / SSAO / surface grain  -  Medium: ground relief, wet-street reflections, smooth edges (TAA)  -  High: deep ground relief, volumetric fog, light bouncing off walls (SSIL).\nSmooth edges: Fast (FXAA) is cheapest, Sharp (SMAA) keeps edges crisp, Smooth adds TAA so thin spears, wires and rain stop flickering.\nFog and smoke: Light keeps the air around you clear, Full fills the streets with mist and gun smoke.  Weather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
 			UiKit.S, UiKit.CREAM_DIM, 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
