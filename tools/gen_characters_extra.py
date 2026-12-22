@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+import animals
 import gen_characters as C
 from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, _spow, axis_frame, blade_sec, breathe_overlay, buckle,
                             collar, flat_cap, frame, kerchief, lapels, make_skeleton, merge, neckerchief, periodic,
@@ -251,209 +252,102 @@ def tuft(b: Body, root, d, length, width, color, joint, centre, bend=(0, -1, 0),
            span=0.05)
 
 
-def dog_harness(b: Body, color="brown", fit="steel"):
-    """Working harness: a girth strap behind the front legs, a padded saddle on the back with a
-    carrying handle and a ring for the lead."""
-    rows = resample(DOG_FRONT, 0.03)
-    z0, z1 = 0.105, 0.145
-    sg = 16
-
-    def ring(z, inf):
-        t, bt, hw = sec_at(DOG_FRONT, z)
-        return dog_ring(z, t + inf, bt - inf, hw + inf, sg)
-    b.loft([ring(z0, 0.0), ring(z0, 0.011), ring(z1, 0.011), ring(z1, 0.0)], color, "chest", subdiv=0)
-    # saddle pad over the top of the back, from the girth back over the loin
-    pad = []
-    for z in (0.01, 0.06, 0.11, 0.16):
-        rows_ = DOG_FRONT if z > 0.0 else DOG_MID
-        t, bt, hw = sec_at(rows_, z)
-        cy, hh = (t + bt) / 2, (t - bt) / 2
-        ring_ = []
-        for k in range(7):
-            a = math.radians(28 + 124 * k / 6)
-            ring_.append(v3((hw + 0.016) * C._spow(math.cos(a), 2 / 2.3),
-                            cy + (hh + 0.016) * C._spow(math.sin(a), 2 / 2.3), z))
-        pad.append(ring_)
-    inner = [[v3(p[0] * 0.92, p[1] - 0.012, p[2]) for p in r] for r in pad]
-    b.loft(pad, "black", "chest", subdiv=0)
-    b.loft([inner[0], pad[0]], "black", "chest", subdiv=0)
-    b.loft([pad[-1], inner[-1]], "black", "chest", subdiv=0)
-    top = sec_at(DOG_FRONT, 0.085)[0] + 0.018
-    b.tube_path([(0, top - 0.004, 0.03), (0, top + 0.05, 0.05), (0, top + 0.058, 0.085), (0, top + 0.05, 0.12),
-                 (0, top - 0.004, 0.14)], [0.009] * 5, color, "chest", sides=6)  # handle
-    for z in (0.03, 0.14):
-        b.rbox((0, top - 0.004, z), (0.03, 0.008, 0.02), fit, "chest", "metal", bevel=0.002)
-    b.lathe(v3(0, top + 0.004, -0.01), (0, 0, 1), [(0.008, -0.003), (0.014, -0.003), (0.014, 0.003), (0.008, 0.003)],
-            fit, "chest", "metal", sides=8, caps=False)  # lead ring
-    for sx in (1, -1):  # buckles where the girth meets the saddle
-        t, bt, hw = sec_at(DOG_FRONT, 0.125)
-        b.rbox((sx * (hw * 0.86 + 0.012), (t + bt) / 2 + (t - bt) * 0.3, 0.125), (0.006, 0.026, 0.03), fit, "chest",
-               "metal", bevel=0.002)
+def dog_harness(b: Body, f, color="leather", fit="steel"):
+    """Working harness: a girth behind the front legs, a chest strap, a padded saddle on the back with a carrying
+    handle and a ring for the lead."""
+    X, Y, Z = v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)
+    # girth, tilted a little so that it clears the elbows
+    d = normalize(v3(0, 0.10, 1))
+    up = np.cross(d, X)
+    girth = [animals.taut(f, v3(0, 0.575, 0.098) + d * k, X, up, 40) for k in (-0.018, 0.0, 0.018)]
+    animals.strap(b.g, f, girth, 0.0065, color)
+    # breast strap: from the saddle round the front of the chest
+    e = normalize(v3(0, 0.93, 0.36))
+    fw = np.cross(X, e)
+    fw = fw if fw[2] > 0 else -fw
+    arc = np.linspace(-43, 223, 41)
+    breast = [animals.taut(f, v3(0, 0.592, 0.180) + e * k, X, fw, 0, arc) for k in (-0.014, 0.0, 0.014)]
+    animals.strap(b.g, f, breast, 0.0055, color, close=False)
+    # saddle pad
+    arc = np.linspace(26, 154, 15)
+    zs = (0.012, 0.030, 0.060, 0.090, 0.120, 0.150, 0.166)
+    pad = np.array([animals.taut(f, (0, 0.590, z), X, Y, 0, arc) for z in zs])
+    n = f.normal(pad.reshape(-1, 3)).reshape(pad.shape)
+    puff = np.array([0.010, 0.0145, 0.016, 0.0165, 0.016, 0.0145, 0.010])[:, None] * np.concatenate([[0.62, 0.92], np.ones(11), [0.92, 0.62]])
+    W = f.weights(pad.reshape(-1, 3)).reshape(len(zs), 15, -1)
+    top = pad + n * puff[..., None]
+    animals.sheet(b.g, top, W, "charcoal", cls="canvas", out=n)
+    low = pad - n * 0.002
+    for G, o in ((np.stack([low[0], top[0]]), -Z), (np.stack([low[-1], top[-1]]), Z),
+                 (np.stack([low[:, 0], top[:, 0]], 1), X), (np.stack([low[:, -1], top[:, -1]], 1), -X)):
+        animals.sheet(b.g, G, np.broadcast_to(W[3, 7], G.shape[:2] + W.shape[2:]), "charcoal", cls="canvas", out=o)
+    y = float(top[3, 7, 1])
+    b.tube_path([(0, y - 0.006, 0.030), (0, y + 0.030, 0.038), (0, y + 0.042, 0.062), (0, y + 0.043, 0.090),
+                 (0, y + 0.042, 0.118), (0, y + 0.030, 0.142), (0, y - 0.006, 0.150)], [0.0075] * 7, "leather", "chest", sides=8)
+    for z in (0.030, 0.150):
+        b.rbox((0, y + 0.001, z), (0.034, 0.007, 0.020), fit, "chest", "metal", bevel=0.002)
+    b.lathe(v3(0, y + 0.008, 0.012), (0, 0, 1), [(0.009, -0.003), (0.015, -0.003), (0.015, 0.003), (0.009, 0.003)],
+            fit, "chest", "metal", sides=12, caps=False)
+    for sx in (1, -1):   # buckles where the girth meets the saddle
+        a = 0 if sx > 0 else 20
+        p, q = girth[1][a], v3(sx, 0.12, 0)
+        R = np.column_stack([normalize(q), np.cross(Z, normalize(q)), Z])
+        b.rbox(p + normalize(q) * 0.006, (0.006, 0.026, 0.044), fit, "chest", "metal", bevel=0.002, rot=R)
+        b.rbox(p + normalize(q) * 0.0075, (0.0045, 0.016, 0.034), "leather", "chest", bevel=0.001, rot=R)
 
 
 def build_dog():
     sk = dog_skeleton()
     b = Body(sk)
-    sg = 16
-    # --- body: rump, loin and rib cage on their own bones (overlapping) --------------
-    for rows, joint in ((DOG_REAR, "hips"), (DOG_MID, "spine"), (DOG_FRONT, "chest")):
-        rings = [dog_ring(z, t, bt, hw, sg) for z, t, bt, hw in resample(rows, 0.03)]
-        loft_c(b, rings, dog_coat(sg), joint, cap0=rows[0][3] > 0, cap1=rows[-1][3] > 0)
-    # --- neck with a thick ruff, the heavy collar -------------------------------------
-    npts = [(0, 0.625, 0.235), (0, 0.66, 0.27), (0, 0.69, 0.3), (0, 0.725, 0.325), (0, 0.76, 0.345),
-            (0, 0.795, 0.365), (0, 0.83, 0.382), (0, 0.865, 0.4)]
-    nsec = [(0.092, 0.108), (0.089, 0.104), (0.085, 0.1), (0.08, 0.094), (0.074, 0.088), (0.069, 0.082),
-            (0.064, 0.076), (0.05, 0.06)]
-    nrings = path_rings(npts, nsec, 14, up=(0, 0.6, -0.8))
-
-    def neck_col(i, j, c):  # nape dark, throat tan
-        return TAN if _seg_sin(j, 14) < -0.3 else FUR
-    loft_c(b, nrings, neck_col, "neck")
-    cpts = [v3(0, 0.712, 0.316), v3(0, 0.75, 0.338)]
-    d = normalize(cpts[1] - cpts[0])
-    u = v3(1, 0, 0)
-    w = np.cross(d, u)
-    band = []
-    for k, (p, inf) in enumerate(((cpts[0], 0.0), (cpts[0], 0.016), (cpts[1], 0.016), (cpts[1], 0.0))):
-        band.append(xring(p, u, w, 0.082 + inf, 0.096 + inf, 16, 2.4))
-    b.loft(band, "brown", "neck", subdiv=0)
-    for k in range(7):  # studs
-        a = math.radians(30 + 20 * k)
-        p = (cpts[0] + cpts[1]) / 2 + u * 0.1 * math.cos(a) + w * 0.113 * math.sin(a)
-        b.ball(p, 0.007, "steel", "neck", "metal", rings=3, segs=6)
-    ring_c = (cpts[0] + cpts[1]) / 2 - w * 0.116
-    b.lathe(ring_c, d, [(0.012, -0.003), (0.019, -0.003), (0.019, 0.003), (0.012, 0.003)], "steel", "neck",
-            "metal", sides=8, caps=False, crease=40)  # D-ring under the throat
-    b.rbox((cpts[0] + cpts[1]) / 2 + u * 0.097 - w * 0.02, (0.012, 0.048, 0.03), "steel", "neck", "metal",
-           bevel=0.004, rot=np.column_stack([u, d, w]))  # buckle
-    # --- head: skull and muzzle, lower jaw on its own bone ---------------------------------
-    hrings = [dog_ring(z, t, bt, hw, sg, 2.2) for z, t, bt, hw in resample(DOG_HEAD, 0.022)]
-
-    def head_col(i, j, c):
-        s = _seg_sin(j, sg)
-        z = c[2]
-        if z > 0.505:  # black muzzle (mask), red mouth on the underside
-            return "red_dark" if s < -0.75 else MASK
-        if s < -0.2 or (z > 0.42 and s < 0.25):  # tan cheeks and throat
-            return TAN
-        return FUR
-    loft_c(b, hrings, head_col, "head")
-    jrings = [dog_ring(z, t, bt, hw, 12, 2.2) for z, t, bt, hw in resample(DOG_JAW, 0.03)]
-
-    def jaw_col(i, j, c):
-        s = _seg_sin(j, 12)
-        if s > 0.6:
-            return "red_dark"
-        return MASK if c[2] > 0.5 else TAN
-    loft_c(b, jrings, jaw_col, "jaw")
-    b.ball((0, 0.818, 0.55), (0.024, 0.008, 0.06), "red", "jaw", rings=3, segs=8)  # tongue
-    b.ball((0, 0.858, 0.66), (0.021, 0.016, 0.015), "black", "head", rings=4, segs=8)  # nose
-    for sx in (1, -1):  # nostrils
-        b.ball((sx * 0.008, 0.855, 0.673), (0.005, 0.004, 0.003), "rubber", "head",
-               rings=2, segs=6)
+    f, jaw, (P, N, uv, W, cls, png) = animals.dog(tuple(sk.names))
+    b.g.add_mesh("face_coat", P, N, uv, W, cls)
+    b.g.textures["face_coat"] = png
+    # --- the heavy collar with its studs, buckle, ring and tag ------------------------
+    d = normalize(v3(0, 0.80, 0.60))
+    X = v3(1, 0, 0)
+    w = np.cross(d, X)                      # towards the nape
+    c = v3(0, 0.742, 0.339)
+    rings = [animals.taut(f, c + d * k, X, w, 36) for k in (-0.017, 0.0, 0.017)]
+    animals.strap(b.g, f, rings, 0.0075, "leather")
+    for k in range(-5, 6):
+        i = (9 + k) % 36
+        o = normalize(rings[1][i] - c)
+        b.ball(rings[1][i] + o * 0.0082, 0.0052, "steel", "neck", "metal", rings=3, segs=8)
+    th = rings[1][27]                       # the throat
+    b.lathe(th - w * 0.016, X, [(0.0105, -0.0028), (0.0165, -0.0028), (0.0165, 0.0028), (0.0105, 0.0028)], "steel", "neck", "metal",
+            sides=14, caps=False, crease=40)
+    b.rbox(th - w * 0.0065, (0.016, 0.010, 0.022), "steel_dark", "neck", "metal", bevel=0.002, rot=np.column_stack([X, w, d]))
+    b.rbox(th - w * 0.020 + v3(0, -0.034, 0.004), (0.022, 0.030, 0.0035), "steel_dark", "neck", "metal", bevel=0.0012)
+    p = rings[1][33]
+    o = normalize(p - c)
+    R = np.column_stack([o, np.cross(d, o), d])
+    b.rbox(p + o * 0.0075, (0.005, 0.036, 0.044), "steel", "neck", "metal", bevel=0.002, rot=R)
+    b.rbox(p + o * 0.0088, (0.0045, 0.024, 0.031), "leather", "neck", bevel=0.001, rot=R)
+    # --- teeth --------------------------------------------------------------------------
+    Z = animals.dog_z
     for sx in (1, -1):
-        b.cone((sx * 0.023, 0.818, 0.612), (sx * 0.021, 0.797, 0.615), 0.0065, "white", "head", sides=4)  # fangs
-        b.cone((sx * 0.019, 0.812, 0.596), (sx * 0.02, 0.834, 0.592), 0.006, "white", "jaw", sides=4)
-        ex = surf_x(DOG_HEAD, 0.895, 0.496) - 0.003
-        b.ball((sx * ex, 0.895, 0.496), (0.0105, 0.0085, 0.009), "gold_dark", "head", rings=3, segs=8)  # eyes
-        b.ball((sx * (ex + 0.003), 0.895, 0.501), (0.0055, 0.0055, 0.005), "black", "head", rings=3, segs=6)
-        b.ball((sx * (ex + 0.0045), 0.8985, 0.5035), (0.0018, 0.0018, 0.0012), "white", "head", rings=2,
-               segs=4)  # catch light
-        b.ball((sx * (ex + 0.0008), 0.9015, 0.4955), (0.0118, 0.0042, 0.0098), MASK, "head", rings=2,
-               segs=8)  # heavy upper lid
-        b.ball((sx * (ex - 0.0004), 0.8885, 0.4955), (0.0108, 0.0026, 0.0088), MASK, "head", rings=2,
-               segs=6)  # lower rim
-        bx = surf_x(DOG_HEAD, 0.912, 0.488) - 0.004
-        b.ball((sx * bx, 0.912, 0.488), (0.011, 0.006, 0.01), TAN, "head", rings=3, segs=6)  # brow spots
-        # erect, pointed ears: a flattened cone, the open side facing forwards
-        base = v3(sx * 0.05, 0.918, 0.418)
-        tip = v3(sx * 0.074, 1.045, 0.402)
-        ax = normalize(tip - base)
-        uu = normalize(np.cross(ax, v3(0, 0, 1)))
-        ww = np.cross(uu, ax)
-        if ww[2] < 0:
-            ww = -ww
-        rings = [xring(base, uu, ww, 0.036, 0.02, 8), xring(base + (tip - base) * 0.3, uu, ww, 0.033, 0.017, 8),
-                 xring(base + (tip - base) * 0.62, uu, ww, 0.023, 0.012, 8),
-                 xring(base + (tip - base) * 0.86, uu, ww, 0.011, 0.007, 8), [tip] * 8]
-
-        def ear_col(i, j, c, ww=ww, base=base):
-            return "brown_dark" if np.dot(c - base, ww) > 0.006 else FUR
-        loft_c(b, rings, ear_col, "head", cap0=True)
-    # --- fur: ruff round the neck, cheek tufts, the chest bib, breeches on the thighs --------
-    for sx in (1, -1):
-        for k, (y, z, ln) in enumerate(((0.79, 0.37, 0.05), (0.75, 0.335, 0.055), (0.71, 0.3, 0.05),
-                                        (0.67, 0.27, 0.045))):
-            nx = 0.085 - k * 0.0
-            tuft(b, (sx * nx, y, z), (sx * 0.5, -0.55, -0.6), ln, 0.028, ("hair", "hair_hi")[k % 2], "neck",
-                 centre=(0, y, z + 0.02), bend=(0, -1, -0.3))
-        tuft(b, (sx * 0.068, 0.84, 0.44), (sx * 0.7, -0.5, -0.4), 0.04, 0.022, TAN, "head",
-             centre=(0, 0.85, 0.45))  # cheeks
-        t, bt, hw = sec_at(DOG_FRONT, 0.33)
-        tuft(b, (sx * 0.05, 0.47, 0.35), (sx * 0.15, -0.55, -0.8), 0.04, 0.04, TAN, "chest",
-             centre=(0, 0.56, 0.25), bend=(0, 0.3, -1), curl=0.5)  # chest bib
-        for k, (y, z) in enumerate(((0.5, -0.33), (0.44, -0.32), (0.38, -0.29))):  # breeches
-            tuft(b, (sx * 0.098, y, z), (sx * 0.15, -0.7, -0.7), 0.05, 0.03, ("hair", "hair_lo", TAN)[k],
-                 f"back_upper_{'L' if sx > 0 else 'R'}", centre=(sx * 0.09, y + 0.02, -0.22), bend=(0, -1, 0))
-        for k, (y, z) in enumerate(((0.46, 0.2), (0.41, 0.2))):  # feathering behind the front legs
-            tuft(b, (sx * 0.088, y, z), (0, -0.7, -0.7), 0.04, 0.024, ("tan_hi", TAN)[k],
-                 f"front_upper_{'L' if sx > 0 else 'R'}", centre=(sx * 0.088, y + 0.02, 0.24), bend=(0, -1, 0))
-    tuft(b, (0, 0.45, 0.36), (0, -0.55, -0.8), 0.045, 0.046, "tan_hi", "chest", centre=(0, 0.56, 0.28),
-         bend=(0, 0.3, -1), curl=0.5)
-    for k, z in enumerate((0.33, 0.28, 0.23)):  # hackles on the nape
-        tuft(b, (0, 0.77 - k * 0.03, z), (0, 0.35, -1), 0.05, 0.03, SADDLE if k else "hair_lo", "neck",
-             centre=(0, 0.7 - k * 0.03, z + 0.03), bend=(0, -0.4, -1))
-    dog_harness(b)
-    b.rbox(ring_c + v3(0, -0.03, 0.006), (0.02, 0.026, 0.004), "steel_dark", "neck", "metal",
-           bevel=0.003)  # plain tag hanging from the D-ring
-    # --- tail: bushy, hanging in a soft curve ---------------------------------------
-    b.tube_path([(0, 0.632, -0.36), (0, 0.59, -0.412), (0, 0.515, -0.452)], [0.036, 0.043, 0.047], FUR,
-                "tail_1", sides=10, cap0=True)
-    b.tube_path([(0, 0.53, -0.448), (0, 0.43, -0.473), (0, 0.335, -0.47), (0, 0.272, -0.45), (0, 0.248, -0.43)],
-                [0.047, 0.047, 0.04, 0.026, 0.0], FUR, "tail_2", sides=10, tip=True,
-                colors=[FUR, FUR, SADDLE, SADDLE])
-    # --- legs --------------------------------------------------------------------
+        b.cone((sx * 0.0158, 0.8215, Z(0.6200)), (sx * 0.0158, 0.8030, Z(0.6240)), 0.0042, "gore_bone", "head", sides=7)
+        b.cone((sx * 0.0138, 0.8120, Z(0.6120)), (sx * 0.0150, 0.8300, Z(0.6130)), 0.0038, "gore_bone", "jaw", sides=7)
+        for k in range(3):
+            b.cone((sx * (0.0024 + 0.0044 * k), 0.8205, Z(0.6335 - 0.0018 * k)), (sx * (0.0024 + 0.0045 * k), 0.8145, Z(0.6345 - 0.0018 * k)), 0.0022,
+                   "gore_bone", "head", sides=5)
+            b.cone((sx * (0.0021 + 0.0038 * k), 0.8130, Z(0.6265 - 0.0016 * k)), (sx * (0.0021 + 0.0039 * k), 0.8190, Z(0.6275 - 0.0016 * k)), 0.0020,
+                   "gore_bone", "jaw", sides=5)
+        for k in range(4):   # cheek teeth
+            z = Z(0.597 - 0.0190 * k)
+            x = float(np.interp(z, [0.525, 0.58], [0.0212, 0.0172]))
+            b.cone((sx * x, 0.8210, z), (sx * x, 0.8120, z), 0.0048, "gore_bone", "head", sides=5)
+            b.cone((sx * (x - 0.0036), 0.8110, z + 0.007), (sx * (x - 0.0030), 0.8195, z + 0.007), 0.0044, "gore_bone", "jaw", sides=5)
+    # --- claws ----------------------------------------------------------------------------
     for s, sx in (("L", 1), ("R", -1)):
-        P = lambda n: sk.gpos[f"{n}_{s}"]
-        x = P("front_upper")[0]
-        sh, el, wr = P("front_upper"), P("front_lower"), P("front_paw")
-        # shoulder and upper arm: a flat muscle mass that moves with the leg, dark above, tan below
-        R = axis_frame(el - sh, (sx, 0, 0))
-        eball(b, sh + (el - sh) * 0.42 + v3(sx * 0.006, 0.02, 0.004), (0.085, 0.15, 0.046), R, FUR,
-              f"front_upper_{s}", split=(0.45, TAN), rings=9, segs=14)
-        # the leg itself: one continuous loft from the shoulder to the toes, bending at each joint
-        toe = v3(x, 0.03, 0.232)
-        chain_leg(b, [(sh, 0.055, 0.058), (sh + (el - sh) * 0.5, 0.052, 0.055), (el + v3(0, 0.0, -0.012), 0.047, 0.05),
-                      (el + (wr - el) * 0.25, 0.043, 0.042), (el + (wr - el) * 0.8, 0.031, 0.03),
-                      (wr, 0.03, 0.03), (wr + (toe - wr) * 0.6, 0.027, 0.026), (toe, 0.026, 0.024)],
-                  [(f"front_upper_{s}", sh), (f"front_lower_{s}", el), (f"front_paw_{s}", wr)], TAN,
-                  colors=lambda f: FUR if f < 0.22 else TAN)
-        eball(b, (x, 0.026, 0.25), (0.034, 0.026, 0.046), np.eye(3), TAN, f"front_paw_{s}", rings=6, segs=10)
-        for k in (-1, 0, 1):  # toes and their claws
-            b.ball((x + k * 0.014, 0.016, 0.279 - abs(k) * 0.006), (0.011, 0.014, 0.016), "brown_dark",
-                   f"front_paw_{s}", rings=3, segs=6)
-            b.cone((x + k * 0.015, 0.016, 0.29 - abs(k) * 0.006), (x + k * 0.016, 0.004, 0.302 - abs(k) * 0.006),
-                   0.0042, "black", f"front_paw_{s}", sides=4)
-        # hind leg: broad thigh merging into the rump, muscular second thigh, hock and paw
-        hp, st, hk = P("back_upper"), P("back_lower"), P("back_paw")
-        R = axis_frame(st - hp, (sx, 0, 0))
-        eball(b, hp + (st - hp) * 0.4 + v3(sx * 0.014, 0.0, -0.05), (0.115, 0.16, 0.052), R, FUR,
-              f"back_upper_{s}", split=(0.15, TAN), rings=10, segs=14)
-        R = axis_frame(hk - st, (sx, 0, 0))
-        eball(b, st + (hk - st) * 0.32 + v3(0, 0.004, -0.02), (0.056, 0.085, 0.042), R, TAN, f"back_lower_{s}",
-              rings=7, segs=12)
-        toe = v3(x, 0.03, -0.29)
-        chain_leg(b, [(hp, 0.062, 0.066), (hp + (st - hp) * 0.5, 0.056, 0.06), (st, 0.05, 0.052),
-                      (st + (hk - st) * 0.4, 0.04, 0.043), (hk + v3(0, 0.0, -0.008), 0.03, 0.034),
-                      (hk + (toe - hk) * 0.5, 0.028, 0.027), (toe, 0.026, 0.024)],
-                  [(f"back_upper_{s}", hp), (f"back_lower_{s}", st), (f"back_paw_{s}", hk)], TAN,
-                  colors=lambda f: FUR if f < 0.3 else TAN)
-        eball(b, (x, 0.026, -0.272), (0.033, 0.026, 0.044), np.eye(3), TAN, f"back_paw_{s}", rings=6, segs=10)
-        for k in (-1, 0, 1):
-            b.ball((x + k * 0.014, 0.016, -0.244 + abs(k) * 0.006), (0.011, 0.014, 0.016), "brown_dark",
-                   f"back_paw_{s}", rings=3, segs=6)
-            b.cone((x + k * 0.015, 0.016, -0.233 + abs(k) * 0.006), (x + k * 0.016, 0.004, -0.221 + abs(k) * 0.006),
-                   0.0042, "black", f"back_paw_{s}", sides=4)
+        for bone, c0, k in ((f"front_paw_{s}", v3(0.086, 0, 0.232), 1.0), (f"back_paw_{s}", v3(0.086, 0, -0.283), 0.95)):
+            for tx, tz in ((-0.0215, 0.012), (-0.0082, 0.026), (0.0082, 0.026), (0.0215, 0.012)):
+                a0 = c0 + v3(tx * 1.10, 0.0165, tz + 0.0270) * k
+                a1 = c0 + v3(tx * 1.14, 0.0125, tz + 0.0375) * k
+                a2 = c0 + v3(tx * 1.16, 0.0035, tz + 0.0425) * k
+                q = [p * v3(sx, 1, 1) for p in (a0, a1, a2)]
+                b.tube_path(q, [0.0042, 0.0032, 0.0004], "gunmetal", bone, "metal", sides=6)
+    dog_harness(b, f)
     return sk, b.g
 
 

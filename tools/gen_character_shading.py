@@ -15,8 +15,7 @@ and, through attributes(), the vertex data glb.write_character adds to every cha
 
     COLOR_0     rgb: baked ambient occlusion and cavity (tools/char_ao.py); a: a class override for
                 this triangle (0 = none, else class + 1), from the mesh: black leather on the feet
-                and shins is a polished boot, dark colours on the hands are leather gloves, a
-                four-legged body is fur.
+                and shins is a polished boot, dark colours on the hands are leather gloves.
     TEXCOORD_1  rest-pose position x, y (UV2)  } the detail is projected on the rest pose, so it
     TEXCOORD_2  rest-pose z, packed rest normal } never swims (Godot imports TEXCOORD_2 as CUSTOM0)
 
@@ -35,7 +34,7 @@ import gen_detail_textures as D
 
 # the order is the shader's (CharShading.SHADER: CLS arrays) - append only
 CLASSES = ["skin", "hair", "cloth", "knit", "denim", "canvas", "leather", "boot", "rubber", "steel", "brass",
-           "gunmetal", "glass", "glow", "wood", "paint", "eye", "matte", "mouth"]
+           "gunmetal", "glass", "glow", "wood", "paint", "eye", "matte", "mouth", "fur"]
 C = {n: i for i, n in enumerate(CLASSES)}
 # detail layers (char_detail.png), in this order
 LAYERS = ["weave", "knit", "denim", "canvas", "leather", "brushed", "wood", "matte", "hair"]
@@ -113,8 +112,6 @@ GLOVES = ("black", "black_sheen", "brown_dark", "brown_dark_fold", "brown", "lea
 
 def _override(names, parent, pal_names, mat, jnt):
     """Class override (or -1) per triangle from the mesh: which bone it is on and the skeleton."""
-    # (a horse's tack keeps its own classes: its coat is coloured as hair in the palette)
-    quadruped = not any(n.startswith(("thigh", "upperarm", "horse")) for n in names)
     out = np.full(len(jnt), -1, np.int32)
     if mat != "cloth":
         return out
@@ -122,12 +119,8 @@ def _override(names, parent, pal_names, mat, jnt):
         if pn is None:
             continue
         pn = glb.OUTFIT_SRC.get(pn, pn)  # an outfit colour behaves as the colour it starts as
-        cls = palette_class(pn)[0]
         bone = names[j] if 0 <= j < len(names) else ""
-        if quadruped:
-            if cls in ("cloth", "leather", "knit", "canvas"):
-                out[t] = C["leather"] if pn.startswith("red") else C["hair"]
-        elif bone.startswith("foot") and pn in DARK_ON_FEET:
+        if bone.startswith("foot") and pn in DARK_ON_FEET:
             out[t] = C["boot"]
         elif bone.startswith("shin") and pn in ("black", "black_sheen"):
             out[t] = C["boot"]

@@ -12,14 +12,16 @@ off, then the standard human skeleton of a riot policeman sitting in the saddle 
 "rider").
 horse.glb is the same horse without its rider.
 """
+import functools
 import math
 
 import numpy as np
 
+import animals
 import gen_characters as C
 import people
 from gen_characters import Body, _spow, axis_frame, merge, periodic, periodic_curve
-from gen_characters_extra import Grounder, chain_leg, eball, loft_c, resample, sec_at, xring
+from gen_characters_extra import Grounder, resample, sec_at
 from gen_roster import pose_frames
 from glb import Anim, Skeleton, align, euler_deg, normalize, v3
 
@@ -63,33 +65,11 @@ def horse_skeleton(k=HORSE_K):
 
 
 # ---------------------------------------------------------------------------
-# Shape helpers
+# Places on the horse (animals.horse_field) for its tack
 # ---------------------------------------------------------------------------
 
-def tilt_ring(top, bot, hw, segs, n=2.2, crest=0.0, across=(1, 0, 0)):
-    """Superellipse ring between a top and a bottom point, hw to each side; crest narrows the top
-    half (a neck is thin along its crest)."""
-    top, bot, u = v3(top), v3(bot), v3(across)
-    c, e = (top + bot) / 2, (top - bot) / 2
-    out = []
-    for j in range(segs):
-        a = 2 * math.pi * j / segs
-        sy = _spow(math.sin(a), 2 / n)
-        out.append(c + u * hw * _spow(math.cos(a), 2 / n) * (1 - crest * max(0.0, sy)) + e * sy)
-    return out
-
-
-def ring_rows(rows, segs, n=2.5):
-    """Body rings from (z, top, bottom, half width) rows (vertical sections)."""
-    return [tilt_ring((0, t, z), (0, bt, z), hw * BODY_W, segs, n) for z, t, bt, hw in rows]
-
-
-def sin_seg(j, segs):
-    return math.sin(2 * math.pi * (j + 0.5) / segs)
-
-
-# body sections (z, top, bottom, half width): the barrel and chest on "horse", the hindquarters on
-# "horse_hind" (they overlap round the loin)
+# the outline the tack is cut for: sections (z, top, bottom, half width) of the barrel and chest and of the
+# hindquarters; the sculpted body differs a little, so everything is moved onto its surface
 BODY_MAIN = [(-0.34, 1.567, 0.995, 0.277), (-0.18, 1.545, 0.958, 0.292), (0.02, 1.535, 0.93, 0.3),
              (0.2, 1.555, 0.914, 0.296), (0.36, 1.608, 0.905, 0.272), (0.5, 1.61, 0.928, 0.243),
              (0.62, 1.54, 0.968, 0.226), (0.72, 1.46, 1.012, 0.218), (0.79, 1.39, 1.055, 0.202),
@@ -99,11 +79,6 @@ BODY_HIND = [(-0.1, 1.54, 0.95, 0.294), (-0.26, 1.56, 0.982, 0.284), (-0.42, 1.5
              (-0.56, 1.6, 1.07, 0.264), (-0.67, 1.588, 1.1, 0.244), (-0.76, 1.556, 1.13, 0.212),
              (-0.825, 1.5, 1.145, 0.172), (-0.865, 1.425, 1.17, 0.115), (-0.884, 1.355, 1.22, 0.05),
              (-0.888, 1.3, 1.3, 0.0)]
-
-# neck: crest (top) and throat (bottom) lines in the YZ plane, half widths
-NECK_TOP = [(0.3, 1.6), (0.44, 1.66), (0.58, 1.75), (0.72, 1.86), (0.85, 1.97), (0.96, 2.05), (1.03, 2.09)]
-NECK_BOT = [(0.6, 1.08), (0.76, 1.18), (0.86, 1.32), (0.94, 1.48), (1.0, 1.63), (1.05, 1.77), (1.09, 1.87)]
-NECK_W = [0.215, 0.2, 0.165, 0.138, 0.122, 0.112, 0.105]
 
 # head: rows along its axis from the poll (s, towards the face, towards the jaw, half width)
 HEAD_O = v3(0, 2.06, 1.05)
@@ -132,32 +107,26 @@ def body_sec(z):
     return out
 
 
-def body_pt(z, th, inf=0.0, n=2.5):
-    """Point on the barrel's surface at depth z, angle th (radians, 0 = the left side, pi/2 = the
-    spine), lifted `inf` off it."""
-    t, bt, hw = body_sec(z)
-    cy, hh = (t + bt) / 2, (t - bt) / 2
-    return v3((hw + inf) * _spow(math.cos(th), 2 / n), cy + (hh + inf) * _spow(math.sin(th), 2 / n), z)
+@functools.lru_cache(None)
+def horse_shape():
+    return animals.horse_field(list(horse_skeleton(1.0).names))
 
 
-def grid_surf(b: Body, G, col, joint, mat="cloth", inside=None):
-    """Smooth surface through a grid of points (rows of columns), facing away from inside(p)."""
-    G = [[v3(p) for p in row] for row in G]
-    nr, nc = len(G), len(G[0])
-    N = [[normalize(np.cross(G[i][min(j + 1, nc - 1)] - G[i][max(j - 1, 0)],
-                             G[min(i + 1, nr - 1)][j] - G[max(i - 1, 0)][j])) for j in range(nc)] for i in range(nr)]
-    mid = G[nr // 2][nc // 2]
-    ref = (inside(mid) if inside else v3(0, mid[1] - 0.3, mid[2]))
-    sgn = 1.0 if float(np.dot(N[nr // 2][nc // 2], mid - ref)) >= 0 else -1.0
-    J = joint if callable(joint) else b.J(joint)
-    for i in range(nr - 1):
-        for j in range(nc - 1):
-            pts = [G[i][j], G[i][j + 1], G[i + 1][j + 1], G[i + 1][j]]
-            nrm = [N[i][j] * sgn, N[i][j + 1] * sgn, N[i + 1][j + 1] * sgn, N[i + 1][j] * sgn]
-            c = col(i, j, sum(pts) / 4)
-            if sgn < 0:
-                pts, nrm = pts[::-1], nrm[::-1]
-            b.g.poly([b.sc(p) for p in pts], c, J, mat, normals=nrm)
+def body_pts(z, th, inf=0.0, n=2.5):
+    """Points on the horse's trunk at depth z, angle th (radians, 0 = the left side, pi/2 = the spine),
+    lifted `inf` off the coat; arrays."""
+    z, th, inf = np.broadcast_arrays(*(np.asarray(q, np.float64) for q in (z, th, inf)))
+    O, D = [], []
+    for zz, t in zip(z.ravel(), th.ravel()):
+        top, bot, hw = body_sec(zz)
+        O.append((0, (top + bot) / 2, zz))
+        D.append((hw * _spow(math.cos(t), 2 / n), (top - bot) / 2 * _spow(math.sin(t), 2 / n), 0))
+    P = horse_shape().cast(O, D)
+    return (P + horse_shape().normal(P) * inf.reshape(-1, 1)).reshape(z.shape + (3,))
+
+
+def body_pt(z, th, inf=0.0):
+    return body_pts([z], [th], [inf])[0]
 
 
 def head_pt(s, f=0.0, x=0.0):
@@ -172,233 +141,6 @@ def head_sec(s):
             k = (s - a[0]) / (c[0] - a[0])
             return tuple(a[i] + (c[i] - a[i]) * k for i in (1, 2, 3))
     return rows[-1][1:]
-
-
-def head_surf_x(s, f, n=2.5):
-    """Half width of the head at s, at height f along the face direction."""
-    fa, ja, hw = head_sec(s)
-    c, h = (fa - ja) / 2, (fa + ja) / 2
-    v = min(1.0, abs(f - c) / max(h, 1e-6))
-    return hw * (1 - v ** n) ** (1 / n)
-
-
-# ---------------------------------------------------------------------------
-# The horse
-# ---------------------------------------------------------------------------
-
-def horse_body(b: Body):
-    sg = 20
-    for rows, joint in ((BODY_MAIN, "horse"), (BODY_HIND, "horse_hind")):
-        rr = rows if rows[0][0] < rows[-1][0] else rows[::-1]
-        rings = ring_rows(resample(rr, 0.035), sg)
-
-        def col(i, j, c):
-            s = sin_seg(j, sg)
-            return COAT_DK if s < -0.82 else COAT
-        loft_c(b, rings, col, joint, cap0=rr[0][3] > 0, cap1=rr[-1][3] > 0)
-
-
-
-def horse_neck(b: Body):
-    sg = 18
-    tops = _spline_pts([(0, y, z) for z, y in NECK_TOP], 3)
-    bots = _spline_pts([(0, y, z) for z, y in NECK_BOT], 3)
-    ws = np.interp(np.linspace(0, 1, len(tops)), np.linspace(0, 1, len(NECK_W)), NECK_W)
-    rings = [tilt_ring(t, bt, w, sg, 2.2, crest=0.38) for t, bt, w in zip(tops, bots, ws)]
-
-    def col(i, j, c):
-        return COAT_DK if sin_seg(j, sg) < -0.9 else COAT
-    loft_c(b, rings, col, "horse_neck")
-
-
-def _spline_pts(pts, k):
-    """Catmull-Rom through pts with k points per span."""
-    P = [v3(p) for p in pts]
-    out = []
-    for i in range(len(P) - 1):
-        p0, p1, p2, p3 = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]
-        for j in range(k):
-            t = j / k
-            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
-                              (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-    out.append(P[-1])
-    return out
-
-
-def horse_head(b: Body):
-    sg = 18
-    rings = []
-    S = []
-    for s, fa, ja, hw in HEAD_ROWS:
-        c = head_pt(s, (fa - ja) / 2)
-        e = HEAD_N * (fa + ja) / 2
-        ring = []
-        for j in range(sg):
-            a = 2 * math.pi * j / sg
-            sy = _spow(math.sin(a), 2 / 2.5)
-            # the cheeks flare at the jaw's bottom, the forehead is broad and flat
-            w = hw * (1.0 + 0.08 * max(0.0, -sy) * (1 if s < 0.3 else 0))
-            ring.append(c + v3(w * _spow(math.cos(a), 2 / 2.5), 0, 0) + e * sy)
-        rings.append(ring)
-        S.append(s)
-
-    def col(i, j, c):
-        s = (S[i] + S[min(i + 1, len(S) - 1)]) / 2
-        sy = sin_seg(j, sg)
-        if s > 0.53:
-            return MUZZLE
-        if s > 0.47:
-            return COAT_DK
-        if 0.1 < s < 0.15 and sy > 0.9:  # a white star on the forehead
-            return "white"
-        return COAT
-    loft_c(b, rings, col, "horse_head", cap0=True, cap1=True)
-    hj = "horse_head"
-    # the cheek bone ridge and the round jowl
-    for sx in (1, -1):
-        R = axis_frame(HEAD_A, (sx, 0, 0))
-        f = -0.085
-        eball(b, head_pt(0.12, f, sx * (head_surf_x(0.12, f) - 0.012)), (0.07, 0.085, 0.022), R, COAT, hj, rings=6,
-              segs=10)
-        f = 0.0
-        eball(b, head_pt(0.3, f, sx * (head_surf_x(0.3, f) - 0.008)), (0.025, 0.1, 0.014), R, COAT, hj, rings=5,
-              segs=8)
-    # eyes: big, dark and glossy under a bony brow
-    for sx in (1, -1):
-        s, f = 0.165, 0.045
-        ex = head_surf_x(s, f) - 0.006
-        p = head_pt(s, f, sx * ex)
-        out = normalize(v3(sx, 0, 0) + HEAD_A * 0.25 + HEAD_N * 0.1)
-        R = axis_frame(HEAD_A, out)
-        eball(b, p, (0.018, 0.028, 0.02), R, "black", hj, rings=5, segs=10)
-        b.ball(p + out * 0.016 + HEAD_N * 0.008 - HEAD_A * 0.006, (0.004, 0.004, 0.003), "white", hj, rings=2,
-               segs=4)
-        eball(b, p + HEAD_N * 0.016 + out * 0.004, (0.022, 0.034, 0.012), R, COAT, hj, rings=4, segs=10)  # brow
-        b.ball(p - HEAD_N * 0.017 + out * 0.002, (0.016, 0.028, 0.008), COAT_DK, hj, rings=3, segs=8)
-    # ears: pricked, the hollow facing forwards and out
-    for sx in (1, -1):
-        base = head_pt(0.0, 0.06, sx * 0.058)
-        tip = base + normalize(HEAD_N * 0.55 + v3(0, 0.75, -0.08) + v3(sx * 0.22, 0, 0)) * 0.15
-        ax = normalize(tip - base)
-        uu = normalize(np.cross(ax, v3(0, 0, 1)))
-        ww = normalize(np.cross(uu, ax))
-        if ww[2] < 0:
-            ww = -ww
-        ww = normalize(ww + v3(sx * 0.4, 0, 0))
-        uu = normalize(np.cross(ax, ww))
-        rings = [xring(base, uu, ww, 0.034, 0.024, 8), xring(base + (tip - base) * 0.35, uu, ww, 0.036, 0.022, 8),
-                 xring(base + (tip - base) * 0.7, uu, ww, 0.025, 0.014, 8),
-                 xring(base + (tip - base) * 0.9, uu, ww, 0.011, 0.007, 8), [tip] * 8]
-
-        def ear_col(i, j, c, ww=ww, base=base):
-            return POINTS if np.dot(c - base, ww) > 0.008 else COAT
-        loft_c(b, rings, ear_col, hj, cap0=True)
-    # nostrils, the mouth's line and the chin
-    for sx in (1, -1):
-        p = head_pt(0.6, 0.035, sx * 0.05)
-        R = axis_frame(normalize(HEAD_A * 0.5 + HEAD_N), (sx, 0, 0.3))
-        eball(b, p, (0.012, 0.024, 0.012), R, "black", hj, rings=4, segs=8)
-        eball(b, p + v3(sx * 0.006, 0, 0) - HEAD_A * 0.006, (0.014, 0.03, 0.016), R, MUZZLE, hj, rings=4, segs=8)
-    b.tube_path([head_pt(0.548, -0.045, sx * 0.045) for sx in (1, 0.6, 0.0)] +
-                [head_pt(0.548, -0.045, -sx * 0.045) for sx in (0.6, 1.0)],
-                [0.005] * 5, "black", hj, sides=4)  # mouth
-    eball(b, head_pt(0.56, -0.07), (0.05, 0.028, 0.04), axis_frame(HEAD_A, HEAD_N), MUZZLE, hj, rings=5, segs=10)
-
-
-def horse_mane(b: Body):
-    """Short black mane lying to the right of the crest, and the forelock between the ears."""
-    tops = _spline_pts([(0, y, z) for z, y in NECK_TOP], 4)
-    n = len(tops)
-    ridge = [p + v3(-0.012, -0.004, 0) for p in tops if p[2] > 0.36]
-    b.tube_path(ridge, [0.03] * len(ridge), POINTS, "horse_neck", sides=8)
-    for k in range(2, n - 1):
-        p = tops[k]
-        f = k / (n - 1)
-        if p[2] < 0.38:
-            continue
-        nxt = tops[min(k + 1, n - 1)] - tops[max(k - 1, 0)]
-        back = -normalize(nxt)
-        ln = 0.13 + 0.05 * math.sin(math.pi * f)
-        root = p + v3(0.012, -0.012, 0)
-        side = v3(-1, 0, 0)
-        pts = [root, root + side * 0.035 + v3(0, 0.012, 0) + back * 0.01,
-               root + side * 0.08 + v3(0, -0.012, 0) + back * 0.025,
-               root + side * 0.105 + v3(0, -ln * 0.55, 0) + back * 0.04,
-               root + side * 0.115 + v3(0, -ln, 0) + back * 0.05]
-        w = 0.068
-        b.lock(pts, [w, w * 1.05, w * 0.95, w * 0.7, 0.0], 0.024, (POINTS, "black")[k % 2], "horse_neck",
-               centre=(0.05, p[1] - 0.07, p[2]), sides=5, span=0.06)
-    # forelock
-    root = head_pt(0.0, 0.085)
-    pts = [root, root + HEAD_A * 0.06 + HEAD_N * 0.03, root + HEAD_A * 0.13 + HEAD_N * 0.025,
-           root + HEAD_A * 0.19 + HEAD_N * 0.012 + v3(0.01, 0, 0)]
-    b.lock(pts, [0.05, 0.055, 0.04, 0.0], 0.02, POINTS, "horse_head", centre=head_pt(0.1, -0.02), sides=5,
-           span=0.05)
-
-
-def horse_tail(b: Body):
-    b.tube_path([(0, 1.565, -0.8), (0, 1.53, -0.86), (0, 1.43, -0.92), (0, 1.32, -0.955)],
-                [0.05, 0.055, 0.05, 0.045], POINTS, "tail_1", sides=10, cap0=True)
-    # long hair: a bundle of locks from the dock, falling to the hocks
-    for k, (dx, dz, ln, w) in enumerate(((0.0, 0.0, 0.84, 0.09), (0.035, -0.01, 0.76, 0.075),
-                                         (-0.035, -0.012, 0.78, 0.075), (0.02, 0.025, 0.66, 0.07),
-                                         (-0.02, 0.025, 0.7, 0.07), (0.0, -0.03, 0.72, 0.07))):
-        root = v3(dx * 0.6, 1.34, -0.955 + dz * 0.5)
-        pts = [root + v3(0, 0.06, 0.012), root + v3(dx * 0.6, -0.12, -0.04 + dz),
-               root + v3(dx * 1.4, -ln * 0.45, -0.07 + dz * 1.5), root + v3(dx * 1.8, -ln * 0.8, -0.06 + dz * 2),
-               root + v3(dx * 1.6, -ln, -0.04 + dz * 2)]
-        b.lock(pts, [w * 0.8, w, w * 0.95, w * 0.7, 0.0], w * 0.45, (POINTS, "black")[k % 2], "tail_2",
-               centre=root + v3(0, -0.3, 0.12), sides=6, span=0.06)
-
-
-def front_leg(b: Body, s):
-    sx = 1 if s == "L" else -1
-    P = lambda n: b.sk.gpos[f"{n}_{s}"]
-    S, K, F, Cj = P("front_upper"), P("front_lower"), P("front_pastern"), P("front_paw")
-    x = K[0]
-    secs = [(S + v3(-sx * 0.02, 0.0, -0.03), 0.06, 0.11), (v3(x * 0.96, 1.06, 0.6), 0.066, 0.115),
-            (v3(x, 0.96, 0.6), 0.074, 0.11), (v3(x, 0.85, 0.608), 0.07, 0.092),
-            (v3(x, 0.72, 0.614), 0.058, 0.072), (v3(x, 0.61, 0.618), 0.05, 0.06), (K + v3(0, 0, 0.003), 0.053, 0.063),
-            (v3(x, 0.47, 0.62), 0.042, 0.052), (v3(x, 0.35, 0.618), 0.036, 0.05), (v3(x, 0.25, 0.618), 0.04, 0.054),
-            (F + v3(0, -0.005, 0), 0.047, 0.06), (v3(x, 0.145, 0.65), 0.037, 0.042), (Cj + v3(0, 0.008, 0), 0.048, 0.052)]
-    knee_f = frac_at(secs, 6) - 0.01
-    chain_leg(b, [(p, rx, rz) for p, rx, rz in secs],
-              [(f"front_upper_{s}", S), (f"front_lower_{s}", K), (f"front_pastern_{s}", F)],
-              COAT, colors=lambda f: COAT if f < knee_f else POINTS, segs=12, ds=0.04)
-    # chestnut (the horny patch inside the forearm)
-    b.ball(v3(x - sx * 0.05, 0.66, 0.61), (0.01, 0.022, 0.016), "horse_hoof", f"front_upper_{s}", rings=3, segs=6)
-    hoof(b, Cj, f"front_paw_{s}", 0.022)
-
-
-def back_leg(b: Body, s):
-    sx = 1 if s == "L" else -1
-    P = lambda n: b.sk.gpos[f"{n}_{s}"]
-    Hp, Hk, F, Cj = P("back_upper"), P("back_lower"), P("back_pastern"), P("back_paw")
-    x = Hk[0]
-    secs = [(Hp + v3(0, 0.04, -0.02), 0.11, 0.22), (v3(sx * 0.2, 1.16, -0.575), 0.125, 0.27),
-            (v3(sx * 0.19, 1.02, -0.6), 0.108, 0.22), (v3(sx * 0.177, 0.9, -0.66), 0.08, 0.15),
-            (v3(sx * 0.167, 0.78, -0.72), 0.062, 0.11), (v3(x, 0.68, -0.76), 0.052, 0.09),
-            (Hk + v3(0, 0, -0.01), 0.05, 0.08), (v3(x, 0.5, -0.775), 0.041, 0.056), (v3(x, 0.36, -0.765), 0.036, 0.051),
-            (v3(x, 0.255, -0.758), 0.04, 0.054), (F + v3(0, -0.005, 0), 0.047, 0.06),
-            (v3(x, 0.145, -0.722), 0.037, 0.042), (Cj + v3(0, 0.008, 0), 0.048, 0.052)]
-    hock_f = frac_at(secs, 6) - 0.03
-    chain_leg(b, secs,
-              [(f"back_upper_{s}", Hp), (f"back_lower_{s}", Hk), (f"back_pastern_{s}", F)],
-              COAT, colors=lambda f: COAT if f < hock_f else POINTS, segs=12, ds=0.04)
-    # the gaskin's muscle, the hock's point and the stifle
-    R = axis_frame(Hk - v3(sx * 0.18, 1.0, -0.5), (sx, 0, 0))
-    eball(b, v3(sx * 0.185, 0.86, -0.65), (0.1, 0.14, 0.035), R, COAT, f"back_upper_{s}", rings=6, segs=10)
-    b.ball(v3(x, 0.635, -0.855), (0.028, 0.045, 0.03), POINTS, f"back_upper_{s}", rings=4, segs=8)  # hock's point
-    eball(b, v3(sx * 0.2, 1.0, -0.4), (0.07, 0.08, 0.06), np.eye(3), COAT, f"back_upper_{s}", rings=5, segs=10)
-    b.ball(v3(x - sx * 0.045, 0.52, -0.77), (0.009, 0.018, 0.013), "horse_hoof", f"back_lower_{s}", rings=3, segs=6)
-    hoof(b, Cj, f"back_paw_{s}", 0.022)
-
-
-def frac_at(secs, i):
-    """Fraction of a leg's length (through the sections' points) at section i."""
-    P = [v3(q[0]) for q in secs]
-    d = [float(np.linalg.norm(b - a)) for a, b in zip(P, P[1:])]
-    return sum(d[:i]) / sum(d)
 
 
 def hoof(b: Body, Cj, joint, toe):
@@ -417,10 +159,6 @@ def hoof(b: Body, Cj, joint, toe):
         shoe.append([v3(x + rx * k * math.cos(a), y0, z + dz + (rzf if math.sin(a) > 0 else rzb) * k * math.sin(a))
                      for a in (2 * math.pi * j / 14 for j in range(14))])
     b.loft(shoe, "steel_dark", joint, "metal", subdiv=0)
-    # the coronet band: a soft ridge of hair over the hoof's top
-    b.loft([[v3(x + r * math.cos(a), yy, z + 0.002 + r * 1.06 * math.sin(a)) for a in
-             (2 * math.pi * j / 14 for j in range(14))] for r, yy in ((0.05, 0.088), (0.056, 0.1), (0.05, 0.114))],
-           POINTS, joint, subdiv=0)
 
 
 # ---------------------------------------------------------------------------
@@ -435,25 +173,20 @@ def edge_vals(a, b, n, tuck=(0.0, 0.012, 0.035)):
     return out
 
 
-def drape(b: Body, z0, z1, th_lo, th_hi, inf, col, joint="horse", nz=10, nt=18, lift=None, edge_inf=0.004,
-          mat="cloth"):
-    """A cloth or leather panel lying on the barrel between depths z0..z1 and angles th_lo(z)..th_hi(z),
+def drape(b: Body, z0, z1, th_lo, th_hi, inf, col, nz=10, nt=18, lift=None, edge_inf=0.004, cls=None):
+    """A cloth or leather panel lying on the horse between depths z0..z1 and angles th_lo(z)..th_hi(z),
     `inf` off the coat, its edges rolled down onto the coat. lift(z, u) adds height (a saddle's seat).
     col(i, j, n_rows, n_cols) -> colour."""
-    zs = edge_vals(z0, z1, nz)
-    us = edge_vals(0.0, 1.0, nt)
+    zs, us = edge_vals(z0, z1, nz), edge_vals(0.0, 1.0, nt)
     nr, nc = len(zs), len(us)
-    G = []
-    for i, z in enumerate(zs):
-        row = []
-        a0, a1 = th_lo(z), th_hi(z)
-        for j, u in enumerate(us):
-            edge = i in (0, nr - 1) or j in (0, nc - 1)
-            h = edge_inf if edge else inf + (lift(z, u) if lift else 0.0)
-            row.append(body_pt(z, a0 + (a1 - a0) * u, h))
-        G.append(row)
-    grid_surf(b, G, lambda i, j, c: col(i, j, nr, nc), joint, mat=mat)
-    return zs, us
+    Z = np.repeat(np.array(zs)[:, None], nc, 1)
+    T = np.array([[th_lo(z) + (th_hi(z) - th_lo(z)) * u for u in us] for z in zs])
+    H = np.array([[edge_inf if i in (0, nr - 1) or j in (0, nc - 1) else inf + (lift(z, u) if lift else 0.0)
+                   for j, u in enumerate(us)] for i, z in enumerate(zs)])
+    skin = body_pts(Z, T)
+    f = horse_shape()
+    G = skin + f.normal(skin.reshape(-1, 3)).reshape(skin.shape) * H[..., None]
+    animals.sheet(b.g, G, animals.trunk_weights(f, skin), lambda i, j: col(i, j, nr, nc), cls=cls, out=G - [0, 1.2, 0] - skin * [0, 0, 1])
 
 
 SADDLE_Z = (-0.25, 0.24)    # cantle .. pommel
@@ -537,65 +270,85 @@ def stirrup(b: Body, foot, sx):
 
 
 def girth_breastplate(b: Body):
-    def col(i, j, nr, nc):
-        return TACK
-    drape(b, 0.29, 0.37, lambda z: -0.1, lambda z: -math.pi + 0.1, 0.012, col, nz=2, nt=16, edge_inf=0.006)
-    b.rbox(body_pt(0.33, -0.12, 0.016), (0.014, 0.06, 0.07), "steel", "horse", "metal", bevel=0.004)
-    pts, outs = [], []
-    for z, th, inf in ((0.24, 0.5, 0.032), (0.42, 0.28, 0.02), (0.6, 0.12, 0.016), (0.76, 0.04, 0.016)):
-        pts.append(body_pt(z, th, inf))
-    t, bt, hw = body_sec(0.868)
-    front = [v3(0.1, 1.27, 0.878), v3(0.0, 1.265, 0.912)]
-    left = pts + front
-    path = left + [v3(-p[0], p[1], p[2]) for p in left[::-1]][1:]
-    outs = [normalize(v3(p[0], 0, 0) + v3(0, 0, 0.25 if p[2] > 0.6 else 0)) for p in path]
-    b.strap(path, 0.05, 0.008, TACK, "horse", outs=outs[:-1])
-    # the centre ring with a brass boss, and the strap down between the forelegs to the girth
-    c = v3(0, 1.26, 0.925)
-    b.lathe(c, (0, 0, 1), [(0.0, -0.01), (0.04, -0.01), (0.043, 0.0), (0.03, 0.012), (0.0, 0.016)], "gold",
-            "horse", "metal", sides=12, caps=False)
-    b.strap([v3(0, 1.22, 0.9), v3(0, 1.1, 0.86), v3(0, 0.99, 0.75), v3(0, 0.93, 0.55), v3(0, 0.9, 0.35)], 0.045,
-            0.008, TACK, "horse", outs=[(0, 0.2, 1), (0, -0.4, 1), (0, -1, 0.4), (0, -1, 0.1)])
+    f = horse_shape()
+    X, Y, Z = v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)
+    band = lambda c, d, u, w, arc, half: [animals.taut(f, v3(c) + d * k, u, w, 0, arc) for k in (-half, 0.0, half)]
+    W = animals.trunk_weights(f, [(0, 1.1, 0.4)])[0]
+    animals.strap(b.g, f, band((0, 1.24, 0.330), Z, X, Y, np.linspace(-172, -8, 29), 0.040), 0.011, TACK, close=False, weights=W)
+    for a in (-10, -170):
+        p = animals.taut(f, v3(0, 1.24, 0.330), X, Y, 0, [a])[0]
+        o = normalize(v3(p[0], 0, 0))
+        b.rbox(p + o * 0.012, (0.010, 0.050, 0.064), "steel", "horse", "metal", bevel=0.003)
+    # the breast strap from the saddle round the chest, its boss, and the strap down between the forelegs
+    d = normalize(v3(0, 0.955, 0.296))
+    fw = np.cross(X, d)
+    fw = fw if fw[2] > 0 else -fw
+    c = v3(0, 1.400, 0.420)
+    animals.strap(b.g, f, band(c, d, X, fw, np.linspace(-30, 210, 49), 0.024), 0.009, TACK, close=False)
+    p = animals.taut(f, c, X, fw, 0, [90])[0]
+    b.lathe(p + Z * 0.004, (0, 0, 1), [(0.0, -0.01), (0.040, -0.01), (0.043, 0.0), (0.031, 0.011), (0.0, 0.015)], "gold", "horse", "metal", sides=18, caps=False)
+    c = v3(0, 1.150, 0.560)
+    animals.strap(b.g, f, [animals.taut(f, c + X * k, Z, Y, 0, np.linspace(-128, 14, 25)) for k in (-0.021, 0.0, 0.021)], 0.008, TACK,
+                  close=False, weights=W)
 
 
-def head_ring_pt(s, a, inf=0.0, n=2.5):
-    """Point on the head's surface at s, angle a (radians: 0 = the left side, pi/2 = the face)."""
-    fa, ja, hw = head_sec(s)
-    c, h = (fa - ja) / 2, (fa + ja) / 2
-    return head_pt(s, c + (h + inf) * _spow(math.sin(a), 2 / n), (hw + inf) * _spow(math.cos(a), 2 / n))
+def head_ring_pts(s, a, inf=0.0, n=2.5):
+    """Points on the head's surface at s, angle a (radians: 0 = the left side, pi/2 = the face); arrays."""
+    s, a, inf = np.broadcast_arrays(*(np.asarray(q, np.float64) for q in (s, a, inf)))
+    O, D = [], []
+    for ss, t in zip(s.ravel(), a.ravel()):
+        fa, ja, hw = head_sec(ss)
+        O.append(head_pt(ss, (fa - ja) / 2))
+        D.append(v3(1, 0, 0) * hw * _spow(math.cos(t), 2 / n) + HEAD_N * (fa + ja) / 2 * _spow(math.sin(t), 2 / n))
+    P = horse_shape().cast(O, D, far=0.26)
+    return (P + horse_shape().normal(P) * inf.reshape(-1, 1)).reshape(s.shape + (3,))
+
+
+def head_ring_pt(s, a, inf=0.0):
+    return head_ring_pts([s], [a], [inf])[0]
 
 
 def bridle(b: Body):
-    hj = "horse_head"
-    W, T = 0.026, 0.006
-    # crownpiece behind the ears and the cheek pieces down to the bit; the throatlatch under the jowl
+    hj, f = "horse_head", horse_shape()
+    X = v3(1, 0, 0)
+    W = animals._rigid(f.names, hj)
+    strap = lambda rings, thick=0.005, color=TACK, close=False: animals.strap(b.g, f, rings, thick, color, close=close, weights=W)
+    # over the poll behind the ears and down both cheeks to the bit
     for sx in (1, -1):
-        a_side = 0.0 if sx > 0 else math.pi
-        pts = [head_ring_pt(-0.015, math.pi / 2, 0.008)]
-        pts += [head_ring_pt(-0.015, math.pi / 2 - sx * 0.7, 0.008), head_ring_pt(-0.01, a_side, 0.008)]
-        pts += [head_ring_pt(s_, a_side - sx * 0.15, 0.008) for s_ in (0.08, 0.2, 0.33, 0.45, 0.54)]
-        outs = [normalize(p - head_pt(0.2 if q < 3 else 0.3)) for q, p in enumerate(pts)]
-        b.strap(pts, W, T, TACK, hj, outs=outs[:-1])
-        tl = [head_ring_pt(-0.01, a_side, 0.008), head_ring_pt(0.03, a_side - sx * 0.6, 0.01),
-              head_ring_pt(0.06, -math.pi / 2 + sx * 0.6, 0.012), head_ring_pt(0.07, -math.pi / 2, 0.012)]
-        b.strap(tl, 0.02, T, TACK, hj, outs=[normalize(p - head_pt(0.1)) for p in tl[:-1]])
+        a = 0.0 if sx > 0 else math.pi
+        S = np.array([0.055, 0.10, 0.16, 0.23, 0.30, 0.37, 0.44, 0.50, 0.545])
+        F = a - sx * np.array([-0.10, -0.02, 0.04, 0.02, -0.04, -0.10, -0.14, -0.22, -0.34])
+        c = head_ring_pts(S, F)
+        side = HEAD_N * 0.0125
+        strap([f.onto(c - side), c, f.onto(c + side)])
+        k = 5
+        o = f.normal(c[k:k + 1])[0]
+        b.rbox(c[k] + o * 0.006, (0.005, 0.034, 0.034), "steel", hj, "metal", bevel=0.0015, rot=np.column_stack([o, HEAD_A, np.cross(o, HEAD_A)]))
+    d = normalize(v3(0, 0.30, 0.95))                      # crown and throatlatch: one loop behind the ears and the jowl
+    u = np.cross(X, d)
+    u = u if u[1] > 0 else -u
+    c = v3(0, 1.985, 1.045)
+    strap([animals.taut(f, c + d * k, X, u, 0, np.linspace(-14, 194, 27), far=0.3) for k in (-0.013, 0.0, 0.013)])
+    strap([animals.taut(f, c + d * k, X, u, 0, np.linspace(194, 346, 23), far=0.3) for k in (-0.009, 0.0, 0.009)])
     # browband: red with steel studs, in front of the ears
-    bb = [head_ring_pt(0.035, a, 0.01) for a in np.linspace(-0.15, math.pi + 0.15, 9)]
-    b.strap(bb, 0.028, 0.007, "red", hj, outs=[normalize(p - head_pt(0.1)) for p in bb[:-1]])
-    for a in np.linspace(0.35, math.pi - 0.35, 4):
-        b.ball(head_ring_pt(0.035, a, 0.018), 0.007, "steel", hj, "metal", rings=3, segs=6)
+    A = np.linspace(-0.20, math.pi + 0.20, 25)
+    strap([head_ring_pts(0.044 + k, A) for k in (-0.014, 0.0, 0.014)], 0.007, "red")
+    for p in head_ring_pts(np.full(5, 0.044), np.linspace(0.45, math.pi - 0.45, 5), 0.010):
+        b.ball(p, 0.0070, "steel", hj, "metal", rings=3, segs=8)
     # noseband: a full loop round the nose
-    nb = [head_ring_pt(0.405, a, 0.008) for a in np.linspace(0, 2 * math.pi, 15)]
-    b.strap(nb, 0.032, T, TACK, hj, outs=[normalize(p - head_pt(0.405)) for p in nb[:-1]])
+    A = np.linspace(0, 2 * math.pi, 30, endpoint=False)
+    strap([head_ring_pts(0.385 + k, A) for k in (-0.016, 0.0, 0.016)], close=True)
     # the bit's rings at the corners of the mouth
     for sx in (1, -1):
-        p = head_ring_pt(0.555, 0.0 if sx > 0 else math.pi, 0.016)
-        b.lathe(p, (sx, 0, 0), [(0.022, -0.004), (0.03, -0.004), (0.03, 0.004), (0.022, 0.004)], "steel", hj,
-                "metal", sides=10, caps=False)
+        p = bit_point(sx)
+        b.lathe(p, (sx, 0, 0), [(0.026, -0.004), (0.034, -0.004), (0.034, 0.004), (0.026, 0.004)], "steel", hj,
+                "metal", sides=16, caps=False)
 
 
+@functools.lru_cache(None)
 def bit_point(sx):
-    return head_ring_pt(0.555, 0.0 if sx > 0 else math.pi, 0.02)
+    f = horse_shape()
+    return f.cast(head_pt(0.552, -0.044), v3(sx, 0, 0), far=0.2)[0] + v3(sx * 0.010, 0, 0)
 
 
 def reins(b: Body, end, hand=None):
@@ -622,37 +375,52 @@ def riot_visor_horse(b: Body):
     s0, s1 = 0.075, 0.27
     a0, a1 = -0.12, math.pi + 0.12
     rows = np.linspace(s0, s1, 7)
-    cols = np.linspace(a0, a1, 13)
+    cols = np.linspace(a0, a1, 21)
 
     def inf(s_):
         return 0.024 + 0.014 * (s_ - s0) / (s1 - s0)
-    for k, sgn in ((0.0, 1), (-0.008, -1)):
-        G = [[head_ring_pt(s_, a, inf(s_) + k) for a in cols] for s_ in rows]
-        grid_surf(b, G, lambda i, j, c: "window", hj, mat="metal",
-                  inside=(lambda p: head_pt(0.2)) if sgn > 0 else (lambda p: p + (p - head_pt(0.2))))
-    rim = ([head_ring_pt(s0, a, inf(s0) - 0.004) for a in cols] + [head_ring_pt(s_, a1, inf(s_) - 0.004) for s_ in rows[1:]] +
-           [head_ring_pt(s1, a, inf(s1) - 0.004) for a in cols[::-1][1:]] +
-           [head_ring_pt(s_, a0, inf(s_) - 0.004) for s_ in rows[::-1][1:]])
-    b.tube_path(rim, [0.009] * len(rim), TACK, hj, sides=6)
+    f = horse_shape()
+    W = animals._rigid(f.names, hj)
+    G = np.array([_smooth(head_ring_pts(np.full(len(cols), s_), cols, inf(s_))) for s_ in rows])
+    o = G - head_pt(0.17)
+    o /= np.linalg.norm(o, axis=2, keepdims=True)
+    animals.sheet(b.g, G, W, "window", "metal", out=o)
+    animals.sheet(b.g, G - o * 0.007, W, "window", "metal", out=-o)
+    R = G - o * 0.0035
+    rim = list(R[0]) + list(R[1:, -1]) + list(R[-1, ::-1][1:]) + list(R[::-1, 0][1:])
+    b.tube_path(rim, [0.008] * len(rim), TACK, hj, sides=8)
+
+
+def _smooth(P, n=6):
+    """A bent sheet does not follow every hollow: evens out a row of points, its ends fixed."""
+    P = np.array(P)
+    for _ in range(n):
+        P[1:-1] = P[1:-1] * 0.5 + (P[:-2] + P[2:]) * 0.25
+    return P
 
 
 def leg_wraps(b: Body, color="grey_light"):
-    """Bandages round the cannons, from under the knee / hock down over the fetlock."""
-    for s in ("L", "R"):
-        for front in (True, False):
-            pre = "front" if front else "back"
-            P = lambda n: b.sk.gpos[f"{pre}_{n}_{s}"] / b.s
-            top, fet = P("lower"), P("pastern")
-            y0 = top[1] - (0.06 if front else 0.12)
-            rings = []
-            for y, rx, rz in ((y0, 0.047, 0.059), (y0 - 0.03, 0.045, 0.058), ((y0 + 0.2) / 2, 0.044, 0.059),
-                              (0.27, 0.047, 0.063), (0.215, 0.054, 0.068), (0.19, 0.054, 0.066)):
-                f = (top[1] - y) / (top[1] - fet[1])
-                c = top + (fet - top) * f
-                rings.append([v3(c[0] + rx * _spow(math.cos(a), 2 / 2.4), y, c[2] + 0.004 + rz * _spow(math.sin(a), 2 / 2.4))
-                              for a in (2 * math.pi * k / 12 for k in range(12))])
-            b.loft(rings, color, f"{pre}_lower_{s}", subdiv=0, cap0=True, cap1=True,
-                   colors=["uniform", color, color, color, "uniform"])
+    """Bandages wound round the cannons, from under the knee / hock down over the fetlock."""
+    f = horse_shape()
+    A = np.linspace(0, 2 * math.pi, 16, endpoint=False)
+    for pre in ("front", "back"):
+        top, fet = (b.sk.gpos[f"{pre}_{n}_L"] / b.s for n in ("lower", "pastern"))
+        ys = np.linspace(animals.WRAP_TOP[pre], 0.190, 17)
+        rows = []
+        for i, y in enumerate(ys):
+            c = top + (fet - top) * (top[1] - y) / (top[1] - fet[1])
+            D = np.stack([np.cos(A), 0 * A, np.sin(A)], 1)
+            r = np.linalg.norm(f.cast(np.repeat(c[None], 16, 0), D, far=0.11) - c, axis=1)
+            wind = (y / 0.040 + A / (2 * math.pi)) % 1.0                 # every turn lies a little over the one above
+            rows.append(c + D * (r + (0.0075 + 0.0040 * wind if 0 < i < 16 else 0.001))[:, None])
+        G = np.array(rows)
+        W = f.weights(G.reshape(-1, 3)).reshape(17, 16, -1)
+        pal = lambda i, j: "uniform" if i in (0, 1, 15) else color
+        axis = np.array([G[i].mean(0) for i in range(17)])[:, None]
+        animals.sheet(b.g, G, W, pal, cls="canvas", close=True, out=G - axis)
+        m = [f.names.index(n[:-1] + "R" if n.endswith("_L") else n[:-1] + "L" if n.endswith("_R") else n) for n in f.names]
+        flip = np.array([-1.0, 1.0, 1.0])
+        animals.sheet(b.g, G * flip, W[:, :, m], pal, cls="canvas", close=True, out=(G - axis) * flip)
 
 
 def scabbard(b: Body):
@@ -680,14 +448,12 @@ HANG_FEET = (0.0, 1.06, 0.13)   # a riderless saddle's stirrups (x from the barr
 def build_horse_geo(b: Body, feet=None, rein_end=None):
     """The horse with its tack. feet: the rider's stirrup positions (L, R), else the irons hang down;
     rein_end: where the reins meet (the rider's left fist), else in front of the pommel."""
-    horse_body(b)
-    horse_neck(b)
-    horse_head(b)
-    horse_mane(b)
-    horse_tail(b)
-    for s in ("L", "R"):
-        front_leg(b, s)
-        back_leg(b, s)
+    f, (P, N, uv, W, cls, png) = animals.horse(tuple(b.sk.names))
+    b.g.add_mesh("face_coat", P, N, uv, W, cls)
+    b.g.textures["face_coat"] = png
+    for leg in ("front_paw", "back_paw"):
+        for side in ("L", "R"):
+            hoof(b, b.sk.gpos[f"{leg}_{side}"], f"{leg}_{side}", 0.022)
     saddle_cloth(b)
     saddle(b)
     girth_breastplate(b)
@@ -710,6 +476,9 @@ def horse_geo(feet=None, rein_end=None):
     g = b.g
     for m in g.mats.values():
         m["pos"] = [v3(p) * HORSE_K for p in m["pos"]]
+    for cs in g.chunks.values():
+        for c in cs:
+            c["pos"] = c["pos"] * np.float32(HORSE_K)
     return g
 
 

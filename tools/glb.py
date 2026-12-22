@@ -13,6 +13,7 @@ from collections import defaultdict
 
 import numpy as np
 
+import clearance
 import cloth_anim
 from PIL import Image
 
@@ -2017,6 +2018,7 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
     hips = skel.names[0]
     phases = chain_phases(skel)
     feet = _foot_verts(skel, geo)
+    solid = clearance.Body(skel, geo) if getattr(skel, "real_hands", False) else None
     for an in anims:
         tracks = an.resolved(list(skel.names) + [s for s in SPECIAL_TRACKS
                                                  if s in an.base or any(s in k[1] for k in an.keys)])
@@ -2048,6 +2050,7 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
         if ground_speed and an.loop:
             an.meta["ground_speed"] = round(ground_speed, 3)
         if getattr(skel, "real_hands", False):
+            frames = clearance.apply(skel, frames, an, solid, {k[6:]: [v[0] for v in scales[k]] for k in scaled})
             frames = cloth_anim.apply(skel, frames, an, ground_speed)
         for local, off in frames:
             for b in skel.names:
