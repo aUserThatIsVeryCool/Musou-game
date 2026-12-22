@@ -52,6 +52,10 @@ var _laser: MeshInstance3D     # sniper
 var _laser_mat: StandardMaterial3D
 var _glint: MeshInstance3D
 var _aim_point := Vector3.ZERO
+var _sight_t := 0.0            # sniper: next line-of-sight check while aiming
+var _sight_wall := Vector3.ZERO   # sniper: where a wall cuts the line to the target (ZERO: clear)
+var _unseen_t := 0.0           # sniper: how long the target has been out of sight during the aim
+const LOSE_AIM := 0.3          # sniper: out of sight this long while aiming and the shot is called off
 var _gas_cd := 0.0             # riot police: tear gas
 var _barked := false           # dogs
 var duel: Node                 # duelists: the Duel they started
@@ -914,10 +918,16 @@ func _sniper(d: float, to: Vector3, delta: float) -> void:
 func _line_of_sight(u: Unit) -> bool:
 	if Effects.in_smoke(u.global_position) or Effects.in_smoke(global_position):
 		return false
+	return _wall_between(u.global_position + Vector3(0, 1.2, 0)) == Vector3.ZERO
+
+
+## Where the world (walls, buildings, props) cuts the line from this soldier's eyes to `to`, or ZERO if it
+## doesn't. The eyes, not the muzzle: a rifle poking into a wall must not see through it.
+func _wall_between(to: Vector3) -> Vector3:
 	var from := global_position + Vector3(0, 1.6, 0)
-	var to := u.global_position + Vector3(0, 1.2, 0)
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
-	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return Vector3.ZERO if hit.is_empty() else hit.position
 
 
 func _boss(d: float, to: Vector3, delta: float) -> void:
@@ -1002,9 +1012,28 @@ func _flame_control(t: float, delta: float) -> void:
 
 func _aim_control(t: float, hit_t: float, delta: float) -> void:
 	# the laser tracks the target until shortly before the shot - dodge then!
-	if target and is_instance_valid(target) and not target.dead and t < hit_t - 0.12:
+	var tracking: bool = target != null and is_instance_valid(target) and not target.dead and t < hit_t - 0.12
+	if tracking:
 		_aim_point = target.global_position + Vector3(0, 1.1, 0)
 		face(flat_to(target.global_position), 6.0, delta)
+	if t < 0.05:
+		_sight_t = 0.0
+		_unseen_t = 0.0
+		_sight_wall = Vector3.ZERO
+	# no shooting through walls: the line to the target is checked ten times a second while aiming. A wall
+	# in the way stops the laser on it; out of sight for LOSE_AIM seconds (round a corner, behind a building,
+	# into smoke) and the sniper lowers the rifle and looks for the target again
+	_sight_t -= delta
+	if _sight_t <= 0.0 and _aim_point != Vector3.ZERO and t < hit_t:
+		_sight_t = 0.1
+		_sight_wall = _wall_between(_aim_point)
+		if _sight_wall == Vector3.ZERO and tracking and Effects.in_smoke(target.global_position):
+			_sight_wall = _aim_point   # lost in the smoke: the laser fades into it
+	if tracking:
+		_unseen_t = _unseen_t + delta if _sight_wall != Vector3.ZERO else 0.0
+		if _unseen_t >= LOSE_AIM:
+			_lose_aim()
+			return
 	if _laser == null or t >= hit_t or _aim_point == Vector3.ZERO:
 		if _laser:
 			_laser.visible = false
@@ -1012,20 +1041,37 @@ func _aim_control(t: float, hit_t: float, delta: float) -> void:
 				_glint.visible = false
 		return
 	var muzzle := _muzzle()
-	var dist := muzzle.distance_to(_aim_point)
+	var end := _sight_wall if _sight_wall != Vector3.ZERO else _aim_point
+	var dist := muzzle.distance_to(end)
 	if dist < 0.5:
+		_laser.visible = false
 		return
 	_laser.visible = true
 	if _glint:
-		_glint.visible = true
-	_laser.global_transform = Transform3D(Basis.IDENTITY, (muzzle + _aim_point) * 0.5)
-	_laser.look_at((muzzle + _aim_point) * 0.5 + (_aim_point - muzzle), Vector3.UP)
+		_glint.visible = _sight_wall == Vector3.ZERO   # the scope only glints at someone it can see
+	_laser.global_transform = Transform3D(Basis.IDENTITY, (muzzle + end) * 0.5)
+	_laser.look_at((muzzle + end) * 0.5 + (end - muzzle), Vector3.UP)
 	_laser.scale = Vector3(1, 1, dist)
 	var k := clampf(t / hit_t, 0.0, 1.0)
 	var blink := 1.0 if k < 0.8 else (0.4 + 0.6 * float(int(t * 30.0) % 2))
 	_laser_mat.albedo_color = Color(1.0, 0.12, 0.05, (0.15 + 0.7 * k) * blink)
 	if _glint:
 		_glint.scale = Vector3.ONE * (0.5 + 0.7 * k) * (0.6 + 0.4 * blink)
+
+
+## The target slipped out of sight while the sniper aimed: no shot. The rifle comes down and the sniper is
+## ready again a moment later, if the target shows itself.
+func _lose_aim() -> void:
+	_aim_point = Vector3.ZERO
+	_unseen_t = 0.0
+	_sight_wall = Vector3.ZERO
+	if _laser:
+		_laser.visible = false
+	if _glint:
+		_glint.visible = false
+	cooldown = randf_range(0.9, 1.5)
+	_count("sniper_lost_aim")
+	_on_attack_end(attack_name)
 
 
 func _muzzle() -> Vector3:
@@ -1039,6 +1085,7 @@ func _snipe() -> void:
 			_glint.visible = false
 	if _aim_point == Vector3.ZERO:
 		return
+	_count("sniper_shot")
 	var muzzle := _muzzle()
 	var b := Projectile.new()
 	b.team = team

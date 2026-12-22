@@ -1801,7 +1801,9 @@ def shop(name, w, d, h, wall, awning, seed):
     roof_box(g, 0, -d * 0.2, h + 0.5, 1.6, 1.2, 0.7, "concrete_dark", rng, with_door=False)
     chimney(g, w * 0.3, h + 0.5, d * 0.25, w=0.6, d=0.5, hh=1.1, pots=1)
     write_static(os.path.join(OUT, f"{name}.glb"), with_windows(g, dark))
-    collide(name, ((0, h / 2, 0), (w + 0.3, h, d + 0.3)))
+    # up to the parapet's coping, and the name panel over the door: a sniper can't see through the roof edge
+    collide(name, ((0, (h + 0.8) / 2, 0), (w + 0.3, h + 0.8, d + 0.3)),
+            ((0, h + 1.2, d / 2 - 0.1), (pw + 0.16, 0.95, 0.5)))
 
 
 # ---------------------------------------------------------------------------
@@ -5559,7 +5561,7 @@ def coal_pile():
     g.pop()
     g.pop()
     write_static(os.path.join(OUT, "coal_pile.glb"), g)
-    collide("coal_pile", ((0, 0.8, 0), (6, 1.6, 5)))
+    collide("coal_pile", ((0, 0.8, 0), (6, 1.6, 5)), ((0, 2.05, 0), (3.6, 0.9, 3.0)))   # the heap and its crown
 
 
 def steel_beams():
@@ -7195,7 +7197,8 @@ def billboard():
     weather(b, wear, mats=("stone", "metal"))
     write_nodes("billboard", [("board", b, (0, 0, 0), [("panel", pn, (0, 0, 0), [])])],
                 textures={"panel": _plain_png((226, 220, 204))})
-    collide("billboard", ((-2.6, 3, 0), (0.4, 6, 0.4)), ((2.6, 3, 0), (0.4, 6, 0.4)))
+    # the posts, and the board itself up on them: no one sees (or shoots) through a billboard
+    collide("billboard", ((-2.6, 3, 0), (0.4, 6, 0.4)), ((2.6, 3, 0), (0.4, 6, 0.4)), ((0, 4.02, 0.05), (6.3, 3.2, 0.36)))
 
 
 def tram():

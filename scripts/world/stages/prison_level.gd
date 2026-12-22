@@ -160,8 +160,8 @@ func _p_walls() -> void:
 		lamp.rotation.y = PI if p.z > 50.0 else 0.0
 		surface_detail(lamp)
 		searchlights.append({"tower": t, "lamp": lamp})
-	# corner guard towers on the walls (no searchlights)
-	for p in [Vector3(-WALL_X + 3, 0, WALL_N + 3), Vector3(WALL_X - 3, 0, WALL_N + 3)]:
+	# corner guard towers inside the walls (no searchlights), with room to walk round them
+	for p in [Vector3(-WALL_X + 4.2, 0, WALL_N + 4.2), Vector3(WALL_X - 4.2, 0, WALL_N + 4.2)]:
 		add_tower(p)
 
 

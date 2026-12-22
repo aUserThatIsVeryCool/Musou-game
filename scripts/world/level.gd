@@ -120,6 +120,15 @@ const PLACEHOLDER := {
 }
 const NO_COLLISION := ["rail_track", "searchlight", "balloon"]
 
+## Watchtowers stand free: no prop within this distance of a tower's centre (its legs stand 1.5 m out, so two
+## metres of open ground all round to walk up to it and hack at the legs, and nothing growing out of them).
+const TOWER_CLEAR := 3.5
+## The props that may be pushed out of the way (decor and loose cover). Buildings, walls, fences, rails, lamps,
+## flags and the machine-gun nest stay where the stage put them.
+const MOVABLE := ["crate", "car_wreck", "sandbags", "barricade", "rubble", "hedgehog", "steel_beams", "coal_pile",
+	"bench", "tent", "apc", "booth", "tree_dead", "tree", "barrel", "market_stall", "kennel", "campfire", "truck",
+	"kiosk"]
+
 ## Ministry steps (Kaldor only): units climb them in Unit._physics_process.
 static var steps := true
 
@@ -167,6 +176,9 @@ var train: Node3D                # Kaldor: the armoured train in the rail yard (
 var water_mats: Array[StandardMaterial3D] = []
 var _scenes: Dictionary = {}
 var _footprints: Array = []   # [Rect2] of placed buildings
+var _tower_rects: Array = []  # [Rect2] the open ground round each watchtower (the city filler keeps off it)
+var _movables: Array[Node3D] = []   # placed MOVABLE props: meta "prop", "rot", "collide", "shapes", "cells"
+var _solid_refs := {}         # nav cell -> how many boxes mark it solid (a moved prop frees only its own)
 var _gate_cells: Array[Vector2i] = []
 var _tex: Dictionary = {}
 ## Ground under foot, for footsteps: [Rect2, height, surface] (the highest patch at a point wins).
@@ -477,12 +489,32 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 		rails.append(inst)
 	if n.begins_with("flag_"):
 		_play_flag(inst)
+	inst.set_meta("prop", n)
+	var movable := n in MOVABLE and (parent == null or parent == props_root)
+	if movable:
+		inst.set_meta("rot", rot_deg)
+		inst.set_meta("collide", collide)
+		_movables.append(inst)
+		if not towers.is_empty() and _tower_gap(inst) < TOWER_CLEAR:
+			var was := inst.position
+			var lift := _stack_shift(inst)   # on top of a crate that was pushed: go with it
+			inst.position = was + lift if lift != Vector3.ZERO else _clear_spot(inst)   # off the tower's ground
+			pos = inst.position
+			inst.set_meta("moved", pos - was)
+	var shapes: Array = []
+	var cells: Array = []
 	if collide and AssetMeta.PROPS.has(n):
 		for bx in AssetMeta.PROPS[n]["boxes"]:
-			add_box(pos, rot_deg, Vector3(bx.c[0], bx.c[1], bx.c[2]), Vector3(bx.s[0], bx.s[1], bx.s[2]))
+			cells.append_array(add_box(pos, rot_deg, Vector3(bx.c[0], bx.c[1], bx.c[2]),
+					Vector3(bx.s[0], bx.s[1], bx.s[2])))
+			shapes.append(_last_shape)
 	elif collide and PLACEHOLDER.has(n) and not n in NO_COLLISION:
 		var sz: Vector3 = PLACEHOLDER[n]
-		add_box(pos, rot_deg, Vector3(0, sz.y * 0.5, 0), sz)
+		cells.append_array(add_box(pos, rot_deg, Vector3(0, sz.y * 0.5, 0), sz))
+		shapes.append(_last_shape)
+	if movable:
+		inst.set_meta("shapes", shapes)
+		inst.set_meta("cells", cells)
 	return inst
 
 
@@ -495,7 +527,212 @@ func add_tower(pos: Vector3) -> Watchtower:
 	w.setup(self, scene("watchtower"))
 	tower_spots.append(pos)
 	towers.append(w)
+	_tower_rects.append(Rect2(pos.x - TOWER_CLEAR, pos.z - TOWER_CLEAR, TOWER_CLEAR * 2.0, TOWER_CLEAR * 2.0))
+	# props the stage set down before the tower: crates, coal, beams ... are pushed out of its way
+	for inst in _movables:
+		if is_instance_valid(inst) and _tower_gap(inst) < TOWER_CLEAR:
+			_move_prop(inst)
 	return w
+
+
+# --- keeping the ground round the watchtowers clear ----------------------------------------------------------
+
+static var _prop_rects := {}   # prop name -> [lo, hi]: its footprint in its own frame
+
+## A placed prop's footprint on the ground: [centre (x, z), half extents (x, z), angle]. What you see counts,
+## not only what you bump into: its collision boxes (or stand-in size) together with its meshes (a coal pile
+## spreads wider than its box).
+func _prop_rect(inst: Node3D) -> Array:
+	var n: String = inst.get_meta("prop", "")
+	if _prop_rects.has(n):
+		return _rect_at(inst, _prop_rects[n])
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	if AssetMeta.PROPS.has(n):
+		for bx in AssetMeta.PROPS[n]["boxes"]:
+			lo = Vector2(minf(lo.x, bx.c[0] - bx.s[0] * 0.5), minf(lo.y, bx.c[2] - bx.s[2] * 0.5))
+			hi = Vector2(maxf(hi.x, bx.c[0] + bx.s[0] * 0.5), maxf(hi.y, bx.c[2] + bx.s[2] * 0.5))
+	elif PLACEHOLDER.has(n):
+		var sz: Vector3 = PLACEHOLDER[n]
+		lo = -Vector2(sz.x, sz.z) * 0.5
+		hi = -lo
+	var inv := inst.global_transform.affine_inverse()
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var a: AABB = (inv * m.global_transform) * m.get_aabb()
+		if a.size.y < 0.08:
+			continue   # flat decals on the ground (stains, shadows) don't stand in anyone's way
+		lo = Vector2(minf(lo.x, a.position.x), minf(lo.y, a.position.z))
+		hi = Vector2(maxf(hi.x, a.end.x), maxf(hi.y, a.end.z))
+	if lo.x > hi.x:
+		lo = Vector2(-0.5, -0.5)
+		hi = Vector2(0.5, 0.5)
+	_prop_rects[n] = [lo, hi]
+	return _rect_at(inst, [lo, hi])
+
+
+func _rect_at(inst: Node3D, lh: Array) -> Array:
+	var lo: Vector2 = lh[0]
+	var hi: Vector2 = lh[1]
+	var a := deg_to_rad(float(inst.get_meta("rot", 0.0)))
+	var c := (lo + hi) * 0.5
+	var off := Vector3(c.x, 0, c.y).rotated(Vector3.UP, a)
+	return [Vector2(inst.position.x + off.x, inst.position.z + off.z), (hi - lo) * 0.5, a]
+
+
+## Distance from point p (x, z) to a footprint.
+static func _rect_gap(r: Array, p: Vector2) -> float:
+	var d: Vector2 = (p - r[0]).rotated(float(r[2]))   # into the prop's frame (Godot's +y rotation turns x to -z)
+	var h: Vector2 = r[1]
+	return Vector2(maxf(0.0, absf(d.x) - h.x), maxf(0.0, absf(d.y) - h.y)).length()
+
+
+## How close a prop comes to the nearest watchtower's centre.
+func _tower_gap(inst: Node3D) -> float:
+	var best := INF
+	var r: Array = []
+	for t in tower_spots:
+		if Vector2(t.x - inst.position.x, t.z - inst.position.z).length() > 16.0:
+			continue
+		if r.is_empty():
+			r = _prop_rect(inst)
+		best = minf(best, _rect_gap(r, Vector2(t.x, t.z)))
+	return best
+
+
+## The nearest spot for a prop out of every tower's way: pushed straight away from the tower first, then
+## turned a little either side, on open ground inside the map. Failing that the prop is left where it was
+## pushed straight to (a prop leaning on a wall is better than one growing out of a tower).
+func _clear_spot(inst: Node3D) -> Vector3:
+	var start := inst.position
+	var t := _nearest_tower(start)
+	var away := Vector3(start.x - t.x, 0, start.z - t.z)
+	if away.length() < 0.05:
+		away = Vector3(1, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
+	away = away.normalized()
+	var fallback := start
+	for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, PI]:
+		var dir := away.rotated(Vector3.UP, turn)
+		var step := 0.0
+		while step < 9.0:
+			step += 0.5
+			inst.position = start + dir * step
+			if _tower_gap(inst) < TOWER_CLEAR:
+				continue
+			if turn == 0.0 and fallback == start:
+				fallback = inst.position
+			if _ground_free(inst):
+				var p := inst.position
+				inst.position = start
+				return p
+			break
+	inst.position = start
+	return fallback if fallback != start else start + away * (TOWER_CLEAR + 4.0)
+
+
+func _nearest_tower(p: Vector3) -> Vector3:
+	var best := Vector3.ZERO
+	var bd := INF
+	for t in tower_spots:
+		var d := Vector2(t.x - p.x, t.z - p.z).length()
+		if d < bd:
+			bd = d
+			best = t
+	return best
+
+
+## True if a prop's footprint lies inside the map on ground no building, wall or other prop marks as blocked.
+func _ground_free(inst: Node3D) -> bool:
+	var r := _prop_rect(inst)
+	var c: Vector2 = r[0]
+	var h: Vector2 = r[1]
+	var a: float = r[2]
+	for k in [Vector2(0, 0), Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(1, 0),
+			Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var q: Vector2 = c + (Vector2(k.x * h.x, k.y * h.y) * 0.85).rotated(-a)
+		if not bounds.grow(-1.0).has_point(q) or _solid(world_to_cell(Vector3(q.x, 0, q.y))):
+			return false
+	return true
+
+
+## Moves a prop that is in a tower's way, collision and navigation marks with it.
+func _move_prop(inst: Node3D) -> void:
+	for s in inst.get_meta("shapes", []):
+		if is_instance_valid(s):
+			(s as Node).free()
+	_release_cells(inst.get_meta("cells", []))
+	var p := _clear_spot(inst)
+	var delta := p - inst.position
+	inst.position = p
+	_attach_collision(inst, delta)
+	# a crate stacked on it (set down later, without collision of its own) goes along
+	for o in _movables:
+		if o != inst and is_instance_valid(o) and o.position.y > 0.3 and not o.has_meta("moved"):
+			if Vector2(o.position.x - (p.x - delta.x), o.position.z - (p.z - delta.z)).length() < 1.6:
+				o.position += delta
+				o.set_meta("moved", delta)
+				_attach_collision(o, delta, true)
+
+
+## (Re)makes a movable prop's collision boxes and navigation marks where it stands now.
+func _attach_collision(inst: Node3D, delta: Vector3, release := false) -> void:
+	if release:
+		for s in inst.get_meta("shapes", []):
+			if is_instance_valid(s):
+				(s as Node).free()
+		_release_cells(inst.get_meta("cells", []))
+	var p := inst.position
+	var n: String = inst.get_meta("prop")
+	var rot: float = inst.get_meta("rot", 0.0)
+	var shapes: Array = []
+	var cells: Array = []
+	if bool(inst.get_meta("collide", true)):
+		if AssetMeta.PROPS.has(n):
+			for bx in AssetMeta.PROPS[n]["boxes"]:
+				cells.append_array(add_box(p, rot, Vector3(bx.c[0], bx.c[1], bx.c[2]), Vector3(bx.s[0], bx.s[1], bx.s[2])))
+				shapes.append(_last_shape)
+		elif PLACEHOLDER.has(n) and not n in NO_COLLISION:
+			var sz: Vector3 = PLACEHOLDER[n]
+			cells.append_array(add_box(p, rot, Vector3(0, sz.y * 0.5, 0), sz))
+			shapes.append(_last_shape)
+	inst.set_meta("shapes", shapes)
+	inst.set_meta("cells", cells)
+	inst.set_meta("moved", delta)
+
+
+## A prop set on top of another (a crate on crates): the offset its base was pushed by, if it was.
+func _stack_shift(inst: Node3D) -> Vector3:
+	if inst.position.y < 0.3:
+		return Vector3.ZERO
+	for o in _movables:
+		if o != inst and is_instance_valid(o) and o.position.y < 0.3 and o.has_meta("moved"):
+			var d: Vector3 = o.get_meta("moved")
+			var was := o.position - d
+			if Vector2(was.x - inst.position.x, was.z - inst.position.z).length() < 1.6:
+				return d
+	return Vector3.ZERO
+
+
+## Frees navigation cells a moved prop marked, unless another box still blocks them.
+func _release_cells(cells: Array) -> void:
+	for c in cells:
+		var k: int = int(_solid_refs.get(c, 1)) - 1
+		if k <= 0:
+			_solid_refs.erase(c)
+			if c.x >= 0 and c.y >= 0 and c.x < nav_w and c.y < nav_h:
+				astar.set_point_solid(c, false)
+		else:
+			_solid_refs[c] = k
+
+
+## A spot near p that is not on a watchtower's open ground (explosive barrels, for one).
+func off_tower_ground(p: Vector3, radius: float = 0.6) -> Vector3:
+	for t in tower_spots:
+		var d := Vector3(p.x - t.x, 0, p.z - t.z)
+		if d.length() < TOWER_CLEAR + radius:
+			var dir := d.normalized() if d.length() > 0.05 else Vector3.RIGHT
+			p = Vector3(t.x, p.y, t.z) + dir * (TOWER_CLEAR + radius + 0.3)
+	return p
 
 
 ## The standing watchtower whose platform is above `pos`, or null.
@@ -585,6 +822,8 @@ func breakables() -> Array:
 	return towers + destructibles
 
 
+var _last_shape: CollisionShape3D   # the shape add_box made last (place() keeps a prop's shapes with it)
+
 func add_box(pos: Vector3, rot_deg: float, center: Vector3, size: Vector3, target: StaticBody3D = null,
 		mark_nav: bool = true) -> Array[Vector2i]:
 	var cs := CollisionShape3D.new()
@@ -594,8 +833,11 @@ func add_box(pos: Vector3, rot_deg: float, center: Vector3, size: Vector3, targe
 	var basis := Basis(Vector3.UP, deg_to_rad(rot_deg))
 	cs.transform = Transform3D(basis, pos + basis * center)
 	(target if target else body).add_child(cs)
+	_last_shape = cs
 	var cells: Array[Vector2i] = []
-	if mark_nav and size.y > 0.4:
+	# only boxes down at street level block the way: a billboard's board or a heap's crown up in the air
+	# blocks sight lines (and bullets) but not the ground under it
+	if mark_nav and size.y > 0.4 and (pos + basis * center).y - size.y * 0.5 < 1.2:
 		cells = _mark_rect(pos + basis * center, size, rot_deg, true)
 	return cells
 
@@ -613,8 +855,13 @@ func _mark_rect(center: Vector3, size: Vector3, rot_deg: float, solid: bool) -> 
 			var lx := w.x * cos(a) + w.z * sin(a)
 			var lz := -w.x * sin(a) + w.z * cos(a)
 			if absf(lx) <= half.x and absf(lz) <= half.y:
-				astar.set_point_solid(Vector2i(x, y), solid)
-				cells.append(Vector2i(x, y))
+				var cell := Vector2i(x, y)
+				astar.set_point_solid(cell, solid)
+				if solid:
+					_solid_refs[cell] = int(_solid_refs.get(cell, 0)) + 1
+				else:
+					_solid_refs.erase(cell)
+				cells.append(cell)
 	return cells
 
 
@@ -1103,6 +1350,9 @@ func _overlaps_open(r: Rect2) -> bool:
 		if (o as Rect2).intersects(r):
 			return true
 	for f in _footprints:
+		if (f as Rect2).intersects(r):
+			return true
+	for f in _tower_rects:
 		if (f as Rect2).intersects(r):
 			return true
 	return false

@@ -279,7 +279,10 @@ instead of jumping.
 further with every blow, then creaks and topples like a felled tree. Whoever stands on the platform falls
 with it and doesn't get up again, the rank-and-file soldiers where it lands are crushed (officers and bosses
 take a heavy blow), and its roof breaks off and skids across the street. The way through is free afterwards,
-and no sniper is posted there again.
+and no sniper is posted there again. Every tower stands on open ground: no crate, coal heap, beam pile, bench,
+market stall or explosive barrel within two metres of its legs, on any map, so you can always walk up to it
+and swing. The level builder pushes such props aside (or leaves them out when there is no room nearby),
+whichever order a stage sets them down in, and the city keeps its new buildings off that ground too.
 
 ### Mission events
 
@@ -491,6 +494,10 @@ shield is knocked aside, and charge attacks break through at once), officers (bl
 **flamethrower troopers** (burning cone; their fuel tanks explode when they fall, hurting their comrades),
 **snipers on the watchtowers** (a red laser tracks you, dodge when it starts to blink; strike the tower
 to knock them down, or bring the whole tower down), the armored car and Grand Marshal Vorn.
+Snipers only shoot what they can see: they need a clear line to you to start aiming, and keep checking it while
+they aim. A wall, a building, a billboard or a coal heap in between stops the laser on it (and the scope stops
+glinting); step out of sight for a third of a second and the sniper lowers the rifle without firing, then
+waits for you to show yourself again.
 
 New in the latest round:
 

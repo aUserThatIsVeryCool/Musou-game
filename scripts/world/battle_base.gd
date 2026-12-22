@@ -138,7 +138,7 @@ func _ready() -> void:
 		o.lost.connect(_on_outpost_lost)
 	for p in level.barrel_spots:
 		var br := Barrel.new()
-		br.position = p
+		br.position = level.off_tower_ground(p)   # explosive barrels keep off a watchtower's ground too
 		units_root.add_child(br)
 	for p in _burning_spots():
 		_burning(p)
