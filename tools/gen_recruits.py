@@ -25,6 +25,7 @@ from gen_characters import (DOUBLE_EDGE, FOLD, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_
 from gen_field import MG_GRIP_X, MG_GRIP_Y, MG_GRIP_Z, MG_GUNNER
 from gen_roster import HIDE, fix_getup2, sweep_l
 from glb import Anim, normalize, rot_x, rot_y, rot_z, v3
+from hair import direction
 
 # ---------------------------------------------------------------------------
 # Ivo Raszek "the Deserter"
@@ -128,48 +129,10 @@ def revolver(b: Body, joint="weapon_L"):
     b.seg(G(0.01, 0.046), G(0.006, 0.024), 0.006, 0.004, "steel_dark", joint, out=tuple(sd), mat="metal")
 
 
-def ivo_coat_tears(b: Body, O, hem_y):
-    """The worn greatcoat: ragged tongues of cloth torn out of the hem and loose threads."""
-    rng = np.random.default_rng(11)
-    for s, sx in (("L", 1), ("R", -1)):
-        for ang in (40, 115, 160, 230, 300):
-            a = math.radians(ang)
-            r = 0.17
-            x0, z0 = sx * (0.1 + r * 0.6 * math.cos(a)), r * math.sin(a) * (1.0 if math.sin(a) > 0 else 1.05)
-            ln = 0.04 + 0.04 * rng.random()
-            out = normalize(v3(x0 - sx * 0.1, 0, z0))
-            p0 = v3(x0, hem_y + 0.02, z0) + out * 0.006
-            b.strap([p0, p0 + v3(0, -ln * 0.6, 0) + out * 0.006, p0 + v3(0.004 * sx, -ln, 0) + out * 0.004], 0.03,
-                    0.004, O("greatcoat_dark"), f"thigh_{s}", outs=[tuple(out)], widths=[0.03, 0.022, 0.004])
-            for k in range(2):  # threads hanging from the tear
-                q = p0 + v3(0.008 * (k - 0.5), -ln * 0.4, 0) + out * 0.008
-                b.seg(q, q + v3(0.003, -0.03 - 0.02 * rng.random(), 0.002), 0.0025, 0.0015, O("greatcoat_worn"),
-                      f"thigh_{s}", out=tuple(out))
-
-
-def combed_back(b: Body, part=0.03, n=9):
-    """Longer hair on top, combed back from the forehead over the crown with a side parting at x = part:
-    broad flat locks that rise out of the cropped cap at the hairline and taper away over the crown."""
-    hs = b.hs
-    shades = ("hair", "hair_lo", "hair")
-    for i, x in enumerate(np.linspace(-0.07, 0.074, n)):
-        if abs(x - part) < 0.006:
-            continue
-        s = -1.0 if x < part else 1.0  # combed away from the parting
-        y_top = 1.772
-        while y_top < 1.818 and hs.at(y_top + 0.002)[1] > abs(x) + 0.014:
-            y_top += 0.002
-        fr = [(1.766, 0.0, 0.009), (1.78, 0.1, 0.017), ((1.78 + y_top) / 2, 0.35, 0.02), (y_top, 0.6, 0.02)]
-        bk = [(y_top - 0.014, 0.8, 0.017), (1.762, 1.0, 0.012)]
-        pts = []
-        for y, f, inf in fr:
-            xx = x + s * 0.012 * f
-            pts.append(v3(xx, y, hs.z(xx, y, 1, inf)))
-        for y, f, inf in bk:
-            xx = x + s * 0.012 * f
-            pts.append(v3(xx, y, hs.z(xx, y, -1, inf)))
-        w = 0.036 if abs(x) < 0.05 else 0.028
-        b.lock(pts, [w * 0.5, w, w * 1.05, w, w * 0.8, 0.0], 0.011, shades[i % len(shades)], sides=6)
+IVO_FACE = {"head/head-rectangular": 0.5, "head/head-fat-decr": 0.7, "cheek/l-cheek-bones-incr": 0.7, "cheek/l-cheek-volume-decr": 0.7,
+            "cheek/l-cheek-inner-decr": 0.4, "nose/nose-hump-incr": 0.6, "nose/nose-greek-incr": 0.35, "nose/nose-scale-vert-incr": 0.3,
+            "nose/nose-scale-horiz-decr": 0.2, "chin/chin-prominent-incr": 0.35, "chin/chin-cleft-incr": 0.35, "chin/chin-height-incr": 0.2,
+            "eyes/l-eye-bag-incr": 0.4, "eyebrows/eyebrows-trans-down": 0.45, "mouth/mouth-upperlip-volume-decr": 0.3, "head/head-age-incr": 0.2}
 
 
 def build_ivo():
@@ -178,83 +141,54 @@ def build_ivo():
     sk.static.add("muzzle")
     b = Body(sk, scale=S, hi=True)
     O = outfit("ivo")  # his garments' colours are outfit slots (glb.OUTFITS)
-    b.bulk = 0.82  # lean: long arms and legs, no bulk
-    C, CD = O("greatcoat"), O("greatcoat_dark")
-    b.torso(C, C, O("breeches"), width=0.97, depth=0.95)
-    b.limbs(C, C, "black", O("breeches"), O("breeches"), "black", arm_r=0.96, leg_r=0.93, tread_r=0.93,
-            boot_top=0.5, boot="jack", cuff=CD, worn=True, blouse=False, thigh_r=1.14)
+    C, CD, CW = O("greatcoat"), O("greatcoat_dark"), O("greatcoat_worn")
+    # lean: long arms and legs, no bulk
+    b.human(muscle=0.45, weight=-0.45, ideal=0.45, age=0.42, face=IVO_FACE, width=1.0, depth=0.97, loose=1.15, trousers=1.05,
+            folds=("heavy", "uniform"))
+    b.torso(C, C, O("breeches"), neckline=0.088, dip=0.03, open_neck="charcoal")
+    b.limbs(C, C, "black", O("breeches"), O("breeches"), "black", boot_top=0.5, boot="jack", cuff=CD, worn=True, blouse=False)
     # greatcoat to below the knees, its hem darker with wear and torn
-    hem_y = 0.4
-    b.skirt([(1.05, 0.078, 0.088, 0.104, 0.11), (0.94, 0.088, 0.106, 0.124, 0.132), (0.7, 0.1, 0.12, 0.14, 0.148),
-             (hem_y, 0.112, 0.138, 0.158, 0.166)], C, hem=CD, hem_h=0.03)
-    ivo_coat_tears(b, O, hem_y)
+    b.coat(C, length=0.62, flare=0.095, folds=10, depth=0.042, lining=CD, hem=CD, opening=0.13, overlap=0.05, back=0.045, ragged=0.030, seed=4)
     # wide turned-down collar over a dark shirt, broad lapels with a double row of buttons (two torn off)
-    shirt_collar(b, "charcoal", open_=0.03, r=0.062)
-    b.applique([(-0.03, 1.44), (0.03, 1.44), (0.05, 1.5), (-0.05, 1.5)], "charcoal", "chest", inflate=0.001,
-               thick=0.003)
-    stand_collar(b, C, r=0.078, h=0.07)
+    b.collar("charcoal", h=0.036, gap=0.004, front=0.0)
+    b.collar(C, h=0.046, gap=0.016, fall=0.060, front=0.42, point=0.092, spread=0.8, thick=0.005)
     for sx in (1, -1):
-        lapel = [(sx * 0.03, 1.27), (sx * 0.11, 1.35), (sx * 0.175, 1.46), (sx * 0.095, 1.515), (sx * 0.05, 1.45)]
-        b.applique(lapel[::sx], C, "chest", inflate=0.004, thick=0.012)
-        b.applique([(sx * 0.03, 1.27), (sx * 0.05, 1.45), (sx * 0.044, 1.45), (sx * 0.024, 1.27)][::sx], CD, "chest",
-                   inflate=0.016, thick=0.004)  # the lapel's turned edge
+        lapel = [(sx * 0.020, 1.265), (sx * 0.105, 1.355), (sx * 0.158, 1.452), (sx * 0.112, 1.468), (sx * 0.118, 1.492), (sx * 0.070, 1.488),
+                 (sx * 0.042, 1.42)]
+        b.applique(lapel[::sx], C, "chest", inflate=0.005, thick=0.009)
         for i, (y, j) in enumerate(((1.1, "spine"), (1.19, "spine"), (1.28, "chest"))):
             if (sx > 0 and i == 1) or (sx < 0 and i == 2):  # torn off: a tuft of thread where it was
                 p, R = b.on(sx * 0.07, y, 1, 0.006)
                 for k in range(3):
-                    b.seg(p, p + R @ v3(0.006 * (k - 1), -0.012 - 0.004 * k, 0.002), 0.0025, 0.0015,
-                          O("greatcoat_worn"), j, out=tuple(R[:, 2]))
+                    b.seg(p, p + R @ v3(0.006 * (k - 1), -0.012 - 0.004 * k, 0.002), 0.0025, 0.0015, CW, j, out=tuple(R[:, 2]))
                 continue
             b.button(sx * 0.07, y, "steel_dark", j, 0.0095, inflate=0.006)
-    # where the shoulder boards were: an unfaded patch and the frayed stitching
-    for sx in (1, -1):
-        R = rot_z(-sx * 0.36)
-        c = v3(sx * 0.176, 1.507, -0.008)
-        b.rbox(c, (0.108, 0.006, 0.062), CD, "chest", bevel=0.002, rot=R)
-        for k in range(4):
-            q = c + R @ v3(sx * (0.05 - 0.032 * k), 0.003, 0.03 * (1 if k % 2 else -1))
-            b.seg(q, q + R @ v3(sx * 0.008, 0.004, 0.012 * (1 if k % 2 else -1)), 0.003, 0.0015, O("greatcoat_worn"),
-                  "chest", out=(0, 1, 0))
-    for sx in (1, -1):  # ripped-off collar tabs
-        a = sx * 0.62
-        d = v3(math.sin(a), 0, math.cos(a))
-        p = v3(0, 1.545, -0.012) + d * 0.11
-        b.rbox(p, (0.034, 0.034, 0.004), CD, "chest", bevel=0.002, rot=frame(d + v3(0, 0.5, 0), (0, 1, 0)))
     # belt over the coat, cross strap from the right shoulder, holster on the left hip, cartridge pouch
-    b.band(1.0, 1.058, 0.03, "leather", "spine")
-    buckle(b, 1.029, "steel", "spine", 0.034, w=0.056, h=0.05)
-    torso_strap(b, -0.12, 1.46, 0.15, 1.07, 0.034, "leather", inflate=0.024, n=5)
+    b.band(1.0, 1.055, 0.016, "leather", "spine")
+    buckle(b, 1.028, "steel", "spine", 0.022, w=0.054, h=0.048)
+    torso_strap(b, -0.108, 1.46, 0.148, 1.05, 0.032, "leather", inflate=0.014)
     holster(b, 0.165, "leather", "spine", y=1.02, drop=0.16)
-    pouch(b, -0.12, 1.02, "leather", "spine", 0.034, w=0.06, h=0.05, d=0.035, flap="brown_dark")
+    pouch(b, -0.12, 1.01, "leather", "spine", 0.020, w=0.058, h=0.05, d=0.034, flap="brown_dark")
     # red armband on the left arm, knotted, its ends hanging
-    armband(b, O("red"), arm_r=0.96, s="L")
+    armband(b, O("red"), s="L")
     c, d, xx, zz, rx, rz = b.limb_sec("L", "upperarm", 0.43)
     p = c + xx * (rx + 0.008)
-    b.ball(p, (0.012, 0.016, 0.014), O("red"), "upperarm_L", rings=3, segs=8)
+    b.ball(p, (0.012, 0.016, 0.014), O("red"), "upperarm_L", rings=4, segs=10)
     for k, (dz, ln) in enumerate(((-0.008, 0.06), (0.01, 0.05))):
         q = p + v3(0, 0, dz)
         b.strap([q, q + d * ln * 0.5 + xx * 0.006, q + d * ln + xx * 0.004], 0.02, 0.004, O("red_dark"),
                 "upperarm_L", outs=[tuple(xx)], widths=[0.016, 0.02, 0.018])
-    # head: lean, hard face, cheek scar, stubble; short dark hair going grey at the temples
-    b.neck_head("skin", eyes="iris_grey", jaw=1.06, brows="hair", lips="lip", age=1, brow=(-0.0014, 0.0004, 1.15),
-                gaunt=0.32)
-    hs = b.hs
-    stubble(b, "stubble")
-    b.hair_cap("hair", front=1.768, side=1.676, back=1.615, thick=0.004, puff=-0.005, rows=4, ridges=0.12,
-               jag=0.001)  # cropped short at the back and sides
-    combed_back(b, part=0.03)
-    for sx in (1, -1):  # going grey at the temples: fine grey strands combed back over the ears
-        ang = lambda a, sx=sx: math.radians(a) if sx > 0 else math.pi - math.radians(a)
-        for k in range(6):
-            a0, y0 = 30 - 5 * k, 1.735 - 0.008 * k
-            pts = [hs.point(ang(a0), y0, 0.0105), hs.point(ang(a0 - 12), y0 - 0.012, 0.0115),
-                   hs.point(ang(a0 - 26), y0 - 0.02, 0.0105)]
-            b.lock(pts, [0.009, 0.008, 0.0], 0.003, "hair_grey" if k % 2 else "hair_grey_lo", sides=4)
-    x = -0.058  # the scar: a pale welt down the right cheek to the jaw
-    pts = [v3(x, 1.668, hs.z(x, 1.668) + 0.002), v3(x - 0.006, 1.64, hs.z(x - 0.006, 1.64) + 0.002),
-           v3(x - 0.01, 1.608, hs.z(x - 0.01, 1.608) + 0.002)]
-    b.seg(pts[0], pts[1], 0.0035, 0.0018, "lip_pale", "head", out=normalize(v3(-0.5, 0, 1)))
-    b.seg(pts[1], pts[2], 0.003, 0.0016, "lip_pale", "head", out=normalize(v3(-0.6, 0, 1)))
+    # head: lean, hard face, cheek scar, stubble; dark hair combed back, going grey at the temples
+    b.face(dict(skin=(206, 160, 134), brows=(40, 29, 24), hair=(48, 36, 30), iris=(108, 122, 130), stubble=0.62, stubble_col=(58, 48, 44), lines=0.75,
+                tired=0.55, dirt=0.30, brow_w=1.25, brow_tilt=0.004, blush=0.2, scars=(((-0.040, -0.024), (-0.047, -0.050), (-0.050, -0.082)),),
+                recede=0.55, seed=31),
+           mood={"browDown": 0.45, "eyeSquint": 0.30, "mouthPress": 0.25}, lash=0.5)
+    h = b.hair("hair", seed=14)
+    grey = lambda az, el: h.rng.choice(["hair_grey_lo", "hair_hi", "hair", "hair_lo"], p=[0.34, 0.16, 0.35, 0.15]) if 48 < abs(az) < 112 and el < 30 else h.pick()
+    h.cap(h=0.006)
+    h.crop(count=330, length=0.022, h=0.0065, flow=lambda a, e: (0.7 if a > 0 else -0.7, -0.75), width=0.012, lift=0.5, tip=0.25,
+           keep=lambda a, e: abs(a) > 42 and e < 52, colors=grey)
+    h.comb_back(count=30, layers=5, spread=62.0, h=0.012, width=0.0145, to=26.0, colors=lambda a, e: grey(a, 20) if abs(a) > 50 else h.pick())
     cavalry_sabre(b)
     revolver(b)
     return sk, b.g

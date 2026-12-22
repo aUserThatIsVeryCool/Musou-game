@@ -92,6 +92,7 @@ PALETTE = {
     "straw": (196, 164, 92), "straw_dark": (150, 120, 66), "brass_shell": (190, 150, 70),
     # masks, hoods and trousers of the troops
     "rubber_mask": (78, 84, 76), "hood_dark": (58, 60, 56), "trousers": (47, 49, 55), "trousers_grey": (72, 74, 76),
+    "lens_amber": (150, 78, 18), "lens_dark": (26, 30, 34),
 }
 
 # Fighter outfits: every garment colour an alternate outfit recolours has palette cells of its own, so
@@ -1330,7 +1331,7 @@ def align(a, b):
     return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * (K @ K)
 
 
-SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim")
+SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim", "openL", "openR")
 # "scale:<bone>" tracks (value (s, -, -)) key a uniform scale on that bone, e.g. to show an item in a hand.
 
 
@@ -1465,6 +1466,23 @@ def _reach(skel, local, G, S, target, shaft, w, pole, hips_aim, probe=False):
     _set_hand(skel, L2, G2, "L", R, tw)
     for bone in (ua, fa, hd):
         local[bone] = quat_to_mat(slerp(mat_to_quat(local[bone]), mat_to_quat(L2[bone]), w))
+
+
+def open_hands(skel, tracks, local, t, times=None):
+    """Sets the finger bones (People._finger_bones): 0 closed round a grip .. 1 flat. The tracks "openL" and
+    "openR" say how far; without one the left hand closes as it takes hold of a weapon ("ikL") and hangs
+    half open otherwise."""
+    for S, (a, b, v) in getattr(skel, "open", {}).items():
+        at = lambda c: Anim.sample(tracks[c], times.get(c, t) if times else t)
+        if f"open{S}" in tracks:
+            o = float(at(f"open{S}")[0])
+        else:
+            w = min(1.0, max(0.0, float(at("ikL")[0]))) if S == "L" and "ikL" in tracks else (0.0 if S == "L" else 1.0)
+            o = 0.62 * (1.0 - w)
+        ang = float(np.linalg.norm(v))
+        local[f"fingers_{S}"] = rot_z(a * o)
+        local[f"fingertips_{S}"] = rot_z(b * min(1.0, o * 0.92))
+        local[f"thumb_{S}"] = _rot(v / max(ang, 1e-9), ang * min(1.0, o * 1.15)) if ang > 1e-6 else np.eye(3)
 
 
 def evaluate_pose(skel, tracks, overlays, t, times=None):
@@ -1984,6 +2002,8 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
                 tk = tt.get(k[6:], float(t)) if tt else float(t)
                 scales[k].append([float(Anim.sample(tracks[k], tk)[0])] * 3)
             frames.append(evaluate_pose(skel, tracks, an.overlays, float(t), tt))
+            if getattr(skel, "open", None):
+                open_hands(skel, tracks, frames[-1][0], float(t), tt)
         frames = apply_springs(skel, frames, an)
         frames, ground_speed = ground_frames(skel, frames, an, feet)
         if ground_speed and an.loop:

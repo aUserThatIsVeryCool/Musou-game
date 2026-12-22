@@ -91,8 +91,9 @@ def fbm(p, freq, seed=0, octaves=3):
 
 HEAD_V = 0.80          # the head takes the texture from 0 to here
 TILE = {"eye": (0.10, 0.905), "mouth": (0.30, 0.905), "teeth": (0.50, 0.905), "tongue": (0.70, 0.905),
-        "lash": (0.90, 0.905)}
+        "lash": (0.853, 0.857), "beard_lo": (0.948, 0.857), "beard": (0.853, 0.952), "beard_hi": (0.948, 0.952)}
 TILE_R = 0.085
+SMALL_R = 0.040        # of the last four
 
 
 class Face:
@@ -102,7 +103,7 @@ class Face:
         skin=(226, 176, 142), lips=None, lip_k=0.75, blush=0.35, brows=(70, 48, 34), brow_w=1.0, brow_y=0.0, brow_tilt=0.0,
         brow_len=1.0, brow_k=0.95, iris=(96, 72, 48), freckles=0, stubble=0.0, stubble_col=(52, 40, 34), moustache=True,
         lines=0.0, tired=0.15, dirt=0.0, scars=(), lash=0.6, hairline=0.076, temples=0.060, sideburn=-0.004, nape=-0.075,
-        hair=(48, 34, 26), scalp=0.92, gloss=0.0, liner=0.0, seed=1, recede=0.0)
+        hair=(48, 34, 26), scalp=0.92, gloss=0.0, liner=0.0, seed=1, recede=0.0, bald=None)
 
     def __init__(self, fig, look, size):
         self.fig = fig
@@ -112,6 +113,7 @@ class Face:
             raise KeyError(f"face: {sorted(unknown)}")
         self.look.update(look)
         self.size = size
+        self.beard_cols = None  # (dark, middle, light) of a beard of locks (hair.Hair.beard)
         self.landmarks()
 
     # -- where things are ----------------------------------------------------------------------------------------
@@ -206,7 +208,7 @@ class Face:
             with open(__file__, "rb") as fh:
                 src = fh.read()
             key = hashlib.md5(src + repr(sorted(L.items())).encode() + np.round(fig.P[np.unique(d["quads_head"])], 5).tobytes()
-                              + str(self.size).encode()).hexdigest()
+                              + repr((self.size, self.beard_cols)).encode()).hexdigest()
             cache = os.path.join(cache, f"face_{key}.png")
             if os.path.exists(cache):
                 with open(cache, "rb") as fh:
@@ -327,6 +329,11 @@ class Face:
             R += 0.2 * m
         return C, R - L["gloss"]
 
+    def beard_on(self, P):
+        """beard_mask for the vertices of the base (P: all of them at rest)."""
+        self.p, self.lp, self.earm = P, self.lip, self.ear
+        return self.beard_mask(np.degrees(np.abs(np.arctan2(P[:, 0], P[:, 2] - self.zc))))
+
     def beard_mask(self, ang):
         """Where a beard grows, 0..1."""
         k, x, y = self.k, self.p[:, 0], self.p[:, 1]
@@ -351,11 +358,19 @@ class Face:
                           L["sideburn"] - 0.002, 0.014, 0.006, -0.024, L["nape"] + 0.008, L["nape"]])
         return (line + rec) * k
 
+    def bald(self, ang):
+        """Height above the eyes at which the hair of a bald man ends (look["bald"]: its height at the back)."""
+        b = self.look["bald"]
+        return 1.0 if b is None else np.interp(ang, [0, 58, 70, 95, 130, 180], [-0.2, -0.2, b * 0.45, b * 0.75, b * 0.95, b]) * self.k
+
     def scalp_mask(self, ang):
         """Where hair grows on the head, 0..1."""
         L, k = self.look, self.k
         wob = (noise(self.p, 210, L["seed"] + 41) - 0.5) * 0.007 * k
-        return smooth(self.p[:, 1] - self.ey - self.hairline(ang) + wob, -0.003 * k, 0.005 * k) * (1 - self.earm * 0.95)
+        m = smooth(self.p[:, 1] - self.ey - self.hairline(ang) + wob, -0.003 * k, 0.005 * k) * (1 - self.earm * 0.95)
+        if L["bald"] is not None:
+            m = m * (1 - smooth(self.p[:, 1] - self.ey - self.bald(ang) + wob, -0.012 * k, 0.010 * k))
+        return m
 
     # -- strokes -----------------------------------------------------------------------------------------------------------
     def _seg(self, sel, a, b):
@@ -455,9 +470,9 @@ class Face:
             bx, by, bh = self.brow_line(t)
             v = (q[:, 1] - by) / np.maximum(bh, 1e-6)
             base = np.exp(-(np.abs(v) / 0.95) ** 3) * smooth(q[:, 0], X[0] - 0.001 * k, X[0] + 0.005 * k) * (1 - smooth(q[:, 0], X[-1] - 0.006 * k, X[-1] + 0.001 * k))
-            m = base * 0.55
+            m = base * min(0.86, 0.68 * L["brow_w"] ** 0.6)
             # ... and the hairs
-            nh = int(150 * L["brow_w"] ** 0.5)
+            nh = int(200 * L["brow_w"] ** 0.5)
             for _ in range(nh):
                 t0 = rng.uniform(0, 1) ** 1.1
                 cx, cy, ch = self.brow_line(t0)
@@ -556,8 +571,15 @@ class Face:
         u, v, m = area("tongue")
         C = np.tile(lin((168, 82, 78)), (len(u), 1)) * (0.8 + 0.25 * np.abs(u))[:, None]
         out[m] = np.concatenate([enc(C), np.full((len(u), 1), 0.35)], 1)
-        u, v, m = area("lash")
-        out[m] = np.concatenate([np.tile(enc(lin((30, 20, 18))), (len(u), 1)), np.full((len(u), 1), 0.7)], 1)
+        cols = dict(zip(("beard_lo", "beard", "beard_hi"), self.beard_cols or ((30, 20, 18),) * 3), lash=(30, 20, 18))
+        for name, col in cols.items():
+            cx, cy = TILE[name]
+            m = (np.abs(X - cx) < 0.047) & (np.abs(Y - cy) < 0.047)
+            u = (X[m] - cx) / SMALL_R
+            C = np.tile(lin(col), (len(u), 1))
+            if name != "lash":  # single hairs side by side
+                C = C * (0.72 + 0.56 * np.random.default_rng(L["seed"] + len(name)).uniform(0, 1, 24)[np.clip(((u + 1.2) / 2.4 * 24).astype(int), 0, 23)])[:, None]
+            out[m] = np.concatenate([enc(C), np.full((len(u), 1), 0.7 if name == "lash" else 0.58)], 1)
 
     # -- the mesh ----------------------------------------------------------------------------------------------------------------------
     def parts(self, level, mood, shapes=tuple(EXPRESSIONS), lash_len=1.0, gone=None):
@@ -567,8 +589,8 @@ class Face:
         base = fig.P
         dm = units(fig, mood or {})
         P0 = base + dm
-        moves = {n: units(fig, {q: w for q, w in EXPRESSIONS[n].items()}) for n in shapes}
-        # an expression never moves something the mood has already moved all the way
+        moves = {n: units(fig, EXPRESSIONS[n]) for n in shapes}
+        self.P0, self.moves = P0, moves
         out = []
 
         def emit(T, uvc, cls, extraN=None, lash=False):

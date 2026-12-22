@@ -3,8 +3,8 @@ skirts and coats in one piece, capes and aprons, boots and moulded gas masks.
 
 `Tailor` is a mixin of gen_characters.Body. Unlike the gear there, everything here works in the figure's own
 space (unscaled metres, adult proportions) on its real surfaces, and is added whole with smooth weights.
-Coats, capes and aprons hang from chains of bones; glb.write_character works out how those swing in every
-animation (glb.apply_cloth)."""
+Coats, capes and aprons hang from chains of bones; tools/cloth_anim.py works out how those swing in every
+animation."""
 import math
 
 import numpy as np
@@ -179,17 +179,20 @@ class Tailor:
             fig = self.fig
             T = fig.tris("head", 1)
             T = T[~fig.d["ear"][T].any(1) & ~fig.d["inner"][T].any(1)]
-            self._ns = H.Measured(fig.P, T, 1.47, 1.60, dy=0.004, nang=72, blur=1)
+            self._ns = H.Measured(fig.P, T, 1.47, 1.615, dy=0.004, nang=72, blur=1)
         return self._ns
 
-    def neck_ring(self, a, y, gap):
-        """Points round the neck at angles a (0 = front, + = left) and heights y, `gap` off the skin."""
+    def neck_ring(self, a, y, gap, tight=False):
+        """Points round the neck at angles a (0 = front, + = left) and heights y, `gap` off the skin (tight: as narrow
+        as the neck is further up, over sloping shoulders)."""
         m = self._neck_shape()
         out = []
         for t, h in zip(np.atleast_1d(a), np.broadcast_to(y, np.shape(np.atleast_1d(a)))):
             hh = min(max(float(h), m.ys[0]), m.ys[-1])
             zc = m.at(hh)[4]
             r = m.radius(math.pi / 2 - t, hh) + gap
+            if tight:
+                r = min([r] + [m.radius(math.pi / 2 - t, q) + gap for q in np.arange(hh, m.ys[-1], 0.01)])
             out.append((r * math.sin(t), h, zc + r * math.cos(t)))
         return np.array(out)
 
@@ -279,7 +282,7 @@ class Tailor:
         t = np.where(th > math.pi, th - 2 * math.pi, th)
         fr = (1 + np.cos(t)) / 2
         ty = top - dip * fr ** 1.5 + 0.003 * np.sin(2 * t + seed)
-        inner = self.neck_ring(t, ty, gap)
+        inner = self.neck_ring(t, ty, gap, tight=True)
         ctr = np.array([0.0, 0.0, self.neck_z])
         rad = inner - ctr
         rad[:, 1] = 0
@@ -649,74 +652,215 @@ class Tailor:
     # -- coats, capes, aprons on chains of bones -----------------------------------------------------------------
     COAT = (("fl", 34.0), ("sl", 92.0), ("bl", 152.0), ("br", -152.0), ("sr", -92.0), ("fr", -34.0))
 
+    def _along(self, R, col, at):
+        """Points of a grid (rows from top to hem) in column `col` (a fraction) at heights `at`."""
+        c = np.array([np.interp(col, np.arange(R.shape[1]), R[i][:, k]) for i in range(len(R)) for k in range(3)]).reshape(-1, 3)
+        o = np.argsort(c[:, 1])
+        return [np.array([np.interp(y, c[o, 1], c[o, k]) for k in range(3)]) for y in at]
+
     def coat(self, color, length=0.52, flare=0.09, folds=11, depth=0.022, lining=None, hem=None, seed=4, opening=0.10,
-             overlap=0.05, y0=None, back=0.03, side=0.0, front=0.0, vent=True, thick=0.005, edge=None):
-        """The skirt of a coat, one piece from the waist to the hem, on six chains of two bones
-        (coat_bones() adds them to the skeleton)."""
+             overlap=0.05, y0=None, back=0.03, side=0.0, front=0.0, thick=0.005, edge=None, mat="cloth", ragged=0.0, hem_rows=1, pleat=0.16):
+        """The skirt of a coat, one piece from the waist to the hem, on six chains of two bones that swing
+        with every step (tools/cloth_anim.py). ragged: how deep its hem is torn; pleat: how far below the waist the
+        pleat in the back begins (None: no pleat)."""
         y0 = float(self.fy(1.045)) if y0 is None else y0
         y1 = y0 - length
         hi = self.hi
         rows, cols = (17, 72) if hi else (11, 44)
         R, A = self.hang(y0, y1, flare=flare, folds=folds, depth=depth, seed=seed, opening=opening, overlap=overlap,
                          rows=rows, cols=cols, back=back, side=side, front=front, even=0.25)
+        if pleat is not None:  # its two edges fold inwards
+            c = cols // 2
+            m = H.smooth(y0 - R[:, 0, 1], pleat, pleat + 0.10)
+            for j, sx in ((c - 1, 1.0), (c, -1.0)):
+                R[:, j, 2] += 0.020 * m
+                R[:, j, 0] = R[:, j, 0] * (1 - m) + (sx * 0.004) * m
+        if ragged:
+            g = np.random.default_rng(seed + 5)
+            R[-1, :, 1] += g.uniform(-0.25, 0.25, cols) * ragged
+            for c in g.integers(2, cols - 3, 5 if hi else 3):
+                R[-1, c:c + 2, 1] += ragged * g.uniform(0.6, 1.0)
+                R[-2, c:c + 2, 1] += ragged * 0.15
+        t = np.degrees(np.where(A > math.pi, A - 2 * math.pi, A))
+        jy = [y0 - 0.075, y0 - 0.075 - (length - 0.075) * 0.5, y1]
+        for c, g in self.COAT:
+            col = float(np.interp(g % 360, np.degrees(A[rows // 2]), np.arange(cols)))
+            pts = self._along(R, col, jy)
+            for p in pts:  # inside the folds
+                p[[0, 2]] *= 0.985
+            self.chain(f"coat_{c}", "hips", pts)
         n = self.sk
         W = np.zeros((rows, cols, len(n.names)))
-        t = np.degrees(np.where(A > math.pi, A - 2 * math.pi, A))
-        jy = [float(n.gpos[f"coat_fl{k}"][1]) / self.s for k in (1, 2)]
         y = R[..., 1]
         a = H.smooth(-y, -(jy[0] + 0.045), -(jy[0] - 0.055))          # hips -> first segment
         b = H.smooth(-y, -(jy[1] + 0.07), -(jy[1] - 0.07))            # first -> second
-        ang = np.array([g for _, g in self.COAT])
+        # round the body every column hangs between its two nearest chains; the front edges follow their own
+        gs = np.array([34.0, 92.0, 152.0, 208.0, 268.0, 326.0])
+        eye = np.eye(6)
         share = np.zeros((rows, cols, 6))
-        for i in range(rows):
-            for j in range(cols):
-                q = t[i, j]
-                left = j < cols / 2
-                if abs(q) <= 34.0:  # in front of the front chains: the panel follows its own edge
-                    share[i, j, 0 if left else 5] = 1
-                elif abs(q) >= 152.0:
-                    f = (180.0 - abs(q)) / 28.0 * 0.5 + 0.5  # 1 at the chain, half and half in the middle
-                    own, other = (2, 3) if q > 0 else (3, 2)
-                    share[i, j, own], share[i, j, other] = f, 1 - f
-                else:
-                    ks = (0, 1, 2) if q > 0 else (5, 4, 3)
-                    ga = [34.0, 92.0, 152.0]
-                    k = 0 if abs(q) < 92 else 1
-                    f = (abs(q) - ga[k]) / (ga[k + 1] - ga[k])
-                    f = f * f * (3 - 2 * f)
-                    share[i, j, ks[k]], share[i, j, ks[k + 1]] = 1 - f, f
+        for j in range(cols):
+            q = np.clip(t[:, j] % 360, 34.0, 326.0)
+            q = np.where(t[:, j] % 360 < 34.0, 34.0 if j < cols / 2 else 326.0, q)
+            q = np.where(t[:, j] % 360 > 326.0, 326.0 if j >= cols / 2 else 34.0, q)
+            k = np.clip(np.searchsorted(gs, q, side="right") - 1, 0, 4)
+            f = H.smooth(q, gs[k], gs[k + 1])
+            if pleat is not None:  # the two halves of the back part at the pleat
+                hard = np.where(k == 2, (q > 180.0).astype(float), f)
+                m = H.smooth(y0 - R[:, j, 1], pleat, pleat + 0.16)
+                f = f * (1 - m) + hard * m
+            share[:, j] = eye[k] * (1 - f)[:, None] + eye[k + 1] * f[:, None]
         W[..., n.idx("hips")] = 1 - a
         for k, (c, _) in enumerate(self.COAT):
             W[..., n.idx(f"coat_{c}1")] = share[..., k] * a * (1 - b)
             W[..., n.idx(f"coat_{c}2")] = share[..., k] * a * b
-        kk = rows - 2
+        kk = rows - 1 - hem_rows
+        c = cols // 2 - 1
+        slit = [pleat is not None and y0 - R[i + 1, 0, 1] > pleat for i in range(rows - 1)]
         self.grid(R, color, inner=lining, W=W, out=(0, y0, 0), ends=(False, True, True, True), thick=thick, edge=edge,
-                  colors=(lambda i, j: hem if i >= kk else color) if hem else None)
-        self._coat_grid = (R, A, W)
+                  colors=lambda i, j: (lining or color) if j == c and slit[i] else hem if hem and i >= kk else color, mat=mat)
+        self._swings("coat", R, W)
         return R
+
+    def apron(self, color, top=1.42, bib=0.125, waist=0.16, length=0.50, wrap=74.0, flare=0.05, folds=5, depth=0.007, thick=0.006,
+              gap=0.010, seed=6, edge=None, y0=None, mat="cloth"):
+        """A leather apron in one piece: a bib on the chest (half widths `bib` at its top and `waist` at the
+        belt) that spans the hollows of the body, and a skirt round the front of the legs on two chains."""
+        hi = self.hi
+        y0 = float(self.fy(1.045)) if y0 is None else y0
+        yt = float(self.fy(top))
+        nb, ns, cols = (13, 14, 25) if hi else (8, 9, 15)
+        u = np.linspace(-1, 1, cols)
+        # the bib, pulled taut
+        B = []
+        for y in np.linspace(yt, y0, nb + 1)[:-1]:
+            f = (yt - y) / (yt - y0)
+            w = bib + (waist - bib) * float(H.smooth(f, 0.0, 1.0))
+            x = u * w
+            B.append(np.stack([x, np.full(cols, y), [self.ts.m.z(q, y, 1, gap) for q in x]], 1))
+        B = np.array(B)
+        low = B[..., 2].copy()
+        for _ in range(30):
+            z = B[..., 2].copy()
+            z[1:-1, 1:-1] = (B[:-2, 1:-1, 2] + B[2:, 1:-1, 2] + B[1:-1, :-2, 2] + B[1:-1, 2:, 2]) / 4
+            z[0, 1:-1] = (B[0, :-2, 2] + B[0, 2:, 2]) / 2
+            B[..., 2] = np.maximum(z, low)
+        # the skirt: the front of one that goes all round
+        S, A = self.hang(y0, y0 - length, flare=flare, folds=folds * 2, depth=depth, seed=seed, opening=0.0, rows=ns, cols=121, gap=gap)
+        out = []
+        for i in range(ns):
+            t = np.degrees(np.where(A[i] > math.pi, A[i] - 2 * math.pi, A[i]))
+            o = np.argsort(t)
+            f = i / (ns - 1)
+            lim = wrap * (0.86 + 0.14 * f)
+            a = u * lim
+            out.append(np.stack([np.interp(a, t[o], S[i][o, k]) for k in range(3)], 1))
+        S = np.array(out)
+        # the bib's sides run into the skirt's
+        for i in range(nb):
+            k = float(H.smooth((i + 1) / nb, 0.55, 1.05))
+            B[i, :, [0, 2]] = (B[i, :, [0, 2]].T * (1 - k) + S[0][:, [0, 2]] * k).T
+        R = np.concatenate([B, S])
+        jy = [y0 - 0.07, y0 - 0.07 - (length - 0.07) * 0.5, y0 - length]
+        for c, g in (("l", 0.72), ("r", 0.28)):
+            self.chain(f"apron_{c}", "hips", self._along(S, g * (cols - 1), jy))
+        n = self.sk
+        W = np.zeros(R.shape[:2] + (len(n.names),))
+        cw = self.coat_surface.near(R.reshape(-1, 3))[2].reshape(R.shape[0], cols, -1)
+        y = R[..., 1]
+        a = H.smooth(-y, -(jy[0] + 0.05), -(jy[0] - 0.05))
+        b = H.smooth(-y, -(jy[1] + 0.07), -(jy[1] - 0.07))
+        l = H.smooth(u, -0.55, 0.55)[None]
+        W[:] = cw * (1 - a)[..., None]
+        for c, q in (("l", l), ("r", 1 - l)):
+            W[..., n.idx(f"apron_{c}1")] += a * (1 - b) * q
+            W[..., n.idx(f"apron_{c}2")] += a * b * q
+        last = (len(R) - 2, cols - 2)
+        self.grid(R, color, thick=thick, W=W, out=(0, y0, -0.05), edge=edge, mat=mat,
+                  colors=(lambda i, j: edge if i in (0, last[0]) or j in (0, last[1]) else color) if edge else None)
+        self._swings("apron", R, W)
+        return R
+
+    CAPE = (-48.0, -16.0, 16.0, 48.0)
+
+    def cape(self, color, length=0.95, spread=68.0, flare=0.10, folds=7, depth=0.026, lining=None, hem=None, seed=9, thick=0.006,
+             over=0.150, gap=0.012, start=0.012, edge=None, ragged=0.0, colors=None):
+        """A cape from the shoulders down the back, on four chains of three bones. spread: how far round it
+        reaches (degrees from the middle of the back); over: how far it lies on the shoulders before it falls;
+        length: from the neck down to the hem."""
+        g = np.random.default_rng(seed)
+        hi = self.hi
+        ns, nh, cols = (7, 17, 49) if hi else (4, 10, 29)
+        u = np.linspace(-1, 1, cols)
+        a = u * math.radians(spread)                       # 0 = the middle of the back, + the wearer's left
+        d = np.stack([np.sin(a), np.zeros(cols), -np.cos(a)], 1)
+        lp = self.neck_loop(np.where(a >= 0, math.pi - a, -math.pi - a))
+        reach = over * (0.62 + 0.38 * np.abs(np.sin(a)))
+        m, mn = self.coat_surface.march(lp + d * start, d + np.array([0, -0.45, 0]), reach, steps=ns)
+        T = m + mn * gap
+        last = T[-1]
+        y1 = float(lp[:, 1].max()) - length
+        ph = np.cumsum(g.uniform(0.75, 1.25, folds))
+        ph = (ph - 0.5 * ph[0]) / ph[-1]
+        R = [T[i] for i in range(ns + 1)]
+        rad = np.hypot(last[:, 0], last[:, 2])
+        h = np.stack([last[:, 0], np.zeros(cols), last[:, 2]], 1) / rad[:, None]
+        env = rad.copy()
+        for i in range(1, nh + 1):
+            s = i / nh
+            y = last[:, 1] + (y1 - last[:, 1]) * s
+            f = np.zeros(cols)
+            for k in range(folds):
+                c = -1 + 2 * ph[k]
+                f = f + np.exp(-((u - c) / (0.95 / folds * rng_width(seed, k))) ** 2) * (0.7 + 0.6 * ((k * 37 + seed) % 7) / 7.0)
+            r = rad + flare * s ** 0.9 + depth * float(H.smooth(s, 0.0, 0.8)) * (f - 0.5)
+            p = np.stack([h[:, 0] * r, y, h[:, 2] * r], 1)
+            if ragged and i == nh:
+                p[:, 1] += g.uniform(-ragged, ragged, cols)
+            q, qn, _ = self.coat_surface.near(p)
+            near = np.einsum("ij,ij->i", p - q, qn)
+            p = p + h * np.maximum(gap - near, 0)[:, None] * (np.linalg.norm(p - q, axis=1) < 0.12)[:, None]
+            env = np.maximum(env * 0.985, np.hypot(p[:, 0], p[:, 2]))
+            p[:, [0, 2]] = (h * env[:, None])[:, [0, 2]]
+            R.append(p)
+        R = np.array(R)
+        top = float(last[:, 1].min())
+        jy = [top - 0.02, top - 0.02 - (top - 0.02 - y1) / 3, top - 0.02 - (top - 0.02 - y1) * 2 / 3, y1]
+        for k, ang in enumerate(self.CAPE):
+            col = float(np.interp(ang * spread / 68.0, np.degrees(a), np.arange(cols)))
+            self.chain(f"cape_{'abcd'[k]}", "chest", self._along(R[ns:], col, jy))
+        n = self.sk
+        W = np.zeros(R.shape[:2] + (len(n.names),))
+        cw = self.coat_surface.near(R.reshape(-1, 3))[2].reshape(len(R), cols, -1)
+        ch = np.zeros(cw.shape[2])
+        ch[n.idx("chest")] = 1
+        y = R[..., 1]
+        k0 = H.smooth(-y, -(jy[0] + 0.06), -(jy[0] - 0.05))
+        k1 = H.smooth(-y, -(jy[1] + 0.09), -(jy[1] - 0.09))
+        k2 = H.smooth(-y, -(jy[2] + 0.09), -(jy[2] - 0.09))
+        W[:] = (cw * 0.5 + ch * 0.5) * (1 - k0)[..., None]
+        ga = np.array(self.CAPE) * spread / 68.0
+        dg = np.degrees(a)
+        for k in range(4):
+            sh = np.interp(dg, ga, np.eye(4)[k])
+            for b, w in ((1, k0 * (1 - k1)), (2, k0 * k1 * (1 - k2)), (3, k0 * k1 * k2)):
+                W[..., n.idx(f"cape_{'abcd'[k]}{b}")] += sh[None] * w
+        rr = len(R) - 2
+        self.grid(R, color, inner=lining, W=W, out=(0, 1.1, 0.0), thick=thick, edge=edge,
+                  colors=colors or ((lambda i, j: hem if i >= rr or j in (0, cols - 2) else color) if hem else None))
+        self._swings("cape", R, W)
+        return R
+
+    def _swings(self, kind, R, W):
+        """Tells the simulation where this cloth is, so that it stays off the legs (cloth_anim._clear)."""
+        if not hasattr(self.sk, "cloth"):
+            self.sk.cloth = {}
+        pick = np.zeros(R.shape[:2], bool)
+        pick[::2, ::2] = pick[1::2, 1::2] = True
+        self.sk.cloth[kind] = (list(self.sk.names), R[pick] * self.s, W[pick])
 
 
 def rng_width(seed, k):
     return 0.8 + 0.5 * (((seed * 131 + k * 71) % 97) / 97.0)
-
-
-def coat_bones(length=0.52, build="man", drop=0.075, r=0.165):
-    """Bones for Tailor.coat() (given in the mannequin's space for make_skeleton(extra=...)): six chains of
-    two from just below the waist."""
-    import people
-    y0 = float(people.figure_y(1.045))
-    top, mid = y0 - drop, y0 - drop - (length - drop) * 0.5
-    out = []
-    sh, th = people.BUILDS[build] if isinstance(build, str) else build
-    k = th / 0.098
-    for c, a in Tailor.COAT:
-        t = math.radians(a)
-        d = (math.sin(t) * r * k, math.cos(t) * (r - 0.03))
-        for i, y in ((1, top), (2, mid)):
-            f = 1.0 + 0.10 * (i - 1)
-            out.append((f"coat_{c}{i}", "hips" if i == 1 else f"coat_{c}1",
-                        (d[0] * f, float(people.mannequin_y(y)), d[1] * f)))
-    return out
 
 
 class SkirtShape:

@@ -159,11 +159,12 @@ class People:
     # -- the figure ------------------------------------------------------------------------------------
     def human(self, sex="male", muscle=0.35, weight=0.0, ideal=0.3, race=None, age=0.0, face=None, arm=1.0,
               leg=1.0, width=1.0, depth=1.0, hand=1.08, neck=1.0, loose=1.0, sleeves=1.0, trousers=1.0,
-              hands=("grip", "grip"), detail=None, taut=30, folds=("uniform", "uniform"), fold=1.0):
+              hands=("grip", "grip"), detail=None, taut=30, folds=("uniform", "uniform"), fold=1.0, fingers=""):
         """Makes the person: see human.Figure for the shape. loose / sleeves / trousers: how much air the
         clothes have. hands: what the left and the right hand do ("grip" or "relaxed"). detail: level of
         the clothes (-1 finest .. 2). folds: how the jacket and the trousers fall ("uniform", "work",
-        "heavy"; tools/gen_cloth.py), fold: how deep the folds are (0 smooth .. 1)."""
+        "heavy"; tools/gen_cloth.py), fold: how deep the folds are (0 smooth .. 1). fingers: the hands ("L",
+        "R", "LR") that can open: they get bones of their own (glb.open_hands moves them)."""
         s = self.s
         J = {n: np.asarray(self.sk.gpos[n]) / s for n in self.sk.names}
         k = self.head_k
@@ -172,6 +173,9 @@ class People:
                             width=width, depth=depth, hand=hand, neck=neck)
         self.fig.pose_hand("l", hands[0])
         self.fig.pose_hand("r", hands[1])
+        self.fingers, self._more_bones = fingers, []
+        for q in fingers:
+            self._finger_bones(q)
         self.sk.real_hands, self.sk.grip = True, GRIP * s
         self.lod = {"cloth": (-1 if self.hi else 1) if detail is None else detail, "head": 1 if self.hi else 2,
                     "hand": 1 if self.hi else 2, "arm": 0 if self.hi else 1}
@@ -185,6 +189,44 @@ class People:
         self._measure()
         self._measure_head()
         return self.fig
+
+    def bone(self, name, parent, p):
+        """One more bone at p (figure space), added while the person is being made."""
+        self.sk.add(name, parent, np.asarray(p, float) * self.s)
+        self._cs = self._sy = None  # they carry weights over all bones
+        self.bind_mannequin()
+
+    def chain(self, name, parent, pts):
+        """A chain of bones for cloth or hair along pts (figure space), the last one is where it ends:
+        name1, name2 ... (glb.write_character makes them swing, tools/cloth_anim.py)."""
+        for i, p in enumerate(pts[:-1], 1):
+            self.bone(f"{name}{i}", parent if i == 1 else f"{name}{i - 1}", p)
+        if not hasattr(self.sk, "tips"):
+            self.sk.tips = {}
+        self.sk.tips[f"{name}{len(pts) - 1}"] = np.asarray(pts[-1], float) * self.s
+
+    def _finger_bones(self, S):
+        """fingers_S, fingertips_S and thumb_S: the hand is modelled closed, they open it."""
+        q = S.lower()
+        sx = 1.0 if S == "L" else -1.0
+        J = self.fig.hand_joints[q]
+        mean = lambda k: np.mean([J[f][k] for f in H.FINGERS], axis=0)
+        self.bone(f"fingers_{S}", f"hand_{S}", mean(0))
+        self.bone(f"fingertips_{S}", f"fingers_{S}", mean(1))
+        self.bone(f"thumb_{S}", f"hand_{S}", J["thumb"][0])
+        turn = lambda v: math.atan2(-sx * v[0], -v[1])  # how far a finger is bent towards the palm
+        a = np.mean([turn(J[f][1] - J[f][0]) for f in H.FINGERS])
+        c = np.mean([turn(J[f][3] - J[f][1]) for f in H.FINGERS]) - a
+        wr, k = self.fig.J[f"hand_{S}"], self.fig.spec["hand"]
+        want = wr + np.array([sx * -0.012, -0.112, 0.082]) * k - J["thumb"][0]
+        have = J["thumb"][3] - J["thumb"][0]
+        ax = np.cross(have, want)
+        n = float(np.linalg.norm(ax))
+        ang = math.atan2(n, float(have @ want))
+        if not hasattr(self.sk, "open"):
+            self.sk.open = {}
+        # turns (radians, about z / as a vector) that lay the hand flat
+        self.sk.open[S] = (sx * (a - math.radians(4)), sx * (c - math.radians(6)), ax / max(n, 1e-9) * ang)
 
     def _surface(self):
         return self.cloth.surf(self.lod["cloth"])
@@ -209,6 +251,14 @@ class People:
             for part in ("thigh", "shin"):
                 r = [sum(self.limb_shape[f"{part}_{S}"].sec(t)[4:6]) / 2 for t in (0.12, 0.9)]
                 solid[f"{part}_{S}"] = tuple((q + 0.006) * self.s for q in r)
+        limbs = self.sk.limbs = []
+        for S in ("L", "R"):
+            for part, ts in (("thigh", (0.05, 0.35, 0.68, 0.98)), ("shin", (0.02, 0.38, 0.95))):
+                q = [self.limb_shape[f"{part}_{S}"].sec(t) for t in ts]
+                j = J[f"{part}_{S}"]
+                for a, b in zip(q[:-1], q[1:]):
+                    limbs.append((f"{part}_{S}", (a[0] - j) * self.s, (b[0] - j) * self.s, a[2], a[3],
+                                  (a[4] * self.s, a[5] * self.s), (b[4] * self.s, b[5] * self.s)))
         dep = lambda y: abs(float(self.ts.z(0.0, y, -1))) + 0.006
         solid["torso"] = (dep(1.12) * self.s, dep(1.36) * self.s)
         solid["hips"] = (dep(0.98) * self.s,) * 2
@@ -238,7 +288,7 @@ class People:
     def sk_weights(self, W):
         """Weights over the figure's bones -> over the skeleton's."""
         out = np.zeros((len(W), len(self.sk.names)))
-        for i, b in enumerate(self.fig.bones):
+        for i, b in enumerate((list(self.fig.bones) + self._more_bones)[:W.shape[1]]):
             out[:, self.sk.idx(b)] += W[:, i]
         return out
 
@@ -293,11 +343,12 @@ class People:
             self.g.add_mesh("cloth", t * self.s, n, glb.pal_uv(color), self.sk_weights(w))
 
     # -- clothes on trunk and limbs -------------------------------------------------------------------------------
-    def torso(self, chest_col, belly_col, pelvis_col, neckline=0.080, open_neck=False, dip=0.0, **_old):
+    def torso(self, chest_col, belly_col, pelvis_col, neckline=0.080, open_neck=False, dip=0.0, rise=0.0, **_old):
         """The trunk's part of the clothes: colours of the chest (above 1.24), the belly and the hips (below
         1.03). neckline: how far from the middle of the neck the cloth ends, dip: how much further down in
-        front (an open collar); open_neck: show the skin inside it in this colour."""
-        self._worn["torso"] = (chest_col, belly_col, pelvis_col, (neckline, dip), open_neck)
+        front (an open collar); open_neck: show the skin inside it in this colour; rise: how much higher it may lie on
+        heavy shoulders."""
+        self._worn["torso"] = (chest_col, belly_col, pelvis_col, (neckline, dip, rise), open_neck)
         if "limbs" in self._worn:
             self._dress()
 
@@ -370,10 +421,31 @@ class People:
                 rr = r * (1 - k) + np.minimum(r, r0) * k
                 P[m] = C + (P[m] - C) * np.stack([rr / np.maximum(r, 1e-6), np.ones(len(r)), rr / np.maximum(r, 1e-6)], 1)
 
+    def stripes(self, color, every, width, y0=1.40):
+        """Clothes with horizontal stripes in a second colour (call before torso() and limbs()): one every `every` metres,
+        `width` wide, one of them starting at height y0."""
+        self._stripes = (color, every, width, y0)
+
+    def _put_cloth(self, s, color):
+        """Adds a piece of the clothes, with its stripes."""
+        st = getattr(self, "_stripes", None)
+        if st is None or not len(s.T):
+            return self.put(s, color)
+        c2, every, width, y0 = st
+        y = s.P[s.T][:, :, 1]
+        a, b = int(math.floor((y.min() - y0) / every)) - 1, int(math.ceil((y.max() - y0) / every)) + 1
+        for i in range(a, b + 1):
+            for q in (y0 + i * every, y0 + i * every + width):
+                if s.f["y"].min() < q < s.f["y"].max():
+                    s = s.cut("y", q)
+        u = (s.P[s.T][:, :, 1].mean(1) - y0) % every
+        self.put(s.take(u >= width), color)
+        self.put(s.take(u < width), c2)
+
     def _dress(self):
         """Cuts the clothes into their coloured pieces and adds them."""
         self._cs = self._sk_shape = None
-        chest, belly, pelvis, (nr, dip), open_neck = self._worn["torso"]
+        chest, belly, pelvis, (nr, dip, rise), open_neck = self._worn["torso"]
         L = self._worn["limbs"]
         s = self.surface
         s.f["aa"], s.f["ll"] = np.abs(s.f["arm"]), np.abs(s.f["leg"])
@@ -385,7 +457,7 @@ class People:
         back = H.smooth(-c, 0.0, 0.7)
         low = 1.40 - dip
         lim = (nr + dip * np.clip(c, 0, 1) ** 3) * H.smooth(y, low * (1 - back) + 1.445 * back, (low + 0.012) * (1 - back) + 1.488 * back)
-        s.f["nl"] = np.maximum(lim - r, y - (1.500 + 0.016 * back + 0.07 * (1 - np.abs(c))))  # and nothing up the nape
+        s.f["nl"] = np.maximum(lim - r, y - (1.500 + rise + 0.016 * back + 0.07 * (1 - np.abs(c))))  # and nothing up the nape
         s = s.cut("nl")
         s = s.take(~s.where("nl", 0.0))
         self._neckline(s)
@@ -399,10 +471,10 @@ class People:
         if not L["bare"] and L["forearm"] != L["sleeve"]:
             A = A.cut("t", 1.0)
             lo = A.where("t", 1.0)
-            self.put(A.take(~lo), L["sleeve"])
-            self.put(A.take(lo), L["forearm"])
+            self._put_cloth(A.take(~lo), L["sleeve"])
+            self._put_cloth(A.take(lo), L["forearm"])
         else:
-            self.put(A, L["sleeve"])
+            self._put_cloth(A, L["sleeve"])
         if L["bare"]:
             self.hem(A, "t", end, L["sleeve"])
         else:
@@ -435,11 +507,11 @@ class People:
         hi = up & (y > ribs) if chest != belly else np.zeros(len(y), bool)
         leg = ~up & (B.f["ll"][B.T].mean(1) > 0.5) if pelvis != L["pants"] else ~up
         low = leg & (B.f["t"][B.T].mean(1) > 1.0) & (B.f["ll"][B.T].mean(1) > 0.5) if L["shin"] != L["pants"] else np.zeros(len(y), bool)
-        self.put(B.take(hi), chest)
-        self.put(B.take(up & ~hi), belly)
-        self.put(B.take(~up & ~leg), pelvis)
-        self.put(B.take(leg & ~low), L["pants"])
-        self.put(B.take(low), L["shin"])
+        self._put_cloth(B.take(hi), chest)
+        self._put_cloth(B.take(up & ~hi), belly)
+        self._put_cloth(B.take(~up & ~leg), pelvis)
+        self._put_cloth(B.take(leg & ~low), L["pants"])
+        self._put_cloth(B.take(low), L["shin"])
         if open_neck:
             self.skin("chest", open_neck)
         self.g.host = (self.surface.P * self.s, self.sk_weights(self.surface.W))
@@ -462,9 +534,21 @@ class People:
 
     def body_weights(self):
         """Weights of the figure's bones for every vertex of the base."""
-        if getattr(self.fig, "_bw", None) is None:
-            self.fig._bw = self.fig.bone_weights(np.arange(len(self.fig.P)), self.fig.P)
-        return self.fig._bw
+        fig = self.fig
+        if getattr(fig, "_bw", None) is None:
+            W = fig.bone_weights(np.arange(len(fig.P)), fig.P)
+            col = lambda b: fig.d["W"][:, fig.d["bones"].index(b)]
+            for S in getattr(self, "fingers", ""):  # the fingers' share goes to their own bones
+                q, h = S.lower(), fig.bones.index(f"hand_{S}")
+                part = [sum(col(f"{f}_01_{q}") for f in H.FINGERS), sum(col(f"{f}_0{i}_{q}") for f in H.FINGERS for i in (2, 3)),
+                        sum(col(f"thumb_0{i}_{q}") for i in (1, 2, 3))]
+                total = np.maximum(col(f"hand_{q}") + sum(part), 1e-9)
+                own = W[:, h].copy()
+                W = np.concatenate([W] + [(own * x / total)[:, None] for x in part], 1)
+                W[:, h] = own * (1 - np.minimum(sum(part) / total, 1))
+                self._more_bones += [f"fingers_{S}", f"fingertips_{S}", f"thumb_{S}"]
+            fig._bw = W
+        return fig._bw
 
     # -- limbs as things to put gear on ------------------------------------------------------------------------------
     def limb_sec(self, s, part, t, k=None):
@@ -617,7 +701,7 @@ class People:
         kw = {} if shapes is None else {"shapes": shapes}
         for P, T, N, uvc, cls, sh in f.parts(lv, mood, lash_len=lash, gone=gone, **kw):
             t = T.reshape(-1)
-            w = W[t] if len(T) > 1000 else np.repeat(head, len(t), 0)
+            w = W[t] if cls == "skin" else np.repeat(head, len(t), 0)
             self.g.add_mesh(name, P[t] * self.s, N[t], uvc, w, S.C[cls], {n: (a * self.s, b) for n, (a, b) in sh.items()})
         self.g.textures[name] = f.texture
         return f
