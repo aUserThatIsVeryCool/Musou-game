@@ -94,7 +94,7 @@ func _p_ground() -> void:
 	ground(Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), 0.04, "gravel", 5.0, Color(0.56, 0.54, 0.52))
 	ground(P_OPEN[0], 0.04, "dirt", 6.0, Color(0.5, 0.47, 0.44))
 	for s in P_STREETS:
-		ground(s, 0.05, "concrete", 6.0, Color(0.7, 0.68, 0.66))
+		ground(s, 0.05, "plaza_tiles", 5.5, Color(0.74, 0.72, 0.7))   # flagstone paths
 	ground(YARD, 0.04, "gravel", 5.0, Color(0.5, 0.48, 0.47))
 	for i in [8, 9]:
 		ground(P_OPEN[i], 0.045, "dirt", 6.0, Color(0.5, 0.47, 0.44))

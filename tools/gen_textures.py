@@ -287,7 +287,7 @@ def _to_img(a):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
-def cobblestone(size=1024, seed=7):
+def cobblestone(size=1024, seed=7, with_height=False):
     """Granite setts in running-bond rows: irregular rounded stones with worn, lighter tops, dark sandy
     joints with grit and a little moss, per-stone colour, granite grain and large-scale dirt / damp."""
     rng = random.Random(seed)
@@ -352,6 +352,8 @@ def cobblestone(size=1024, seed=7):
     a *= (1 - 0.1 * damp)[..., None]
     dirt = np.clip((_tile_noise(size, 10, seed + 13) - 0.55) * 2.5, 0, 1)[..., None]
     a = a * (1 - 0.22 * dirt) + np.array([88, 74, 56], np.float32) * 0.22 * dirt
+    if with_height:
+        return _to_img(a), h
     return _to_img(a)
 
 
@@ -550,13 +552,12 @@ def _blob(size, sx, sy, rx, ry):
     return np.exp(-(ddx ** 2 / (2 * rx * rx) + ddy ** 2 / (2 * ry * ry)))
 
 
-def concrete(size=1024, seed=15):
+def concrete(size=1024, seed=15, n=2):
     """Industrial concrete floor slabs (4 x 4 per tile): per-slab tone and brushed finish, sawn joints (some
     tar-sealed), spalled slab edges and corners, aggregate speckle, cracks, oil stains with darker cores and
     drips, rust marks and large-scale wear."""
     rng = random.Random(seed)
     nrng = np.random.default_rng(seed)
-    n = 4
     s = size // n
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     ix, iy = (xx // s).astype(np.int32), (yy // s).astype(np.int32)
@@ -582,9 +583,9 @@ def concrete(size=1024, seed=15):
     # joints: darker dirt seeping in, the sawn groove itself
     edge = np.minimum(np.minimum(lx, s - 1 - lx), np.minimum(ly, s - 1 - ly))
     seep = np.exp(-edge / 4.0) * (0.5 + 0.7 * _tile_noise(size, 64, seed + 4))
-    a = a * (1 - 0.3 * seep)[..., None] + np.array([70, 66, 60], np.float32) * (0.3 * seep)[..., None]
-    joint = edge < 1.6
-    a[joint] = np.array([52, 50, 48], np.float32) * (0.85 + 0.3 * nrng.random((int(joint.sum()), 1)))
+    a = a * (1 - 0.18 * seep)[..., None] + np.array([70, 66, 60], np.float32) * (0.18 * seep)[..., None]
+    joint = edge < 1.3
+    a[joint] = np.array([74, 71, 67], np.float32) * (0.85 + 0.3 * nrng.random((int(joint.sum()), 1)))
     img = _to_img(a)
     d = ImageDraw.Draw(img)
     # tar-sealed joint runs
@@ -977,10 +978,8 @@ def particle_textures(out_dir):
 
 def write_world_textures(out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    cobblestone().save(os.path.join(out_dir, "cobblestone.png"))
-    asphalt().save(os.path.join(out_dir, "asphalt.png"))
-    plaza_tiles().save(os.path.join(out_dir, "plaza_tiles.png"))
-    dirt().save(os.path.join(out_dir, "dirt.png"))
+    import gen_ground_textures as GT   # cobblestone, asphalt, paving slabs, dirt, concrete, gravel + maps
+    GT.write_ground(out_dir)
     for i in range(3):
         graffiti(i).save(os.path.join(out_dir, f"graffiti_{i}.png"))
     for i in range(4):
@@ -991,7 +990,5 @@ def write_world_textures(out_dir):
     banner_rebel().save(os.path.join(out_dir, "banner_rebel.png"))
     ui_emblems(out_dir)
     particle_textures(out_dir)
-    concrete().save(os.path.join(out_dir, "concrete.png"))
-    gravel().save(os.path.join(out_dir, "gravel.png"))
     for i in range(2):
         billboard(i).save(os.path.join(out_dir, f"billboard_{i}.png"))

@@ -959,7 +959,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 		Game.hitstop(0.12, 0.05)
 		Game.rumble(0.9, 1.0, 0.5)
 		if cam:
-			cam.set_zoom(7.2, 62.0)
+			cam.reset_zoom()
 	elif fx == "wave":
 		Fx.shockwave(global_position, float(p.get("radius", 4.0)), Color(1.0, 0.55, 0.2))
 		Game.shake(0.45)
@@ -1114,7 +1114,7 @@ func _on_attack_end(n: String) -> void:
 	if n == "musou":
 		invuln = false
 		if cam:
-			cam.set_zoom(7.2, 62.0)
+			cam.reset_zoom()
 	if n == "dodge":
 		invuln = false
 	super_armor = false

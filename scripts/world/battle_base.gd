@@ -86,6 +86,7 @@ func _ready() -> void:
 	day = DayCycle.new()
 	day.name = "DayCycle"
 	add_child(day)
+	day.grade = _mood()
 	day.setup(_env, _sun, level.lamp_lights)
 	day.set_now(_start_time())
 	weather = Weather.new()
@@ -174,6 +175,11 @@ func _make_level() -> Level:
 ## Time of day at the start (see DayCycle: 0 dusk, 0.4 night, 1 sunrise).
 func _start_time() -> float:
 	return 0.0
+
+
+## The stage's colour mood (DayCycle.grade). Kaldor: dusk to dawn, a light teal-and-amber split.
+func _mood() -> Dictionary:
+	return {"shadows": Color(0.96, 0.99, 1.04), "highlights": Color(1.04, 1.0, 0.95), "saturation": 1.0}
 
 
 func _start_yaw() -> float:
@@ -393,7 +399,8 @@ func _environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.6
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX   # holds bright fires and skies without burning them flat
+	env.tonemap_agx_contrast = 1.25
 	env.tonemap_exposure = 1.05
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
@@ -419,6 +426,7 @@ func _environment() -> void:
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_max_distance = 90.0
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.shadow_blur = 0.6   # crisper shadow edges
 	add_child(_sun)
 	Settings.apply_graphics.call_deferred()
 

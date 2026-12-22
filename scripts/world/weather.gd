@@ -191,7 +191,4 @@ func _apply() -> void:
 		day.rain = w
 	Sfx.set_loop("rain_loop", lerpf(-60.0, -11.0, sqrt(w)), 0.5)
 	for m in level.ground_mats:
-		var dry: Color = m.get_meta("dry_color", Color.WHITE)
-		m.albedo_color = dry.lerp(dry * Color(0.6, 0.62, 0.68), w)
-		m.roughness = lerpf(0.95, 0.32, w)
-		m.metallic_specular = lerpf(0.5, 0.62, w)
+		m.set_shader_parameter("wet", w)   # darker, glossy, water standing in the joints (GroundShading)

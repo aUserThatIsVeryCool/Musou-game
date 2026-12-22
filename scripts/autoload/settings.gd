@@ -6,6 +6,8 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const QUALITY_NAMES := ["Low", "Medium", "High"]
+## Edge smoothing: Auto follows the quality (Low: Fast, Medium and High: Smooth).
+const AA_NAMES := ["Auto", "Fast (FXAA)", "Sharp (SMAA)", "Smooth (SMAA + TAA)"]
 const WEATHER_NAMES := ["Clear", "Rain", "Random"]
 const HUD_NAMES := ["Full", "Minimal", "Hidden"]
 const TOUCH_NAMES := ["Auto", "On", "Off"]
@@ -24,6 +26,7 @@ var voice_volume := 1.0      # 0..1 (voices, within the effects)
 var mouse_sensitivity := 1.0 # multiplier, 0.2..3.0
 var invert_y := false
 var quality := 2             # 0 low, 1 medium, 2 high
+var smooth_edges := 0        # see AA_NAMES
 var fullscreen := false
 var damage_numbers := true
 var weather := 2             # 0 clear, 1 rain, 2 random (decided per battle)
@@ -75,6 +78,7 @@ func load_settings() -> void:
 	mouse_sensitivity = clampf(float(cf.get_value("input", "mouse_sensitivity", mouse_sensitivity)), 0.2, 3.0)
 	invert_y = bool(cf.get_value("input", "invert_y", invert_y))
 	quality = clampi(int(cf.get_value("video", "quality", quality)), 0, 2)
+	smooth_edges = clampi(int(cf.get_value("video", "smooth_edges", smooth_edges)), 0, AA_NAMES.size() - 1)
 	fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
 	damage_numbers = bool(cf.get_value("gameplay", "damage_numbers", damage_numbers))
 	weather = clampi(int(cf.get_value("video", "weather", weather)), 0, 2)
@@ -105,6 +109,7 @@ func save_settings() -> void:
 	cf.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cf.set_value("input", "invert_y", invert_y)
 	cf.set_value("video", "quality", quality)
+	cf.set_value("video", "smooth_edges", smooth_edges)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("gameplay", "damage_numbers", damage_numbers)
 	cf.set_value("video", "weather", weather)
@@ -191,42 +196,65 @@ func _apply_window() -> void:
 		DisplayServer.window_set_mode(want)
 
 
+## Edge smoothing. FXAA is cheap but soft and leaves thin things crawling; SMAA keeps edges sharp; TAA
+## blends over frames, so spears, lamp posts, wires and rain stop flickering (Forward+ / Mobile only).
+func _apply_edges(vp: Viewport) -> void:
+	vp.use_taa = false
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		return
+	var mode := smooth_edges
+	if mode == 0:
+		mode = 1 if quality == 0 else 3
+	match mode:
+		1:
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		2:
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
+		_:
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
+			vp.use_taa = true
+
+
 ## Applies the quality preset to the viewport and to every node in the
 ## "world_env" (WorldEnvironment) and "sun" (DirectionalLight3D) groups.
 func apply_graphics() -> void:
 	var vp := get_tree().root
-	# FXAA exists only in the Forward+ and Mobile renderers
-	var fxaa := Viewport.SCREEN_SPACE_AA_DISABLED
-	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		fxaa = Viewport.SCREEN_SPACE_AA_FXAA
 	match quality:
 		0:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.screen_space_aa = fxaa
 			vp.scaling_3d_scale = 0.75
 			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 		1:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.screen_space_aa = fxaa
 			vp.scaling_3d_scale = 1.0
 			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 		_:
 			vp.msaa_3d = Viewport.MSAA_2X
-			vp.screen_space_aa = fxaa
 			vp.scaling_3d_scale = 1.0
 			RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	_apply_edges(vp)
 	for we in get_tree().get_nodes_in_group("world_env"):
 		var env: Environment = (we as WorldEnvironment).environment
 		if env == null:
 			continue
 		env.ssao_enabled = quality >= 2
 		env.glow_enabled = quality >= 1
-		env.ssil_enabled = false
+		# High: light bounces - fires, lamps and blasts softly light the walls and the ground near them
+		env.ssil_enabled = quality >= 2
+		env.ssil_radius = 4.0
+		env.ssil_intensity = 1.1
+		env.ssil_sharpness = 0.98
+		env.ssil_normal_rejection = 1.0
 	# volumetric fog (High only) and the wet streets' reflections (Medium and High)
 	for a in get_tree().get_nodes_in_group("atmosphere"):
 		a.apply_quality()
 	for w in get_tree().get_nodes_in_group("wet_streets"):
 		w.apply_quality()
+	# the ground's relief (parallax: High marches, Medium offsets, Low flat) and how much lies about on it
+	GroundShading.apply_quality(quality)
+	for d in get_tree().get_nodes_in_group("street_dressing"):
+		d.apply_quality()
 	for s in get_tree().get_nodes_in_group("sun"):
 		var sun := s as DirectionalLight3D
 		sun.shadow_enabled = true

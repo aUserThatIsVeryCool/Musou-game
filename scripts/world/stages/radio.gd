@@ -98,6 +98,14 @@ func _start_time() -> float:
 	return 0.04   # the sun is going down over the boulevard
 
 
+## A golden evening: a strong low gold sun down the boulevard, warm dust in the air.
+func _mood() -> Dictionary:
+	return {"sun": Color(1.08, 0.92, 0.66), "sun_energy": 1.2, "fog": Color(0.7, 0.52, 0.34), "fog_mix": 0.65,
+		"fog_density": 0.8, "horizon": Color(1.0, 0.66, 0.34), "sky_top": Color(0.16, 0.2, 0.38), "sky_mix": 0.5,
+		"shadows": Color(0.98, 0.96, 1.02), "highlights": Color(1.1, 0.99, 0.82), "saturation": 1.1,
+		"contrast": 1.07}
+
+
 func _start_allies() -> int:
 	return 6
 

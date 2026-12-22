@@ -151,7 +151,7 @@ var regime_banners: Array[Sprite3D] = []
 var posters: Array[Sprite3D] = []
 var buildings: Array = []        # {node, pos, rot, size: Vector2 (x, z extent), h, name}
 var speakers: Array = []         # {node, pos, active}
-var ground_mats: Array[StandardMaterial3D] = []
+var ground_mats: Array[ShaderMaterial] = []   # GroundShading materials (Weather wets them)
 var lamp_lights: Array[OmniLight3D] = []
 var ministry_flags: Array[Node3D] = []
 var _lit_mats: Array[StandardMaterial3D] = []
@@ -159,6 +159,7 @@ var barrel_spots: Array[Vector3] = []
 var tower_spots: Array[Vector3] = []   # standing watchtowers (snipers stand on their platforms)
 var towers: Array[Watchtower] = []
 var rails: Array[Node3D] = []   # rail_track pieces (Backdrop lays the lines that leave the map on)
+var tram_lines: Array = []      # [Vector3 a, Vector3 b]: tram tracks set into the road (StreetDressing)
 var destructibles: Array = []   # Destructible: loudspeakers, billboards, doors, winches ...
 var gate_open := false
 var gate_pos := GATE_POS         # the stage's gate (Kaldor: the Ministry gate)
@@ -203,6 +204,7 @@ func build() -> void:
 	_tenements()
 	_fill_city()
 	_street_props()
+	tram_lines = [[Vector3(bounds.position.x - 60.0, 0, 114), Vector3(bounds.end.x + 60.0, 0, 114)]]
 	_loudspeakers()
 	_bounds()
 	backdrop({"seed": 1917, "n": "city", "w": "city", "e": "city", "s": "houses", "far": "city", "far_s": "town",
@@ -303,6 +305,7 @@ uniform float metallic = 0.0;
 uniform float roughness = 0.9;
 uniform float specular = 0.5;
 uniform float metal = 0.0;
+global uniform float cam_near_fade;
 
 // generic, brick, plaster, concrete, stone, tiles, wood, metal, rust, corrugated, cloth, tar
 // x tile size (m), y colour strength, z normal strength, w second-colour blend
@@ -326,6 +329,7 @@ void vertex() {
 }
 
 void fragment() {
+//NEAR_FADE//
 	vec4 base = texture(palette, UV) * tint;
 	ivec2 cell = ivec2(UV * vec2(textureSize(palette, 0))) / 8;
 	vec2 cv = texelFetch(classes, cell, 0).rg * 255.0;
@@ -414,8 +418,10 @@ func _detail_material(src: StandardMaterial3D) -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
 	var both := src.cull_mode == BaseMaterial3D.CULL_DISABLED
 	if not _detail.has("shader_%s" % both):
+		CameraRig.register_globals()
 		var sh := Shader.new()
-		sh.code = DETAIL_SHADER.replace("cull_back", "cull_disabled") if both else DETAIL_SHADER
+		var code := DETAIL_SHADER.replace("//NEAR_FADE//", CameraRig.near_fade_code())   # posts in front of the lens fade
+		sh.code = code.replace("cull_back", "cull_disabled") if both else code
 		_detail["shader_%s" % both] = sh
 	sm.shader = _detail["shader_%s" % both]
 	sm.resource_name = src.resource_name
@@ -702,13 +708,7 @@ func _ground_plane(rect: Rect2, y: float, texture: String, tile: float, tint := 
 	var pm := PlaneMesh.new()
 	pm.size = rect.size
 	mi.mesh = pm
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex(texture)
-	m.albedo_color = tint
-	m.roughness = 0.95
-	m.uv1_scale = Vector3(rect.size.x / tile, rect.size.y / tile, 1.0)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.set_meta("dry_color", tint)
+	var m := GroundShading.material(texture, tile, tint, tex(texture))   # world-aligned, with depth
 	ground_mats.append(m)
 	mi.material_override = m
 	mi.position = Vector3(rect.position.x + rect.size.x * 0.5, y, rect.position.y + rect.size.y * 0.5)
@@ -850,6 +850,10 @@ func backdrop(style: Dictionary) -> void:
 	bd.name = "Backdrop"
 	add_child(bd)
 	bd.build(self, style)
+	# last of all: kerbs, gutters, rails, grime along the walls and the things lying about
+	var sd := StreetDressing.new()
+	add_child(sd)
+	sd.build(self)
 
 
 func _bounds() -> void:

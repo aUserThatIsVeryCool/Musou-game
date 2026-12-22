@@ -10,15 +10,18 @@ extends RefCounted
 ##   flash        star-shaped flash, additive          glow   soft round glow, additive
 ##   ring         soft ring facing the camera          ground_ring   the same ring lying flat
 ##   shock        flat ring with a faint shock disc inside (shockwaves)
-##   flame        2x2 atlas of flame tongues, additive fireball      billowing puffs, additive
-##   smoke        2x2 atlas of lit smoke puffs, alpha  smoke_far     the same, fades out further from the lens
+##   flame        2x2 atlas of flame tongues licking upwards, coloured by heat (FLAME_SHADER), additive
+##   fireball     billowing puffs, additive
+##   smoke        swirling smoke lit by the scene (SMOKE_SHADER), alpha   smoke_far   the same, fades out further
+##                from the lens
 ##   chip         2x2 atlas of debris chips            scorch        blackened ground, flat
 ##   droplet      small soft dot, alpha (rain splashes)
 ##   trail        weapon trail ribbon (vertex colour + UV), additive
 ##   trail_blood  the same ribbon turning into a dark red smear (its `blood` 0..1; one per trail: Gore)
 ##   blood_drop   velocity-aligned droplet of blood (round head, thin tail), alpha  (Gore sets its `tint`)
 ##   blood_mist   the smoke puffs as a fine red mist, alpha     blood_blob   soft round blob, alpha
-## Alpha-blended materials are listed in `tinted`: Fx dims them at night so smoke does not glow.
+## Unshaded alpha-blended materials are listed in `tinted`: Fx dims them at night so they do not glow (the smoke
+## shader is lit by the scene, so it darkens at night by itself).
 
 const TEX := {
 	"soft": preload("res://assets/textures/particle_soft.png"),
@@ -61,6 +64,123 @@ void fragment() {
 	float shape = smoothstep(0.0, head, along) * pow(1.0 - along, 1.4) * across * across;
 	ALBEDO = COLOR.rgb * energy;
 	ALPHA = clamp(COLOR.a * shape * 1.6, 0.0, 1.0);
+}
+"
+
+## Particle billboards for the custom shaders below: face the camera, turn by the particle's angle, keep its
+## scale (what BaseMaterial3D's BILLBOARD_PARTICLES does).
+const PARTICLE_BILLBOARD := "
+	mat4 bw = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]),
+			MODEL_MATRIX[3]);
+	float pa = INSTANCE_CUSTOM.x;
+	bw = bw * mat4(vec4(cos(pa), -sin(pa), 0.0, 0.0), vec4(sin(pa), cos(pa), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0),
+			vec4(0.0, 0.0, 0.0, 1.0));
+	MODELVIEW_MATRIX = VIEW_MATRIX * bw * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0),
+			vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0),
+			vec4(0.0, 0.0, 0.0, 1.0));
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	age = INSTANCE_CUSTOM.y;
+	cell = mod(floor(INSTANCE_CUSTOM.z * 4.0) + float(INSTANCE_ID), 4.0);
+	seed = vec2(fract(float(INSTANCE_ID) * 0.6180339), fract(float(INSTANCE_ID) * 0.3819660)) * 17.0;
+"
+
+const NOISE_GLSL := "
+float fx_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float fx_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(fx_hash(i), fx_hash(i + vec2(1.0, 0.0)), f.x), mix(fx_hash(i + vec2(0.0, 1.0)),
+			fx_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fx_fbm(vec2 p) { return fx_noise(p) * 0.55 + fx_noise(p * 2.07 + 3.7) * 0.3 + fx_noise(p * 4.31 + 7.1) * 0.15; }
+"
+
+## Smoke that takes the scene's light: each puff is shaded as a rounded, fluffy volume (the sun, the fires
+## and the lamps light one side; light from behind shines through its thin edges), turns slowly as it rises,
+## and is torn by drifting noise so it breaks up into wisps as it ages instead of fading as a ball. Soft where
+## it meets walls and the ground, gone right in front of the lens.
+const SMOKE_SHADER := "
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert_wrap, specular_disabled;
+uniform sampler2D puff : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+uniform float fade_near = 0.4;
+uniform float fade_far = 3.0;
+uniform float soft = 0.9;
+uniform float density = 1.0;
+uniform float swirl = 1.0;
+varying float age;
+varying float cell;
+varying vec2 seed;
+%s
+void vertex() {
+%s
+}
+
+void fragment() {
+	vec2 c = UV - 0.5;
+	float spin = age * 1.6 * swirl * (seed.x > 8.5 ? 1.0 : -1.0);
+	c = mat2(vec2(cos(spin), sin(spin)), vec2(-sin(spin), cos(spin))) * c;
+	vec2 drift = vec2(age * 1.3, -age * 2.2) * swirl;
+	vec2 n = vec2(fx_fbm(c * 3.2 + seed + drift), fx_fbm(c * 3.2 + seed.yx * 1.7 - drift.yx)) - 0.5;
+	vec2 suv = clamp(c * (1.0 - 0.12 * age) + 0.5 + n * 0.26 * swirl, 0.0, 1.0);
+	vec4 t = texture(puff, (suv + vec2(mod(cell, 2.0), floor(cell / 2.0))) * 0.5);
+	float wisp = fx_fbm(c * 5.5 + seed * 1.3 + drift * 0.7);
+	float erode = 0.3 * age * age;
+	float dens = smoothstep(erode, erode + 0.75, t.a * (0.6 + 0.8 * wisp));
+	float scene = texture(depth_tex, SCREEN_UV).r;
+	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
+	float z = -VERTEX.z;
+	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
+	float near_k = smoothstep(fade_near, fade_far, z);
+	ALPHA = clamp(dens * COLOR.a * density * soft_k * near_k, 0.0, 1.0);
+	// a fluffy rounded volume: the normal bulges out at the middle and is ruffled by the same noise
+	NORMAL = normalize(vec3((c.x + n.x * 0.6) * 1.8, -(c.y + n.y * 0.6) * 1.8, 0.55));
+	// young puffs right above a fire are lit hard by it: keep them from reading as bright clumps
+	ALBEDO = COLOR.rgb * mix(0.72, 1.05, t.r) * mix(0.85, 1.05, wisp) * mix(0.75, 1.0, smoothstep(0.0, 0.3, age));
+	BACKLIGHT = COLOR.rgb * 0.4 * (1.0 - dens * 0.6);
+	ROUGHNESS = 1.0;
+}
+"
+
+## Flames: the tongue shapes of the flame atlas, bent sideways and torn at the top by noise that rises through
+## them, coloured by heat - a white-hot core, yellow, orange, deep red at the cooling edges. Additive.
+const FLAME_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled;
+uniform sampler2D flame_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+uniform float energy = 1.3;
+uniform float heat_shift = 0.0;
+varying float age;
+varying float cell;
+varying vec2 seed;
+%s
+void vertex() {
+%s
+}
+
+void fragment() {
+	vec2 uv = UV;
+	float up = 1.0 - uv.y;
+	vec2 q = vec2(uv.x * 2.2, uv.y * 1.6 + TIME * 2.4) + seed;
+	float n1 = fx_fbm(q * 1.8);
+	float n2 = fx_fbm(q * 3.6 + 5.0);
+	vec2 duv = uv + vec2((n1 - 0.5) * 0.3 * up, (n2 - 0.5) * 0.16 * up);
+	vec4 f = texture(flame_tex, (clamp(duv, 0.0, 1.0) + vec2(mod(cell, 2.0), floor(cell / 2.0))) * 0.5);
+	float heat = f.a * (0.55 + 0.55 * n2);
+	heat -= up * up * 0.5 * (1.0 - n1) + age * 0.4 * up;
+	heat = clamp(heat + heat_shift, 0.0, 1.0);
+	vec3 col = mix(vec3(0.4, 0.04, 0.01), vec3(0.95, 0.26, 0.03), smoothstep(0.04, 0.4, heat));
+	col = mix(col, vec3(1.0, 0.6, 0.14), smoothstep(0.4, 0.75, heat));
+	col = mix(col, vec3(1.0, 0.9, 0.7), smoothstep(0.85, 1.0, heat));
+	float lum = max(max(COLOR.r, COLOR.g), COLOR.b);
+	float scene = texture(depth_tex, SCREEN_UV).r;
+	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
+	float soft_k = clamp((-sv.z / sv.w + VERTEX.z) / 0.35, 0.0, 1.0);
+	ALBEDO = mix(COLOR.rgb, col * lum, 0.8) * energy;
+	ALPHA = clamp(smoothstep(0.02, 0.3, heat) * COLOR.a * soft_k * 0.85, 0.0, 1.0);
 }
 "
 
@@ -239,7 +359,9 @@ static func shader(shader_name: String) -> Shader:
 	if not _shaders.has(shader_name):
 		var s := Shader.new()
 		s.code = {"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
-			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER}[shader_name]
+			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER,
+			"smoke": SMOKE_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD],
+			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD]}[shader_name]
 		_shaders[shader_name] = s
 	return _shaders[shader_name]
 
@@ -283,15 +405,14 @@ static func mat(mat_name: String) -> Material:
 			m = _billboard("shock", true)
 			(m as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 		"flame":
-			m = _billboard("flame", true, 2)
+			m = _shader_mat("flame", {"flame_tex": TEX["flame"], "energy": 0.95})
 		"fireball":
 			m = _billboard("smoke", true, 2)
 		"smoke":
-			m = _billboard("smoke", false, 2)
-			_soften(m, 0.4, 3.0)
+			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8})
 		"smoke_far":
-			m = _billboard("smoke", false, 2)
-			_soften(m, 3.0, 14.0)
+			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 3.0, "fade_far": 14.0, "soft": 2.0,
+				"swirl": 0.7, "density": 1.25})
 		"droplet":
 			m = _billboard("glow", false)
 		"chip":

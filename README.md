@@ -361,9 +361,11 @@ and no sniper is posted there again.
   and strike sparks off walls.
 - **Explosions:** a flash and fireball, then a dark smoke column, flying debris, a shock ring and a scorch
   mark that stays on the ground for a while.
-- **Fire and smoke:** flames are drawn from animated flame shapes instead of round blobs; fire pools, burning
-  buildings and wrecks throw up embers and smoke. Smoke billows and turns slowly, and fades softly where it
-  meets the ground.
+- **Fire and smoke:** flames are drawn from flame tongues that bend and tear at the top as heat rises through
+  them, coloured by heat: a pale yellow core, orange, and deep red at the cooling edges. Smoke is lit by the
+  scene like a soft, rounded volume: the sun, fires and lamps light one side, light from behind shines
+  through its thin edges, and each puff swirls and slowly breaks up into wisps as it rises, instead of
+  fading out as a grey ball. It fades softly where it meets walls and the ground.
 - **Sub-weapons:** a burning Molotov arc, a fizzing dynamite fuse, a sputtering red flare you can spot from
   far away, and smoke and tear-gas clouds that swell and drift.
 - **World:** weapon trails curve smoothly behind the blade, rain makes ripples on the ground and planted
@@ -390,6 +392,30 @@ and no sniper is posted there again.
   them.
 - **Cost:** volumetric fog is the most expensive effect in the game, so it is on only at High quality. On
   Medium the game keeps the wet-street reflections and the painted light beams; on Low both are off.
+
+### Look of the world
+
+- **Camera:** the follow camera sits a little lower and has a narrower view, so the buildings, the skyline
+  and the sky fill more of the screen. Anything between the camera and your fighter (a lamp post, a pole, a
+  wall corner) dissolves into a fine dither as it comes close to the lens, and where a wall or a crowd hides
+  your fighter, an orange outline shows where you are.
+- **Ground:** the streets are cobbles, paving slabs, worn asphalt, packed earth and gravel with real depth:
+  every stone and slab casts its own relief (parallax, deeper on High), joints hold grit, and in the rain the
+  water collects in them. Large patches of wear, damp and dirt break up the repeat, and grime gathers along
+  the foot of every wall. Streets have kerbs, gutters with drain grates, manhole covers and tram rails set
+  into the cobbles. Rubble and broken bricks lie along the walls; leaves, leaflets, newspaper, torn posters,
+  oil stains and cracks are scattered across the ground.
+- **Light and colour:** a filmic colour process (AgX) holds bright fires and skies without burning them out,
+  the sun is stronger with sharper shadows, and the lilac haze that washed out the dawn is gone. Every stage
+  has its own mood on top of the time of day: a warm amber sunrise at the Foundry, a cold blue moonlit night
+  at the Prison, a golden evening at Radio Kaldor, and dusk turning to dawn over Kaldor. Shadows and
+  highlights are split-toned per stage (for example cool shadows and warm light at the Foundry).
+- **Smooth edges:** Medium and High use SMAA plus temporal anti-aliasing (TAA), so thin things like spears,
+  lamp posts, wires and rain stop flickering and looking jagged. Low keeps the cheap FXAA. The *Smooth
+  edges* setting can override this.
+- **Light bouncing (High quality):** fires, lamps, muzzle flashes and explosions softly light the walls and
+  the ground near them (screen-space indirect light, SSIL). It costs graphics card power, so it is on only
+  at High.
 
 ### Blood and gore
 
@@ -658,7 +684,9 @@ column on the left, so all nine buttons fit on a 1080p screen. **Photos** opens 
 ### Settings
 
 Main menu or pause menu: music, effects and voice volume, mouse sensitivity, invert mouse Y, graphics quality
-(Low / Medium / High; Medium adds the wet-street reflections, High adds volumetric fog), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
+(Low / Medium / High; Medium adds ground relief, the wet-street reflections and TAA, High adds deep ground
+relief, volumetric fog and light bouncing off walls), **smooth edges** (Auto / Fast FXAA / Sharp SMAA /
+Smooth SMAA + TAA; Auto uses Fast on Low and Smooth on Medium and High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
 numbers, blood and gore (Off / Blood / Full), controller vibration, touch controls (Auto / On / Off), crowd detail (Low / Medium / High: how far
 out soldiers stay fully simulated, 26 / 34 / 46 m), **colour-blind mode** (Off / Red-green / Blue-yellow, see
 *Red flash = dodge!*) and **Controls** (button remapping, see *Controls*). Settings, the chosen fighter and the difficulty are
@@ -689,7 +717,9 @@ scripts/
   world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 4),
                   stages/ (foundry, prison, radio: mission + map per stage), level.gd (city builder,
                   A* grid, liberated districts), backdrop.gd (the plain city past the map edge and the
-                  horizon), outpost.gd, civilians.gd, destructible.gd, duel.gd,
+                  horizon), ground_shading.gd (the ground shader: relief, wear, grime at the walls, rain),
+                  street_dressing.gd (kerbs, gutters, manholes, tram rails, rubble and litter),
+                  outpost.gd, civilians.gd, destructible.gd, duel.gd,
                   search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
                   atmosphere.gd (volumetric fog: ground mist, lit air, gun smoke), wet_streets.gd (reflections,
                   puddles and light streaks in the rain), wanted_poster.gd (the wanted poster, drawn live),
@@ -803,9 +833,13 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
   In the game, `Level.surface_detail()` gives every prop a small shader that adds that layer plus wash,
   rain streaks and damp at the base (Medium and High quality; glowing and see-through parts and the
   characters are left alone).
-- `tools/gen_textures.py`: flags, propaganda posters, rebel graffiti, banners, UI icons, seamless
-  1024 px ground textures (granite cobbles, worn asphalt, paving slabs, packed earth) and the particle
-  textures (smoke and flame sheets, star, ring, shock wave, glow, stone chips, scorch mark).
+- `tools/gen_textures.py`: flags, propaganda posters, rebel graffiti, banners, UI icons and the particle
+  textures (smoke and flame sheets, star, ring, shock wave, glow, stone chips, scorch mark). It calls
+  `tools/gen_ground_textures.py` for the ground.
+- `tools/gen_ground_textures.py`: the seamless ground surfaces (granite cobbles, worn asphalt, paving slabs,
+  concrete, packed earth, gravel), each with a height map and a normal map for the relief, a large-scale
+  wear and damp map, and the atlas of ground details (leaves, leaflets, newspaper, posters, oil stains,
+  cracks, manhole cover, drain grate, soot, damp, litter, mud).
 - `tools/gen_blood_textures.py`: the blood splatter, spray and pool textures for the ground decals.
 - `tools/gen_gore.py`: cuts the severed parts (head, arms, legs, torso, weapon) and their wound caps and stumps
   from each regime soldier model's own mesh into `assets/models/gore.glb`, so they look and light exactly

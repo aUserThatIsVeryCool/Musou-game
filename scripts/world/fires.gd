@@ -111,7 +111,7 @@ func _smoke() -> CPUParticles3D:
 	s.amount = 34
 	s.lifetime = 11.0
 	s.preprocess = 11.0
-	# lit by the fire and the city: unshaded, dimmed at night with the other smoke (Fx), and faded out
+	# lit by the fire, the sun and the lamps (FxAssets "smoke_far"), and faded out
 	# close to the lens so a camera flying through a column doesn't see a brown wall
 	s.mesh = FxAssets.quad("smoke_far", 4.8)
 	s.local_coords = false
@@ -136,8 +136,9 @@ func _smoke() -> CPUParticles3D:
 	s.scale_amount_curve = sc
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.1, 0.6, 1.0])
-	g.colors = PackedColorArray([Color(0.75, 0.38, 0.16, 0.0), Color(0.36, 0.24, 0.18, 0.78),
-		Color(0.21, 0.2, 0.21, 0.55), Color(0.18, 0.18, 0.2, 0.0)])
+	# the smoke is lit now (FxAssets "smoke_far"): the fire's own light warms it, so the colours stay grey
+	g.colors = PackedColorArray([Color(0.5, 0.34, 0.24, 0.0), Color(0.3, 0.26, 0.24, 0.82),
+		Color(0.22, 0.21, 0.22, 0.6), Color(0.19, 0.19, 0.21, 0.0)])
 	s.color_ramp = g
 	s.color_initial_ramp = FxAssets.grad([0.0, 1.0], [Color(0.8, 0.8, 0.8), Color(1.15, 1.12, 1.1)])
 	s.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH

@@ -61,6 +61,9 @@ func _ready() -> void:
 	_choice(grid, "Graphics quality", Settings.QUALITY_NAMES, Settings.quality, func(i: int):
 		Settings.quality = i
 		Settings.apply())
+	_choice(grid, "Smooth edges", Settings.AA_NAMES, Settings.smooth_edges, func(i: int):
+		Settings.smooth_edges = i
+		Settings.apply())
 	_choice(grid, "Crowd detail", Settings.CROWD_NAMES, Settings.crowd_detail, func(i: int):
 		Settings.crowd_detail = i
 		Settings.apply())
@@ -91,7 +94,7 @@ func _ready() -> void:
 		Settings.touch_controls = i
 		Settings.apply())
 
-	var hint := UiKit.label("Low: 75 % render scale, no glow / SSAO / surface grain  -  Medium: wet-street reflections  -  High: volumetric fog (light beams, mist, smoke).\nWeather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
+	var hint := UiKit.label("Low: 75 % render scale, flat ground, no glow / SSAO / surface grain  -  Medium: ground relief, wet-street reflections, smooth edges (TAA)  -  High: deep ground relief, volumetric fog, light bouncing off walls (SSIL).\nSmooth edges: Fast (FXAA) is cheapest, Sharp (SMAA) keeps edges crisp, Smooth adds TAA so thin spears, wires and rain stop flickering.\nWeather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
 			UiKit.S, UiKit.CREAM_DIM, 3)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)

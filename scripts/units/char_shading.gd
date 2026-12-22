@@ -266,6 +266,8 @@ void light() {
 const SHADER := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;
+instance uniform float near_fade = 1.0;   // 0 for the hero: never faded out in front of the lens
+global uniform float cam_near_fade;
 
 uniform sampler2DArray detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float detail_range = 24.0;
@@ -287,6 +289,7 @@ void vertex() {
 }
 
 void fragment() {
+//NEAR_FADE//
 	vec4 base = texture(palette, UV) * tint;
 	int c = char_class(UV);
 	vec4 ca = CLS_A[c];
@@ -347,6 +350,8 @@ void fragment() {
 const SHADER_LOW := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+instance uniform float near_fade = 1.0;
+global uniform float cam_near_fade;
 %s
 %s
 varying vec3 rest_p;
@@ -357,6 +362,7 @@ void vertex() {
 }
 
 void fragment() {
+//NEAR_FADE//
 	vec4 base = texture(palette, UV) * tint;
 	int c = char_class(UV);
 	vec4 ca = CLS_A[c];
@@ -527,6 +533,7 @@ static func _shader(kind: String, both_sides: bool) -> Shader:
 		return _shaders[key]
 	var code := SHADER % [COMMON, BLOOD, LIGHT, CHAR_VERTEX, ""] if kind == "full" \
 			else SHADER_LOW % [COMMON, BLOOD, CHAR_VERTEX]
+	code = code.replace("//NEAR_FADE//", CameraRig.near_fade_code(" && near_fade > 0.5"))   # people right in front of the lens fade
 	if both_sides:
 		code = code.replace("cull_back", "cull_disabled")
 	var sh := Shader.new()
@@ -565,6 +572,7 @@ static func _globals() -> void:
 	if _globals_done:
 		return
 	_globals_done = true
+	CameraRig.register_globals()
 	RenderingServer.global_shader_parameter_add(&"char_rim", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
 			Vector4(0.32, 0.1, 0.068, 0.0))
 

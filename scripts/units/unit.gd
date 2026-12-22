@@ -112,6 +112,11 @@ func setup_model(mname: String) -> void:
 	Loader.pulse()   # a stage being built: keep the loading card moving
 	model = Game.model(mname).instantiate()
 	CharShading.apply(model)
+	if self is Player:
+		# the hero never fades out, even with the camera pressed close against a wall behind them
+		for mi in model.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).set_instance_shader_parameter(&"near_fade", 0.0)
+			(mi as MeshInstance3D).material_overlay = CameraRig.xray_material()   # seen through a crowd
 	if vis == null:
 		vis = Node3D.new()
 		vis.name = "Vis"
@@ -744,6 +749,8 @@ func _flash_hit() -> void:
 
 
 func _set_overlay(mat: Material) -> void:
+	if mat == null and self is Player:
+		mat = CameraRig.xray_material()   # the hero's resting overlay: the silhouette through a crowd
 	for m in meshes:
 		if is_instance_valid(m):
 			m.material_overlay = mat

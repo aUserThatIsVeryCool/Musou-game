@@ -100,6 +100,7 @@ func _input(event: InputEvent) -> void:
 			var cam = Game.player.get("cam")
 			if cam:
 				cam.yaw -= d.relative.x * CAM_SPEED * Game.mouse_sensitivity
+				cam.set("_pitch_idle", 0.0)
 				cam.pitch = clampf(cam.pitch - d.relative.y * CAM_SPEED * 0.8 * Game.mouse_sensitivity
 						* (-1.0 if Game.invert_y else 1.0), -1.15, 0.3)
 

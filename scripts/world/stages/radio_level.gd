@@ -92,7 +92,7 @@ func _r_ground() -> void:
 	ground(bounds.grow(60.0), 0.0, "cobblestone", 5.0, Color(0.7, 0.68, 0.66))
 	for s in R_STREETS:
 		ground(s, 0.03, "asphalt", 6.0, Color(0.85, 0.83, 0.8))
-	ground(R_OPEN[1], 0.05, "concrete", 6.0, Color(0.82, 0.8, 0.78))
+	ground(R_OPEN[1], 0.05, "plaza_tiles", 6.0, Color(0.86, 0.82, 0.77))
 	ground(R_OPEN[4], 0.05, "cobblestone", 4.0, Color(0.8, 0.76, 0.72))
 	for i in [5, 6, 11, 12]:
 		ground(R_OPEN[i], 0.05, "gravel", 5.0, Color(0.62, 0.58, 0.54))
@@ -196,11 +196,8 @@ func _r_boulevard() -> void:
 
 ## Tram tracks along the tram street, with two trams stopped across them.
 func _r_trams() -> void:
-	var x := bounds.position.x + 2.0
-	while x < bounds.end.x:
-		for z in [4.0, TRAM_Z]:
-			place("rail_track", Vector3(x + 6.0, 0, z), 0.0, false)
-		x += 12.0
+	for z in [4.0, TRAM_Z]:   # grooved rails set into the road (StreetDressing lays them)
+		tram_lines.append([Vector3(bounds.position.x - 60.0, 0, z), Vector3(bounds.end.x + 60.0, 0, z)])
 	place("tram", Vector3(-22, 0, 4), 0.0)
 	place("tram", Vector3(36, 0, 4), 0.0)
 	place("tram", Vector3(66, 0, 4), 0.0)
