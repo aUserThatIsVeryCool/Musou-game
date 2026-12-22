@@ -25,6 +25,7 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 
 | | |
 |---|---|
+| ![Mara Kade at the Foundry](docs/screenshots/mara_foundry.jpg) | ![The Directorate's men come in different builds, with different gear](docs/screenshots/directorate_squad.jpg) |
 | ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Vesna Dray, the third fighter](docs/screenshots/vesna_select.jpg) |
 | ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![Overseer Brask throws his shield away and charges](docs/screenshots/foundry_brask.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
@@ -39,9 +40,11 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![Kaldor's skyline runs on to the hills on the horizon](docs/screenshots/kaldor_skyline.jpg) | ![Past the edge of the map the streets carry on](docs/screenshots/kaldor_street_edge.jpg) |
 | ![Searchlights cut through the night fog at Blackwater Prison (High quality)](docs/screenshots/searchlights_fog.jpg) | ![Street lamps and a burning house mirrored on the wet square](docs/screenshots/wet_streets.jpg) |
 
-*Screenshots from the automated test, rendered in software (most in the compatibility renderer; the main menu,
-the searchlights in the fog and the wet square in Forward+ at High quality). On a real GPU the game uses the
-Forward+ renderer with shadows, glow, ambient occlusion and, at High quality, volumetric fog.*
+*Screenshots from the automated test, rendered in software (most in the compatibility renderer; the main menu, the
+fighter select, the two pictures of the characters at the top, the searchlights in the fog and the wet square in
+Forward+ at High quality). Most of the others, and the trailer, were taken before the characters were rebuilt and
+still show the old ones. On a real GPU the game uses the Forward+ renderer with shadows, glow, ambient occlusion
+and, at High quality, volumetric fog.*
 
 ## How to play
 
