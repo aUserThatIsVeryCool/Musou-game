@@ -11,6 +11,7 @@ Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call th
 
 const CREDITS := """RED BANNER: UPRISING  -  a Musou-style action game made with Godot 4.8.
 All 3D models, animations, textures and portraits were made procedurally for this game (tools/ folder).
+The people start from the public-domain human base of the MakeHuman community (MPFB2) and "Face Units 01" by Mika Suominen (CC0).
 
 MUSIC
 "JRPG Epic Rock Battle Theme #1" by HydroGene (CC0)  -  "Ruined City Theme" by CleytonKauffman (CC0)

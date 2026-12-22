@@ -436,6 +436,27 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
   the ground near them (screen-space indirect light, SSIL). It costs graphics card power, so it is on only
   at High.
 
+- **Light on people:** everyone carries a soft light of their own that follows the time of day, so nobody turns
+  into a black shape against the Foundry's fires or in Radio Kaldor's evening.
+
+### People and animals
+
+- **Faces that live:** everybody without a mask blinks, looks tense in a fight, shouts when they strike or
+  raise the alarm, winces when they are hit, smiles when they cheer and closes their eyes when they die. When a
+  line of theirs is on the screen, their lips move. (The 24 nearest faces are animated, 8 on Low quality.)
+- **Real hands and bodies:** hands have five jointed fingers that close round each weapon's grip or hang open.
+  Figures have an adult's proportions: longer legs, narrower shoulders, slim arms with smooth
+  shoulders.
+- **Clothes:** jackets and trousers carry folds from a cloth simulation, seams, pockets, wear at the elbows and
+  knees, mud and soot. Long coats, capes and aprons are cut in one piece and swing with every step.
+- **Four kinds of line soldier:** the rifleman with his field pack, a heavy man in a greatcoat with a blanket
+  roll, a slight one in a side cap with a wireless set on his back, and a storm trooper with a breastplate,
+  grenade bags and knee guards.
+- **Weapons stay outside the body:** every animation is checked against the figure, and shafts, blades, hands
+  and elbows that would cut through a chest or a coat are moved aside.
+- **Animals:** the guard dogs are shepherds with a real coat, round eyes and a harness; the police horses are
+  sculpted down to the muscles, with reins, saddle and a face plate, under riders in full riot gear.
+
 ### Blood and gore
 
 The **Blood and gore** setting (Off / Blood / Full, default Full) controls all of this. Off looks and sounds
@@ -461,7 +482,7 @@ prisoners never do.
 ### Cut-scenes and dialogue
 
 - **Into a stage:** when you pick your fighter, the menu slides away, the light on the fighter flares and
-  the camera pushes in on them while the music fades. A loading card follows, printed like a poster:
+  the camera pushes in on their face while the music fades. A loading card follows, printed like a poster:
   the stage's chapter, title, place, briefing and boss, the fighter's portrait, level and best result
   there, and a tip. A burning fuse shows how far the stage is, and the distant fighting in the city
   plays underneath. The fuse keeps burning while the stage is being built. When the stage is ready, the
@@ -470,8 +491,8 @@ prisoners never do.
 - **Intro:** the camera flies over Kaldor while Vorn's propaganda broadcast plays.
 - **Entrances:** the armored car and Vorn each get a short camera shot with black bars and a title card.
 - **Ending:** at sunrise the crowd pulls down Vorn's statue with ropes.
-- **Dialogue** as subtitles at the bottom of the screen, with a small portrait. Ilya speaks to you over the
-  radio (a crackling, scan-lined portrait and a RADIO tag); if he falls, Dana takes over. The Ministry's
+- **Dialogue** as subtitles at the bottom of the screen, with a portrait that blinks and moves its lips while the
+  line is spoken. Ilya speaks to you over the radio (a crackling, scan-lined portrait and a RADIO tag); if he falls, Dana takes over. The Ministry's
   broadcasts come with a red MINISTRY BROADCAST tag.
 
 Cut-scenes can be skipped with Enter, Space, Esc, a mouse click, or A / Start on a gamepad.
@@ -704,6 +725,10 @@ the mist, lit windows in the houses, embers rising. On the wall hangs the Direct
 fighter you last chose, with a reward that grows with their level. The title, emblem and buttons sit in one
 column on the left, so all nine buttons fit on a 1080p screen. **Photos** opens the photo album (see *Photo mode*).
 
+In the **fighter select** the camera glides close: the fighter you point at runs up from the fire into a warm
+light, raises their weapon and stands head to foot beside the menu, in the outfit you chose; the others go back
+to the fire.
+
 ### Settings
 
 Main menu or pause menu: music, effects and voice volume, mouse sensitivity, invert mouse Y, graphics quality
@@ -735,7 +760,8 @@ scripts/
                   boss.gd (the four bosses and their phases), armored_car.gd, ally.gd,
                   militia.gd (townspeople defending their outpost), prisoner.gd,
                   crowd.gd (cheap simulation and batched, GPU-animated drawing of far-off soldiers),
-                  char_shading.gd (the shared character shader: occlusion, materials, rim light, blood),
+                  char_shading.gd (the shared character shader: occlusion, materials, cloth folds, rim light,
+                  own light, blood), face_life.gd (blinking, talking, shouting faces),
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
   world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 4),
                   stages/ (foundry, prison, radio: mission + map per stage), level.gd (city builder,
@@ -770,17 +796,21 @@ scripts/
 assets/
   models/         .glb models (generated)
   textures/       .png textures (generated)
-  portraits/      dialogue portraits (rendered from the models by tools/portraits.tscn)
+  portraits/      dialogue portraits and their strips of expressions (rendered from the models by
+                  tools/portraits.tscn)
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
 tools/            Python asset generators, preview scenes, an automated play-through test and the
-                  trailer director (trailer.tscn)
+                  trailer director (trailer.tscn); tools/data/ holds the public-domain human base
 trailer/          the trailer's edit, title cards, music and sounds (see trailer/README.md)
 docs/             screenshots and the trailer
 ```
 
 ## Models and textures are our own
 
-Every 3D model, animation and texture is generated by the Python scripts in `tools/`. Nothing was downloaded.
+Every 3D model, animation and texture is generated by the Python scripts in `tools/`. One thing was not made for
+this game: the people's bodies, hands and expressions start from the **public-domain human base** of the MakeHuman
+community (CC0, see *Credits*), a neutral figure that our scripts shape into each character. Their hair, painted
+faces, clothes, gear and animations, and the animals and everything else, are our own.
 
 - `tools/glb.py`: a small glTF 2.0 (GLB) writer with skinned meshes, a skeleton, baked animations
   (including a two-handed IK for the glaive grip) and emissive materials. Its modelling kit keeps shapes
@@ -809,26 +839,29 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
   the rider thrown from the saddle and the fall of horse and rider. `tools/gen_field.py`: the machine-gun
   nest and its gun, and the training yard's dummies, weapon racks and straw bales. `tools/gen_pickups.py`: the
   three pickups (medic satchel, supply box, rebel banner with its cloth texture).
-- `tools/gen_characters.py`: Mara, Tomas, the Directorate soldier, the riot-shield trooper, the
+- `tools/gen_characters.py`: Mara, Tomas, the four Directorate soldiers, the riot-shield trooper, the
   flamethrower trooper, the sniper, the officer, Grand Marshal Vorn, two rebel fighters, prisoners, three
   citizens of Kaldor and the waving flags, plus all their animations (combos, charge attacks, Fury attacks, dodge, hit reactions,
-  knockdown, death, victory and more). The proportions are heroic and chunky so figures read at gameplay
-  distance: heads a tenth larger than life, broad shoulders, deep chests, heavy arms and legs drawn around
-  their own bones (sleeves, cuffs, armour and pads grow with them), big hands and thick-welted boots.
-  Each figure takes its own share of that mass: athletic heroines, massive bosses. Every unit has its own
-  silhouette: the soldier's field pack and blanket roll, the shield trooper's plate armour, the flamer's
-  fuel tanks and hose, the sniper's ghillie cape, the officer's long coat and tall cap, the rebels'
-  bandoliers and berets. Peaked caps sit high enough that faces show from the game camera, and coat
-  skirts are pleated and swing with the legs. Hands have curled fingers and knuckles. Faces are sculpted with eyes (iris, pupil, lids and lashes), brows, a nose with
-  nostrils, lips, cheekbones and ears. Age, brow shape, eye colour, stubble and hollow cheeks are set per
-  character, and hair falls in uneven clumps with lighter and darker strands. Clothes crease at the
-  elbows, hips, knees and boot tops; rebels and workers have worn knees and muddy boots, and the
-  Directorate carries gas-mask cases, canteens, scabbards and holsters. The weapons include a forged
-  glaive with riveted straps, a lathe-turned sledgehammer, bolt-action rifles with bayonets and slings, a
-  scoped sniper rifle and a flame projector. Crowd units keep a fixed triangle budget so the batched
-  crowd stays fast; heroes and bosses get denser meshes. The skeleton, animations and boot treads stay
-  fixed when shapes change, so timings and ground speeds never move (`tread_r` keeps a sole's size when
-  a leg is made heavier).
+  knockdown, death, victory and more). Every unit has its own silhouette: the soldier's field pack and
+  blanket roll, the shield trooper's plate armour, the flamer's fuel tanks and hose, the sniper's ghillie
+  cape, the officer's long coat and tall cap, the rebels' bandoliers and berets. Peaked caps sit high enough
+  that faces show from the game camera. The weapons include a forged glaive with riveted straps, a
+  lathe-turned sledgehammer, bolt-action rifles with bayonets and slings, a scoped sniper rifle and a flame
+  projector. The skeleton and the timings stay fixed when shapes change.
+- How a person is made:
+  - `human.py` shapes the public-domain base (`data/human.npz`, packed by `human_pack.py`) into a figure: sex,
+    age, build, face; then moves it into our skeleton. Soldiers and far-off figures use lighter versions of
+    the same mesh.
+  - `people.py` dresses and measures it; `tailor.py` cuts collars, coats, capes, aprons, boots and gas masks
+    to its measure; `hair.py` combs hair and beards from single locks.
+  - `faces.py` paints each face (skin, brows, stubble, freckles, lines, scars, dirt, eyes) and builds the
+    seven expressions: blink, talk, "oh", shout, anger, pain, smile.
+  - `gen_cloth.py` hangs a jacket and trousers on a standing figure in a cloth simulation; the folds go on
+    every character (`data/cloth.npz`, `assets/textures/cloth_folds.png`).
+  - `cloth_anim.py` works out how coats, capes, aprons, scarves and ponytails swing in each animation;
+    `clearance.py` keeps weapons, hands and elbows out of the body.
+- `tools/sculpt.py` and `tools/animals.py`: the guard dog and the police horse, modelled as one smooth skin
+  over muscles and bones, with a painted coat.
 - `tools/char_ao.py`: when a character is written, bakes ambient occlusion and cavity into its vertex
   colours on the rest pose (armpits, between the legs, under collars and brims; held weapons and arms
   are kept apart so they don't stamp dark blobs), plus a mask that keeps the rim light off seams.
@@ -836,9 +869,9 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
   knit, denim, canvas, leather, polished boot, rubber, steel, brass, gunmetal, glass, glow and more) and
   writes the class map and tileable detail normals (`assets/textures/char_classes.png`,
   `char_detail.png`). In the game, `scripts/units/char_shading.gd` gives every character one shared
-  shader per material: occlusion, per-class roughness, metal and detail (Medium and High), soft light on
-  skin, a sheen on hair and a thin rim from the sun, lamps and sky that keeps dark uniforms readable at
-  dusk, at night and in rain. The far-off crowd uses the same shading, so nothing pops when a unit moves
+  shader per material: occlusion, per-class roughness, metal and detail (Medium and High), the cloth's folds
+  and wear, soft light on skin, a sheen on hair, a thin rim from the sun, lamps and sky, and the soft own light
+  that keeps dark uniforms readable at dusk, at night and in rain. The far-off crowd uses the same shading, so nothing pops when a unit moves
   between the two. Low quality keeps only the occlusion and the material values.
 - `tools/gen_props.py`: the stage buildings (factory halls, blast furnace, smokestacks, rail wagons, prison
   walls and gate, cell blocks, kennels, the broadcasting house and its mast, relay stations, trams, kiosks,
@@ -874,23 +907,25 @@ Every 3D model, animation and texture is generated by the Python scripts in `too
   (`assets/textures/game_icon.svg`; Godot makes the window and export icons from it).
 - `tools/fx_gallery.tscn`: renders contact sheets of every effect, for checking changes to them.
 
-Rebuild all assets (needs Python 3 with `numpy` and `Pillow`):
+Rebuild all assets (needs Python 3 with `numpy`, `scipy` and `Pillow`):
 
 ```bash
-pip install numpy pillow
+pip install numpy scipy pillow
 ```
 
 ```bash
 python3 tools/build_assets.py
 ```
 
-The dialogue portraits are rendered from the models (needs a display, or `xvfb-run`):
+The dialogue portraits (a still and a strip of four expressions each) are rendered from the models with the
+Forward+ renderer (needs a display, or `xvfb-run`); names after `--` render only those:
 
 ```bash
-godot --path . res://tools/portraits.tscn
+godot --path . res://tools/portraits.tscn -- mara tomas
 ```
 
-`python3 tools/build_assets.py hero` rebuilds just one asset. All models share one colour palette
+`python3 tools/build_assets.py hero` rebuilds just one asset, `python3 tools/build_assets.py people` all people
+and animals. All models share one colour palette
 (`PALETTE` in `tools/glb.py`); new colours go at the end, and after changing it rebuild everything. The script also rewrites
 `scripts/data/asset_meta.gd`, which holds the animation hit timings, the ground speed of every run and walk
 cycle, and the collision boxes.
@@ -925,7 +960,12 @@ sets blood and gore to Off / Blood / Full.
 
 ## Credits
 
-**Game code, 3D models, animations and textures:** made for this project.
+**Game code, 3D models, animations and textures:** made for this project, except:
+
+**The human base** under the characters (bodies, hands, faces and their expressions; both CC0 1.0, public domain):
+
+- MakeHuman / MPFB2 core data by the MakeHuman community, https://github.com/makehumancommunity/mpfb2
+- "Face Units 01" by Mika Suominen, https://static.makehumancommunity.org/assets/assetpacks/index.html
 
 **Fonts** (SIL Open Font License 1.1, from the official Google Fonts repository, licence texts next to the
 fonts in `assets/fonts/`):

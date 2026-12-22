@@ -476,8 +476,6 @@ func _ready() -> void:
 	dialogue.anchor_bottom = 1.0
 	dialogue.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	dialogue.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	dialogue.offset_left = -DialogueBox.WIDTH * 0.5
-	dialogue.offset_right = DialogueBox.WIDTH * 0.5
 	_place_dialogue()
 	_fade = ColorRect.new()
 	_fade.color = Color(0, 0, 0, 0)
@@ -604,6 +602,9 @@ func _place_dialogue() -> void:
 	var bottom := -36.0 - (300.0 if touch != null else 0.0)
 	dialogue.offset_bottom = bottom
 	dialogue.offset_top = bottom - DialogueBox.PORTRAIT - 20.0
+	var x := -90.0 if touch != null else 0.0   # the text ends before the touch buttons
+	dialogue.offset_left = x - DialogueBox.WIDTH * 0.5
+	dialogue.offset_right = x + DialogueBox.WIDTH * 0.5
 
 
 # --- HUD mode, cut-scenes ----------------------------------------------------------------------------------

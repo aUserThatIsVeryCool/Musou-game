@@ -237,7 +237,8 @@ func _fighter(pl: Player, ko_xp: int, bonus: Dictionary) -> VBoxContainer:
 	var who := Game.character
 	photo.texture = load("res://assets/portraits/%s.png" % who) if ResourceLoader.exists(
 			"res://assets/portraits/%s.png" % who) else UiKit.emblem(true)
-	photo.custom_minimum_size = Vector2(380, 160)
+	photo.custom_minimum_size = Vector2(380, 230)
+	photo.texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED   # the paper round it repeats
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var sm := ShaderMaterial.new()
@@ -342,7 +343,7 @@ static func _halftone_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
 // A newspaper halftone: ink dots on a 45 degree screen, bigger where the picture is darker.
-uniform float cells = 64.0;
+uniform float cells = 72.0;
 
 void fragment() {
 	mat2 rot = mat2(vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071));

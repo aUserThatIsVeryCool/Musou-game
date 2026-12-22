@@ -70,9 +70,9 @@ static func _mgr() -> FaceLife:
 static func of(who: Node) -> Face:
 	if who is Unit:
 		who = (who as Unit).model
-	if who == null or not is_instance_valid(who):
+	if who == null or not is_instance_valid(who) or not who.has_meta(&"face_life"):
 		return null
-	return who.get_meta(&"face_life", null)
+	return who.get_meta(&"face_life")
 
 
 ## A shout, a battle cry or the effort of a blow: the mouth flies open for `seconds`.
