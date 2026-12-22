@@ -783,15 +783,15 @@ class Tailor:
     CAPE = (-48.0, -16.0, 16.0, 48.0)
 
     def cape(self, color, length=0.95, spread=68.0, flare=0.10, folds=7, depth=0.026, lining=None, hem=None, seed=9, thick=0.006,
-             over=0.150, gap=0.012, start=0.012, edge=None, ragged=0.0, colors=None):
+             over=0.150, gap=0.012, start=0.012, edge=None, ragged=0.0, colors=None, turn=0.0):
         """A cape from the shoulders down the back, on four chains of three bones. spread: how far round it
         reaches (degrees from the middle of the back); over: how far it lies on the shoulders before it falls;
-        length: from the neck down to the hem."""
+        length: from the neck down to the hem; turn: slung round towards the wearer's left by so many degrees."""
         g = np.random.default_rng(seed)
         hi = self.hi
         ns, nh, cols = (7, 17, 49) if hi else (4, 10, 29)
         u = np.linspace(-1, 1, cols)
-        a = u * math.radians(spread)                       # 0 = the middle of the back, + the wearer's left
+        a = u * math.radians(spread) + math.radians(turn)  # 0 = the middle of the back, + the wearer's left
         d = np.stack([np.sin(a), np.zeros(cols), -np.cos(a)], 1)
         lp = self.neck_loop(np.where(a >= 0, math.pi - a, -math.pi - a))
         reach = over * (0.62 + 0.38 * np.abs(np.sin(a)))
@@ -826,7 +826,7 @@ class Tailor:
         top = float(last[:, 1].min())
         jy = [top - 0.02, top - 0.02 - (top - 0.02 - y1) / 3, top - 0.02 - (top - 0.02 - y1) * 2 / 3, y1]
         for k, ang in enumerate(self.CAPE):
-            col = float(np.interp(ang * spread / 68.0, np.degrees(a), np.arange(cols)))
+            col = float(np.interp(ang * spread / 68.0 + turn, np.degrees(a), np.arange(cols)))
             self.chain(f"cape_{'abcd'[k]}", "chest", self._along(R[ns:], col, jy))
         n = self.sk
         W = np.zeros(R.shape[:2] + (len(n.names),))
@@ -838,7 +838,7 @@ class Tailor:
         k1 = H.smooth(-y, -(jy[1] + 0.09), -(jy[1] - 0.09))
         k2 = H.smooth(-y, -(jy[2] + 0.09), -(jy[2] - 0.09))
         W[:] = (cw * 0.5 + ch * 0.5) * (1 - k0)[..., None]
-        ga = np.array(self.CAPE) * spread / 68.0
+        ga = np.array(self.CAPE) * spread / 68.0 + turn
         dg = np.degrees(a)
         for k in range(4):
             sh = np.interp(dg, ga, np.eye(4)[k])

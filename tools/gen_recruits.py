@@ -20,8 +20,8 @@ from gen_characters import (DOUBLE_EDGE, FOLD, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_
                             bandolier, blade_sec, breathe_overlay, buckle, canteen, chin_strap, collar, collar_tabs,
                             diamond, edged, frame, gas_mask, holster, make_skeleton, mask_case, merge, outfit, periodic,
                             place, pouch, run_overlay, sect, shirt_collar, shoulder_boards, soldier_anims,
-                            soldier_helmet, soldier_stance, stand_collar, stubble, sweep_arm, torso_strap, tunic_skirt,
-                            weapon_origin, wrap, y_straps)
+                            soldier_helmet, soldier_stance, stand_collar, stubble, sweep_arm, torso_strap, trooper,
+                            tunic_skirt, weapon_origin, wrap, y_straps)
 from gen_field import MG_GRIP_X, MG_GRIP_Y, MG_GRIP_Z, MG_GUNNER
 from gen_roster import HIDE, fix_getup2, sweep_l
 from glb import Anim, normalize, rot_x, rot_y, rot_z, v3
@@ -671,30 +671,6 @@ def ivo_anims():
 # Directorate troops: the grenadier and the machine gunner
 # ---------------------------------------------------------------------------
 
-def trooper(b: Body, stripe="red_dark"):
-    """The line soldier's uniform (as tools/gen_characters.py build_soldier, without the pack and the
-    rifle): field tunic, belt, gas-masked head under the steel helmet."""
-    b.torso("uniform", "uniform", "uniform_dark")
-    b.limbs("uniform", "uniform", "black", "uniform_dark", "uniform_dark", "black", boot_top=0.42)
-    tunic_skirt(b, "uniform")
-    stand_collar(b, "uniform_dark")
-    shoulder_boards(b, "uniform_dark", pip="steel")
-    for sx in (1, -1):
-        b.pocket(sx * 0.082, 1.37, 0.07, 0.075, "uniform", "uniform", "chest", inflate=0.0, button="steel")
-    for y, j in ((1.13, "spine"), (1.22, "spine"), (1.31, "chest")):
-        b.button(0, y, "steel", j, 0.007)
-    b.band(1.0, 1.055, 0.012, "black", "spine")
-    buckle(b, 1.028, "steel", "spine", 0.016)
-    collar_tabs(b, "uniform_dark", pip="steel", stripe=stripe)
-    b.applique([(-0.006, 1.07), (0.006, 1.07), (0.006, 1.47), (-0.006, 1.47)], "uniform_fold", "chest",
-               inflate=0.0, thick=0.003)  # placket
-    armband(b, "red", "white")
-    b.neck_head("rubber", face=False, ears=False, segs=10, top=1.772, neck_r=1.12)
-    gas_mask(b)
-    soldier_helmet(b)
-    chin_strap(b, 1.735, "black", r=0.128)
-
-
 def stick_grenade(b: Body, base, axis, joint, side=None):
     """Stick grenade: a wooden handle with a steel end cap (the pull cord inside), the painted steel
     head with a stencilled band and its screw collar at the far end."""
@@ -791,19 +767,20 @@ def build_grenadier():
     hand_pt = (0.245, 0.87, 0.0)
     sk = make_skeleton(extra=[("grenade", "hand_L", hand_pt)])
     b = Body(sk)
-    trooper(b, stripe="yellow")
+    b.human(muscle=0.55, weight=0.05, arm=1.03, loose=1.15, folds=("uniform", "uniform"))
+    trooper(b, stripe="yellow", straps=False, pouches=())
     # canvas bandolier of grenade pouches over the left shoulder, the carbine's sling over the right
-    torso_strap(b, 0.118, 1.46, -0.13, 1.06, 0.056, "army", inflate=0.02, thick=0.007, n=5)
+    torso_strap(b, 0.110, 1.46, -0.135, 1.06, 0.056, "army", inflate=0.016, thick=0.007, n=5)
     for i, t in enumerate((0.3, 0.52, 0.74)):
-        x, y = 0.118 + (-0.13 - 0.118) * t, 1.46 + (1.06 - 1.46) * t
-        p, R = b.on(x, y, 1, 0.03)
+        x, y = 0.110 + (-0.135 - 0.110) * t, 1.46 + (1.06 - 1.46) * t
+        p, R = b.on(x, y, 1, 0.022)
         j = "chest" if y > 1.22 else "spine"
         Rl = R @ rot_z(-0.55)
         b.rbox(p + R[:, 2] * 0.018, (0.07, 0.08, 0.042), "army", j, bevel=0.012, rot=Rl)
         b.rbox(p + R[:, 2] * 0.03 + Rl @ v3(0, 0.026, 0.004), (0.074, 0.036, 0.034), "army_fold", j, bevel=0.008,
                rot=Rl)  # flap
         b.ball(p + R[:, 2] * 0.047 + Rl @ v3(0, 0.014, 0), (0.007, 0.007, 0.004), "steel", j, "metal", rings=2, segs=6)
-    torso_strap(b, -0.112, 1.46, 0.13, 1.06, 0.028, "leather", inflate=0.012, thick=0.005, n=4)
+    torso_strap(b, -0.110, 1.46, 0.135, 1.06, 0.028, "leather", inflate=0.008, thick=0.005, n=4)
     carbine_on_back(b)
     # stick grenades tucked behind the belt on the right, heads up
     for x, tilt in ((-0.07, 0.1), (-0.13, 0.2)):
@@ -841,11 +818,11 @@ def build_grenadier():
 def build_mg_gunner():
     sk = make_skeleton()
     b = Body(sk)
-    trooper(b)
+    b.human(muscle=0.60, weight=0.35, arm=1.04, loose=1.15, folds=("uniform", "uniform"))
+    trooper(b, straps=False, pouches=())
     # a belt of machine-gun rounds over the left shoulder, a gunner's tool pouch, leather knee pads
-    bandolier(b, 0.118, 1.46, -0.13, 1.05, color="army", loops="brass_shell", tips="bronze", n=14, width=0.05,
-              t0=0.06, t1=0.94)
-    y_straps(b, "black", back=True)
+    bandolier(b, 0.110, 1.46, -0.140, 1.05, color="army", loops="brass_shell", tips="bronze", n=14, width=0.05,
+              t0=0.10, t1=0.94, inflate=0.010)
     pouch(b, -0.11, 1.0, "leather", "spine", 0.016, w=0.08, h=0.07, d=0.04)
     holster(b, 0.15, "black", "spine")
     mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)

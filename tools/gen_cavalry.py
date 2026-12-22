@@ -17,6 +17,7 @@ import math
 import numpy as np
 
 import gen_characters as C
+import people
 from gen_characters import Body, _spow, axis_frame, merge, periodic, periodic_curve
 from gen_characters_extra import Grounder, chain_leg, eball, loft_c, resample, sec_at, xring
 from gen_roster import pose_frames
@@ -720,7 +721,8 @@ def build_horse():
 # The mounted policeman
 # ---------------------------------------------------------------------------
 
-RIDER_OFF = v3(0, 0.835, -0.02)      # the rider's (standing) rest skeleton, moved up so his hips sit in the saddle
+RIDER_BUILD = "big"
+RIDER_OFF = v3(0, 0.79, -0.02)       # the rider's (standing) rest skeleton, moved up so his hips sit in the saddle
 # The rider is thrown off by two links: "rider_lever" turns about the horse's centre and "rider" about
 # its far end (beside the horse's right flank), so together they can carry his hips anywhere from
 # 0.2 m to 2.2 m from the horse's centre.
@@ -732,8 +734,9 @@ def mounted_skeleton():
     sk = horse_skeleton()
     sk.add("rider_lever", "horse", RIDER_A)
     sk.add("rider", "rider_lever", RIDER_B)
-    for name, parent, pos in C.JOINTS:
-        sk.add(name, parent or "rider", v3(pos) + RIDER_OFF)
+    man = C.make_skeleton(build=RIDER_BUILD)
+    for name in man.names:
+        sk.add(name, man.parent[name] or "rider", v3(man.gpos[name]) + RIDER_OFF)
     return sk
 
 
@@ -747,15 +750,26 @@ RIDE = merge(HORSE_ZERO, {
 
 
 def graft(dst, src_geo, src_sk, sk, offset):
-    """Append the triangles of another model (built on its own skeleton) to `dst`, moved by offset
-    and re-bound to the same-named bones of `sk`."""
+    """Append another model (built on its own skeleton) to `dst`, moved by offset and re-bound to the
+    same-named bones of `sk`."""
     remap = np.array([sk.idx(n) for n in src_sk.names], np.int64)
+    if hasattr(src_geo, "host"):
+        people.settle(src_geo, src_sk)
+        P, W = src_geo.host
+        W2 = np.zeros((len(W), len(sk.names)))
+        W2[:, remap] = W
+        dst.host = (P + offset, W2)
     for mat, m in src_geo.mats.items():
         d = dst.mats[mat]
         d["pos"].extend(v3(p) + offset for p in m["pos"])
         d["nrm"].extend(m["nrm"])
         d["uv"].extend(m["uv"])
         d["jnt"].extend(int(remap[j]) for j in m["jnt"])
+    for mat, cs in src_geo.chunks.items():
+        for c in cs:
+            dst.chunks[mat].append(dict(c, pos=(c["pos"] + offset).astype(np.float32), jnt=remap[c["jnt"]].astype(np.int32),
+                                        joints=remap[c["joints"]].astype(np.uint8)))
+    dst.textures.update(src_geo.textures)
 
 
 REIN_END = v3(0.055, 1.79, 0.31)   # where the reins meet in the rider's left fist (horse model units)

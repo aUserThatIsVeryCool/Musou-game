@@ -2163,26 +2163,107 @@ def build_hero():
     return sk, b.g
 
 
-def build_soldier():
-    sk = make_skeleton()
-    b = Body(sk)
-    b.human(muscle=0.45, weight=0.1, loose=1.15, folds=("uniform", "uniform"))
+def dome(b: Body, base, prof, color, joint="head", R=None, kx=0.94, kf=1.05, kb=1.08, segs=26, mat="metal", colors=None, subdiv=1):
+    """A helmet's bowl: rings of a profile [(radius, height)] that are longer than wide, as a head is."""
+    R = np.eye(3) if R is None else R
+    rings = [[base + R @ v3(r * kx * math.cos(q), h, r * (kf if math.sin(q) > 0 else kb) * math.sin(q)) for q in 2 * math.pi * np.arange(segs) / segs]
+             for r, h in prof]
+    b.loft(rings, color, joint, mat, subdiv=subdiv, colors=colors)
+
+
+def side_cap(b: Body, color, trim, badge="steel", base_y=1.768):
+    """A soldier's side cap: two soft walls folded up to a ridge from front to back, a turned-up flap round it."""
+    R = rot_z(math.radians(-7)) @ rot_x(math.radians(-3))
+    base = v3(0.006, base_y, -0.002)
+    segs = 28
+    rings = []
+    for r, h, w in ((0.099, -0.014, 1.0), (0.1035, -0.010, 1.0), (0.1085, 0.012, 1.0), (0.1085, 0.034, 0.97), (0.1035, 0.036, 0.95), (0.101, 0.038, 0.90),
+                    (0.098, 0.060, 0.55), (0.092, 0.074, 0.16), (0.080, 0.078, 0.02)):
+        ring = []
+        for j in range(segs):
+            a = 2 * math.pi * j / segs
+            c, sn = math.cos(a), math.sin(a)
+            up = 0.012 * max(0.0, sn) ** 2 * (h > 0.0) + 0.006 * max(0.0, -sn) ** 2 * (h > 0.0)
+            ring.append(base + R @ v3(r * 0.94 * c * w, h + up - (0.010 * max(0.0, sn) ** 6 if h > 0.05 else 0.0), r * (1.07 if sn > 0 else 1.10) * sn))
+        rings.append(ring)
+    b.loft(rings, color, "head", subdiv=0, colors=[trim, color, color, trim, color, color, color, color], cap1=True)
+    q = base + R @ v3(0, 0.028, 0.1085 * 1.07 + 0.002)
+    b.rbox(q, (0.022, 0.024, 0.005), badge, "head", "metal", bevel=0.002)
+
+
+def blanket_roll(b: Body, color, straps="black", r=0.036, sx=1):
+    """A rolled blanket worn over one shoulder and across the body, tied at the hip."""
+    F = [(0.100, 1.455), (0.055, 1.37), (0.0, 1.27), (-0.055, 1.17), (-0.115, 1.075)]
+    front = [b.on(sx * x, y, 1, r * 0.80)[0] for x, y in F]
+    back = [b.on(sx * x, y, -1, r * 0.80)[0] for x, y in F]
+    x0 = 0.112
+    crown = v3(sx * x0, b.top(sx * x0, -0.005) + r * 0.86, -0.005)
+    hip = b.ts.point(math.pi if sx > 0 else 0.0, 1.02, r * 0.9)
+    pts = [hip] + front[::-1] + [crown] + back + [hip]
+    pts = [v3(q) for q in H_spline(pts, 3)]
+    rad = [r * (0.62 if i in (0, len(pts) - 1) else 0.80 if i in (1, len(pts) - 2) else 1.0 + 0.05 * math.sin(i * 1.9)) for i in range(len(pts))]
+    b.tube_path(pts, rad, color, lambda p: b.J("chest") if p[1] > 1.22 * b.s else b.J("spine"), sides=12 if b.hi else 9)
+    n = len(pts)
+    for t in (0.0, 0.17, 0.36, 0.66, 0.86):
+        i = min(n - 2, max(1, int(t * (n - 1))))
+        ax = normalize(pts[i + 1] - pts[i - 1])
+        b.revolve(pts[i] - ax * 0.009, ax, [(rad[i] + 0.0005, 0.0), (rad[i] + 0.003, 0.002), (rad[i] + 0.003, 0.016), (rad[i] + 0.0005, 0.018)], straps,
+                  "chest" if pts[i][1] > 1.22 else "spine", segs=10)
+
+
+def H_spline(pts, k):
+    """Points of a smooth curve through pts, k per stretch."""
+    P = np.array(pts, float)
+    Q = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    out = []
+    for i in range(len(P) - 1):
+        a, b_, c, d = Q[i:i + 4]
+        for t in np.arange(k) / k:
+            out.append(0.5 * (2 * b_ + (c - a) * t + (2 * a - 5 * b_ + 4 * c - d) * t * t + (3 * b_ - a - 3 * c + d) * t ** 3))
+    return out + [P[-1]]
+
+
+def trooper(b: Body, stripe="red_dark", coat=0.0, helmet="steel_dark", straps=True, pouches=((0.1, 0.075), (-0.1, 0.075)), badge="white", head="helmet"):
+    """The line soldier's uniform without pack and weapon: field tunic (or a greatcoat, coat = its length), belt,
+    straps, the gas mask and the helmet (or a side cap)."""
     b.torso("uniform", "uniform", "uniform_dark")
-    b.limbs("uniform", "uniform", "black", "trousers", "trousers", "black", boot_top=0.40)
-    b.tunic("uniform", length=0.19)
-    b.collar("uniform_dark", h=0.036, fall=0.04, front=0.10, point=0.062)
+    b.limbs("uniform", "uniform", "black", "trousers", "trousers", "black", boot_top=0.40, cuff="uniform" if coat else None)
+    if coat:
+        b.coat("uniform", length=coat, flare=0.062, folds=8, depth=0.026, lining="uniform_dark", opening=0.085, back=0.02, pleat=None, seed=7)
+        b.collar("uniform_dark", h=0.040, gap=0.010, fall=0.052, front=0.16, point=0.078)
+        for sx in (1, -1):
+            for y, j in ((1.10, "spine"), (1.18, "spine"), (1.26, "chest"), (1.34, "chest")):
+                b.button(sx * 0.046, y, "steel", j, 0.0075, inflate=0.001)
+    else:
+        b.tunic("uniform", length=0.19)
+        b.collar("uniform_dark", h=0.036, fall=0.04, front=0.10, point=0.062)
+        for sx in (1, -1):
+            b.pocket(sx * 0.082, 1.37, 0.07, 0.075, "uniform", "uniform", "chest", inflate=0.0, button="steel")
+        for y, j in ((1.13, "spine"), (1.22, "spine"), (1.31, "chest")):
+            b.button(0, y, "steel", j, 0.007)
+        b.applique([(-0.006, 1.07), (0.006, 1.07), (0.006, 1.47), (-0.006, 1.47)], "uniform_fold", "chest", inflate=0.0, thick=0.003)  # placket
     shoulder_boards(b, "uniform_dark", pip="steel")
-    for sx in (1, -1):
-        b.pocket(sx * 0.082, 1.37, 0.07, 0.075, "uniform", "uniform", "chest", inflate=0.0, button="steel")
-    for y, j in ((1.13, "spine"), (1.22, "spine"), (1.31, "chest")):
-        b.button(0, y, "steel", j, 0.007)
-    y_straps(b, "black", back=False)
+    if straps:
+        y_straps(b, "black", back=False)
     b.band(1.0, 1.055, 0.012, "black", "spine")
     buckle(b, 1.028, "steel", "spine", 0.016)
-    for sx in (1, -1):
-        pouch(b, sx * 0.1, 1.0, "black", "spine", 0.016, w=0.075, h=0.06, d=0.038)
-    # field pack: a deep canvas rucksack riding high on the back, a fat blanket roll strapped over
-    # its top and a mess tin on the flap - the hump that makes the trooper's silhouette
+    for x, w in pouches:
+        pouch(b, x, 1.0, "black", "spine", 0.016, w=w, h=0.06, d=0.038)
+    collar_tabs(b, "uniform_dark", pip="steel", stripe=stripe)
+    armband(b, "red", "white")
+    # gas-masked head under a steel helmet or a side cap
+    b.neck_head("hood_dark", face=False, ears=False, segs=10, top=1.772 if head == "helmet" else None, neck_r=1.12)
+    gas_mask(b)
+    if head == "helmet":
+        soldier_helmet(b, color=helmet, decal=badge)
+        chin_strap(b, 1.735, "black", r=0.108)
+    else:
+        side_cap(b, "uniform", "uniform_dark")
+
+
+def field_pack(b: Body):
+    """A deep canvas rucksack riding high on the back, a fat blanket roll strapped over its top and a mess tin on
+    the flap - the hump that makes the trooper's silhouette."""
     p, R = b.on(0, 1.29, -1, 0.0)
     b.rbox(p + R @ v3(0, 0, 0.082), (0.31, 0.3, 0.17), "army", "chest", bevel=0.045, rot=R, taper=(0.94, 0.9))
     b.rbox(p + R @ v3(0, 0.08, 0.158), (0.3, 0.15, 0.03), "army_fold", "chest", bevel=0.012, rot=R)  # lid
@@ -2191,27 +2272,87 @@ def build_soldier():
         b.box(p + R @ v3(sx * 0.07, -0.01, 0.17), (0.026, 0.24, 0.008), "black", "chest", rot=R)
         b.box(p + R @ v3(sx * 0.07, -0.085, 0.176), (0.034, 0.026, 0.008), "steel_dark", "chest", rot=R)
     roll = p + R @ v3(-0.21, 0.2, 0.07)
-    b.lathe(roll, R @ v3(1, 0, 0), [(0.0, 0.0), (0.05, 0.004), (0.066, 0.03), (0.068, 0.21), (0.066, 0.39),
-                                    (0.05, 0.416), (0.0, 0.42)], "grey", "chest", sides=10, caps=False)
+    b.lathe(roll, R @ v3(1, 0, 0), [(0.0, 0.0), (0.05, 0.004), (0.066, 0.03), (0.068, 0.21), (0.066, 0.39), (0.05, 0.416), (0.0, 0.42)], "grey", "chest",
+            sides=10, caps=False)
     for dx in (0.11, 0.31):  # straps round the blanket roll
-        b.lathe(roll + R @ v3(dx, 0, 0), R @ v3(1, 0, 0), [(0.0685, 0.0), (0.0705, 0.004), (0.0705, 0.018),
-                                                          (0.0685, 0.022)], "black", "chest", sides=10, caps=False)
-    b.revolve(p + R @ v3(0, -0.05, 0.172), R @ v3(0, 0, 1), [(0.0, 0.0), (0.07, 0.0), (0.072, 0.006),
-                                                             (0.07, 0.03), (0.0, 0.032)], "steel_dark", "chest",
+        b.lathe(roll + R @ v3(dx, 0, 0), R @ v3(1, 0, 0), [(0.0685, 0.0), (0.0705, 0.004), (0.0705, 0.018), (0.0685, 0.022)], "black", "chest", sides=10,
+                caps=False)
+    b.revolve(p + R @ v3(0, -0.05, 0.172), R @ v3(0, 0, 1), [(0.0, 0.0), (0.07, 0.0), (0.072, 0.006), (0.07, 0.03), (0.0, 0.032)], "steel_dark", "chest",
               "metal", segs=10)  # mess tin
-    # field kit on the belt: fluted gas-mask case, canteen, the empty bayonet scabbard
-    mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
-    canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
-    bayonet_frog(b, (0.15, 0.99, 0.04), "hips")
-    collar_tabs(b, "uniform_dark", pip="steel", stripe="red_dark")
-    b.applique([(-0.006, 1.07), (0.006, 1.07), (0.006, 1.47), (-0.006, 1.47)], "uniform_fold", "chest",
-               inflate=0.0, thick=0.003)  # placket
-    armband(b, "red", "white")
-    # gas-masked head under a steel helmet
-    b.neck_head("hood_dark", face=False, ears=False, segs=10, top=1.772, neck_r=1.12)
-    gas_mask(b)
-    soldier_helmet(b)
-    chin_strap(b, 1.735, "black", r=0.108)
+
+
+def build_soldier(variant=0):
+    """The regular soldiers. 0: the line soldier with his field pack; 1: a heavy man in a greatcoat, blanket roll
+    over the shoulder; 2: a slight one in a side cap with a wireless set on his back; 3: a
+    storm trooper with a breastplate, grenade bags and knee guards."""
+    sk = make_skeleton(build=("man", "big", "slim", "man")[variant])
+    b = Body(sk)
+    if variant == 0:
+        b.human(muscle=0.45, weight=0.1, loose=1.15, folds=("uniform", "uniform"))
+        trooper(b)
+        field_pack(b)
+        # field kit on the belt: fluted gas-mask case, canteen, the empty bayonet scabbard
+        mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
+        canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
+        bayonet_frog(b, (0.15, 0.99, 0.04), "hips")
+    elif variant == 1:
+        b.human(muscle=0.65, weight=0.65, arm=1.05, leg=1.04, width=1.04, depth=1.08, loose=1.2, folds=("heavy", "uniform"))
+        trooper(b, coat=0.47, straps=False, pouches=((0.105, 0.085), (-0.105, 0.085), (0.165, 0.050)))
+        blanket_roll(b, "army")
+        mask_case(b, (-0.19, 0.90, -0.10), "hips", "steel_dark", r=0.042, h=0.19)
+        # entrenching spade in its leather carrier on the left hip
+        q = b.ts.point(math.radians(-20), 0.93, 0.030)
+        F = rot_y(math.radians(110)) @ rot_x(0.10)
+        b.rbox(q + v3(0, -0.055, 0), (0.135, 0.165, 0.020), "brown_dark", "hips", bevel=0.008, rot=F, taper=(1.0, 1.0))
+        b.capsule(q + F @ v3(0, 0.03, 0.004), q + F @ v3(0, 0.215, 0.010), 0.013, 0.012, "wood", "hips", sides=8, rings=1)
+        b.ball(q + F @ v3(0, 0.225, 0.010), (0.019, 0.013, 0.013), "wood", "hips", rings=4, segs=8)
+        for y, j in ((1.41, "chest"),):
+            p, R = b.on(-0.075, y, 1, 0.003)
+            b.rbox(p, (0.046, 0.014, 0.005), "red_dark", j, bevel=0.002, rot=R)
+    elif variant == 2:
+        b.human(muscle=0.30, weight=-0.45, loose=1.25, folds=("uniform", "uniform"))
+        trooper(b, head="cap", stripe="yellow", pouches=((-0.095, 0.070),))
+        torso_strap(b, 0.112, 1.46, -0.145, 1.05, 0.030, "leather", inflate=0.009, thick=0.005)  # map case on its strap
+        q = b.ts.point(math.pi + math.radians(15), 0.93, 0.030)
+        b.rbox(q, (0.030, 0.165, 0.200), "brown_dark", "hips", bevel=0.010, rot=rot_y(math.radians(-15)))
+        b.rbox(q + v3(-0.013, 0.035, 0.0), (0.010, 0.095, 0.204), "leather", "hips", bevel=0.004, rot=rot_y(math.radians(-15)))
+        # wireless set: a steel box in a canvas cover, dials, a coil of wire and a whip aerial
+        p, R = b.on(0, 1.30, -1, 0.0)
+        b.rbox(p + R @ v3(0, -0.01, 0.062), (0.27, 0.34, 0.125), "dark_green", "chest", "metal", bevel=0.014, rot=R)
+        b.rbox(p + R @ v3(0, 0.125, 0.062), (0.278, 0.055, 0.133), "army", "chest", bevel=0.012, rot=R)
+        b.rbox(p + R @ v3(0, -0.135, 0.062), (0.278, 0.050, 0.133), "army", "chest", bevel=0.012, rot=R)
+        for dx, dy, rr in ((-0.070, 0.050, 0.026), (0.0, 0.050, 0.020), (0.065, 0.050, 0.020)):
+            c = p + R @ v3(dx, dy, 0.124)
+            b.revolve(c, R[:, 2], [(rr, 0.0), (rr, 0.006), (rr * 0.8, 0.008), (0.0, 0.0085)], "steel_dark", "chest", "metal", segs=12)
+        b.rbox(p + R @ v3(0.0, -0.035, 0.127), (0.150, 0.060, 0.008), "black", "chest", "metal", bevel=0.003, rot=R)
+        b.tube_path([p + R @ v3(0.105, 0.15, 0.09), p + R @ v3(0.107, 0.40, 0.10), p + R @ v3(0.112, 0.68, 0.125)], [0.0045, 0.0035, 0.0022], "black",
+                    "chest", "metal", sides=6, cap0=True)
+        for sx in (1, -1):  # its carrying straps
+            torso_strap(b, sx * 0.112, 1.46, sx * 0.118, 1.18, 0.030, "army_fold", inflate=0.013, thick=0.006)
+        canteen(b, (0.150, 0.9, -0.085), "hips", cover="army")
+    else:
+        b.human(muscle=0.65, weight=0.10, arm=1.03, loose=1.15, folds=("uniform", "uniform"))
+        trooper(b, helmet="uniform_dark", straps=False, pouches=((0.11, 0.070),), badge=None, stripe="steel")
+        # breastplate of pressed steel on straps, two bags of stick grenades, knee guards, a trench club of a spade
+        plate = [(-0.105, 1.185), (0.105, 1.185), (0.128, 1.275), (0.122, 1.385), (0.068, 1.440), (-0.068, 1.440), (-0.122, 1.385), (-0.128, 1.275)]
+        b.applique(plate, "steel_dark", "chest", inflate=0.006, thick=0.018, mat="metal")
+        b.applique([(-0.090, 1.085), (0.090, 1.085), (0.100, 1.172), (-0.100, 1.172)], "steel_dark", "spine", inflate=0.006, thick=0.014, mat="metal")
+        for sx in (1, -1):
+            torso_strap(b, sx * 0.108, 1.46, sx * 0.100, 1.34, 0.036, "black", inflate=0.010, thick=0.006)
+            q = b.ts.point(math.radians(90 - sx * 78), 1.205, 0.030)
+            F = rot_y(math.radians(sx * 78))
+            b.rbox(q, (0.115, 0.165, 0.060), "army", "spine", bevel=0.020, rot=F, taper=(1.0, 0.94))
+            b.rbox(q + F @ v3(0, 0.052, 0.012), (0.119, 0.062, 0.046), "army_fold", "spine", bevel=0.010, rot=F)
+            for dx in (-0.026, 0.020):
+                c = q + F @ v3(dx, 0.070, 0.0)
+                b.capsule(c, c + v3(0, 0.090, 0), 0.0125, 0.0125, "wood", "spine", sides=8, rings=1)
+                b.capsule(c + v3(0, 0.088, 0), c + v3(0, 0.104, 0), 0.0150, 0.0150, "steel", "spine", "metal", sides=8, rings=1)
+        for s in ("L", "R"):
+            c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.02)
+            b.ball(c + z * (rz + 0.006), (0.056, 0.068, 0.030), "steel_dark", "shin_" + s, "metal", rings=5, segs=12)
+            b.limb_band(s, "shin", 0.10, 0.145, "black", gap=0.003, lip=0.002)
+        mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
+        canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
     rifle(b)
     return sk, b.g
 

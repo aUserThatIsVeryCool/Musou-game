@@ -11,9 +11,9 @@ import numpy as np
 
 import gen_characters as C
 from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, _spow, axis_frame, blade_sec, breathe_overlay, buckle,
-                            collar, flat_cap, frame, make_skeleton, merge, neckerchief, periodic, place, pouch,
-                            run_overlay, shoulder_boards, soldier_stance, stand_collar, sweep_arm, torso_strap,
-                            tunic_skirt, weapon_origin)
+                            collar, flat_cap, frame, kerchief, lapels, make_skeleton, merge, neckerchief, periodic,
+                            place, pouch, run_overlay, shoulder_boards, soldier_stance, stand_collar, sweep_arm,
+                            torso_strap, tunic_skirt, weapon_origin)
 from glb import Anim, Skeleton, evaluate_pose, normalize, rot_x, v3
 
 
@@ -770,75 +770,83 @@ def armour_ring(b: Body, s, part, t, k, h, color, sides=8, gap=0.004):
 
 def build_riot_police(weapon=None):
     """weapon: fn(body) drawing the weapon on bone "weapon" (default the long baton)."""
-    sk = make_skeleton()
+    sk = make_skeleton(build="big")
     b = Body(sk)
     U, V, A = "denim", "uniform", "charcoal"  # padded uniform, quilted vest, armour plates
-    b.torso(V, V, U, width=1.18, depth=1.18)
-    b.limbs(U, U, "black", U, U, "black", arm_r=1.18, leg_r=1.14, tread_r=1.12, boot_top=0.34, boot="laced", cuff=A,
-            thigh_r=1.06)
-    tunic_skirt(b, U, length=0.85, w=1.16, d=1.16)
+    b.human(muscle=0.60, weight=0.40, arm=1.05, leg=1.04, width=1.03, depth=1.05, loose=1.25, folds=("uniform", "uniform"))
+    b.torso(V, V, U)
+    b.limbs(U, U, "black", U, U, "black", tread_r=1.03, boot_top=0.34, boot="laced", cuff=A)
+    b.tunic(U, length=0.17)
     # quilted vest: raised seams across the front and the back
-    for y, j in ((1.12, "spine"), (1.25, "chest"), (1.37, "chest")):
-        b.band(y - 0.01, y + 0.01, 0.01, "uniform_dark", j, segs=14)
+    for y, j in ((1.085, "spine"), (1.150, "spine")):
+        b.band(y - 0.007, y + 0.007, 0.006, "uniform_dark", j, segs=20)
     # moulded chest and back protectors strapped over the vest
-    plate = [(-0.14, 1.2), (0.14, 1.2), (0.17, 1.3), (0.165, 1.42), (0.09, 1.47), (-0.09, 1.47), (-0.165, 1.42),
-             (-0.17, 1.3)]
-    b.applique(plate, A, "chest", inflate=0.018, thick=0.03, mat="metal")
-    b.applique(plate, A, "chest", inflate=0.018, thick=0.026, side=-1, mat="metal")
-    stand_collar(b, V, r=0.082, h=0.07, y=1.47)  # padded throat guard
+    plate = [(-0.128, 1.205), (0.128, 1.205), (0.158, 1.30), (0.152, 1.415), (0.085, 1.475), (-0.085, 1.475), (-0.152, 1.415), (-0.158, 1.30)]
+    b.applique(plate, A, "chest", inflate=0.010, thick=0.024, mat="metal")
+    b.applique(plate, A, "chest", inflate=0.010, thick=0.022, side=-1, mat="metal")
+    for sx in (1, -1):  # ribs pressed into the breastplate
+        b.applique([(sx * 0.030, 1.235), (sx * 0.050, 1.235), (sx * 0.060, 1.445), (sx * 0.040, 1.445)][::sx], "gunmetal", "chest", inflate=0.033, thick=0.005,
+                   mat="metal")
+    b.collar(V, h=0.052, gap=0.018, thick=0.012)  # padded throat guard
     # belt, buckle, pouches and the gas-grenade satchel on the left hip
-    b.band(0.99, 1.045, 0.016, "black", "spine")
-    buckle(b, 1.017, "steel_dark", "spine", 0.02, w=0.05, h=0.042)
-    pouch(b, -0.13, 0.99, "black", "spine", 0.02, w=0.07, h=0.06, d=0.04)
-    b.rbox((0.232, 0.93, 0.02), (0.07, 0.16, 0.2), "army", "hips", bevel=0.018)
-    b.box((0.27, 0.975, 0.02), (0.012, 0.075, 0.21), "olive_dark", "hips")
-    gas_canister(b, (0.236, 1.03, 0.05), (0, 1, 0), "hips", r=0.022, h=0.07)
+    b.band(0.99, 1.045, 0.014, "black", "spine")
+    buckle(b, 1.017, "steel_dark", "spine", 0.018, w=0.05, h=0.042)
+    pouch(b, -0.13, 0.99, "black", "spine", 0.018, w=0.07, h=0.06, d=0.04)
+    q = b.ts.point(math.radians(-8), 0.94, 0.045)
+    F = C.rot_y(math.radians(98))
+    b.rbox(q, (0.19, 0.16, 0.070), "army", "hips", bevel=0.020, rot=F, taper=(1.0, 0.94))
+    b.rbox(q + v3(0, 0.040, 0) + F @ v3(0, 0, 0.028), (0.194, 0.080, 0.026), "olive_dark", "hips", bevel=0.008, rot=F)
+    gas_canister(b, q + v3(0, 0.092, 0) + F @ v3(0.03, 0, 0), (0, 1, 0), "hips", r=0.022, h=0.07)
     # bandolier from the right shoulder to the left hip, carrying three canisters
-    torso_strap(b, -0.12, 1.46, 0.15, 1.07, 0.04, "olive_dark", inflate=0.014, n=3)
+    torso_strap(b, -0.108, 1.46, 0.145, 1.07, 0.040, "olive_dark", inflate=0.036, n=3)
     for t in (0.22, 0.45, 0.68):
-        x, y = -0.12 + 0.27 * t, 1.46 - 0.39 * t
-        p, R = b.on(x, y, 1, 0.034)
+        x, y = -0.108 + 0.253 * t, 1.46 - 0.39 * t
+        p, R = b.on(x, y, 1, 0.052 if y > 1.21 else 0.044)
         gas_canister(b, p + R[:, 2] * 0.006, R @ normalize(v3(-0.25, 1, 0)), "chest" if y > 1.22 else "spine")
     # armour: layered shoulder plates, elbow cops, forearm guards, knee cups and long shin guards
     for s, sx in (("L", 1), ("R", -1)):
         ua = b.P(f"upperarm_{s}") / b.s
-        ax = normalize(v3(sx * 0.5, 1, 0))
-        for k, col, dy in ((1.0, A, 0.0), (0.88, "gunmetal", -0.066)):  # big shoulder plate over a lower lame
-            b.revolve(ua + v3(sx * 0.008, -0.006 + dy, 0), ax,
-                      [(0.112 * k, -0.09), (0.122 * k, -0.08), (0.126 * k, -0.054), (0.122 * k, -0.01),
-                       (0.102 * k, 0.034), (0.07 * k, 0.062), (0.035 * k, 0.076), (0.0, 0.079)], col,
-                      f"upperarm_{s}", "metal", segs=14)
-        armour_ring(b, s, "upperarm", 0.27, 1.18, 0.09, "gunmetal", sides=8, gap=0.016)
-        fa, hd = b.P(f"forearm_{s}") / b.s, b.P(f"hand_{s}") / b.s
-        b.ball(fa + v3(0, 0.0, -0.034), (0.058, 0.058, 0.046), A, f"forearm_{s}", "metal", rings=3, segs=7)
-        armour_ring(b, s, "forearm", 0.18, 1.18, 0.15, A, sides=7, gap=0.014)
-        sh = b.P(f"shin_{s}") / b.s
-        b.ball(sh + v3(0, 0.004, 0.056), (0.074, 0.084, 0.044), A, f"shin_{s}", "metal", rings=3, segs=8)
-        b.visor_strip(v3(sh[0], 0, 0.004), 0.09, -64, 64, 0.15, 0.44, A, f"shin_{s}", thick=0.014, segs=8,
-                      smooth=True)
+        ax = normalize(v3(sx * 0.60, 1, 0))
+        for k, col, dy in ((1.0, A, 0.0), (0.90, "gunmetal", -0.060)):  # big shoulder plate over a lower lame
+            b.revolve(ua + v3(sx * 0.010, -0.010 + dy, 0), ax,
+                      [(0.092 * k, -0.080), (0.102 * k, -0.074), (0.107 * k, -0.042), (0.102 * k, 0.004), (0.080 * k, 0.044), (0.042 * k, 0.064), (0.0, 0.069)], col,
+                      f"upperarm_{s}", "metal", segs=18)
+        c, d, x, z, rx, rz = b.limb_sec(s, "forearm", 0.04)
+        b.ball(c - z * (rz * 0.55), (rx * 0.92, 0.056, rz * 0.80), A, f"forearm_{s}", "metal", rings=5, segs=12)
+        b.limb_band(s, "forearm", 0.26, 0.86, A, gap=0.008, lip=0.007, mat="metal")
+        for t in (0.36, 0.72):
+            b.limb_band(s, "forearm", t, t + 0.055, "black", gap=0.011, lip=0.003)
+        c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.02)
+        b.ball(c + z * (rz + 0.008), (0.064, 0.076, 0.036), A, f"shin_{s}", "metal", rings=6, segs=14)
+        c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.42)
+        b.visor_strip(c + v3(0, 0, 0.002), rz + 0.015, -64, 64, -0.135, 0.120, A, f"shin_{s}", thick=0.011, segs=10, smooth=True)
     # gas-masked head: steel helmet with a dark face shield, padded neck curtain
-    b.neck_head("rubber", face=False, ears=False, segs=10, top=1.772, neck_r=1.12)
-    hs = b.hs
-    fb = v3(0, 1.598, hs.z(0, 1.598) - 0.008)
-    fax = normalize(v3(0, -0.75, 1))
-    b.revolve(fb, fax, [(0.03, 0.0), (0.036, 0.012), (0.034, 0.03)], "rubber", "head", segs=12)
-    b.revolve(fb + fax * 0.026, fax, [(0.036, 0.0), (0.04, 0.004), (0.04, 0.042), (0.036, 0.046), (0.0, 0.05)],
-              "filter", "head", "metal", segs=12, colors=["steel_dark", "filter", "steel_dark", "black"])
-    base = v3(0, 1.7, -0.012)
-    b.revolve(base, (0, 1, 0), [(0.128, -0.076), (0.136, -0.072), (0.143, -0.05), (0.145, 0.02), (0.135, 0.08),
-                                (0.106, 0.13), (0.056, 0.157), (0.0, 0.163)], "steel", "head", "metal", segs=20)
-    b.revolve(base, (0, 1, 0), [(0.143, -0.022), (0.148, -0.018), (0.148, -0.002), (0.143, 0.002)], "red", "head",
-              segs=20)  # red band
-    b.rbox(base + v3(0, 0.145, -0.03), (0.026, 0.03, 0.17), "steel_dark", "head", "metal", bevel=0.01,
-           rot=rot_x(-0.32))  # crest ridge
-    riot_visor(b, base, 0.153, -72, 72, -0.088, 0.05, 0.02, "window", "head", segs=12)
-    b.visor_strip(base, 0.153, -74, 74, 0.046, 0.062, "black", "head", mat="cloth", thick=0.01, segs=12, smooth=True)
+    b.neck_head("rubber", face=False, ears=False, top=1.80)
+    base = v3(0, 1.694, -0.004)
+    C.dome(b, base, [(0.108, -0.066), (0.127, -0.064), (0.1325, -0.050), (0.1345, -0.020), (0.1335, 0.030), (0.126, 0.074), (0.101, 0.112), (0.056, 0.134), (0.0, 0.141)],
+           "steel")
+    C.dome(b, base, [(0.1335, -0.006), (0.1370, -0.003), (0.1370, 0.012), (0.1325, 0.015)], "red", mat="cloth", subdiv=0)  # red band
+    b.rbox(base + v3(0, 0.118, -0.016), (0.024, 0.032, 0.160), "steel_dark", "head", "metal", bevel=0.009, rot=C.rot_x(-0.20))  # crest ridge
+    vb = base + v3(0, 0, 0.006)
+    n = 16
+    rows = []
+    for i in range(n + 1):  # the shield: a curved pane hinged at the temples, standing off a little more at the bottom
+        a = math.radians(-74 + 148 * i / n)
+        d = v3(0.94 * math.sin(a), 0, 1.03 * math.cos(a))
+        lo = -0.106 - 0.012 * math.cos(a)
+        rows.append([vb + d * 0.1450 + v3(0, 0.026, 0), vb + d * 0.1530 + v3(0, lo, 0), vb + d * 0.1490 + v3(0, lo, 0), vb + d * 0.1410 + v3(0, 0.026, 0)])
+    b.loft(rows, "lens_dark", "head", "metal", cap0=True, cap1=True, subdiv=0)
+    rows = []
+    for i in range(n + 1):
+        a = math.radians(-76 + 152 * i / n)
+        d = v3(0.94 * math.sin(a), 0, 1.03 * math.cos(a))
+        rows.append([vb + d * 0.1480 + v3(0, 0.038, 0), vb + d * 0.1490 + v3(0, 0.020, 0), vb + d * 0.1370 + v3(0, 0.020, 0), vb + d * 0.1370 + v3(0, 0.038, 0)])
+    b.loft(rows, "black", "head", cap0=True, cap1=True, subdiv=0)
     for sx in (1, -1):  # visor pivots
-        b.lathe(base + v3(sx * 0.146, 0.02, -0.004), (sx, 0, 0), [(0.02, 0.0), (0.02, 0.012), (0.0, 0.016)],
-                "steel_dark", "head", "metal", sides=6, caps=False, crease=40)
-    b.sheet([(1.64, 0, -0.012, 0.136, 0.136, 196, 344), (1.53, 0, -0.03, 0.138, 0.13, 200, 340)], U, "head",
-            thick=0.012, segs=6, top=True)
-    gauntlets(b, "black", r=0.06, length=0.08)
+        b.revolve(vb + v3(sx * 0.130, 0.028, 0.024), (sx, 0, 0.1), [(0.017, 0.0), (0.017, 0.010), (0.012, 0.013), (0.0, 0.0135)], "steel_dark", "head", "metal", segs=14)
+    b.sheet([(1.660, 0, -0.006, 0.120, 0.128, 192, 348), (1.60, 0, -0.012, 0.126, 0.130, 194, 346), (1.535, 0, -0.022, 0.142, 0.138, 196, 344)], U, "head",
+            thick=0.010, segs=10, top=True)
+    gauntlets(b, "black", r=0.056, length=0.07)
     (weapon or long_baton)(b)
     return sk, b.g
 
@@ -871,59 +879,51 @@ def fencing_saber(b: Body):
     b.loft(rings, "steel", "weapon", "metal", smooth=False, cap0=True)
 
 
+DUELIST_FACE = {"head/head-oval": 0.4, "cheek/l-cheek-bones-incr": 0.5, "nose/nose-width2-decr": 0.4, "nose/nose-greek-incr": 0.2, "chin/chin-width-decr": 0.2,
+                "mouth/mouth-cupidsbow-incr": 0.4, "eyes/l-eye-corner2-up": 0.3}
+
+
 def build_duelist():
     S = 1.03
     sk = make_skeleton(scale=S)
     b = Body(sk, scale=S)
     COAT, FACING = "charcoal", "black"
-    b.torso(COAT, COAT, COAT, width=0.95, depth=0.96)
-    b.limbs(COAT, COAT, "white", "black", "black", "black", arm_r=0.95, leg_r=0.94, boot_top=0.47, cuff=FACING)
+    b.human(muscle=0.50, weight=-0.35, ideal=0.8, age=0.05, face=DUELIST_FACE, loose=1.0, trousers=0.9, folds=("heavy", "uniform"))
+    b.torso(COAT, COAT, COAT, neckline=0.082)
+    b.limbs(COAT, COAT, "white", "black", "black", "black", boot_top=0.47, cuff=FACING, blouse=False)
     # long coat to below the knees, flaring wide, with a black hem
-    b.skirt([(1.05, 0.076, 0.086, 0.1, 0.106), (0.94, 0.086, 0.104, 0.122, 0.13), (0.7, 0.098, 0.118, 0.136, 0.144),
-             (0.4, 0.108, 0.134, 0.154, 0.162)], COAT, hem=FACING, hem_h=0.036)
-    stand_collar(b, FACING, h=0.054)
-    for sx in (1, -1):
-        # black lapels, a double row of silver buttons
-        lapel = [(sx * 0.02, 1.26), (sx * 0.09, 1.36), (sx * 0.135, 1.47), (sx * 0.062, 1.5), (sx * 0.036, 1.46)]
-        b.applique(lapel[::sx], FACING, "chest", inflate=0.003, thick=0.013)
-        for y, j in ((1.1, "spine"), (1.19, "spine"), (1.28, "chest")):
-            b.button(sx * 0.058, y, "steel", j, 0.0085)
-        # red-and-black collar tabs with a silver pip
-        a = sx * 0.62
-        d = v3(math.sin(a), 0, math.cos(a))
-        F = frame(d + v3(0, 0.38, 0), (0, 1, 0))
-        p = v3(0, 1.526, -0.012) + d * 0.094
-        b.rbox(p, (0.036, 0.036, 0.006), "red", "chest", bevel=0.002, rot=F)
-        b.box(p + F @ v3(0, 0, 0.003), (0.01, 0.032, 0.004), "black", "chest", rot=F)
-        b.ball(p + F @ v3(sx * 0.011, 0.006, 0.004), (0.005, 0.005, 0.003), "steel", "chest", "metal", rings=2, segs=6)
+    b.coat(COAT, length=0.62, flare=0.105, folds=11, depth=0.040, lining="red_dark", hem=FACING, opening=0.12, back=0.05, seed=21)
+    b.collar(FACING, h=0.050, gap=0.008, piping="steel")
+    lapels(b, FACING, low=1.245, w=0.95, inflate=0.004, thick=0.008, edge="steel", top=1.478)
+    for sx in (1, -1):  # a double row of silver buttons
+        for y, j in ((1.10, "spine"), (1.165, "spine"), (1.23, "spine")):
+            b.button(sx * 0.055, y, "steel", j, 0.0085, inflate=0.003)
+    C.collar_tabs(b, "red", pip="steel", stripe="black", y=1.532)
     shoulder_boards(b, "steel", pip="red", mat="metal", w=0.95)
     # red silk sash round the waist, knotted on the left hip, tails hanging over the coat
-    b.band(0.985, 1.075, 0.02, "red", "spine")
-    p, R = b.on(0.12, 1.02, 1, 0.03)
-    b.ball(p, (0.03, 0.03, 0.022), "red", "spine", rings=4, segs=8)
+    b.band(0.995, 1.070, 0.014, "red", "spine")
+    p, R = b.on(0.115, 1.03, 1, 0.022)
+    b.ball(p, (0.028, 0.027, 0.018), "red", "spine", rings=5, segs=12)
     for dx, l in ((-0.012, 0.2), (0.02, 0.16)):
-        q, Rq = b.on(0.12 + dx, 0.99, 1, 0.032)
-        b.strap([q, q + v3(dx * 0.3, -l * 0.5, 0.008), q + v3(dx * 0.6, -l, 0.01)], 0.04, 0.007, "red", "thigh_L",
-                outs=[Rq[:, 2]], widths=[0.032, 0.04, 0.042])
+        q, Rq = b.on(0.115 + dx, 1.01, 1, 0.026)
+        b.strap([q, q + v3(dx * 0.3, -l * 0.5, 0.014), q + v3(dx * 0.6, -l, 0.022)], 0.04, 0.005, "red", "coat_fl1", outs=[Rq[:, 2]], widths=[0.028, 0.040, 0.044])
     # silver aiguillette from the right shoulder to the lapel
-    for pts in (((-0.15, 1.475), (-0.142, 1.39), (-0.112, 1.34), (-0.072, 1.37)),
-                ((-0.156, 1.465), (-0.152, 1.35), (-0.118, 1.29), (-0.072, 1.35))):
-        cord = [b.on(x, y, 1, 0.014)[0] for x, y in pts]
-        b.tube_path(cord, [0.0045] * len(cord), "steel", "chest", "metal", sides=6)
-    q = b.on(-0.07, 1.35, 1, 0.016)[0]
-    b.capsule(q, q + v3(0.004, -0.06, 0.004), 0.005, 0.006, "steel", "chest", "metal", sides=5, rings=1)
-    # breast badge
-    p, R = b.on(0.09, 1.38, 1, 0.012)
-    b.ball(p, (0.017, 0.017, 0.006), "steel", "chest", "metal", rings=2, segs=8)
-    b.ball(p + R @ v3(0, 0, 0.004), (0.008, 0.008, 0.004), "red", "chest", rings=2, segs=6)
+    for pts in (((-0.132, 1.462), (-0.138, 1.39), (-0.112, 1.34), (-0.072, 1.37)), ((-0.136, 1.455), (-0.142, 1.35), (-0.118, 1.29), (-0.072, 1.35))):
+        cord = [b.on(x, y, 1, 0.012)[0] for x, y in pts]
+        b.tube_path(cord, [0.0042] * len(cord), "steel", "chest", "metal", sides=6)
+    q = b.on(-0.07, 1.35, 1, 0.014)[0]
+    b.capsule(q, q + v3(0.004, -0.06, 0.004), 0.005, 0.006, "steel", "chest", "metal", sides=6, rings=1)
+    p, R = b.on(0.09, 1.38, 1, 0.012)  # breast badge
+    b.ball(p, (0.017, 0.017, 0.006), "steel", "chest", "metal", rings=3, segs=12)
+    b.ball(p + R @ v3(0, 0, 0.004), (0.008, 0.008, 0.004), "red", "chest", rings=3, segs=8)
     # head: young, clean-shaven, slicked dark hair, a duelling scar, white-topped peaked cap
-    b.neck_head("skin", jaw=0.97, brows="hair", eyes="iris_blue", lips="skin_dark", brow=(-0.0012, 0.0012, 0.95))
-    b.hair_cap("hair", front=1.772, side=1.685, back=1.62, thick=0.007, rows=3, ridges=0.35, jag=0.002,
-               twist=-0.1)
-    hs = b.hs
-    a0, a1 = v3(0.05, 1.69, hs.z(0.05, 1.69) + 0.001), v3(0.058, 1.648, hs.z(0.058, 1.648) + 0.001)
-    b.seg(a0, a1, 0.004, 0.002, "skin_dark", "head", out=normalize(v3(0.5, 0, 1)))
-    b.peaked_cap("white", "black", "black", "steel", piping="red", top_r=0.142, h=0.118)
+    b.face(dict(skin=(226, 182, 154), lips=(176, 108, 98), brows=(44, 32, 26), hair=(46, 34, 27), iris=(112, 140, 164), brow_w=0.95, brow_tilt=0.004, blush=0.4,
+                lash=0.8, stubble=0.06, seed=85, scars=([(0.044, 0.004), (0.050, -0.018), (0.056, -0.042)],)),
+           mood={"browDown": 0.30, "eyeSquint": 0.25, "mouthSmileLeft": 0.25}, lash=0.7, top=1.80)
+    h = b.hair("hair", seed=25)
+    h.cap(h=0.005, top=56)
+    h.gather((180.0, -20.0), 34, h=(0.0005, 0.006, 0.005), start=(0.0, 3.0), fill=1.5, stop=0.94)
+    b.peaked_cap("white", "black", "black", "steel", piping="red", top_r=0.138, h=0.112, saddle=0.026)
     fencing_saber(b)
     return sk, b.g
 
@@ -951,6 +951,11 @@ def boot_cuffs(b: Body, color, top, r=0.071):
                   color, f"shin_{s}", segs=b.res("leg"))
 
 
+WORKER_FACES = ({"head/head-rectangular": 0.3, "nose/nose-volume-incr": 0.3, "nose/nose-width2-incr": 0.3, "chin/chin-width-incr": 0.4, "cheek/l-cheek-bones-incr": 0.3},
+                {"head/head-square": 0.5, "head/head-fat-incr": 0.3, "nose/nose-hump-incr": 0.4, "nose/nose-volume-incr": 0.5, "eyebrows/eyebrows-trans-down": 0.5,
+                 "head/head-age-incr": 0.4, "chin/chin-width-incr": 0.4})
+
+
 def build_worker(variant=0, armed=False):
     """0: foundry hand in a blue boiler suit and flat cap, sleeves rolled up, sooty face;
     1: furnace man in a heavy leather apron with welding goggles pushed up and a scarf.
@@ -959,83 +964,58 @@ def build_worker(variant=0, armed=False):
     b = Body(sk)
     if variant == 0:
         SUIT = "denim"
-        b.torso(SUIT, SUIT, SUIT, width=1.04)
-        b.limbs(SUIT, "skin", "leather", SUIT, SUIT, "brown_dark", arm_r=1.06, leg_r=1.04, boot_top=0.26, worn=True,
-                boot="laced", rolled=SUIT, thigh_r=1.04)
-        gauntlets(b, "leather")
-        C.shirt_collar(b, SUIT, open_=0.04)
+        b.human(muscle=0.60, weight=0.05, face=WORKER_FACES[0], age=0.14, loose=1.3, folds=("work", "work"))
+        b.torso(SUIT, SUIT, SUIT, neckline=0.088, dip=0.05, open_neck="cream")
+        b.limbs(SUIT, "skin", "leather", SUIT, SUIT, "brown_dark", boot_top=0.26, worn=True, boot="laced", rolled=SUIT)
+        gauntlets(b, "leather", r=0.052)
+        b.collar(SUIT, h=0.026, gap=0.008, fall=0.036, front=0.26, point=0.058, spread=0.7)
         # button placket, chest pocket, belt, knee patches of the overall
-        b.patch(0.0, 1.135, 0.034, 0.25, SUIT, "spine", inflate=0.0, thick=0.006)
-        b.patch(0.0, 1.35, 0.034, 0.2, SUIT, "chest", inflate=0.0, thick=0.006)
-        for y, j in ((1.13, "spine"), (1.24, "spine"), (1.34, "chest"), (1.43, "chest")):
-            b.button(0.0, y, "steel", j, 0.0075, inflate=0.006)
-        b.pocket(0.085, 1.37, 0.075, 0.08, SUIT, SUIT, "chest", inflate=0.0, button=None)
-        b.band(1.0, 1.045, 0.012, "black", "spine")
-        buckle(b, 1.022, "steel", "spine", 0.016, w=0.044, h=0.036)
+        b.applique([(-0.016, 1.065), (0.016, 1.065), (0.016, 1.435), (-0.016, 1.435)], SUIT, "chest", inflate=0.0, thick=0.004)
+        for y, j in ((1.10, "spine"), (1.17, "spine"), (1.24, "spine"), (1.31, "chest"), (1.38, "chest")):
+            b.button(0.0, y, "steel", j, 0.0072, inflate=0.003)
+        b.pocket(0.085, 1.355, 0.070, 0.074, SUIT, SUIT, "chest", inflate=0.0, button="steel")
+        b.band(1.0, 1.042, 0.010, "black", "spine")
+        buckle(b, 1.021, "steel", "spine", 0.013, w=0.044, h=0.036)
+        for s in ("L", "R"):  # knee patches
+            pts, outs = [], []
+            for part, t in (("thigh", 0.86), ("thigh", 0.97), ("shin", 0.06), ("shin", 0.16)):
+                c, d, x, z, rx, rz = b.limb_sec(s, part, t)
+                pts.append(c + z * (rz + 0.002))
+                outs.append(z)
+            b.strap(pts, 0.085, 0.003, "denim_worn", f"shin_{s}", outs=outs[1:])
         # a red rag in the back pocket
-        p, R = b.on(0.08, 0.96, -1, 0.012)
-        b.strap([p, p + v3(0.004, -0.07, -0.012), p + v3(0.014, -0.14, -0.01)], 0.05, 0.008, "red_dark", "hips",
-                outs=[R[:, 2]], widths=[0.036, 0.05, 0.044])
-        b.neck_head("skin", jaw=1.1, brows="hair", eyes="iris_blue", brow=(0.0, 0.001, 1.15))
-        C.stubble(b, "stubble")
-        b.hair_cap("hair", front=1.77, side=1.68, back=1.62, thick=0.007, rows=3, ridges=0.2)
-        hs = b.hs
-        # soot: irregular smudges on the cheeks, chin and brow, a darker smear where a glove wiped the forehead
-        smudges = (([(0.036, 1.662), (0.05, 1.676), (0.068, 1.672), (0.074, 1.654), (0.06, 1.642), (0.042, 1.648)],
-                    "skin_dark"),
-                   ([(-0.034, 1.67), (-0.046, 1.68), (-0.064, 1.672), (-0.07, 1.656), (-0.05, 1.652)], "skin_dark"),
-                   ([(0.0, 1.61), (0.016, 1.622), (0.04, 1.616), (0.044, 1.6), (0.02, 1.596)], "skin_dark"),
-                   ([(-0.05, 1.738), (-0.02, 1.752), (0.03, 1.754), (0.046, 1.742), (0.0, 1.736)], "skin_dark"),
-                   ([(-0.03, 1.744), (0.0, 1.75), (0.03, 1.749), (0.0, 1.742)], "charcoal"),
-                   ([(0.046, 1.664), (0.06, 1.668), (0.068, 1.66), (0.054, 1.656)], "charcoal"))
-        for outline, c in smudges:
-            C.face_decal(b, outline, "skin_dark_crease" if c == "charcoal" else "skin_crease")
+        p, R = b.on(0.08, 0.96, -1, 0.010)
+        b.strap([p, p + v3(0.004, -0.07, -0.012), p + v3(0.014, -0.14, -0.01)], 0.05, 0.005, "red_dark", "hips", outs=[R[:, 2]], widths=[0.036, 0.05, 0.044])
+        b.face(dict(skin=(204, 150, 120), lips=(156, 96, 84), brows=(46, 33, 26), hair=(48, 35, 27), iris=(108, 132, 150), stubble=0.72, stubble_col=(50, 40, 35),
+                    lines=0.35, tired=0.35, dirt=1.0, brow_w=1.25, blush=0.5, seed=86), mood={"browDown": 0.15, "eyeSquint": 0.2}, lash=0.5, top=1.80)
+        h = b.hair("hair", seed=26)
+        h.short(count=150, length=0.024, h=0.007, below=34.0)
         flat_cap(b, "charcoal")
     else:
-        b.torso("grey", "grey", "charcoal", width=1.08, depth=1.06)
-        b.limbs("grey", "grey", "leather", "charcoal", "charcoal", "black", arm_r=1.1, leg_r=1.06, boot_top=0.3,
-                worn=True, boot="laced")
-        gauntlets(b, "leather", r=0.064, length=0.1)
+        b.human(muscle=0.85, weight=0.45, face=WORKER_FACES[1], age=0.42, arm=1.06, width=1.04, depth=1.05, loose=1.15, folds=("work", "work"))
+        b.torso("grey", "grey", "charcoal", neckline=0.090, dip=0.05, open_neck="skin")
+        b.limbs("grey", "skin", "leather", "charcoal", "charcoal", "black", boot_top=0.3, worn=True, boot="laced", rolled="grey")
+        gauntlets(b, "leather", r=0.058, length=0.1)
         boot_cuffs(b, "brown_dark", 0.3)
-        ts = b.ts
-        # heavy leather apron: bib, waist, and a long skirt in two halves that follow the thighs
-        A = "brown"
-        b.panel([(1.06, -0.15, 0.15), (1.155, -0.15, 0.15), (1.25, -0.146, 0.146)], A, "spine", 0.006, 0.012, nx=4)
-        b.panel([(1.22, -0.146, 0.146), (1.33, -0.136, 0.136), (1.44, -0.124, 0.124)], A, "chest", 0.006, 0.012,
-                nx=4)
-        w0, d0 = ts.at(1.04)[1], ts.at(1.04)[2]
-        b.sheet([(1.07, 0, 0.0, w0 + 0.014, d0 + 0.014, 24, 156), (0.9, 0, 0.0, w0 + 0.024, d0 + 0.04, 26, 154)],
-                A, "hips", thick=0.014, segs=6, hem=False)
-        for s, (a0, a1) in (("L", (26, 91)), ("R", (89, 154))):
-            b.sheet([(0.905, 0, 0.0, w0 + 0.024, d0 + 0.04, a0, a1), (0.66, 0, 0.0, w0 + 0.03, d0 + 0.06, a0, a1),
-                     (0.44, 0, 0.0, w0 + 0.03, d0 + 0.07, a0, a1)], A, f"thigh_{s}", thick=0.014, segs=3)
+        b.apron("brown", top=1.42, bib=0.130, waist=0.175, length=0.50, wrap=78, flare=0.055, folds=5, depth=0.009, thick=0.007, edge="brown_dark")
         for sx in (1, -1):
-            p0, _ = b.on(sx * 0.115, 1.43, 1, 0.012)
-            b.strap([p0, v3(sx * 0.08, 1.53, 0.03), v3(sx * 0.065, 1.545, -0.04)], 0.032, 0.008, "brown_dark",
-                    "chest", outs=[(0, 0.5, 1), (0, 1, 0)])  # neck strap
-        b.band(1.03, 1.065, 0.014, "brown_dark", "spine")  # apron ties round the back
-        for x, y, w, h, t, j in ((0.06, 1.3, 0.06, 0.04, 0.5, "chest"), (-0.08, 1.12, 0.05, 0.05, -0.3, "spine")):
-            b.patch(x, y, w, h, "brown_dark", j, inflate=0.018, thick=0.003, tilt=t)  # scorch marks
-        for x in (-0.09, 0.09):  # rivets on the bib corners
-            b.button(x, 1.41, "steel", "chest", 0.007, inflate=0.02)
+            torso_strap(b, sx * 0.104, 1.46, -sx * 0.110, 1.10, 0.030, "brown_dark", inflate=0.005, thick=0.006, front=1.40)
+            b.button(sx * 0.112, 1.405, "steel", "chest", 0.0075, inflate=0.014)
+        b.band(1.018, 1.050, 0.017, "brown_dark", "spine")  # apron ties round the back
+        for x, y, w, h_, t, j in ((0.06, 1.3, 0.05, 0.034, 0.5, "chest"), (-0.07, 1.17, 0.044, 0.044, -0.3, "spine")):
+            b.patch(x, y, w, h_, "brown_dark", j, inflate=0.0165, thick=0.002, tilt=t)  # scorch marks
         # head: dark hair and a heavy moustache, cotton scarf, welding goggles pushed up on the forehead
-        b.neck_head("skin", jaw=1.12, brows="hair", eyes="iris_brown", lips=None, age=1,
-                    brow=(-0.002, 0.0008, 1.25))
-        b.hair_cap("hair", front=1.775, side=1.68, back=1.62, thick=0.009, rows=3)
-        C.moustache(b, "hair", 1.2, 0.016)
-        neckerchief(b, "cream", knot=True)
-        hs = b.hs
-        ring = lambda y, inf: [hs.point(2 * math.pi * j / 12, y + 0.026 * max(0.0, math.sin(2 * math.pi * j / 12)), inf)
-                               for j in range(12)]
-        b.loft([ring(1.724, 0.009), ring(1.724, 0.016), ring(1.748, 0.016), ring(1.748, 0.009)], "black", "head")
-        for sx in (1, -1):
-            p = v3(sx * 0.04, 1.772, hs.z(sx * 0.04, 1.772) + 0.012)
-            b.lathe(p, (sx * 0.2, 0.55, 1), [(0.026, 0.0), (0.031, 0.012), (0.028, 0.024), (0.022, 0.026)],
-                    "steel_dark", "head", "metal", sides=8, caps=False, crease=40)
-            b.lathe(p, (sx * 0.2, 0.55, 1), [(0.023, 0.02), (0.0, 0.024)], "dark_green", "head", "metal", sides=8,
-                    caps=False)
-        z = hs.z(0.0, 1.776) + 0.016
-        b.seg((0.016, 1.776, z), (-0.016, 1.776, z), 0.01, 0.008, "steel_dark", "head", mat="metal")
+        kerchief(b, "cream", "cream_fold", top=1.556, thick=0.028, spread=0.044, seed=14, tails=False)
+        b.face(dict(skin=(198, 144, 116), lips=(150, 92, 80), brows=(38, 28, 24), hair=(40, 30, 25), iris=(86, 62, 42), stubble=0.85, stubble_col=(42, 34, 30),
+                    lines=0.65, tired=0.4, dirt=0.95, brow_w=1.5, blush=0.8, seed=87), mood={"browDown": 0.25, "eyeSquint": 0.25}, lash=0.45)
+        h = b.hair("hair", seed=27)
+        line = h.belt(0.066, -0.070)
+        h.under(line, 0.026, 0.004)
+        h.cap(h=0.006)
+        h.short(count=130, length=0.026, h=0.007, below=26.0, cap=0.006)
+        h.comb_back(count=20, layers=4, spread=58.0, h=0.011, width=0.018, to=20.0)
+        h.moustache(0.044, count=52, width=0.0115, h=0.010)
+        C.goggles(b, h, line, lens="dark_green")
     if armed:
         (pipe_wrench if variant == 0 else furnace_bar)(b)
     return sk, b.g

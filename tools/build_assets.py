@@ -41,6 +41,10 @@ def characters():
     return {
         "hero": (C.build_hero, C.hero_anims),
         "soldier": (C.build_soldier, lambda: C.soldier_anims("rifle")),
+        # the same rank and file in other sizes and kit: greatcoat and blanket roll, wireless set and side cap, storm trooper
+        "soldier_b": (lambda: C.build_soldier(1), lambda: C.soldier_anims("rifle")),
+        "soldier_c": (lambda: C.build_soldier(2), lambda: C.soldier_anims("rifle")),
+        "soldier_d": (lambda: C.build_soldier(3), lambda: C.soldier_anims("rifle")),
         "shield_trooper": (C.build_shield_trooper, lambda: C.soldier_anims("shield")),
         "officer": (C.build_officer, lambda: C.soldier_anims("saber")),
         "general": (C.build_general, C.boss_anims),
