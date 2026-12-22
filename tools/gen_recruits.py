@@ -16,16 +16,12 @@ import math
 import numpy as np
 
 import glb
-from gen_characters import (DOUBLE_EDGE, FOLD, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband, axis_frame,
-                            bandolier, blade_sec, breathe_overlay, buckle, canteen, chin_strap, collar, collar_tabs,
-                            diamond, edged, frame, gas_mask, holster, make_skeleton, mask_case, merge, outfit, periodic,
-                            place, pouch, run_overlay, sect, shirt_collar, shoulder_boards, soldier_anims,
-                            soldier_helmet, soldier_stance, stand_collar, stubble, sweep_arm, torso_strap, trooper,
-                            tunic_skirt, weapon_origin, wrap, y_straps)
+from gen_characters import (DOUBLE_EDGE, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband, bandolier, blade_sec, breathe_overlay, buckle,
+                            canteen, collar, diamond, edged, frame, holster, make_skeleton, mask_case, merge, outfit, periodic, place, pouch,
+                            run_overlay, sect, soldier_anims, soldier_stance, stubble, sweep_arm, torso_strap, trooper, weapon_origin)
 from gen_field import MG_GRIP_X, MG_GRIP_Y, MG_GRIP_Z, MG_GUNNER
-from gen_roster import HIDE, fix_getup2, sweep_l
-from glb import Anim, normalize, rot_x, rot_y, rot_z, v3
-from hair import direction
+from gen_roster import HIDE, fix_getup2
+from glb import Anim, normalize, rot_x, rot_z, v3
 
 # ---------------------------------------------------------------------------
 # Ivo Raszek "the Deserter"
@@ -184,7 +180,8 @@ def build_ivo():
                 recede=0.55, seed=31),
            mood={"browDown": 0.45, "eyeSquint": 0.30, "mouthPress": 0.25}, lash=0.5)
     h = b.hair("hair", seed=14)
-    grey = lambda az, el: h.rng.choice(["hair_grey_lo", "hair_hi", "hair", "hair_lo"], p=[0.34, 0.16, 0.35, 0.15]) if 48 < abs(az) < 112 and el < 30 else h.pick()
+    grey = lambda az, el: h.rng.choice(["hair_greying", "hair_greying_hi", "hair_hi", "hair", "hair_lo"],
+                                          p=[0.36, 0.14, 0.18, 0.22, 0.10]) if 48 < abs(az) < 112 and el < 30 else h.pick()
     h.cap(h=0.006)
     h.crop(count=330, length=0.022, h=0.0065, flow=lambda a, e: (0.7 if a > 0 else -0.7, -0.75), width=0.012, lift=0.5, tip=0.25,
            keep=lambda a, e: abs(a) > 42 and e < 52, colors=grey)
@@ -828,8 +825,7 @@ def build_mg_gunner():
     mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
     canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
     for s in ("L", "R"):
-        c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.03)
-        b.ball(c + z * (rz + 0.012), (0.06, 0.072, 0.034), "leather", "shin_" + s, rings=4, segs=10)
+        b.knee_cup(s, "leather", w=0.058, h=0.070, rise=0.018, edge="black", mat="cloth")
         b.limb_band(s, "shin", 0.12, 0.16, "black", gap=0.003, lip=0.002)
     # small pack: the tool roll and the spare-barrel case
     p, R = b.on(0, 1.3, -1, 0.0)

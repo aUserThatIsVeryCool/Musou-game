@@ -242,6 +242,8 @@ func _process(delta: float) -> void:
 	_splat_budget = minf(_splat_budget + delta * SPLATS_PER_SEC, SPLATS_PER_SEC * 0.5)
 	var n := 0
 	for hit in _hits:
+		if not is_instance_valid(hit[0]):
+			continue   # gone in the very step it was hit (a rider thrown from the saddle)
 		_hit(hit[0], hit[1], hit[2], hit[3], n >= HITS_PER_FRAME)
 		n += 1
 	_hits.clear()
@@ -514,8 +516,6 @@ static func _hit_point(u: Unit, dir: Vector3) -> Vector3:
 
 
 func _hit(u: Unit, h: Dictionary, dir: Vector3, w: String, cheap: bool) -> void:
-	if not is_instance_valid(u):
-		return
 	var at := _hit_point(u, dir)
 	var dist := _cam_dist(at)
 	if dist > PUFF_FAR:

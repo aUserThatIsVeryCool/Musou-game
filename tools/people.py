@@ -16,7 +16,7 @@ import numpy as np
 
 import glb
 import human as H
-from glb import normalize, rot_z, v3
+from glb import normalize, v3
 
 # (mannequin, figure)
 HEIGHTS = np.array([(0.0, 0.0), (0.10, 0.10), (0.51, 0.53), (0.91, 0.955), (0.95, 0.995), (1.10, 1.135),

@@ -10,7 +10,7 @@ from scipy.interpolate import PchipInterpolator
 import gen_character_shading as shading
 from sculpt import Field, Skin, a3, chain, fbm, noise, spline, sstep
 
-HAIR, FUR, EYE, SKIN, MOUTH, LEATHER = (shading.C[c] for c in ("hair", "fur", "eye", "skin", "mouth", "leather"))
+HAIR, FUR, COAT, EYE, SKIN, MOUTH, LEATHER = (shading.C[c] for c in ("hair", "fur", "coat", "eye", "skin", "mouth", "leather"))
 SWAP = lambda names: {n: n[:-1] + ("R" if n.endswith("_L") else "L") for n in names if n.endswith(("_L", "_R"))}
 
 
@@ -464,12 +464,11 @@ def dog(names):
              ((0, 0.10, -0.60), (0.1, 0.58, -0.385), 0.0170),            # tail
              ((0, -0.02, -0.55), (0.3, 0.95, 0.50), 0.0250)]
     _add_field(skin, f, boxes, hj, (2.4, 1.6, 1.5, 1.5, 1.2, 1.2, 1.0, 1.0))
-    count = [len(r["P"]) for r in skin.rows]
-    n = _dog_tufts(skin, f)
+    _dog_tufts(skin, f)
     _add_field(skin, jaw, [((0, 0.75, 0.40), (0.06, 0.86, 0.66), 0.0070)], {"jaw": SKIN}, (1.8,))
     H, J = _rigid(names, "head"), _rigid(names, "jaw")
     skull = f.without(f.skull)
-    eye(skin, H, f.eye, DOG_EYE_R, DOG_LOOK, (0, 1, 0))
+    eye(skin, H, f.eye, DOG_EYE_R, DOG_LOOK, (0, 1, 0), dens=3.6)
     web = []                                         # the skin between the jaws at the corner of the mouth
     for y, dx, z1 in ((0.8200, 0.0, 0.506), (0.8165, 0.0030, 0.484), (0.8125, 0.0035, 0.482), (0.8085, 0.0015, 0.504)):
         zs = np.linspace(0.450, z1, 5)
@@ -480,10 +479,7 @@ def dog(names):
     lids(skin, skull, f.eye, DOG_EYE_R, DOG_LOOK, (0, 1, 0), 0.86, 0.35, 0.40, tilt=-0.15, bones=H)
     patch(skin, f, (0, 0.8155, dog_z(0.548)), (0.0135, 0.0042, 0.052), J, "tongue", SKIN)
     ear(skin, H, (0.041, 0.888, 0.424), (0.069, 1.018, 0.412), (0.42, 0.05, 0.9), 0.0325, 0.034, "ear", dens=1.5)
-    out = skin.finish(dog_paint(f.eye), 1024, 900.0, SWAP(names))
-    if __debug__:
-        print("dog: body", count, "tufts", n, "->", len(out[0]) // 3, "tris, %.0f texels per metre" % skin.scale)
-    return f, jaw, out
+    return f, jaw, skin.finish(dog_paint(f.eye), 1024, 900.0, SWAP(names))
 
 
 # ---------------------------------------------------------------------------
@@ -534,10 +530,11 @@ def horse_field(names):
     fl = chain(["horse", "front_upper_L", "front_lower_L", "front_pastern_L", "front_paw_L"],
                [((0, 1.13, 0.62), (0.25, -0.96, -0.05), 0.15), ((x, 0.540, 0.620), (0, -1, 0), 0.050), ((x, 0.200, 0.625), (0, -0.95, 0.3), 0.035),
                 ((x, 0.092, 0.685), (0, -0.8, 0.5), 0.020)], names)
-    f.ball((0.130, 1.400, 0.545), (0.062, 0.230, 0.120), fl, 0.08, "body", frame((0.10, 0.83, -0.55), (0, 0.55, 0.83)))       # shoulder blade
+    f.ball((0.122, 1.375, 0.555), (0.058, 0.205, 0.115), fl, 0.10, "body", frame((0.10, 0.83, -0.55), (0, 0.55, 0.83)))       # shoulder blade
     f.ball((0.150, 1.235, 0.705), (0.070, 0.090, 0.095), fl, 0.07, "body")                                                 # point of the shoulder
-    f.ball((0.160, 1.135, 0.530), (0.066, 0.165, 0.130), fl, 0.07, "body", frame((0, 0.90, 0.43), (0, -0.43, 0.90)))          # triceps
-    f.ball((0.080, 1.150, 0.790), (0.078, 0.125, 0.082), "horse", 0.06, "body", frame((0, 0.95, -0.30), (0, 0.30, 0.95)))   # breast
+    f.ball((0.160, 1.135, 0.530), (0.064, 0.165, 0.130), fl, 0.11, "body", frame((0, 0.90, 0.43), (0, -0.43, 0.90)))          # triceps
+    f.ball((0.078, 1.190, 0.765), (0.066, 0.115, 0.078), "horse", 0.09, "body", frame((0, 0.92, 0.39), (0, -0.39, 0.92)))   # breast
+    f.ball((0.110, 1.075, 0.690), (0.050, 0.095, 0.060), fl, 0.08, "body", frame((0.25, 0.90, 0.35), (0, -0.36, 0.93)))    # and into the foreleg
     f.tube([(x, 1.060, 0.580, 0.070, 0.105, 0.105), (x, 0.960, 0.592, 0.069, 0.092, 0.098), (x, 0.850, 0.603, 0.060, 0.074, 0.080),
             (x, 0.730, 0.612, 0.048, 0.057, 0.060), (x, 0.640, 0.617, 0.0430, 0.049, 0.050), (x, 0.580, 0.622, 0.0460, 0.052, 0.050),
             (x, 0.530, 0.622, 0.0455, 0.050, 0.050), (x, 0.470, 0.618, 0.0350, 0.041, 0.047), (x, 0.380, 0.617, 0.0305, 0.036, 0.046),
@@ -559,8 +556,8 @@ def horse_field(names):
             (x, 0.540, -0.778, 0.0400, 0.047, 0.052), (x, 0.460, -0.772, 0.0330, 0.040, 0.046), (x, 0.360, -0.764, 0.0320, 0.038, 0.047),
             (x, 0.275, -0.757, 0.0335, 0.039, 0.047), (x, 0.205, -0.750, 0.0400, 0.044, 0.050), (x, 0.150, -0.722, 0.0345, 0.036, 0.038),
             (x, 0.105, -0.694, 0.0450, 0.044, 0.044), (x, 0.080, -0.683, 0.0480, 0.046, 0.046)], bl, k=0.05, group="hind", n=2.3, cap=0.4)
-    f.tube([(0.166, 0.900, -0.735, 0.018, 0.022, 0.022), (0.161, 0.780, -0.800, 0.0125, 0.015, 0.015), (0.158, 0.690, -0.848, 0.0155, 0.018, 0.018),
-            (0.158, 0.640, -0.850, 0.0170, 0.018, 0.018)], bl, k=0.030, group="hind", n=2.0)                                  # tendon and point of the hock
+    f.tube([(0.168, 0.930, -0.690, 0.030, 0.050, 0.045), (0.164, 0.840, -0.722, 0.0175, 0.052, 0.045), (0.161, 0.760, -0.765, 0.0125, 0.046, 0.044),
+            (0.159, 0.690, -0.805, 0.0135, 0.038, 0.042), (0.158, 0.640, -0.822, 0.0170, 0.030, 0.034)], bl, k=0.030, group="hind", n=2.0)      # tendon and point of the hock
     f.ball((x, 0.196, -0.797), (0.022, 0.026, 0.018), bl, 0.020, "hind")
     # the fold between flank and stifle
     f.ball((0.150, 1.080, -0.320), (0.050, 0.100, 0.110), bl, 0.09, "body", frame((0, 0.7, -0.7), (0, 0.7, 0.7)))
@@ -588,10 +585,8 @@ def _horse_head(f):
     # muzzle: nostrils, upper lip, lower lip and chin
     f.ball(P(0.585, 0.030, 0.043), (0.021, 0.036, 0.032), H, 0.020, "muzzle", AN)
     f.ball(P(0.628, -0.006, 0), (0.046, 0.030, 0.040), H, 0.020, "muzzle", AN)
-    f.ball(P(0.572, -0.078, 0), (0.037, 0.040, 0.022), H, 0.022, "muzzle", AN)
-    f.ball(P(0.612, -0.064, 0), (0.036, 0.024, 0.016), H, 0.010, "muzzle", AN)
-    f.cut_tube([(*P(0.535, -0.044, 0.058), 0.0050, 0.0050, 0.0050), (*P(0.580, -0.045, 0.056), 0.0055, 0.0055, 0.0055), (*P(0.620, -0.047, 0.046), 0.0055, 0.0055, 0.0055),
-                (*P(0.655, -0.049, 0.018), 0.0055, 0.0055, 0.0055), (*P(0.662, -0.049, 0.0), 0.0055, 0.0055, 0.0055)], 0.008, n=2.0)   # the mouth
+    f.ball(P(0.566, -0.078, 0), (0.034, 0.040, 0.022), H, 0.022, "muzzle", AN)
+    f.ball(P(0.614, -0.064, 0), (0.035, 0.030, 0.0185), H, 0.007, "muzzle", AN)
     f.cut(P(0.596, 0.036, 0.064), (0.017, 0.024, 0.0125), 0.007, AN @ _spin(0.5))                                            # nostril
     f.skull = len(f.shapes)
     f.eye = seat(f.without(f.skull), P(0.168, 0.046, 0.090), HORSE_LOOK, HORSE_EYE_R, 0.50)
@@ -614,9 +609,9 @@ def horse_paint(eye_at):
         sh = {k: E[:, i:i + 1] for i, k in enumerate(HORSE_GROUPS)}
         big, mid = fbm(P, 0.16, 3), fbm(P, 0.045, 5)
         fine = noise(P, (0.006, 0.006, 0.045), 11)
-        c = mixc(BAY, DARK, sstep(0.35, 1.0, N[:, 1]) * 0.45 + 0.35 * sstep(0.55, 0.75, big))
+        c = mixc(BAY, DARK, sstep(0.35, 1.0, N[:, 1]) * 0.45 + 0.22 * sstep(0.45, 0.85, big))
         c = mixc(c, LIGHT, sstep(0.2, 0.9, -N[:, 1]) * 0.30 + 0.30 * sstep(0.60, 0.80, fbm(P, 0.075, 8)) * sstep(0.9, 1.15, y))     # dapples
-        neck = mixc(mixc(BAY, DARK, 0.25 + 0.3 * sstep(0.5, 0.75, big)), BLACK, 0.0 * y)
+        neck = mixc(BAY, DARK, 0.25 + 0.2 * sstep(0.45, 0.85, big))
         c = c * (1 - sh["neck"]) + neck * sh["neck"]
         # points: the legs turn black from the knee and the hock down
         leg = (sh["front"] + sh["hind"])[:, 0]
@@ -681,27 +676,31 @@ def _mane(skin, f, names):
     rng = np.random.default_rng(3)
     top = np.array([(0, 1.600, 0.36), (0, 1.660, 0.46), (0, 1.755, 0.59), (0, 1.870, 0.73), (0, 1.980, 0.86), (0, 2.062, 0.967), (0, 2.095, 1.030)])
     crest = f.onto(spline(top, 6), 0.0, steps=8)
-    t = np.linspace(0, len(crest) - 1.001, 58) + rng.uniform(-0.25, 0.25, 58)
-    for k, q in enumerate(np.clip(t, 0, len(crest) - 1.001)):
-        i = int(q)
+
+    def lock(q, ln, w, lift, slant, dark=1.0):
+        i = min(int(q), len(crest) - 2)
         p = crest[i] * (1 - q + i) + crest[i + 1] * (q - i)
         tan = _unit(crest[i + 1] - crest[i])
-        ln = (0.17 + 0.05 * math.sin(math.pi * k / 57)) * rng.uniform(0.80, 1.15)
-        lift = 0.008 + 0.010 * (k % 3) / 2 + rng.uniform(0, 0.003)
-        line, nrm = [p + a3(-0.006, -0.010, 0)], [a3(0.2, 0.98, 0)]
-        c = p.copy()
-        d = a3(1.0, 0.35, 0.0) - tan * 0.10
-        for j, step in enumerate((0.16, 0.22, 0.31, 0.31)):
+        line, nrm = [p + a3(-0.012, -0.014, 0)], [a3(-0.3, 0.95, 0)]
+        c, d = p.copy(), a3(1.0, 0.25, 0.0) - tan * 0.15
+        for j, step in enumerate((0.10, 0.18, 0.24, 0.26, 0.22)):
             c = f.onto((c + _unit(d) * ln * step)[None], steps=4)[0]
             n = f.normal(c[None])[0]
-            line.append(c + n * lift * (1.0 if j < 3 else 0.75))
+            line.append(c + n * lift * (0.6, 1.0, 1.0, 0.9, 0.7)[j])
             nrm.append(n)
-            d = a3(0.10, -1.0, -0.12) - n * float(np.dot(a3(0.10, -1.0, -0.12), n))
+            g = a3(0.10, -1.0, -0.10 + slant)
+            d = g - n * float(np.dot(g, n))
         line, nrm = np.array(line), _unit(np.array(nrm))
         along = _unit(np.gradient(line, axis=0))
-        w = rng.uniform(0.036, 0.050)
         W = np.repeat(f.weights(line[1:2]), len(line), 0)
-        ribbon(skin, line, _unit(np.cross(nrm, along)), nrm, w * np.array([0.9, 1.0, 1.0, 0.75, 0.12]), W, "mane", both="right")
+        ribbon(skin, line, _unit(np.cross(nrm, along)), nrm, w * np.array([0.9, 1.0, 1.05, 1.0, 0.72, 0.10]), W, "mane", both="right", cup=0.12)
+    last = len(crest) - 1.001
+    for q in np.linspace(0, last, 26):
+        lock(q, 0.185 + 0.05 * math.sin(math.pi * q / last), 0.074, 0.006, 0.0)
+    for q in np.linspace(0, last, 40) + rng.uniform(-0.35, 0.35, 40):
+        q = min(max(q, 0.0), last)
+        lock(q, (0.19 + 0.07 * math.sin(math.pi * q / last)) * rng.uniform(0.75, 1.15), rng.uniform(0.034, 0.062), rng.uniform(0.010, 0.019),
+             rng.uniform(-0.16, 0.16))
     H = _rigid(names, "horse_head")
     for k, (x, ln, lift) in enumerate(((0.0, 0.200, 0.016), (0.018, 0.180, 0.011), (-0.018, 0.185, 0.012), (0.034, 0.140, 0.007), (-0.034, 0.150, 0.007))):
         s = np.array([-0.035, 0.015, 0.075, 0.13, 0.19]) * (ln / 0.19)
@@ -747,35 +746,33 @@ def horse(names):
     names = list(names)
     f = horse_field(names)
     skin = Skin(names, HORSE_GROUPS)
-    boxes = [(*_around([on_head(0.110, 0.000, 0.070), on_head(0.225, 0.085, 0.140)], 0.004), 0.0105),        # round the eye
-             (*_around([on_head(0.500, -0.110, 0.0), on_head(0.675, 0.075, 0.110)], 0.02), 0.0115),         # muzzle
-             ((0, 1.60, 0.98), (0.2, 2.25, 1.70), 0.0190),                                                  # head
+    boxes = [(*_around(f.eye, (0.030, 0.036, 0.036)), 0.0105),                                              # round the eye
+             (*_around([on_head(a, b) for a in (0.505, 0.690) for b in (-0.120, 0.080)], (0.11, 0.0, 0.0)), 0.0092),     # muzzle
+             ((0, 1.44, 0.98), (0.2, 2.25, 1.70), 0.0190),                                                  # head
              ((0, 0.05, 0.42), (0.3, 0.86, 0.82), 0.0215), ((0, 0.05, -1.0), (0.3, 0.86, -0.45), 0.0215),     # legs
              ((0, 0.60, -1.05), (0.5, 2.25, 1.30), 0.0430)]
-    _add_field(skin, f, boxes, {"front": HAIR, "hind": HAIR, "muzzle": SKIN}, (1.7, 1.6, 1.3, 1.0, 1.0, 0.9))
+    _add_field(skin, f, boxes, {g: COAT for g in HORSE_GROUPS}, (1.7, 1.6, 1.3, 1.0, 1.0, 0.9))
     for r in skin.rows:                             # nothing is seen under the bandages
         c = r["P"].mean(1)
         top = np.where(c[:, 2] > 0, WRAP_TOP["front"], WRAP_TOP["back"])
         hid = (c[:, 1] < top - 0.02) & (c[:, 1] > 0.225)
         for k in ("P", "N", "W", "E", "g", "c", "d", "both", "two"):
             r[k] = r[k][~hid]
-    count = [len(r["P"]) for r in skin.rows]
     H = _rigid(names, "horse_head")
-    eye(skin, H, f.eye, HORSE_EYE_R, HORSE_LOOK, (0, 1, 0))
-    lids(skin, f.without(f.skull), f.eye, HORSE_EYE_R, HORSE_LOOK, -HEAD_A * 0.35 + HEAD_N, 0.98, 0.52, 0.46, tilt=0.05, thick=0.0026, puff=0.002, bones=H)
-    ear(skin, H, on_head(0.012, 0.040, 0.046), on_head(0.012, 0.040, 0.046) + a3(0.028, 0.178, 0.012), (0.55, 0.05, 0.83), 0.030, 0.030, "ear", dens=1.3, thick=0.005)
+    eye(skin, H, f.eye, HORSE_EYE_R, HORSE_LOOK, (0, 1, 0), dens=5.0)
+    lids(skin, f.without(f.skull), f.eye, HORSE_EYE_R, HORSE_LOOK, -HEAD_A * 0.35 + HEAD_N, 0.98, 0.52, 0.46, tilt=0.05, thick=0.0026, puff=0.002, bones=H, cls=COAT, dens=3.0)
+    ear(skin, H, on_head(0.012, 0.040, 0.046), on_head(0.012, 0.040, 0.046) + a3(0.028, 0.178, 0.012), (0.55, 0.05, 0.83), 0.030, 0.030, "ear", cls=(COAT, FUR), dens=1.3,
+        thick=0.005)
     _mane(skin, f, names)
     _horse_tail(skin, f, names)
     out = skin.finish(horse_paint(f.eye), 1024, 620.0, SWAP(names))
-    if __debug__:
-        print("horse: body", count, "->", len(out[0]) // 3, "tris, %.0f texels per metre" % skin.scale)
     return f, out
 
 
 def _around(points, pad):
-    P = np.array(points)
+    P = np.atleast_2d(points)
     lo, hi = P.min(0) - pad, P.max(0) + pad
-    lo[0] = 0.0 if lo[0] < 0.045 else lo[0]
+    lo[0] = max(lo[0], 0.0)
     return tuple(lo), tuple(hi)
 
 
@@ -866,6 +863,19 @@ def strap(geo, field, rings, thick, color, cls="leather", mat="cloth", close=Tru
     W = W / W.sum(1, keepdims=True)
     o = np.array([out[min(int(q * m), m - 1)] for q in np.linspace(0, 1, len(G))])
     sheet(geo, G, np.broadcast_to(W, (len(G),) + W.shape), color, mat, cls, close, o)
+
+
+def cord(geo, line, r, W, color, cls="leather", mat="cloth", sides=7):
+    """A round cord through the points of `line`, W: weights per point."""
+    L = np.asarray(line, np.float64)
+    t = np.gradient(L, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    u = np.cross(t, a3(0, 1, 0))
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    v = np.cross(u, t)
+    a = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+    o = u[:, None] * np.cos(a)[None, :, None] + v[:, None] * np.sin(a)[None, :, None]
+    sheet(geo, L[:, None] + o * r, np.repeat(np.asarray(W)[:, None], sides, 1), color, mat, cls, close=True, out=o)
 
 
 def trunk_weights(field, P):

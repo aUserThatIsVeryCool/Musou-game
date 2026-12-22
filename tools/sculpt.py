@@ -85,20 +85,23 @@ class Field:
         up = np.cross(T, across)
         up /= np.linalg.norm(up, axis=1, keepdims=True)
         L2 = (d * d).sum(1)
+        L = np.sqrt(L2)
         ends = [min(R[0, 3:]) * cap * 1.6, min(R[-1, 3:]) * cap * 1.6]
 
         def dist(P):
             u = np.clip(((P[:, None] - A[None]) * d[None]).sum(2) / L2, 0, 1)
             q = P[:, None] - (A[None] + d[None] * u[..., None])
             i = (q * q).sum(2).argmin(1)
-            r = np.arange(len(P))
-            f = i + u[r, i]
-            j = np.minimum(i + 1, len(R) - 1)
-            w = (f - i)[:, None]
-            S = R[i] * (1 - w) + R[j] * w
-            t = T[i] * (1 - w) + T[j] * w
-            t /= np.linalg.norm(t, axis=1, keepdims=True)
-            v = up[i] * (1 - w) + up[j] * w
+            f = i + u[np.arange(len(P)), i]
+            for turn in range(5):                       # on to where the axis is square to the point: no jump between pieces
+                i = np.minimum(f.astype(int), len(R) - 2)
+                w = (f - i)[:, None]
+                S = R[i] * (1 - w) + R[i + 1] * w
+                t = T[i] * (1 - w) + T[i + 1] * w
+                t /= np.linalg.norm(t, axis=1, keepdims=True)
+                if turn < 4:
+                    f = np.clip(f + np.clip(((P - S[:, :3]) * t).sum(1) / L[i], -0.7, 0.7), 0.0, len(R) - 1.0)
+            v = up[i] * (1 - w) + up[i + 1] * w
             q = P - S[:, :3]
             ax = (q * t).sum(1)
             ax = np.where((f <= 0) & (ax < 0), -ax, np.where((f >= len(R) - 1) & (ax > 0), ax, 0.0))
@@ -198,9 +201,14 @@ class Field:
             P -= np.clip(s[:, None] * g, -most, most)
         return P
 
+    def lift(self, P, level=0.0):
+        """Points that sank below the surface are brought back up to it, the others stay."""
+        d, g = self.slope(P)
+        return P + g * (np.maximum(level - d, 0.0) / np.maximum((g * g).sum(1), 0.05))[:, None]
+
     def cast(self, O, D, level=0.0, far=0.5):
         """From far out along the directions D back towards O: where the body begins."""
-        O, D = np.atleast_2d(a3(O)), np.atleast_2d(a3(D))
+        O, D = np.broadcast_arrays(np.atleast_2d(np.asarray(O, np.float64)), np.atleast_2d(np.asarray(D, np.float64)))
         D = D / np.linalg.norm(D, axis=1, keepdims=True)
         t = np.full(len(D), far)
         for _ in range(60):

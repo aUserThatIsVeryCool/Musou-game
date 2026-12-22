@@ -16,6 +16,7 @@ import functools
 import math
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 
 import animals
 import gen_characters as C
@@ -25,8 +26,8 @@ from gen_characters_extra import Grounder, resample, sec_at
 from gen_roster import pose_frames
 from glb import Anim, Skeleton, align, euler_deg, normalize, v3
 
-COAT, COAT_DK, POINTS, MUZZLE, HOOF = "horse_coat", "horse_coat_dark", "horse_hair", "horse_muzzle", "horse_hoof"
-TACK, TACK_FIT = "black", "steel"
+HOOF = "horse_hoof"
+TACK = "black"
 
 # ---------------------------------------------------------------------------
 # Skeleton
@@ -40,6 +41,7 @@ HORSE_JOINTS = [
     ("horse_hind", "horse", (0, 1.38, -0.22)),
     ("horse_neck", "horse", (0, 1.44, 0.6)),
     ("horse_head", "horse_neck", (0, 2.0, 1.05)),
+    ("rein", "horse", (0, 1.768, 0.72)),        # carries the reins' loose end: dropped when the rider falls
     ("tail_1", "horse_hind", (0, 1.53, -0.84)),
     ("tail_2", "tail_1", (0, 1.3, -0.95)),
 ]
@@ -162,7 +164,7 @@ def hoof(b: Body, Cj, joint, toe):
 
 
 # ---------------------------------------------------------------------------
-# Tack: saddle cloth, saddle, girth and breastplate, bridle, riot visor, leg wraps
+# Tack: saddle cloth, saddle, girth and breast strap, bridle, face plate, leg wraps
 # ---------------------------------------------------------------------------
 
 def edge_vals(a, b, n, tuck=(0.0, 0.012, 0.035)):
@@ -173,34 +175,47 @@ def edge_vals(a, b, n, tuck=(0.0, 0.012, 0.035)):
     return out
 
 
-def drape(b: Body, z0, z1, th_lo, th_hi, inf, col, nz=10, nt=18, lift=None, edge_inf=0.004, cls=None):
+def drape(b: Body, z0, z1, th_lo, th_hi, inf, col, nz=10, nt=18, lift=None, edge_inf=0.004, cls=None, even=0):
     """A cloth or leather panel lying on the horse between depths z0..z1 and angles th_lo(z)..th_hi(z),
-    `inf` off the coat, its edges rolled down onto the coat. lift(z, u) adds height (a saddle's seat).
-    col(i, j, n_rows, n_cols) -> colour."""
-    zs, us = edge_vals(z0, z1, nz), edge_vals(0.0, 1.0, nt)
+    `inf` off the coat, its edges rolled down onto the coat. lift(f, u) adds height (a saddle's seat; f, u: 0..1
+    along and across), even: how stiff it is (it bridges the hollows). col(i, j, n_rows, n_cols) -> colour."""
+    fs = edge_vals(0.0, 1.0, nz) if np.isscalar(nz) else list(nz)
+    zs, us = [z0 + (z1 - z0) * f for f in fs], edge_vals(0.0, 1.0, nt)
     nr, nc = len(zs), len(us)
     Z = np.repeat(np.array(zs)[:, None], nc, 1)
     T = np.array([[th_lo(z) + (th_hi(z) - th_lo(z)) * u for u in us] for z in zs])
-    H = np.array([[edge_inf if i in (0, nr - 1) or j in (0, nc - 1) else inf + (lift(z, u) if lift else 0.0)
-                   for j, u in enumerate(us)] for i, z in enumerate(zs)])
+    H = np.array([[edge_inf if i in (0, nr - 1) or j in (0, nc - 1) else inf + (lift(f, u) if lift else 0.0)
+                   for j, u in enumerate(us)] for i, f in enumerate(fs)])
+    shape = horse_shape()
     skin = body_pts(Z, T)
-    f = horse_shape()
-    G = skin + f.normal(skin.reshape(-1, 3)).reshape(skin.shape) * H[..., None]
-    animals.sheet(b.g, G, animals.trunk_weights(f, skin), lambda i, j: col(i, j, nr, nc), cls=cls, out=G - [0, 1.2, 0] - skin * [0, 0, 1])
+    n = shape.normal(skin.reshape(-1, 3)).reshape(skin.shape)
+    base = skin.copy()
+    for _ in range(even):
+        base[1:-1] = base[1:-1] * 0.5 + (base[:-2] + base[2:]) * 0.25
+        base[:, 1:-1] = base[:, 1:-1] * 0.5 + (base[:, :-2] + base[:, 2:]) * 0.25
+        n[1:-1] = n[1:-1] * 0.5 + (n[:-2] + n[2:]) * 0.25
+        n[:, 1:-1] = n[:, 1:-1] * 0.5 + (n[:, :-2] + n[:, 2:]) * 0.25
+    if even:
+        n /= np.linalg.norm(n, axis=2, keepdims=True)
+        base += n * np.maximum(0.0, -shape(base.reshape(-1, 3)).reshape(nr, nc))[..., None]      # never into the horse
+    G = base + n * H[..., None]
+    animals.sheet(b.g, G, animals.trunk_weights(shape, skin), lambda i, j: col(i, j, nr, nc), cls=cls, out=n)
+    return G
 
 
-SADDLE_Z = (-0.25, 0.24)    # cantle .. pommel
-SEAT_TH = (0.62, math.pi - 0.62)
+SADDLE_Z = (-0.27, 0.25)    # cantle .. pommel
+SEAT_TH = (0.60, math.pi - 0.60)
+# height of the seat along its middle: (from the cantle to the pommel, height over the panels)
+SEAT = [(0.0, 0.0), (0.012, 0.050), (0.035, 0.088), (0.065, 0.100), (0.100, 0.092), (0.150, 0.066), (0.210, 0.040), (0.290, 0.022), (0.400, 0.014),
+        (0.520, 0.013), (0.630, 0.018), (0.720, 0.032), (0.790, 0.055), (0.850, 0.082), (0.900, 0.098), (0.940, 0.094), (0.975, 0.055), (1.0, 0.0)]
 
 
-def saddle_lift(z, u):
-    """Height of the seat over its panels: low in the middle, rising to the cantle and the pommel,
-    and highest along the spine."""
-    z0, z1 = SADDLE_Z
-    f = (z - z0) / (z1 - z0)
-    along = 0.02 + 0.13 * max(0.0, 1 - f / 0.28) ** 2 + 0.1 * max(0.0, (f - 0.72) / 0.28) ** 2
-    across = math.sin(math.pi * u) ** 0.6
-    return along * (0.35 + 0.65 * across)
+def saddle_lift(f, u):
+    """Height of the seat over its panels: low in the middle, a broad roll of leather at the cantle, narrower at the pommel."""
+    h = float(np.interp(f, [q[0] for q in SEAT], [q[1] for q in SEAT]))
+    side = abs(2 * u - 1)
+    wide = 3.2 if f < 0.5 else 2.0
+    return h * (1 - side ** wide) + 0.008 * (1 - side ** 6)
 
 
 def saddle_cloth(b: Body):
@@ -212,20 +227,11 @@ def saddle_cloth(b: Body):
 
     def col(i, j, nr, nc):
         return "red" if i < 2 or i >= nr - 3 or j < 2 or j >= nc - 3 else "uniform"
-    drape(b, -0.42, 0.3, lo, lambda z: math.pi - lo(z), 0.014, col, nz=14, nt=24)
-    for sx in (1, -1):  # badge: a brass rim round a red disc with a brass star
+    drape(b, -0.42, 0.3, lo, lambda z: math.pi - lo(z), 0.014, col, nz=14, nt=26, even=2)
+    for sx in (1, -1):
         th = 0.02 if sx > 0 else math.pi - 0.02
         p = body_pt(-0.31, th, 0.016)
-        out = normalize(v3(sx, 0.05, 0))
-        R = axis_frame(out, (0, 1, 0))
-        b.lathe(p, out, [(0.0, 0.0), (0.055, 0.0), (0.058, 0.006), (0.0, 0.008)], "gold", "horse", "metal",
-                sides=14, caps=False)
-        b.lathe(p + out * 0.006, out, [(0.0, 0.0), (0.044, 0.0), (0.0, 0.004)], "red", "horse", sides=14,
-                caps=False)
-        star = [p + out * 0.011 + (R @ v3(math.cos(a), 0, math.sin(a))) * (0.03 if k % 2 == 0 else 0.013)
-                for k, a in enumerate(math.pi / 2 + math.pi * kk / 5 for kk in range(10))]
-        for k in range(10):
-            b.g.tri(b.sc(p + out * 0.012), b.sc(star[k]), b.sc(star[(k + 1) % 10]), "gold", b.J("horse"), "metal")
+        emblem(b, p, horse_shape().normal(p[None])[0], (0, -1, 0), 0.055, "horse")
 
 
 def saddle(b: Body):
@@ -233,15 +239,15 @@ def saddle(b: Body):
     cloth, the stirrup bars under the seat's front edge."""
     def col(i, j, nr, nc):
         return "brown_dark" if i < 1 or i >= nr - 2 or j < 1 or j >= nc - 2 else "leather"
-    drape(b, SADDLE_Z[0], SADDLE_Z[1], lambda z: SEAT_TH[0], lambda z: SEAT_TH[1], 0.032, col, nz=12, nt=12,
-          lift=saddle_lift, edge_inf=0.016)
+    drape(b, SADDLE_Z[0], SADDLE_Z[1], lambda z: SEAT_TH[0], lambda z: SEAT_TH[1], 0.030, col, nz=[q[0] for q in SEAT], nt=14,
+          lift=saddle_lift, edge_inf=0.016, cls="leather", even=10)
     for sx in (1, -1):  # flaps, under the seat, over the cloth
         a = (lambda z: -0.16) if sx > 0 else (lambda z: math.pi - 0.72)
         c = (lambda z: 0.72) if sx > 0 else (lambda z: math.pi + 0.16)
 
         def fcol(i, j, nr, nc):
             return "brown_dark" if i < 1 or i >= nr - 2 or j < 1 or j >= nc - 2 else "leather"
-        drape(b, -0.1, 0.26, a, c, 0.03, fcol, nz=6, nt=8, edge_inf=0.018)
+        drape(b, -0.1, 0.26, a, c, 0.03, fcol, nz=6, nt=8, edge_inf=0.018, cls="leather", even=4)
         # the stirrup bar's buckle under the seat's front edge
         th = 0.66 if sx > 0 else math.pi - 0.66
         b.rbox(body_pt(0.14, th, 0.05), (0.03, 0.04, 0.04), "steel", "horse", "metal", bevel=0.008)
@@ -272,20 +278,28 @@ def stirrup(b: Body, foot, sx):
 def girth_breastplate(b: Body):
     f = horse_shape()
     X, Y, Z = v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)
-    band = lambda c, d, u, w, arc, half: [animals.taut(f, v3(c) + d * k, u, w, 0, arc) for k in (-half, 0.0, half)]
+    band = lambda c, d, u, w, arc, half: [animals.taut(f, v3(c) + d * k, u, w, 0, arc, far=0.8) for k in (-half, 0.0, half)]
     W = animals.trunk_weights(f, [(0, 1.1, 0.4)])[0]
     animals.strap(b.g, f, band((0, 1.24, 0.330), Z, X, Y, np.linspace(-172, -8, 29), 0.040), 0.011, TACK, close=False, weights=W)
-    for a in (-10, -170):
-        p = animals.taut(f, v3(0, 1.24, 0.330), X, Y, 0, [a])[0]
-        o = normalize(v3(p[0], 0, 0))
-        b.rbox(p + o * 0.012, (0.010, 0.050, 0.064), "steel", "horse", "metal", bevel=0.003)
+    for sg in (-1, 1):       # its buckles, low enough to show under the saddle cloth
+        q = [animals.taut(f, v3(0, 1.24, 0.330), X, Y, 0, [-90 + sg * k])[0] for k in (82, 74, 66)]
+        up = normalize(q[0] - q[2])
+        o = normalize(np.cross(up, Z) * sg)
+        F = np.column_stack([o, up, np.cross(o, up)])
+        at = lambda k, u, w: q[1] + F @ v3(k, u, w)
+        for w in (-0.045, 0.045):
+            b.rbox(at(0.014, 0, w), (0.007, 0.060, 0.009), "steel", "horse", "metal", bevel=0.003, rot=F)
+        for u in (-0.026, 0.026):
+            b.rbox(at(0.014, u, 0), (0.007, 0.009, 0.092), "steel", "horse", "metal", bevel=0.003, rot=F)
+        for w in (-0.016, 0.016):     # two tongues, and the free end of the strap
+            b.rbox(at(0.017, 0.004, w), (0.005, 0.052, 0.005), "steel", "horse", "metal", bevel=0.002, rot=F)
     # the breast strap from the saddle round the chest, its boss, and the strap down between the forelegs
     d = normalize(v3(0, 0.955, 0.296))
     fw = np.cross(X, d)
     fw = fw if fw[2] > 0 else -fw
     c = v3(0, 1.400, 0.420)
     animals.strap(b.g, f, band(c, d, X, fw, np.linspace(-30, 210, 49), 0.024), 0.009, TACK, close=False)
-    p = animals.taut(f, c, X, fw, 0, [90])[0]
+    p = animals.taut(f, c, X, fw, 0, [90], far=0.8)[0]
     b.lathe(p + Z * 0.004, (0, 0, 1), [(0.0, -0.01), (0.040, -0.01), (0.043, 0.0), (0.031, 0.011), (0.0, 0.015)], "gold", "horse", "metal", sides=18, caps=False)
     c = v3(0, 1.150, 0.560)
     animals.strap(b.g, f, [animals.taut(f, c + X * k, Z, Y, 0, np.linspace(-128, 14, 25)) for k in (-0.021, 0.0, 0.021)], 0.008, TACK,
@@ -316,14 +330,17 @@ def bridle(b: Body):
     # over the poll behind the ears and down both cheeks to the bit
     for sx in (1, -1):
         a = 0.0 if sx > 0 else math.pi
-        S = np.array([0.055, 0.10, 0.16, 0.23, 0.30, 0.37, 0.44, 0.50, 0.545])
-        F = a - sx * np.array([-0.10, -0.02, 0.04, 0.02, -0.04, -0.10, -0.14, -0.22, -0.34])
+        S = np.linspace(0.050, 0.530, 33)
+        F = a - sx * np.interp(S, [0.050, 0.10, 0.16, 0.23, 0.30, 0.37, 0.44, 0.49, 0.53], [0.00, 0.03, 0.07, 0.09, 0.10, 0.13, 0.22, 0.38, 0.52])
         c = head_ring_pts(S, F)
+        for _ in range(12):                                   # drawn tight, not into every hollow
+            c[1:-1] = c[1:-1] * 0.5 + (c[:-2] + c[2:]) * 0.25
+            c[1:-1] = f.lift(c[1:-1])
         side = HEAD_N * 0.0125
-        strap([f.onto(c - side), c, f.onto(c + side)])
-        k = 5
+        strap([f.lift(c - side), c, f.lift(c + side)])
+        k = int(np.argmin(np.abs(S - 0.385)))                # the buckle on the noseband
         o = f.normal(c[k:k + 1])[0]
-        b.rbox(c[k] + o * 0.006, (0.005, 0.034, 0.034), "steel", hj, "metal", bevel=0.0015, rot=np.column_stack([o, HEAD_A, np.cross(o, HEAD_A)]))
+        b.rbox(c[k] + o * 0.010, (0.005, 0.030, 0.030), "steel", hj, "metal", bevel=0.0015, rot=np.column_stack([o, HEAD_A, np.cross(o, HEAD_A)]))
     d = normalize(v3(0, 0.30, 0.95))                      # crown and throatlatch: one loop behind the ears and the jowl
     u = np.cross(X, d)
     u = u if u[1] > 0 else -u
@@ -341,62 +358,74 @@ def bridle(b: Body):
     # the bit's rings at the corners of the mouth
     for sx in (1, -1):
         p = bit_point(sx)
-        b.lathe(p, (sx, 0, 0), [(0.026, -0.004), (0.034, -0.004), (0.034, 0.004), (0.026, 0.004)], "steel", hj,
-                "metal", sides=16, caps=False)
+        b.lathe(p, f.normal(p[None])[0], [(0.026, 0.0), (0.030, -0.004), (0.034, 0.0), (0.030, 0.004), (0.026, 0.0)], "steel", hj,
+                "metal", sides=18, caps=False)
 
 
 @functools.lru_cache(None)
 def bit_point(sx):
     f = horse_shape()
-    return f.cast(head_pt(0.552, -0.044), v3(sx, 0, 0), far=0.2)[0] + v3(sx * 0.010, 0, 0)
+    p = f.cast(head_pt(0.545, -0.046), v3(sx, 0, 0), far=0.2)
+    return p[0] + f.normal(p)[0] * 0.012
 
 
-def reins(b: Body, end, hand=None):
-    """Straight reins from the bit's rings to `end` (where the rider's left fist holds them); each is
-    one stretch of two rings, the near end on the head and the far end on `hand` (default the horse),
-    so they stay taut however the head moves."""
-    hj, ej = b.J("horse_head"), b.J(hand or "horse")
+def reins(b: Body, end=None):
+    """The reins from the bit's rings along both sides of the neck to `end` (the rider's left fist), or knotted over the
+    withers of a riderless horse. They bend where they touch the neck, so they stay taut however the head moves."""
+    f = horse_shape()
+    head, hand = (animals._rigid(f.names, n) for n in ("horse_head", "rein"))
+    loose = end is None
+    stops = ((1.725, 0.950), (1.690, 0.840), (1.660, 0.720), (1.640, 0.590)) if loose else ((1.775, 0.930), (1.768, 0.830), (1.768, 0.720))
     for sx in (1, -1):
         p0 = bit_point(sx)
-        p1 = v3(end) + v3(sx * 0.012, 0, 0)
-        d = normalize(p1 - p0)
-        u = normalize(np.cross(d, v3(0, 1, 0)))
-        w = np.cross(u, d)
-        r0 = [p0 + (u * math.cos(a) + w * math.sin(a)) * 0.007 for a in (2 * math.pi * k / 5 for k in range(5))]
-        r1 = [p1 + (u * math.cos(a) + w * math.sin(a)) * 0.007 for a in (2 * math.pi * k / 5 for k in range(5))]
-        mid0 = [p0 + (p1 - p0) * 0.02 + q - p0 for q in r0]
-        b.loft([r0, mid0, r1], TACK, lambda p, q0=b.sc(p0): hj if np.linalg.norm(p - q0) < 0.1 else ej,
-               subdiv=0, cap0=True, cap1=True)
+        touch = f.cast([(0, y, z) for y, z in stops], (sx, 0, 0), far=0.4) + v3(sx * 0.010, 0, 0)
+        last = f.cast((0, 1.60, 0.47), (0, 1, 0), far=0.4)[0] + v3(sx * 0.006, 0.010, 0) if loose else v3(end) + v3(sx * 0.012, 0, 0)
+        line = np.concatenate([[p0, p0 + (touch[0] - p0) * 0.04], touch, [last]])
+        W = np.concatenate([[head, head], animals.trunk_weights(f, touch), [hand]])
+        animals.cord(b.g, line, 0.007, W, TACK)
 
 
-def riot_visor_horse(b: Body):
-    """Clear face shield over the eyes, in a black frame clipped to the browband and cheek pieces."""
-    hj = "horse_head"
-    s0, s1 = 0.075, 0.27
-    a0, a1 = -0.12, math.pi + 0.12
-    rows = np.linspace(s0, s1, 7)
-    cols = np.linspace(a0, a1, 21)
+PLATE = [(0.070, 1.00), (0.100, 1.05), (0.150, 1.10), (0.200, 1.10), (0.240, 1.02), (0.290, 0.72), (0.340, 0.52), (0.400, 0.52), (0.440, 0.64), (0.470, 0.90)]
 
-    def inf(s_):
-        return 0.024 + 0.014 * (s_ - s0) / (s1 - s0)
-    f = horse_shape()
+
+def face_plate(b: Body):
+    """Riot armour: a black plate down the front of the face that leaves the eyes free, with the Directorate's badge."""
+    f, hj = horse_shape(), "horse_head"
     W = animals._rigid(f.names, hj)
-    G = np.array([_smooth(head_ring_pts(np.full(len(cols), s_), cols, inf(s_))) for s_ in rows])
-    o = G - head_pt(0.17)
-    o /= np.linalg.norm(o, axis=2, keepdims=True)
-    animals.sheet(b.g, G, W, "window", "metal", out=o)
-    animals.sheet(b.g, G - o * 0.007, W, "window", "metal", out=-o)
-    R = G - o * 0.0035
-    rim = list(R[0]) + list(R[1:, -1]) + list(R[-1, ::-1][1:]) + list(R[::-1, 0][1:])
-    b.tube_path(rim, [0.008] * len(rim), TACK, hj, sides=8)
+    S = np.linspace(PLATE[0][0], PLATE[-1][0], 23)
+    lo = PchipInterpolator([q[0] for q in PLATE], [q[1] for q in PLATE])(S)
+    U = np.array([0.0, 0.03, 0.10, 0.22, 0.34, 0.42, 0.50, 0.58, 0.66, 0.78, 0.90, 0.97, 1.0])
+    ridge = np.array([0, 0.6, 1.0, 1.0, 1.0, 1.35, 1.9, 1.35, 1.0, 1.0, 1.0, 0.6, 0])            # a keel down the middle
+    A = lo[:, None] + (math.pi - 2 * lo[:, None]) * U
+    end = np.minimum(1.0, np.minimum(np.arange(len(S)), np.arange(len(S))[::-1]) * 0.6)
+    skin = head_ring_pts(np.repeat(S[:, None], len(U), 1), A)
+    n = f.normal(skin.reshape(-1, 3)).reshape(skin.shape)
+    for _ in range(3):
+        skin[1:-1] = skin[1:-1] * 0.5 + (skin[:-2] + skin[2:]) * 0.25
+        n[1:-1] = n[1:-1] * 0.5 + (n[:-2] + n[2:]) * 0.25
+    G = skin + n * (0.0095 * ridge * np.maximum(end, 0.55)[:, None] + 0.001)[..., None]
+    animals.sheet(b.g, G, W, "charcoal", "metal", "paint", out=n)
+    rim = list(G[0]) + list(G[1:, -1]) + list(G[-1, ::-1][1:]) + list(G[::-1, 0][1:-1])
+    k = [i for i, p in enumerate(rim) if i == 0 or np.linalg.norm(p - rim[i - 1]) > 0.002]
+    rim = [rim[i] for i in k]
+    b.tube_path(rim + rim[:1], [0.0045] * (len(rim) + 1), "steel", hj, "metal", sides=6)
+    for s, a in ((0.330, 0.80), (0.440, 0.95)):                                                 # rivets
+        for t in (a, math.pi - a):
+            b.ball(head_ring_pt(s, t, 0.010), 0.0060, "steel", hj, "metal", rings=3, segs=8)
+    emblem(b, head_ring_pt(0.150, math.pi / 2, 0.0175), HEAD_N, HEAD_A, 0.036, hj)
 
 
-def _smooth(P, n=6):
-    """A bent sheet does not follow every hollow: evens out a row of points, its ends fixed."""
-    P = np.array(P)
-    for _ in range(n):
-        P[1:-1] = P[1:-1] * 0.5 + (P[:-2] + P[2:]) * 0.25
-    return P
+def emblem(b: Body, p, out, down, r, bone):
+    """The Directorate's badge: a brass rim round a red disc with a brass star."""
+    out = normalize(out)
+    up = normalize(-v3(down) + out * float(np.dot(down, out)))
+    side = np.cross(up, out)
+    b.lathe(p, out, [(r * 1.0, -0.004), (r * 1.05, 0.002), (r * 0.98, 0.006), (r * 0.84, 0.006), (r * 0.80, 0.003)], "gold", bone, "metal", sides=22, caps=False)
+    b.lathe(p + out * 0.003, out, [(0.0, 0.0), (r * 0.82, 0.0), (0.0, 0.001)][1:], "red", bone, sides=22, caps=False)
+    star = [p + out * 0.0050 + (side * math.cos(a) + up * math.sin(a)) * r * (0.66 if k % 2 == 0 else 0.27)
+            for k, a in enumerate(math.pi / 2 + math.pi * q / 5 for q in range(10))]
+    for k in range(10):
+        b.g.tri(b.sc(p + out * 0.0095), b.sc(star[k]), b.sc(star[(k + 1) % 10]), "gold", b.J(bone), "metal")
 
 
 def leg_wraps(b: Body, color="grey_light"):
@@ -447,7 +476,7 @@ HANG_FEET = (0.0, 1.06, 0.13)   # a riderless saddle's stirrups (x from the barr
 
 def build_horse_geo(b: Body, feet=None, rein_end=None):
     """The horse with its tack. feet: the rider's stirrup positions (L, R), else the irons hang down;
-    rein_end: where the reins meet (the rider's left fist), else in front of the pommel."""
+    rein_end: where the reins meet (the rider's left fist), else they lie over the neck."""
     f, (P, N, uv, W, cls, png) = animals.horse(tuple(b.sk.names))
     b.g.add_mesh("face_coat", P, N, uv, W, cls)
     b.g.textures["face_coat"] = png
@@ -463,8 +492,8 @@ def build_horse_geo(b: Body, feet=None, rein_end=None):
     for f, sx in zip(feet, (1, -1)):
         stirrup(b, f, sx)
     bridle(b)
-    riot_visor_horse(b)
-    reins(b, rein_end if rein_end is not None else v3(0, body_sec(0.3)[0] + 0.07, 0.34))
+    face_plate(b)
+    reins(b, rein_end)
     leg_wraps(b)
     scabbard(b)
 
@@ -510,6 +539,7 @@ def mounted_skeleton():
 
 
 HORSE_ZERO = {b: (0, 0, 0) for b in HORSE_BONES}
+DROPPED = {"rein": (-25, 0, 0)}      # nobody holds the reins: they lie on the withers
 # the seat: thighs forward and round the barrel, heels down in the stirrups, back upright
 RIDE = merge(HORSE_ZERO, {
     "rider_lever": (0, 0, 0), "rider": (0, 0, 0), "hips": (4, 0, 0), "spine": (0, 0, 0), "chest": (-2, 0, 0), "neck": (2, 0, 0), "head": (-2, 0, 0),
@@ -939,7 +969,6 @@ def horse_base_anims(S=HSTAND, gallop=None):
 
 
 HIP = v3(0, 1.3, -0.55) * HORSE_K        # between the hip joints (a rest-space anchor for the root)
-WITHERS = v3(0, 1.4, 0.55) * HORSE_K
 
 
 def fold(leg, upper, lower, pastern, paw=12.0):
@@ -1307,7 +1336,7 @@ def mounted_anims():
     for t, p, e in ((0.12, horse_only(gather), "smooth"), (0.36, horse_only(shy), "out"),
                     (0.62, horse_only(down), "in"), (0.95, horse_only(planted(sk, merge(snort, {"root": (0, 0, 0)}))), "smooth"),
                     (1.6, horse_only(merge(HSTAND, {"root": (0, 0, 0)})), "smooth")):
-        a.key(t, p, e)
+        a.key(t, merge(p, DROPPED) if t > 0.5 else p, e)
     lie, F1, H1 = lying_at(sk, HSTAND, FALL_ORIGIN, FALL_HEADING, LYING_BODY)
     tumble = {"spine": (-18, 0, -10), "chest": (-10, 0, 0), "neck": (-10, 0, 0), "head": (-16, 0, 0),
               "upperarm_L": (-150, 0, 40), "forearm_L": (-30, 0, 0), "upperarm_R": (-120, 0, -50),
@@ -1335,7 +1364,7 @@ def mounted_anims():
     a.sparse = True
     for t, p, e in ((0.16, jolt, "out"), (0.55, kneel, "in"), (0.62, grh.pose(merge(kneel, {"horse_head": (24, -10, 0)})), "out"),
                     (1.0, tip, "in"), (1.28, dead, "in"), (1.4, kick, "out"), (1.62, dead, "smooth"), (2.0, dead, "smooth")):
-        a.key(t, horse_only(p), e)
+        a.key(t, merge(horse_only(p), DROPPED) if t > 0.6 else horse_only(p), e)
     lie, F1, H1 = lying_at(sk, dead, DEATH_ORIGIN, DEATH_HEADING, DEAD_BODY)
     a.key(0.16, {"spine": (-16, 0, 0), "chest": (-8, 0, 0), "head": (-24, 0, 0), "upperarm_L": (-40, 0, 40),
                  "forearm_L": (-60, 0, 0), "hand_L": (0, 0, 0), "upperarm_R": (-60, 0, -40),

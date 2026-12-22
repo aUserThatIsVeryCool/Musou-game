@@ -529,6 +529,7 @@ func alert() -> void:
 	elif kind != Kind.DOG:
 		Sfx.event("enemy_alert", global_position + Vector3(0, 1.6, 0), 2.0 if kind == Kind.OFFICER else 0.0,
 				0.9 if kind == Kind.BOSS else 1.0)
+		FaceLife.shout(self, 0.7, 0.85)
 	var r := 12.0
 	if kind == Kind.OFFICER:
 		# an officer blows a whistle and calls the whole street
@@ -609,6 +610,7 @@ func _look_around() -> void:
 			_surge_t = randf_range(0.9, 1.4)
 			_count("surge")
 			Sfx.event("enemy_charge", global_position + Vector3(0, 1.6, 0))
+			FaceLife.shout(self, 0.9)
 			cooldown = minf(cooldown, 0.35)
 			if state in [State.IDLE, State.MOVE]:
 				extra_vel += flat_to(p.global_position).normalized() * 3.5

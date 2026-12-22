@@ -131,6 +131,7 @@ func setup_model(mname: String) -> void:
 		var mi := m as MeshInstance3D
 		meshes.append(mi)
 		mi.visibility_range_end = 150.0
+	FaceLife.add(model, mname, self)
 	anim_rate = randf_range(0.93, 1.07)
 	_prev_yaw = rotation.y
 	if anim and not _loops_done.has(mname):

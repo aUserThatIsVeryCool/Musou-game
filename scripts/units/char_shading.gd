@@ -44,7 +44,7 @@ const CHAR_VERTEX := """
 
 ## The class tables, the class lookup and the lighting model, shared with the crowd shader.
 ## Classes (tools/gen_character_shading.py CLASSES): skin, hair, cloth, knit, denim, canvas, leather,
-## boot, rubber, steel, brass, gunmetal, glass, glow, wood, paint, eye, matte, mouth, fur.
+## boot, rubber, steel, brass, gunmetal, glass, glow, wood, paint, eye, matte, mouth, fur, coat (a horse's sleek one).
 const COMMON := """
 global uniform vec4 char_rim;   // rgb: faint rim light from the sky (linear), a: wetness (rain)
 global uniform vec4 char_fill;  // rgb: the characters' own soft light (linear), a: how much of it black cloth returns
@@ -59,26 +59,29 @@ uniform sampler2D emission_tex : source_color, filter_nearest, hint_default_blac
 uniform bool emission_add = true;
 
 // x roughness, y metallic, z specular, w detail layer (-1: none)
-const vec4 CLS_A[20] = vec4[20](
+const vec4 CLS_A[21] = vec4[21](
 	vec4(0.5, 0.0, 0.5, -1.0), vec4(0.45, 0.0, 0.35, 8.0), vec4(0.88, 0.0, 0.32, 0.0), vec4(0.95, 0.0, 0.28, 1.0),
 	vec4(0.82, 0.0, 0.32, 2.0), vec4(0.86, 0.0, 0.32, 3.0), vec4(0.52, 0.0, 0.45, 4.0), vec4(0.27, 0.0, 0.55, 4.0),
 	vec4(0.62, 0.0, 0.4, 7.0), vec4(0.3, 0.92, 0.5, 5.0), vec4(0.28, 0.95, 0.5, 5.0), vec4(0.44, 0.8, 0.5, 5.0),
 	vec4(0.06, 0.0, 0.9, -1.0), vec4(0.6, 0.0, 0.3, -1.0), vec4(0.5, 0.0, 0.42, 6.0), vec4(0.42, 0.1, 0.5, 7.0),
-	vec4(0.18, 0.0, 0.6, -1.0), vec4(0.95, 0.0, 0.3, 7.0), vec4(0.55, 0.0, 0.2, -1.0), vec4(0.6, 0.0, 0.3, 8.0));
+	vec4(0.18, 0.0, 0.6, -1.0), vec4(0.95, 0.0, 0.3, 7.0), vec4(0.55, 0.0, 0.2, -1.0), vec4(0.6, 0.0, 0.3, 8.0),
+	vec4(0.48, 0.0, 0.35, 8.0));
 // x detail tile (m), y normal strength, z colour / roughness variation, w porosity (darkens when wet)
-const vec4 CLS_B[20] = vec4[20](
+const vec4 CLS_B[21] = vec4[21](
 	vec4(0.1, 0.0, 0.0, 0.3), vec4(0.05, 0.7, 0.8, 0.5), vec4(0.06, 0.8, 1.0, 1.0), vec4(0.07, 1.0, 1.0, 1.0),
 	vec4(0.05, 0.8, 1.0, 1.0), vec4(0.05, 0.8, 1.0, 1.0), vec4(0.08, 0.45, 0.6, 0.4), vec4(0.16, 0.35, 0.6, 0.1),
 	vec4(0.06, 0.3, 0.5, 0.0), vec4(0.12, 0.3, 1.0, 0.0), vec4(0.1, 0.25, 0.8, 0.0), vec4(0.1, 0.2, 0.8, 0.0),
 	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.1, 0.0, 0.0, 0.0), vec4(0.2, 0.5, 1.0, 0.5), vec4(0.06, 0.15, 0.6, 0.0),
-	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.4, 1.0, 0.8), vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.7, 0.8, 0.5));
+	vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.4, 1.0, 0.8), vec4(0.1, 0.0, 0.0, 0.0), vec4(0.06, 0.7, 0.8, 0.5),
+	vec4(0.05, 0.16, 0.22, 0.4));
 // x skin wrap, y hair sheen, z rim (0..1)
-const vec3 CLS_C[20] = vec3[20](
+const vec3 CLS_C[21] = vec3[21](
 	vec3(0.7, 0.0, 0.35), vec3(0.0, 1.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
 	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.6),
 	vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.7), vec3(0.0, 0.0, 0.8),
 	vec3(0.0, 0.0, 0.5), vec3(0.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0),
-	vec3(0.0, 0.0, 0.12), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.0), vec3(0.0, 0.35, 1.0));
+	vec3(0.0, 0.0, 0.12), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 0.0), vec3(0.0, 0.35, 1.0),
+	vec3(0.0, 0.45, 1.0));
 
 // From the vertex colour's alpha (CHAR_VERTEX): the class override, constant over a triangle
 // (class + 1, 0 = the palette cell's), and where the rim may show (1 on broad surfaces, 0 on seams).
@@ -88,11 +91,11 @@ varying float v_mask;
 // The class of this fragment: the palette cell's, or the override.
 int char_class(vec2 uv) {
 	if (v_ov > 0) {
-		return clamp(v_ov - 1, 0, 19);
+		return clamp(v_ov - 1, 0, 20);
 	}
 	ivec2 cell = ivec2(uv * vec2(textureSize(palette, 0))) / 8;
 	vec2 cv = texelFetch(classes, cell, 0).rg;
-	return clamp(int((metal > 0.5 ? cv.y : cv.x) * 255.0 + 0.5), 0, 19);
+	return clamp(int((metal > 0.5 ? cv.y : cv.x) * 255.0 + 0.5), 0, 20);
 }
 
 // Baked occlusion: darkens the colour a little and the ambient and direct light (AO / AO_LIGHT_AFFECT).
@@ -372,8 +375,8 @@ void fragment() {
 		vec3 w = pow(abs(rn), vec3(4.0));
 		w /= w.x + w.y + w.z;
 		vec3 p = rest_p / cb.x;
-		vec4 tx = texture(detail, vec3(c == 19 ? p.yz : p.zy, ca.w));
-		tx = c == 19 ? tx.grba : tx;   // fur lies along the body, hair hangs
+		vec4 tx = texture(detail, vec3(c >= 19 ? p.yz : p.zy, ca.w));
+		tx = c >= 19 ? tx.grba : tx;   // fur lies along the body, hair hangs
 		vec4 ty = texture(detail, vec3(p.xz, ca.w));
 		vec4 tz = texture(detail, vec3(p.xy, ca.w));
 		vec4 tex = tx * w.x + ty * w.y + tz * w.z;

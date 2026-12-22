@@ -34,7 +34,7 @@ import gen_detail_textures as D
 
 # the order is the shader's (CharShading.SHADER: CLS arrays) - append only
 CLASSES = ["skin", "hair", "cloth", "knit", "denim", "canvas", "leather", "boot", "rubber", "steel", "brass",
-           "gunmetal", "glass", "glow", "wood", "paint", "eye", "matte", "mouth", "fur"]
+           "gunmetal", "glass", "glow", "wood", "paint", "eye", "matte", "mouth", "fur", "coat"]
 C = {n: i for i, n in enumerate(CLASSES)}
 # detail layers (char_detail.png), in this order
 LAYERS = ["weave", "knit", "denim", "canvas", "leather", "brushed", "wood", "matte", "hair"]
@@ -176,6 +176,20 @@ def rim_mask(pos, nrm, grp):
     return np.where(coherent, t * t * (3 - 2 * t), 1.0)
 
 
+def calm(pos, occ, times=2):
+    """Evens the occlusion out over the mesh (three rows a triangle): on an animal's broad skin a single dark corner
+    beside a strap would show as a star."""
+    _, at = np.unique(np.round(pos * 5e3).astype(np.int64), axis=0, return_inverse=True)
+    at = np.asarray(at).reshape(-1)
+    n = at.max() + 1
+    mean = lambda v, i: np.bincount(i, v, n) / np.maximum(np.bincount(i, minlength=n), 1)
+    q = mean(occ, at)
+    t = at.reshape(-1, 3)
+    for _ in range(times):
+        q = 0.5 * q + 0.5 * mean(((q[t].sum(1, keepdims=True) - q[t]) / 2).ravel(), t.ravel())
+    return q[at]
+
+
 def attributes(skel, geo):
     """Extra vertex attributes for glb.GLTF.mesh, per material: {mat: {attr: (N, k) array}}.
     COLOR_0: rgb the baked occlusion; alpha the class override (class + 1, 0 = the palette's) plus
@@ -189,6 +203,12 @@ def attributes(skel, geo):
     grp = char_ao.groups(skel.names, skel.parent)[np.clip(jnt, 0, len(skel.names) - 1)]
     ao, cav, feet = char_ao.bake(pos, nrm, grp)
     occ = char_ao.shade(ao, cav, feet)
+    o = 0
+    for m in mats:
+        k = len(arrays[m][0])
+        if m == "face_coat":
+            occ[o:o + k] = calm(pos[o:o + k], occ[o:o + k])
+        o += k
     lit = np.concatenate([geo.edge_light(m, len(arrays[m][0])) for m in mats])
     rim = 7 - np.round(rim_mask(pos, nrm, grp) * lit * 7)
     names = list(glb.PALETTE.keys())

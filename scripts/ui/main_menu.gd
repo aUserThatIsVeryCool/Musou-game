@@ -115,6 +115,7 @@ func _ready() -> void:
 func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0) -> Node3D:
 	var m: Node3D = Game.model(n).instantiate()
 	CharShading.apply(m)
+	FaceLife.add(m, n)
 	add_child(m)
 	m.position = pos
 	m.rotation.y = deg_to_rad(rot)

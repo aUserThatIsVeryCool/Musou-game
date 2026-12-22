@@ -13,11 +13,9 @@ import numpy as np
 
 import people
 
-from gen_characters import (HAIR_SHADES, JOINTS, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband, blade_sec,
-                            breathe_overlay, buckle, collar, collar_tabs, dome, edged, kerchief, lapels, last_pose,
-                            make_skeleton, merge, moustache, neckerchief, outfit, place, pouch, run_overlay,
-                            shirt_collar, shoulder_boards, stand_collar, stubble, sweep_arm, torso_strap, tunic_skirt,
-                            wrap)
+from gen_characters import (HAIR_SHADES, JOINTS, LEGS_NEUTRAL, LEGS_SQUAT, SINGLE_EDGE, Body, armband, blade_sec, breathe_overlay, buckle, collar,
+                            collar_tabs, dome, edged, kerchief, lapels, last_pose, make_skeleton, merge, moustache, outfit, place, pouch,
+                            run_overlay, shoulder_boards, stubble, sweep_arm, torso_strap, wrap)
 from glb import SPECIAL_TRACKS, Anim, evaluate_pose, normalize, rot_x, rot_y, rot_z, v3
 from hair import direction
 
@@ -31,15 +29,6 @@ HIDE = 0.001  # scale of an item bone while the item is not in use
 def bare_hand(b: Body, s, glove, skin, ar=1.0):
     """Fist like Body.hand, but with a fingerless glove: leather back, bare fingers and thumb."""
     b.fist(s, glove, skin, skin, ar)
-
-
-def ring_at(b: Body, joint_a, joint_b, t, r, h, color, joint, sides=8, mat="cloth"):
-    """Band around the segment joint_a -> joint_b at fraction t, with rounded edges."""
-    p0, p1 = b.P(joint_a) / b.s, b.P(joint_b) / b.s
-    ax = p1 - p0
-    e = min(0.003, h * 0.3)
-    b.revolve(p0 + ax * t, ax, [(r - 0.004, -0.002), (r - 0.0005, e * 0.3), (r, e), (r, h - e), (r - 0.0005, h - e * 0.3),
-                                (r - 0.004, h + 0.002)], color, joint, mat, segs=max(sides, b.res("arm")))
 
 
 def bottle(b: Body, base, axis, joint, glass="dark_green", wick="cream", h=0.15, r=0.026):
@@ -156,31 +145,6 @@ def twisted_bun(b: Body, c, color, r=0.042):
         p1 = c + out * 0.02 - u * sgn * 0.035 - w * 0.012
         b.seg(p0, p1, 0.004, 0.003, "steel_dark", "head", mat="metal", out=out)
         b.ball(p0, 0.0045, "steel", "head", "metal", rings=2, segs=5)
-
-
-def bob_line(a, front=1.782, temple=1.748, side=1.69, back=1.635):
-    """Hairline of the scalp under a bob: the forehead, the temples, round over the ears to the
-    nape (the bob's clumps hang from it)."""
-    d = abs((math.degrees(a) - 90.0 + 180.0) % 360.0 - 180.0)  # degrees away from the middle of the face
-    if d < 40:
-        return front - (front - temple) * (d / 40) ** 2
-    if d < 70:
-        t = (d - 40) / 30
-        return temple + (side - temple) * t * t * (3 - 2 * t)
-    return side + (back - side) * (d - 70) / 110
-
-
-def _scalp(hs, x, z, out=0.0):
-    """Point on top of the head straight above (x, z), pushed `out` away from the middle of the head."""
-    lo, hi = 1.66, hs.rows[-1][0]
-    for _ in range(30):
-        y = (lo + hi) / 2
-        _, rx, rzf, rzb, zc, nf, nb = hs.at(y)
-        n = nf if z >= zc else nb
-        inside = (abs(x) / rx) ** n + (abs(z - zc) / (rzf if z >= zc else rzb)) ** n <= 1.0
-        lo, hi = (y, hi) if inside else (lo, y)
-    p = v3(x, lo, z)
-    return p + normalize(p - v3(0, 1.66, 0)) * out
 
 
 VESNA_FACE = {"head/head-invertedtriangular": 0.45, "cheek/l-cheek-bones-incr": 0.75, "cheek/l-cheek-inner-decr": 0.3, "chin/chin-width-decr": 0.35,

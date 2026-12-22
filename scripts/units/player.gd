@@ -859,6 +859,7 @@ func _effort(n: String) -> void:
 	if big or randf() < 0.3:
 		Sfx.event("effort_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0 if big else -2.5,
 				float(_fs.pitch), true)
+		FaceLife.shout(self, 0.55 if big else 0.3, 1.0 if big else 0.7)
 
 
 ## How far around the hero a sweeping spin (or Fury) reaches right now, 0 if none. Soldiers who see one
@@ -903,6 +904,7 @@ func _start_musou() -> void:
 	_begin("musou", 1.0)
 	invuln = true
 	Sfx.event("fury_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0, float(_fs.pitch), true)
+	FaceLife.shout(self, 1.5)
 	Fx.shockwave(global_position, 4.0, Color(1.0, 0.2, 0.1))
 	Fx.flash_light(global_position + Vector3(0, 2, 0), Color(1.0, 0.2, 0.1), 6.0, 12.0, 0.8)
 	if cam:
@@ -1301,6 +1303,7 @@ func _break_free() -> void:
 	Fx.dust(global_position, 1.4)
 	Fx.afterimage(self, Color(1.0, 0.8, 0.4))
 	Sfx.event("effort_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0, float(_fs.pitch), true)
+	FaceLife.shout(self, 0.6)
 	Sfx.event("shockwave", c, -6.0, 1.25, true)
 	Game.rumble(0.25, 0.5, 0.15)
 

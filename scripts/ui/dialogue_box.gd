@@ -198,6 +198,9 @@ func _next() -> void:
 	_cur["type_time"] = n / 48.0
 	_cur["hold"] = clampf(1.4 + n * 0.045, 2.6, 7.5) * (0.7 if _queue.size() > 2 else 1.0)
 	_t = _cur.type_time + _cur.hold
+	# as long as it takes to say it, but no longer than it can be read
+	_cur["speak"] = minf(0.4 + n / 15.0, _t - 0.5)
+	FaceLife.say(_cur.speaker, _cur.text, _cur.speak, _mode)
 	if not visible or modulate.a < 0.99:
 		UiKit.show_item(self, Vector2(0, 14))
 

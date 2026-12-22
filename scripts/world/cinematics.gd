@@ -468,6 +468,7 @@ const TAIL_Z := -54.5
 func _actor(level: Level, model: String, pos: Vector3, look_at: Vector3, anim: String, speed := 1.0) -> Node3D:
 	var n: Node3D = level.scene(model).instantiate()
 	CharShading.apply(n)
+	FaceLife.add(n, model)
 	_crowd.add_child(n)
 	n.position = pos
 	var d := (look_at - pos) * Vector3(1, 0, 1)

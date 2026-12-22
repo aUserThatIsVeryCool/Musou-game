@@ -325,6 +325,7 @@ class Face:
             d = fbm(p, 20, seed + 31, 4)
             m = smooth(d, 0.56 - 0.10 * L["dirt"], 0.74 - 0.10 * L["dirt"]) * (0.35 + 0.4 * noise(p, 160, seed + 5))
             m *= 1 - 0.75 * np.exp(-(((ax - ex) / (0.02 * k)) ** 2 + ((y - ey) / (0.011 * k)) ** 2))
+            m *= 1 - 0.7 * self.scalp_mask(ang)      # in cropped hair dirt looks like bald patches
             mix(m * min(1.0, 0.5 + 0.5 * L["dirt"]) * 0.75, (0.040, 0.034, 0.028))
             R += 0.2 * m
         return C, R - L["gloss"]

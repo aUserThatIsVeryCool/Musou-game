@@ -11,105 +11,14 @@ import numpy as np
 
 import animals
 import gen_characters as C
-from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, _spow, axis_frame, blade_sec, breathe_overlay, buckle,
-                            collar, flat_cap, frame, kerchief, lapels, make_skeleton, merge, neckerchief, periodic,
-                            place, pouch, run_overlay, shoulder_boards, soldier_stance, stand_collar, sweep_arm,
-                            torso_strap, tunic_skirt, weapon_origin)
+from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, blade_sec, breathe_overlay, buckle, collar, flat_cap, kerchief, lapels, make_skeleton,
+                            merge, periodic, place, pouch, run_overlay, shoulder_boards, soldier_stance, sweep_arm, torso_strap, weapon_origin)
 from glb import Anim, Skeleton, evaluate_pose, normalize, rot_x, v3
 
 
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
-
-def loft_c(b: Body, rings, col, joint, mat="cloth", cap0=False, cap1=False):
-    """Body.loft with one colour per quad: col(band, seg, centre) -> palette name."""
-    R = [[b.sc(p) for p in r] for r in rings]
-    nr, ns = len(R), len(R[0])
-    Cn = [sum(r) / ns for r in R]
-    J = b.J(joint)
-    T = [[(R[i][(j + 1) % ns] - R[i][(j - 1) % ns], R[min(i + 1, nr - 1)][j] - R[max(i - 1, 0)][j])
-          for j in range(ns)] for i in range(nr)]
-    sgn = 0.0
-    for i in range(nr):
-        A = sum((np.cross(R[i][j] - Cn[i], R[i][(j + 1) % ns] - Cn[i]) for j in range(ns)), v3(0, 0, 0))
-        sgn += float(np.dot(A, Cn[min(i + 1, nr - 1)] - Cn[max(i - 1, 0)]))
-    sgn = 1.0 if sgn >= 0 else -1.0
-    N = []
-    for i in range(nr):
-        row = []
-        for j in range(ns):
-            ta, tb = T[i][j]
-            if np.linalg.norm(ta) < 1e-7:  # pole
-                n = R[i][j] - Cn[i - 1 if i > 0 else 1]
-            else:
-                n = np.cross(ta, tb) * sgn
-            row.append(normalize(n))
-        N.append(row)
-    for i in range(nr - 1):
-        for j in range(ns):
-            k = (j + 1) % ns
-            pts = [R[i][j], R[i][k], R[i + 1][k], R[i + 1][j]]
-            nrm = [N[i][j], N[i][k], N[i + 1][k], N[i + 1][j]]
-            c = col(i, j, sum(pts) / 4)
-            if sgn < 0:
-                pts, nrm = pts[::-1], nrm[::-1]
-            b.g.poly(pts, c, J, mat, normals=nrm)
-    if cap0:
-        b.g._oriented(R[0], Cn[0] - Cn[1], col(0, 0, Cn[0]), J, mat)
-    if cap1:
-        b.g._oriented(R[-1], Cn[-1] - Cn[-2], col(nr - 2, 0, Cn[-1]), J, mat)
-
-
-def oball(b: Body, c, radii, R, color, joint, mat="cloth", rings=4, segs=8, split=None):
-    """Smooth ellipsoid rotated by R (e.g. a muscle lying along a bone). split=(f, colour2) paints
-    the part beyond f * radius along the local +Y axis in colour2."""
-    b.g.push(R, b.sc(c))
-    fn = None
-    if split:
-        lim = split[0] * radii[1] * b.s
-        fn = lambda q: split[1] if sum(p[1] for p in q) / len(q) > lim else color
-    b.sphere((0, 0, 0), radii, color, joint, mat, rings=rings, segs=segs, smooth=True, colors_fn=fn)
-    b.g.pop()
-
-
-def eball(b: Body, c, radii, R, color, joint, rings=8, segs=14, split=None):
-    """Ellipsoid (rotated by R) with exactly the given tessellation: a muscle mass, a paw.
-    split=(f, colour2) paints the part beyond f * radius along the local +Y axis in colour2."""
-    c, R = v3(c), np.asarray(R)
-    rx, ry, rz = radii
-    out = [[c + R @ v3(0, -ry, 0)] * segs]
-    for i in range(1, rings):
-        a = -math.pi / 2 + math.pi * i / rings
-        y, k = ry * math.sin(a), math.cos(a)
-        out.append([c + R @ v3(rx * k * math.cos(2 * math.pi * j / segs), y, rz * k * math.sin(2 * math.pi * j / segs))
-                    for j in range(segs)])
-    out.append([c + R @ v3(0, ry, 0)] * segs)
-    cols = None
-    if split:
-        cols = [split[1] if math.sin(-math.pi / 2 + math.pi * (i + 0.5) / rings) > split[0] else color
-                for i in range(rings)]
-    b.loft(out, color, joint, colors=cols, subdiv=0)
-
-
-def xring(c, u, w, ru, rw, segs, n=2.2):
-    """Superellipse ring around centre c in the plane spanned by u and w."""
-    c, u, w = v3(c), v3(u), v3(w)
-    return [c + u * ru * _spow(math.cos(a), 2 / n) + w * rw * _spow(math.sin(a), 2 / n)
-            for a in (2 * math.pi * j / segs for j in range(segs))]
-
-
-def path_rings(pts, sections, segs, up=(0, 1, 0), n=2.2):
-    """Rings along a polyline; sections[i] = (half width across X, half depth towards `up`)."""
-    pts = [v3(p) for p in pts]
-    out = []
-    for i, p in enumerate(pts):
-        d = normalize(pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)])
-        u = normalize(np.cross(v3(up), d))  # across
-        w = np.cross(d, u)  # towards `up`
-        hw, hd = sections[i]
-        out.append(xring(p, u, w, hw, hd, segs, n))
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -140,32 +49,6 @@ DOG_BONES = [j[0] for j in DOG_JOINTS]
 
 FUR, SADDLE, TAN, MASK = "hair", "black", "wood", "black"
 
-# body sections: (z, top y, bottom y, half width); one list per bone, overlapping
-DOG_REAR = [(-0.412, 0.578, 0.578, 0.0), (-0.4, 0.616, 0.536, 0.046), (-0.375, 0.645, 0.505, 0.085),
-            (-0.335, 0.66, 0.488, 0.108), (-0.27, 0.668, 0.482, 0.12), (-0.2, 0.672, 0.486, 0.117),
-            (-0.135, 0.672, 0.488, 0.108), (-0.07, 0.674, 0.47, 0.107)]
-DOG_MID = [(-0.15, 0.669, 0.49, 0.103), (-0.08, 0.673, 0.468, 0.108), (0.0, 0.68, 0.435, 0.117),
-           (0.08, 0.69, 0.405, 0.125)]
-DOG_FRONT = [(-0.02, 0.677, 0.44, 0.113), (0.06, 0.688, 0.408, 0.126), (0.14, 0.7, 0.388, 0.131),
-             (0.22, 0.712, 0.382, 0.129), (0.29, 0.703, 0.396, 0.12), (0.34, 0.678, 0.43, 0.104),
-             (0.375, 0.64, 0.47, 0.08), (0.395, 0.596, 0.505, 0.046), (0.402, 0.556, 0.556, 0.0)]
-DOG_HEAD = [(0.362, 0.852, 0.852, 0.0), (0.382, 0.905, 0.8, 0.05), (0.41, 0.93, 0.79, 0.071),
-            (0.445, 0.937, 0.792, 0.079), (0.48, 0.927, 0.8, 0.073), (0.51, 0.905, 0.807, 0.056),
-            (0.545, 0.889, 0.811, 0.044), (0.59, 0.876, 0.814, 0.038), (0.63, 0.866, 0.816, 0.032),
-            (0.655, 0.858, 0.819, 0.026), (0.668, 0.842, 0.842, 0.0)]
-DOG_JAW = [(0.425, 0.832, 0.776, 0.058), (0.48, 0.824, 0.782, 0.048), (0.54, 0.82, 0.79, 0.038),
-           (0.6, 0.819, 0.796, 0.03), (0.632, 0.818, 0.801, 0.022), (0.646, 0.81, 0.81, 0.0)]
-
-
-def dog_ring(z, ytop, ybot, hw, segs=12, n=2.3):
-    cy, hh = (ytop + ybot) / 2, (ytop - ybot) / 2
-    return [v3(hw * _spow(math.cos(a), 2 / n), cy + hh * _spow(math.sin(a), 2 / n), z)
-            for a in (2 * math.pi * j / segs for j in range(segs))]
-
-
-def _seg_sin(j, segs):
-    return math.sin(2 * math.pi * (j + 0.5) / segs)
-
 
 def sec_at(rows, z):
     """(top, bottom, half width) of a section list at depth z."""
@@ -174,14 +57,6 @@ def sec_at(rows, z):
             f = (z - a[0]) / (c[0] - a[0])
             return tuple(a[i] + (c[i] - a[i]) * f for i in (1, 2, 3))
     return rows[-1][1:]
-
-
-def surf_x(rows, y, z, n=2.2):
-    """Half width of a section stack at height y and depth z (the side surface)."""
-    t, bt, hw = sec_at(rows, z)
-    cy, hh = (t + bt) / 2, max((t - bt) / 2, 1e-6)
-    v = min(1.0, abs(y - cy) / hh)
-    return hw * (1 - v ** n) ** (1 / n)
 
 
 def resample(rows, step):
@@ -198,48 +73,6 @@ def resample(rows, step):
             out.append((z,) + tuple(C.pchip_at(zs, col, m, z) for col, m in zip(cols, ms)))
     out.append(rows[-1])
     return out
-
-
-def chain_leg(b: Body, secs, joints, color, colors=None, segs=10, ds=0.042, depth0=None, depth1=None):
-    """One continuous leg through the joints of a chain: secs [(point, radius across, radius
-    front-back), ...] along the leg, joints [(bone, start point)] - past each start point's plane
-    (halfway between the bones' directions) the leg belongs to that bone, so it bends at the joint
-    like a limb, not like stacked capsules. colors(f) colours a band at fraction f along the leg."""
-    rings, rs = C.axis_rings([(v3(p), rx, rz, 0, 0, 2.1) for p, rx, rz in secs], segs, ds, cap0="round",
-                             cap1="round", depth0=depth0 or secs[0][1], depth1=depth1 or secs[-1][1] * 0.8,
-                             n_cap=2)
-    planes = []
-    for i in range(1, len(joints)):
-        K = v3(joints[i][1])
-        a = normalize(K - v3(joints[i - 1][1]))
-        nxt = v3(joints[i + 1][1]) if i + 1 < len(joints) else v3(secs[-1][0])
-        bdir = normalize(nxt - K)
-        planes.append((K * b.s, normalize(a + bdir), b.J(joints[i][0])))
-    j0 = b.J(joints[0][0])
-
-    def jfn(p):
-        j = j0
-        for K, n, jj in planes:
-            if float(np.dot(p - K, n)) >= 0.0:
-                j = jj
-        return j
-    cols = None
-    if colors:
-        L = rs[-1] - rs[0] if rs[-1] != rs[0] else 1.0
-        cols = [colors(((rs[i] + rs[i + 1]) / 2 - rs[0]) / L) for i in range(len(rings) - 1)]
-    b.loft(rings, color, jfn, colors=cols, subdiv=0)
-
-
-def dog_coat(segs, saddle=(-0.41, 0.3), chest_bib=0.3):
-    """Black-and-tan colouring: black saddle on the back, dark flanks, tan underside and chest."""
-    def col(i, j, c):
-        s = _seg_sin(j, segs)
-        if s > 0.5 and saddle[0] < c[2] < saddle[1]:
-            return SADDLE
-        if s < -0.35 or (c[2] > chest_bib and s < 0.2):
-            return TAN
-        return FUR
-    return col
 
 
 def tuft(b: Body, root, d, length, width, color, joint, centre, bend=(0, -1, 0), curl=0.35, sides=3):
@@ -642,26 +475,6 @@ def gas_canister(b: Body, c, axis, joint, r=0.022, h=0.1):
               colors=["army", "army", "army", "yellow", "yellow", "steel_dark", "steel_dark"])
 
 
-def riot_visor(b: Body, base, r, a0, a1, y0, y1, flare, color, joint, segs=8, thick=0.007):
-    """Face shield: part of a cone around the vertical axis through base, wider at the bottom."""
-    rings = []
-    for i in range(segs + 1):
-        a = math.radians(a0 + (a1 - a0) * i / segs)
-        d = v3(math.sin(a), 0, math.cos(a))
-        rt, rb = r, r + flare
-        rings.append([base + d * (rt + thick) + v3(0, y1, 0), base + d * (rb + thick) + v3(0, y0, 0),
-                      base + d * rb + v3(0, y0, 0), base + d * rt + v3(0, y1, 0)])
-    b.loft(rings, color, joint, "metal", cap0=True, cap1=True, subdiv=0)
-
-
-def armour_ring(b: Body, s, part, t, k, h, color, sides=8, gap=0.004):
-    """Rigid armour band round a limb from fraction t, h long: it follows the limb's section with
-    its edges turned in to meet the limb, so it reads as solid even end-on."""
-    c0, c1 = b.limb_sec(s, part, 0.0, k)[0], b.limb_sec(s, part, 1.0, k)[0]
-    L = float(np.linalg.norm(c1 - c0))
-    b.limb_band(s, part, t, t + h / L, color, k, gap=gap, lip=min(gap, 0.008), mat="metal")
-
-
 def build_riot_police(weapon=None):
     """weapon: fn(body) drawing the weapon on bone "weapon" (default the long baton)."""
     sk = make_skeleton(build="big")
@@ -710,10 +523,8 @@ def build_riot_police(weapon=None):
         b.limb_band(s, "forearm", 0.26, 0.86, A, gap=0.008, lip=0.007, mat="metal")
         for t in (0.36, 0.72):
             b.limb_band(s, "forearm", t, t + 0.055, "black", gap=0.011, lip=0.003)
-        c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.02)
-        b.ball(c + z * (rz + 0.008), (0.064, 0.076, 0.036), A, f"shin_{s}", "metal", rings=6, segs=14)
-        c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.42)
-        b.visor_strip(c + v3(0, 0, 0.002), rz + 0.015, -64, 64, -0.135, 0.120, A, f"shin_{s}", thick=0.011, segs=10, smooth=True)
+        b.leg_guard(s, A, edge="gunmetal")
+        b.knee_cup(s, A, edge="gunmetal")
     # gas-masked head: steel helmet with a dark face shield, padded neck curtain
     b.neck_head("rubber", face=False, ears=False, top=1.80)
     base = v3(0, 1.694, -0.004)

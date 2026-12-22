@@ -74,6 +74,7 @@ func _add(pos: Vector3, model := "") -> Person:
 	p.model = model if model != "" else _models.pick_random()
 	p.node = Game.model(p.model).instantiate()
 	CharShading.apply(p.node)
+	FaceLife.add(p.node, p.model)
 	add_child(p.node)
 	p.node.position = pos
 	p.node.rotation.y = randf() * TAU

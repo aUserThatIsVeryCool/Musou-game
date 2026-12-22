@@ -100,17 +100,6 @@ def axis_frame(d, out):
     return np.column_stack([np.cross(d, n), d, n])
 
 
-def ering(cx, y, cz, rx, rzf, rzb=None, n=2.0, segs=10):
-    """Horizontal (super)ellipse ring; rzf towards +Z, rzb towards -Z."""
-    rzb = rzf if rzb is None else rzb
-    pts = []
-    for j in range(segs):
-        a = 2 * math.pi * j / segs
-        c, s = math.cos(a), math.sin(a)
-        pts.append(v3(cx + rx * _spow(c, 2 / n), y, cz + (rzf if s >= 0 else rzb) * _spow(s, 2 / n)))
-    return pts
-
-
 def pchip_slopes(xs, ys):
     """Fritsch-Carlson slopes for a monotone cubic through (xs, ys): smooth, never overshoots."""
     n = len(xs)
@@ -315,121 +304,6 @@ def refine_rings(R, colors, span, max_sub=4):
     return out, (oc if colors else None)
 
 
-def _hermite_path(P, S, s):
-    """Point at arc parameter s on a smooth curve through P (parameters S)."""
-    n = len(P)
-    if s <= S[0]:
-        return P[0]
-    if s >= S[-1]:
-        return P[-1]
-    i = 0
-    while s > S[i + 1]:
-        i += 1
-
-    def tan(k):
-        a, b = max(k - 1, 0), min(k + 1, n - 1)
-        return (P[b] - P[a]) / max(S[b] - S[a], 1e-9)
-    h = S[i + 1] - S[i]
-    t = (s - S[i]) / h
-    t2, t3 = t * t, t * t * t
-    return ((2 * t3 - 3 * t2 + 1) * P[i] + (t3 - 2 * t2 + t) * h * tan(i) + (-2 * t3 + 3 * t2) * P[i + 1]
-            + (t3 - t2) * h * tan(i + 1))
-
-
-def axis_rings(secs, segs, ds, side=(1, 0, 0), cap0=None, cap1=None, depth0=None, depth1=None, n_cap=3,
-               phase=0.0, breaks=()):
-    """Rings of an organic tube along a path, resampled every ~ds.
-
-    secs: [(p, rx, rz, ox, oz[, n]), ...]: p on the path (e.g. a bone axis), rx across `side`, rz
-    across both, (ox, oz) shift the section off the path (a calf behind the shin bone, a kneecap in
-    front), n = superellipse power. Path, radii and offsets are smooth splines through the sections.
-    cap0/cap1: "round" adds domed rings (to a pole) beyond that end.
-    Returns (rings, s_values) - s is the arc parameter of each ring (caps lie beyond 0 / the end)."""
-    P = [v3(q[0]) for q in secs]
-    vals = [[float(x) for x in q[1:5]] + [float(q[5]) if len(q) > 5 else 2.0] for q in secs]
-    S = [0.0]
-    for i in range(1, len(P)):
-        S.append(S[-1] + max(float(np.linalg.norm(P[i] - P[i - 1])), 1e-6))
-    L = S[-1]
-    cols = [[v[k] for v in vals] for k in range(5)]
-    ms = [pchip_slopes(S, c) for c in cols]
-    N = max(1, int(math.ceil(L / ds)))
-    svals = [L * k / N for k in range(N + 1)]
-    for b in breaks:  # put a ring exactly on each break (a colour boundary, say)
-        if 0.0 < b < L:
-            k = min(range(len(svals)), key=lambda q: abs(svals[q] - b))
-            if 0 < k < len(svals) - 1 and abs(svals[k] - b) < ds * 0.5:
-                svals[k] = b
-            else:
-                svals.append(b)
-    svals = sorted(set(svals))
-    pts = [_hermite_path(P, S, s) for s in svals]
-    sd = v3(side)
-
-    def frame_at(i):
-        d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
-        t = normalize(d)
-        x = sd - t * float(np.dot(sd, t))
-        if np.linalg.norm(x) < 1e-6:
-            alt = v3(0, 0, 1) if abs(t[2]) < 0.9 else v3(1, 0, 0)
-            x = alt - t * float(np.dot(alt, t))
-        x = normalize(x)
-        return t, x, np.cross(t, x)
-
-    def ring(c, x, z, rx, rz, pw):
-        e = 2.0 / pw
-        out = []
-        for j in range(segs):
-            a = phase + 2 * math.pi * j / segs
-            ca, sa = math.cos(a), math.sin(a)
-            out.append(c + x * rx * _spow(ca, e) + z * rz * _spow(sa, e))
-        return out
-
-    rings, rs = [], []
-    ends = []
-    for i, s in enumerate(svals):
-        rx, rz, ox, oz, pw = [pchip_at(S, c, m, s) for c, m in zip(cols, ms)]
-        t, x, z = frame_at(i)
-        c = pts[i] + x * ox + z * oz
-        rings.append(ring(c, x, z, max(rx, 1e-5), max(rz, 1e-5), pw))
-        rs.append(s)
-        ends.append((c, t, x, z, rx, rz, pw))
-    for end, cap, depth in ((0, cap0, depth0), (1, cap1, depth1)):
-        if cap != "round":
-            continue
-        c, t, x, z, rx, rz, pw = ends[0] if end == 0 else ends[-1]
-        dirn = -t if end == 0 else t
-        dp = depth if depth is not None else min(rx, rz) * 0.9
-        extra, es = [], []
-        for m in range(1, n_cap):
-            ph = math.pi / 2 * m / n_cap
-            extra.append(ring(c + dirn * dp * math.sin(ph), x, z, rx * math.cos(ph), rz * math.cos(ph), pw))
-            es.append((-1 if end == 0 else 1) * dp * math.sin(ph) + (0.0 if end == 0 else L))
-        extra.append([c + dirn * dp] * segs)
-        es.append((-dp if end == 0 else L + dp))
-        if end == 0:
-            rings = extra[::-1] + rings
-            rs = es[::-1] + rs
-        else:
-            rings = rings + extra
-            rs = rs + es
-    return rings, rs
-
-
-def dring(cx, y0, z, hw, h, segs, n_top=2.4, under=0.01, ox=0.0):
-    """D-shaped section across a foot / shoe at depth z: arched top above y0, a flat underside
-    (most of the points go to the arch, the underside is hidden in the sole)."""
-    nt = segs - 3
-    pts = []
-    for j in range(nt + 1):
-        a = math.pi * j / nt
-        c, s = math.cos(a), math.sin(a)
-        pts.append(v3(cx + ox + hw * _spow(c, 2 / n_top), y0 + h * _spow(s, 2 / n_top), z))
-    for f in (-0.55, 0.55):
-        pts.append(v3(cx + ox + hw * f, y0 - under, z))
-    return pts
-
-
 class Prof:
     """Smooth cross-section profile of a limb: rows (u, rx, rz, ox, oz), u = segment index + t."""
 
@@ -442,23 +316,9 @@ class Prof:
     def at(self, u):
         return [pchip_at(self.u, c, m, u) for c, m in zip(self.cols, self.m)]
 
-    def extent(self, u):
-        rx, rz, ox, oz = self.at(u)
-        return max(rx + abs(ox), rz + abs(oz))
-
-
-HAND_K = 1.18  # hands drawn bigger than life, so they read at a distance
 
 RIBBON = [(1.0, 0.0), (0.8, 1.0), (-0.8, 1.0), (-1.0, 0.0), (-0.8, -1.0), (0.8, -1.0)]  # strap section
 
-# per skin tone: the shade of its creases (lid folds, ear hollows, lines), lips and stubble
-SKIN_TONES = {
-    "skin": {"crease": "skin_crease", "lip": "lip", "stubble": "stubble"},
-    "skin_dark": {"crease": "skin_dark_crease", "lip": "lip_dark", "stubble": "stubble_dark"},
-    "skin_pale": {"crease": "skin_pale_crease", "lip": "lip_pale", "stubble": "stubble_pale"},
-}
-# eye colours named after the hair / old dot colours they replace
-IRIS = {"black": "iris_brown", "hair": "iris_brown", "hair_grey": "iris_grey", "steel_dark": "iris_grey"}
 # the shade a garment's folds, seams and creases take (no entry: the garment gets none)
 FOLD = {c: c + "_fold" for c in ("olive", "brown", "cream", "denim", "khaki", "grey", "charcoal", "uniform",
                                   "uniform_dark", "red", "red_dark", "asbestos", "camo", "stripe_grey",
@@ -1012,29 +872,6 @@ class Body(people.People, tailor.Tailor):
                 inward[1] = 0.0
                 self.g._oriented([S(q) for q in quad], inward, color, jfn, mat)
 
-    def neck_loft(self, rows, r_top, color, joint, base_y=1.512, inflate=0.006, z_top=-0.008, segs=None,
-                  mat="cloth"):
-        """Collar / scarf round the base of the neck, seated on the shoulders: each row (y, f, out) is
-        a ring blended from the torso's own section at base_y (f = 0) to a circle of radius r_top
-        round the neck (f = 1), pushed `out` further. Following the torso's section where it meets
-        it keeps the seam clean all the way round."""
-        segs = segs or self.res("torso")
-        ts = self.ts
-        rings = []
-        for y, f, out in rows:
-            ring = []
-            for j in range(segs):
-                a = 2 * math.pi * j / segs
-                c, sn = math.cos(a), math.sin(a)
-                p0 = ts.point(a, base_y, inflate)
-                p1 = v3(r_top * c, 0.0, z_top + r_top * sn)
-                q = p0 * (1 - f) + p1 * f
-                ring.append(v3(q[0] + out * c, y, q[2] + out * sn))
-            rings.append(ring)
-        if isinstance(joint, (list, tuple)):  # (lower joint, upper joint, height of the split)
-            ja, jb, ys = self.J(joint[0]), self.J(joint[1]), joint[2] * self.s
-            joint = lambda p, ja=ja, jb=jb, ys=ys: ja if p[1] < ys else jb
-        self.loft(rings, color, joint, mat, subdiv=0)
 
     # -- body parts ------------------------------------------------------------
     def res(self, key):
@@ -1049,85 +886,6 @@ class Body(people.People, tailor.Tailor):
         """(folds are part of the cloth now)"""
 
     # -- hair and hats ---------------------------------------------------------
-    def hair_cap(self, color, front=1.765, side=1.67, back=1.63, thick=0.012, puff=0.0, rows=4, segs=None,
-                 joint="head", mat="cloth", shape=None, tuck=True, ridges=None, jag=None, twist=0.0, clumps=None,
-                 flare=0.0, fall=None, hairline=None):
-        """Hair (or a hood / cap) as a shell over the skull down to a hairline that runs from
-        `front` (forehead) over `side` (temples) to `back` (nape).
-        Hair (a colour with HAIR_SHADES) is combed into clumps running from the crown to the hairline:
-        ridges = their height (a share of the thickness), jag = how far their tips hang below the
-        hairline, twist = how far (radians) the clumps sweep round on the way down, clumps = how many.
-        flare: extra volume towards the ends (a bob); fall: below this height the hair falls straight
-        down instead of following the jaw and neck; hairline(a): the height of the hairline round
-        the head (a in radians, pi/2 = the middle of the forehead) instead of front/side/back."""
-
-        def hp(a, y, inf):
-            if fall is not None and y < fall:
-                q = hs.point(a, fall, inf)
-                q[1] = y
-                return q
-            return hs.point(a, y, inf)
-        hs = shape or self.hs
-        top = hs.rows[-1][0]
-        shades = HAIR_SHADES.get(color)
-        ridges = (0.6 if shades else 0.0) if ridges is None else ridges
-        jag = (0.006 if shades else 0.0) if jag is None else jag
-        if shades:  # real hair: a thick mass with volume over the crown and big, readable clumps
-            thick = thick * 1.45 + 0.005
-            puff += 0.007
-            ridges = min(1.1, ridges * 1.5 + 0.1)
-            jag = jag * 1.6 + 0.003
-        segs = max(segs or 0, self.res("head") - (0 if (shape is None or shape is self.hs) else 4))
-        if ridges:
-            clumps = clumps or (12 if self.hi else 9)
-            segs = clumps * 4
-        thick = max(thick, 0.009)
-        rows = max(rows * 2, 7)
-
-        def hl(a):
-            if hairline is not None:
-                return hairline(a)
-            s = math.sin(a)
-            return side + (front - side) * max(s, 0.0) ** 1.5 + (back - side) * max(-s, 0.0) ** 1.2
-
-        rnd = np.random.default_rng(int(abs(front * 1000 + side * 100 + back * 10)) + segs)
-        amp = rnd.uniform(0.55, 1.25, max(clumps or 1, 1))
-        jit = rnd.uniform(-0.35, 0.35, max(clumps or 1, 1))
-
-        def wave(j, f):  # -1..1 across a clump, uneven from clump to clump
-            if not ridges:
-                return 0.0
-            c = (j // 4) % clumps
-            return math.sin(2 * math.pi * j / 4 + twist * f * clumps) * amp[c]
-        angs = [2 * math.pi * (j + (jit[(j // 4) % clumps] if ridges and j % 4 == 0 else 0.0)) / segs
-                for j in range(segs)]
-        rings = [[v3(0, top + (thick + puff) * 0.7, hs.at(top)[4])] * segs]
-        for r in range(1, rows + 1):
-            f = 1 - math.cos(math.pi / 2 * r / rows)
-            ring = []
-            for j, a in enumerate(angs):
-                wv = wave(j, f)
-                inf = thick * (1 + ridges * wv * (0.25 + 0.75 * f)) + puff * (1 - f) ** 1.5 + flare * f * f
-                y = top - (top - hl(a)) * f - (jag * (0.5 + 0.5 * wv) if r == rows else 0.0)
-                ring.append(hp(a, y, inf))
-            rings.append(ring)
-        if tuck:
-            rings.append([hp(a, hl(a) - 0.004 - (jag * (0.5 + 0.5 * wave(j, 1.0))), 0.001 + flare * 0.7)
-                          for j, a in enumerate(angs)])
-        cols = None
-        if shades:
-            hi, lo = shades
-            nr = len(rings) - 1
-
-            def cols(i, j):
-                f = i / nr
-                w = (wave(j, f) + wave(j + 1, f)) / 2
-                if w < -0.75:
-                    return lo
-                if w > 0.95 and 0.25 < f < 0.8:
-                    return hi
-                return color
-        self.loft(rings, color, joint, mat, subdiv=0, colors=cols)
 
     def lock(self, pts, widths, thick, color, joint="head", centre=(0, 1.68, -0.01), sides=8, mat="cloth",
              tip=True, span=0.025):
@@ -1150,16 +908,6 @@ class Body(people.People, tailor.Tailor):
                           for k in range(sides)])
         self.loft(rings, color, joint, mat, cap0=True, cap1=not tip, span=span)
 
-    def eyepiece(self, x, y, color, lens, r=0.028, depth=0.016, out=None, lens_mat="glow", joint="head", lift=0.0):
-        """Round goggle / gas-mask eyepiece on the face: a rolled metal rim round a (glowing) lens.
-        lift: how far the surface it sits on stands off the face (a mask, a hood)."""
-        z = self.hs.z(x, y) + lift
-        ax = normalize(v3(x * 3.0, 0.0, 1.0) if out is None else v3(out))
-        base = v3(x, y, z - 0.006)
-        self.revolve(base, ax, [(r * 0.9, 0.0), (r * 1.06, depth * 0.55), (r * 1.04, depth + 0.001),
-                                (r * 0.9, depth + 0.003), (r * 0.82, depth)], color, joint, "metal", segs=12)
-        self.revolve(base, ax, [(r * 0.83, depth - 0.002), (r * 0.5, depth + 0.001), (0.0, depth + 0.0016)], lens,
-                     joint, lens_mat, segs=12)
 
     def shell(self, rows, color, joint, thick=0.008, segs=None, shape=None, mat="cloth"):
         """Shell moulded over the head (or `shape`): rows (y, a0, a1, inflate), the arc from angle a0
@@ -1525,31 +1273,6 @@ def shoulder_boards(b: Body, color, pip=None, mat="cloth", w=1.0):
 RIBBON_FLAT = [(1.0, 0.0), (0.86, 1.0), (-0.86, 1.0), (-1.0, 0.0), (-0.86, -0.5), (0.86, -0.5)]  # (across, up)
 
 
-def stand_collar(b: Body, color, r=0.066, h=0.05, y=1.498, piping=None):
-    """Stand-up collar seated on the shoulders, closing round the neck (radius r at its top,
-    y + h), with a rolled upper edge; piping: colour of a cord along the top edge."""
-    base = 1.512
-    r = r * 1.12 + 0.006  # standing off the (thicker) neck, with air inside it
-    h = h * 1.2
-    top = max(y + h, base + 0.022)
-    H = top - base
-    b.neck_loft([(base - 0.014, 0.0, -0.01), (base, 0.0, 0.0), (base + 0.35 * H, 0.6, 0.007),
-                 (base + 0.8 * H, 0.97, 0.006), (top, 1.0, 0.0), (top - 0.005, 1.0, -0.01),
-                 (top - 0.018, 1.0, -0.014)], r, color, "chest")
-    if piping:
-        b.neck_loft([(top - 0.008, 1.0, 0.0), (top - 0.006, 1.0, 0.0045), (top + 0.0008, 1.0, 0.004),
-                     (top + 0.0015, 1.0, -0.005)], r, piping, "chest")
-
-
-def shirt_collar(b: Body, color, open_=0.03, r=0.064):
-    """Fold-down shirt collar: a band round the neck and two pointed flaps on the chest."""
-    stand_collar(b, color, r=r, h=0.04, y=1.494)
-    for sx in (1, -1):
-        b.applique([(sx * open_ * 0.3, 1.5), (sx * 0.08 * r / 0.064, 1.51), (sx * 0.066 * r / 0.064, 1.462),
-                    (sx * 0.022, 1.44)][::sx],
-                   color, "chest", inflate=0.002, thick=0.006)
-
-
 def torso_strap(b: Body, x0, y0, x1, y1, width, color, inflate=0.01, thick=0.006, back=True, n=4, mat="cloth", front=None):
     """Strap over the shoulder at x0, down across the front to (x1, y1) and the same way down the back
     (back=False: only the front, from (x0, y0) to (x1, y1); front: the height at which it ends in front). It is
@@ -1599,18 +1322,6 @@ def y_straps(b: Body, color, inflate=0.007, back=True):
     """Two straps from the front of the belt over the shoulders and down the back."""
     for sx in (1, -1):
         torso_strap(b, sx * 0.112, 1.46, sx * 0.092, 1.05, 0.03, color, inflate)
-
-
-def tunic_skirt(b: Body, color, length=0.82, w=1.0, d=1.0, hem=None, flare=0.0):
-    """Tunic / coat skirt below the belt, flaring a little towards the hem."""
-    yb = length
-    flare += 0.01  # every skirt flares out from the waist
-    rows = [(1.05, 0.08 * w, 0.09 * w, 0.106 * d, 0.11 * d),
-            (0.96, 0.088 * w, 0.108 * w, 0.124 * d, 0.13 * d)]
-    if yb < 0.8:
-        rows.append((0.78, 0.096 * w, 0.114 * w + flare * 0.5, 0.132 * d + flare * 0.5, 0.138 * d + flare * 0.5))
-    rows.append((yb, 0.1 * w, 0.116 * w + flare, 0.134 * d + flare, 0.14 * d + flare))
-    b.skirt(rows, color, hem=hem)
 
 
 def gas_mask(b: Body, lens="glow_red", body="rubber_mask", canister="filter", rim="steel_dark"):
@@ -1905,19 +1616,6 @@ def bill(b: Body, base, R, r, reach, color, span=62.0, n=6, drop=0.02, thick=0.0
     b.loft(rings, color, joint, mat, cap0=True, cap1=True, subdiv=0)
 
 
-def neckerchief(b: Body, color, knot=True, r=1.0):
-    """Kerchief wound round the neck: a soft roll on the shoulders, knotted at the front."""
-    b.neck_loft([(1.498, 0.0, -0.01), (1.51, 0.0, 0.009), (1.526, 0.45, 0.026 * r), (1.546, 0.85, 0.024 * r),
-                 (1.562, 1.0, 0.008), (1.564, 1.0, -0.008)], 0.066 * r, color, ("chest", "neck", 1.535))
-    if knot:
-        p, _ = b.on(0.0, 1.47, 1, 0.02)
-        b.ball(p, (0.036, 0.03, 0.026), color, "chest", rings=4, segs=8)
-        for dx, ln, w in ((-0.016, 0.1, 0.062), (0.024, 0.085, 0.056)):  # two tails hanging from the knot
-            q, R2 = b.on(dx, 1.47 - ln, 1, 0.012)
-            m, _ = b.on(dx * 0.6, 1.47 - ln * 0.5, 1, 0.018)
-            b.strap([p, m, q], w, 0.01, color, "chest", outs=[R2[:, 2]], widths=[0.03, w, w * 0.9])
-
-
 def moustache(b: Body, color, w=1.0, droop=0.012, thick=1.0):
     """Moustache: on each side a full strand following the upper lip, combed out from the middle and
     tapering to a point, with a finer, darker strand under it for texture."""
@@ -1982,29 +1680,6 @@ def beard(b: Body, color, y0=1.562, inflate=0.012, segs=12, jut=0.0, chin=0.0):
     b.loft(rings, color, "head", cap0=True, colors=cols)
 
 
-def ponytail_strands(b: Body, path, radii, colours, n=3, twist=1.1):
-    """Strands twisting round a ponytail (or a braid): each a thinner tube wound along the path, so
-    the tail reads as hair, not as a sausage."""
-    path = [v3(p) for p in path]
-    m = len(path)
-    for k in range(n):
-        pts, rr = [], []
-        u = None
-        for i in range(m):
-            t = normalize(path[min(i + 1, m - 1)] - path[max(i - 1, 0)])
-            if u is None:
-                u = normalize(np.cross(t, v3(1, 0, 0)))
-            else:
-                u = normalize(u - t * float(np.dot(u, t)))
-            w = np.cross(t, u)
-            a = 2 * math.pi * k / n + twist * i / (m - 1) * math.pi
-            off = radii[i] * 0.55
-            pts.append(path[i] + (u * math.cos(a) + w * math.sin(a)) * off)
-            rr.append(radii[i] * 0.62)
-        rr[-1] = 0.0
-        b.tube_path(pts, rr, colours[k % len(colours)], "head", sides=7 if b.hi else 5, tip=True)
-
-
 def stubble(b: Body, color, y0=1.585, top=None, inflate=0.0016):
     """Unshaven jaw: a thin film of stubble over the chin, the jaw and the upper lip, up to a beard
     line that runs from the upper lip past the corners of the mouth over the cheeks to the
@@ -2029,29 +1704,6 @@ def stubble(b: Body, color, y0=1.585, top=None, inflate=0.0016):
         ring += [v3(-0.03, ring[-1][1], -0.03), v3(0.03, ring[0][1], -0.03)]
         rings.append(ring)
     b.loft(rings, color, "head", cap0=True, subdiv=0)
-
-
-def face_decal(b: Body, outline, color, lift=0.0007):
-    """A smudge (soot, dirt, a bruise) lying on the face: a thin film over the face's own surface
-    inside the outline [(x, y), ...], its edge tucked into the skin."""
-    fz = b.fz
-    cx = sum(p[0] for p in outline) / len(outline)
-    cy = sum(p[1] for p in outline) / len(outline)
-    rings = [[v3(cx, cy, fz(cx, cy) + lift)] * len(outline)]
-    for f, d in ((0.5, lift), (1.0, lift), (1.0, -0.0012)):
-        ring = []
-        for x, y in outline:
-            px, py = cx + (x - cx) * f, cy + (y - cy) * f
-            ring.append(v3(px, py, fz(px, py) + d))
-        rings.append(ring)
-    b.loft(rings[::-1] if _ccw(outline) else rings, color, "head", subdiv=0)
-
-
-def _ccw(outline):
-    a = 0.0
-    for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
-        a += x0 * y1 - x1 * y0
-    return a > 0
 
 
 def freckles(b: Body, color, n=14, seed=3):
@@ -2349,8 +2001,7 @@ def build_soldier(variant=0):
                 b.capsule(c, c + v3(0, 0.090, 0), 0.0125, 0.0125, "wood", "spine", sides=8, rings=1)
                 b.capsule(c + v3(0, 0.088, 0), c + v3(0, 0.104, 0), 0.0150, 0.0150, "steel", "spine", "metal", sides=8, rings=1)
         for s in ("L", "R"):
-            c, d, x, z, rx, rz = b.limb_sec(s, "shin", 0.02)
-            b.ball(c + z * (rz + 0.006), (0.056, 0.068, 0.030), "steel_dark", "shin_" + s, "metal", rings=5, segs=12)
+            b.knee_cup(s, "steel_dark", w=0.055, h=0.068, rise=0.017, edge="gunmetal")
             b.limb_band(s, "shin", 0.10, 0.145, "black", gap=0.003, lip=0.002)
         mask_case(b, (-0.17, 0.89, -0.1), "hips", "army", r=0.04, h=0.19)
         canteen(b, (0.165, 0.9, -0.085), "hips", cover="army")
@@ -2397,11 +2048,8 @@ def build_shield_trooper():
             c, d, x, z, rx, rz = b.limb_sec(side, "thigh", t)
             b.rbox(c + z * (rz + 0.022 + i * 0.006), (rx * 1.8, 0.094, 0.014), "gunmetal" if i else "steel_dark",
                    "thigh_" + side, "metal", bevel=0.006, rot=np.column_stack([x, -d, z]) @ rot_x(0.16))
-        c, d, x, z, rx, rz = b.limb_sec(side, "shin", 0.02)
-        b.ball(c + z * (rz + 0.010), (0.062, 0.074, 0.034), "gunmetal", "shin_" + side, "metal", rings=6, segs=14)
-        c, d, x, z, rx, rz = b.limb_sec(side, "shin", 0.38)
-        b.visor_strip(c + v3(0, 0, 0.002), rz + 0.016, -62, 62, -0.115, 0.105, "steel_dark", "shin_" + side,
-                      thick=0.010, segs=10, smooth=True)  # greave curving round the front of the boot
+        b.leg_guard(side, "steel_dark", edge="gunmetal")
+        b.knee_cup(side, "gunmetal", edge="steel_dark")
     armband(b, "red")
     mask_case(b, (0.175, 0.89, -0.1), "hips", "steel_dark", r=0.04, h=0.18)
     # riot helmet with a glowing visor slit and a neck guard
@@ -4091,14 +3739,6 @@ def flame_wand(b: Body):
             "weapon", "metal", sides=5, caps=False)
     b.lathe(W(0.81, 0, -0.046), Z, [(0.0, 0.0), (0.016, 0.01), (0.0, 0.05)], "glow_orange", "weapon", "glow",
             sides=6, caps=False)
-
-
-HOOD = [  # asbestos hood: wraps the skull and falls onto the shoulders at the back
-    (1.44, 0.13, 0.115, 0.135, -0.02, 2.4, 2.2),
-    (1.5, 0.095, 0.085, 0.1, -0.012, 2.4, 2.0),
-    (1.56, 0.088, 0.08, 0.094, 0.0, 2.2, 2.0),
-    (1.62, 0.088, 0.09, 0.094, 0.012, 2.4, 2.0),
-]
 
 
 def build_flamer():

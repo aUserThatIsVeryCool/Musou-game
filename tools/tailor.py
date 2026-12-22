@@ -14,10 +14,6 @@ import human as H
 from glb import v3
 
 
-def lerp(a, b, t):
-    return a + (b - a) * t
-
-
 def curve(x, pts):
     """Smooth interpolation through (x, y) points, flat at the ends (monotone cubic)."""
     from scipy.interpolate import PchipInterpolator
@@ -99,6 +95,10 @@ class Tailor:
         N = np.cross(R[i1] - R[i0], R[:, jn] - R[:, jp])
         ln = np.linalg.norm(N, axis=2, keepdims=True)
         N = N / np.maximum(ln, 1e-12)
+        for i, k in ((0, 1), (nr - 1, nr - 2)):      # an end drawn together to a point looks where its rim looks
+            if float(ln[i].max()) < 1e-9:
+                q = N[k].mean(0)
+                N[i] = q / max(np.linalg.norm(q), 1e-9)
         c = np.asarray(out, float) if out is not None else R.reshape(-1, 3).mean(0)
         flip = float(np.einsum("ijk,ijk->ij", N, R - c if up is None else np.asarray(up)[:, None]).sum()) < 0
         if flip:
@@ -263,17 +263,6 @@ class Tailor:
             self.grid(np.array(fr), color, inner=lining, thick=thick, closed=closed, W=np.array(fw), out=ctr)
             self.collar_edge = (th, E, En)
 
-    def shoulder_y(self, x, z):
-        """Height of the clothes on neck and shoulders above (x, z), in the figure's space (arrays)."""
-        if getattr(self, "_sy", None) is None:
-            from scipy.spatial import cKDTree
-            cs = self.coat_surface
-            up = (cs.N[:, 1] > 0.12) & (cs.P[:, 1] > 1.30)
-            self._sy = (cKDTree(cs.P[up][:, [0, 2]]), cs.P[up][:, 1])
-        q = np.stack([np.ravel(x), np.ravel(z)], 1)
-        d, i = self._sy[0].query(q, k=4)
-        w = 1.0 / np.maximum(d, 1e-4)
-        return ((self._sy[1][i] * w).sum(1) / w.sum(1)).reshape(np.shape(x))
 
     def scarf(self, color, top=1.560, dark=None, thick=0.034, spread=0.052, dip=0.020, gap=0.004, folds=3, seed=1, rows=15, cols=56,
               amount=0.0045, turns=1.0, lean=0.0):
@@ -601,6 +590,109 @@ class Tailor:
                 WW = np.broadcast_to(one(sh, m) + one(fo, 1 - m), RR.shape[:2] + (len(n.names),))
                 self.grid(RR, laces, thick=0.0, W=WW, out=(x0, y, zf - 0.004), inner=False)
         self.g.chunks["cloth"][-1]["gear"] = True
+
+    # -- armour on the legs -------------------------------------------------------------------------------------
+    def _leg_outline(self, s):
+        """How far everything worn on a leg reaches out from its bones: (axis(y), radius(y, angle)); the angle is 0 in
+        front and grows towards the outer side (degrees)."""
+        from scipy.ndimage import gaussian_filter, maximum_filter
+        from scipy.interpolate import RegularGridInterpolator
+        sx = 1.0 if s == "L" else -1.0
+        J = [self.fig.J[f"{q}_{s}"] for q in ("foot", "shin", "thigh")]
+        axis = lambda y: np.stack([np.interp(y, [j[1] for j in J], [j[k] for j in J]) for k in (0, 2)], -1)
+        P = [self.coat_surface.P]
+        for c in self.g.chunks["cloth"]:      # boots
+            if c.get("gear"):
+                t = c["pos"].reshape(-1, 3, 3) / self.s
+                P += [t.reshape(-1, 3), t.mean(1), (t[:, 0] + t[:, 1]) / 2, (t[:, 1] + t[:, 2]) / 2, (t[:, 2] + t[:, 0]) / 2]
+        P = np.concatenate(P)
+        y0, y1 = 0.08, J[2][1] - 0.12
+        P = P[(P[:, 0] * sx > 0) & (P[:, 1] > y0 - 0.02) & (P[:, 1] < y1 + 0.02)]
+        d = P[:, [0, 2]] - axis(P[:, 1])
+        r, a = np.hypot(d[:, 0], d[:, 1]), np.degrees(np.arctan2(d[:, 0] * sx, d[:, 1]))
+        keep = r < 0.15
+        r, a, h = r[keep], a[keep], P[keep, 1]
+        ys, st = np.linspace(y0, y1, int((y1 - y0) / 0.01) + 1), 10
+        G = np.zeros((len(ys), 360 // st))
+        i = np.clip(np.rint((h - y0) / (ys[1] - ys[0])).astype(int), 0, len(ys) - 1)
+        np.maximum.at(G, (i, (np.rint(a / st).astype(int)) % G.shape[1]), r)
+        G = maximum_filter(G, size=(3, 3), mode=("nearest", "wrap"))
+        G = np.maximum(gaussian_filter(G, (1.4, 1.2), mode=("nearest", "wrap")), G * 0.985)
+        G = gaussian_filter(G, (1.0, 0.8), mode=("nearest", "wrap"))
+        f = RegularGridInterpolator((ys, np.arange(-1, G.shape[1] + 2) * st - 180.0),
+                                    np.roll(G, 180 // st, 1)[:, np.arange(-1, G.shape[1] + 2) % G.shape[1]])
+
+        def rad(y, q):
+            y, q = np.broadcast_arrays(np.clip(y, y0, y1), (np.asarray(q, float) + 180.0) % 360.0 - 180.0)
+            return f(np.stack([y.ravel(), q.ravel()], 1)).reshape(y.shape)
+        return axis, rad
+
+    def leg_guard(self, s, color, strap="black", y0=0.165, y1=0.418, wrap=74.0, ridge=0.006, gap=0.005, edge=None, mat="metal",
+                  buckle="steel_dark"):
+        """A moulded guard over the boot and the trousers from the instep to below the knee: a ridge down the shin,
+        turned-out edges, two straps round the calf."""
+        sx = 1.0 if s == "L" else -1.0
+        axis, rad = self._leg_outline(s)
+        n = len(self.sk.names)
+
+        def at(y, a, off):
+            y, a = np.broadcast_arrays(np.asarray(y, float), np.asarray(a, float))
+            c, r = axis(y), rad(y, a) + off
+            q = np.radians(a)
+            return np.stack([c[..., 0] + sx * r * np.sin(q), y, c[..., 1] + r * np.cos(q)], -1)
+
+        def bone(shape):
+            W = np.zeros(shape + (n,))
+            W[..., self.sk.idx(f"shin_{s}")] = 1
+            return W
+        nr, nc = (13, 19) if self.hi else (9, 13)
+        t, u = np.linspace(0, 1, nr)[:, None], np.linspace(-1, 1, nc)[None]
+        hi, lo = y1 - 0.040 * np.abs(u) ** 2.4, y0 + 0.030 * np.abs(u) ** 2.2
+        y = hi + (lo - hi) * t
+        a = u * wrap * (1.0 - 0.10 * t)
+        # stiff: along the shin it is straighter than what it covers
+        stiff = rad(y, a)
+        line = np.linspace(stiff[0], stiff[-1], nr)
+        off = gap + np.maximum(line - stiff, 0) * 0.6 + ridge * np.exp(-(a / 9.0) ** 2) * np.sin(np.pi * np.clip(t * 0.96 + 0.02, 0, 1)) ** 0.4
+        off = off + 0.006 * np.exp(-t / 0.07) + 0.004 * np.exp(-(1 - t) / 0.06) + 0.0015 * np.exp(-(1 - np.abs(u)) / 0.08)
+        R = at(y, a, off)
+        self.grid(R, color, thick=0.005, W=bone(R.shape[:2]), mat=mat, edge=edge or color, out=np.append(axis(np.array(0.3)), 0)[[0, 2, 1]] + v3(0, 0.3, 0))
+        for yy in (y1 - 0.075, y0 + 0.070):
+            b = np.linspace(wrap * 0.86, 360.0 - wrap * 0.86, 21 if self.hi else 13)[None]
+            h = np.array([0.011, 0.0, -0.011])[:, None]
+            Q = at(yy + h - 0.010 * np.sin(np.radians((b - wrap) / (360 - 2 * wrap) * 180)), b, 0.0045 + 0.0006 * (h == 0))
+            self.grid(Q, strap, thick=0.003, W=bone(Q.shape[:2]), out=v3(*axis(np.array(yy))[[0]], yy, axis(np.array(yy))[1]), inner=False)
+            if buckle:        # a frame with its tongue on the outer side
+                m = wrap + 26.0
+                da = np.degrees(0.013 / float(rad(yy, m)))
+                fr = [(-1, 1), (1, 1), (1, -1), (-1, -1)]
+                out = np.array([at(yy + 0.016 * v - 0.002, m + da * w * 1.15, 0.0085) for w, v in fr])
+                inn = np.array([at(yy + 0.010 * v - 0.002, m + da * w * 0.62, 0.0085) for w, v in fr])
+                F = np.stack([out, inn], 0)[:, [0, 1, 2, 3]]
+                self.grid(F, buckle, thick=0.003, closed=True, W=bone(F.shape[:2]), mat="metal", up=np.repeat((at(yy, m, 0.05) - at(yy, m, 0.0))[None], 2, 0))
+                Q = at(yy - 0.002 + np.array([0.0016, -0.0016])[:, None], m + da * np.linspace(-1.1, 0.7, 4)[None], 0.0095)
+                self.grid(Q, buckle, thick=0.002, W=bone(Q.shape[:2]), mat="metal", up=np.repeat((at(yy, m, 0.05) - at(yy, m, 0.0))[None], 2, 0), inner=False)
+
+    def knee_cup(self, s, color, w=0.060, h=0.074, rise=0.020, gap=0.004, edge=None, mat="metal", drop=0.026):
+        """A cup over the knee that follows it when it bends (it hangs half on the thigh, half on the shin)."""
+        sx = 1.0 if s == "L" else -1.0
+        axis, rad = self._leg_outline(s)
+        ky = float(self.fig.J[f"shin_{s}"][1]) - drop
+        nr, nc = (7, 20) if self.hi else (5, 14)
+        p = np.array([0.0, 0.25, 0.48, 0.68, 0.84, 0.95, 1.0]) if self.hi else np.array([0.0, 0.40, 0.72, 0.93, 1.0])
+        th = 2 * np.pi * np.arange(nc) / nc
+        r0 = float(rad(ky, 0.0))
+        y = ky + h * p[:, None] * np.cos(th)[None] * np.where(np.cos(th) > 0, 1.0, 0.92)[None]
+        a = np.degrees(w * p[:, None] * np.sin(th)[None] / r0)
+        base = rad(y, a)
+        r = np.maximum(base, base.max() * 0.90) + gap + rise * np.sqrt(np.maximum(1 - p[:, None] ** 2.6, 0.0))
+        c = axis(y)
+        q = np.radians(a)
+        R = np.stack([c[..., 0] + sx * r * np.sin(q), y, c[..., 1] + r * np.cos(q)], -1)
+        W = np.zeros(R.shape[:2] + (len(self.sk.names),))
+        W[..., self.sk.idx(f"thigh_{s}")] = W[..., self.sk.idx(f"shin_{s}")] = 0.5
+        self.grid(R, color, thick=0.0045, closed=True, W=W, mat=mat, edge=edge or color, out=v3(*axis(np.array(ky))[[0]], ky, axis(np.array(ky))[1]),
+                  ends=(False, True, True, True), inner=False)
 
     # -- masks -----------------------------------------------------------------------------------------------------
     def face_piece(self, color, off=0.007, y0=1.585, y1=1.752, wrap=100.0, rounds=26, strap="black"):

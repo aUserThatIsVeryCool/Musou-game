@@ -139,6 +139,10 @@ PAL_CELL = 8  # each palette colour occupies an 8x8 block
 PAL_COLS = 16
 
 
+# hair going grey (last, so that no other colour's cell moves)
+PALETTE.update({"hair_greying": (82, 71, 62), "hair_greying_hi": (104, 95, 87)})
+
+
 def _palette_index():
     return {name: i for i, name in enumerate(PALETTE.keys())}
 
