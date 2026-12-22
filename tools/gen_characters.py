@@ -946,20 +946,23 @@ class Body(people.People, tailor.Tailor):
         kx, kf, kb = 0.93, 1.02, 1.06   # longer than wide, as a head is
         prof = [(0.0, 0.014), (r0 - 0.016, 0.010), (r0 - 0.008, -0.005), (r0, -0.003), (r0 + 0.001, 0.040), (r0 + 0.0045, 0.042), (r0 + 0.0045, 0.0455),
                 (r0 + 0.002, 0.0475), ((r0 + r1) / 2 + 0.004, h * 0.60), (r1 - 0.004, h * 0.80), (r1, h * 0.87),
-                (r1 + 0.0022, h * 0.89), (r1 + 0.0005, h * 0.915), (r1 - 0.010, h * 0.95), (r1 * 0.55, h * 0.995), (0.0, h)]
+                (r1 + 0.0022, h * 0.89), (r1 + 0.0005, h * 0.915), (r1 - 0.010, h * 0.95), (r1 * 0.78, h * 0.977), (r1 * 0.52, h * 0.992),
+                (r1 * 0.25, h * 0.999), (0.0, h)]
         edge = piping or band
-        cols = ["black", "black", band, band, edge, edge, edge, crown, crown, crown, edge, edge, crown, crown, crown]  # lined with black
+        cols = ["black", "black", band, band, edge, edge, edge, crown, crown, crown, edge, edge] + [crown] * 5  # lined with black
         segs = 34 if self.hi else 24
         rings = []
         for rad, hh in prof:
             k = min(1.0, max(0.0, (hh - 0.046) / (h - 0.046)))
+            w = min(1.0, rad / r1)
+            e = w * w * (3 - 2 * w)     # its sweep evens out towards the middle of the top
             ring = []
             for j in range(segs):
                 a = 2 * math.pi * j / segs
                 c, sn = math.cos(a), math.sin(a)
-                lift = max(0.0, sn) ** 1.4
-                rr = rad * (1 + 0.03 * lift * k) + 0.0012 * k * math.sin(5 * a + 1.0)
-                hh2 = hh + (saddle * lift - 0.008 * abs(c) ** 2) * k * (0.35 + 0.65 * min(1.0, rad / r1))
+                lift = max(0.0, sn) ** 1.4 * e + 0.27 * (1 - e)
+                rr = rad * (1 + 0.03 * lift * k) + 0.0012 * k * w * math.sin(5 * a + 1.0)
+                hh2 = hh + (saddle * lift - 0.008 * (c * c * e + 0.5 * (1 - e))) * k * (0.35 + 0.65 * w)
                 ring.append(base + R @ v3(rr * kx * c, hh2, rr * (kf if sn > 0 else kb) * sn + 0.25 * saddle * lift * k))
             rings.append(ring)
         self.loft(rings, crown, joint, colors=cols, subdiv=0)
@@ -1527,19 +1530,20 @@ def flat_cap(b: Body, color, base_y=1.768, tilt=5.0, band=None):
     R = rot_x(math.radians(tilt))
     base = v3(0, base_y, -0.004)
     prof = [(0.099, -0.018), (0.104, -0.012), (0.109, 0.000), (0.121, 0.014), (0.126, 0.024), (0.1235, 0.034), (0.111, 0.044),
-            (0.080, 0.053), (0.040, 0.0575), (0.0, 0.058)]
+            (0.086, 0.052), (0.058, 0.0562), (0.028, 0.0578), (0.0, 0.058)]
     segs = 40 if b.hi else 24
     rings = []
     for i, (r, h) in enumerate(prof):
         k = max(0.0, min(1.0, h / 0.02))
+        e = tailor.H.smooth(r, 0.0, 0.10)                                   # evens out towards the button
         ring = []
         for j in range(segs):
             a = 2 * math.pi * j / segs
             c, sn = math.cos(a), math.sin(a)
-            f = max(0.0, sn)
-            seam = abs(math.sin(4 * a)) ** 0.4                       # drawn in along the seams
+            f = max(0.0, sn) * e + 0.32 * (1 - e)
+            seam = abs(math.sin(4 * a)) ** 0.4 * e + 0.8 * (1 - e)   # drawn in along the seams
             rr = r * (1 + k * (0.018 * (seam - 0.7) + 0.012 * math.sin(3 * a + 0.8)))
-            ring.append(base + R @ v3(rr * 0.93 * c, h - k * (0.012 * f ** 2 + 0.003 * (1 - seam)) + 0.004 * k * math.sin(2 * a + 1.1),
+            ring.append(base + R @ v3(rr * 0.93 * c, h - k * (0.012 * f ** 2 + 0.003 * (1 - seam)) + 0.004 * k * e * math.sin(2 * a + 1.1),
                                       rr * (1.05 if sn > 0 else 1.03) * sn + 0.010 * k * f))
         rings.append(ring)
     b.loft(rings, color, "head", subdiv=0, colors=[band or color] * 2 + [color] * (len(prof) - 3))
@@ -1576,7 +1580,7 @@ def hood(b: Body, color, opening, gap=0.016, thick=0.007, low=1.515, folds=0.004
     m = b.hs.m
     top = float(m.ys[-1])
     n = 40 if b.hi else 26
-    ys = [low, low + 0.03, low + 0.06, 1.60, 1.63, 1.66, 1.69, 1.72, 1.745, 1.768, 1.788, top - 0.012, top - 0.004]
+    ys = [low, low + 0.03, low + 0.06, 1.60, 1.63, 1.66, 1.69, 1.72, 1.742, 1.757, 1.766, 1.7705, 1.790, top - 0.012, top - 0.004]
     wide = {}
     rings = []
     g = np.random.default_rng(seed)
@@ -1606,8 +1610,15 @@ def hood(b: Body, color, opening, gap=0.016, thick=0.007, low=1.515, folds=0.004
             inn.append(v3(rr * c, y + (gap * 0.9 - thick) * max(0.0, (y - 1.76) / 0.06) + up, zc + rr * sn + fwd))
         rings.append(out + inn[::-1])
     rings = rings[::-1]
-    ja, jb = b.J("neck"), b.J("head")
+    # rounded off over the crown
     k = 2 * (n + 1)
+    last = np.array(rings[-1])
+    c0, y0 = last[:n].mean(0), last[:n + 1, 1].mean()
+    for f in (0.78, 0.52, 0.25, 0.0):
+        p = c0 + (last - c0) * v3(f, 1.0, f)
+        p[:, 1] = y0 + (last[:, 1] - y0) * f + 0.013 * (1 - f * f) - (thick * (1 - f) * (np.arange(k) > n))
+        rings.append(list(p))
+    ja, jb = b.J("neck"), b.J("head")
     b.loft(rings, color, lambda p: ja if p[1] < 1.535 * b.s else jb, cap0=True, cap1=True, subdiv=0,
            colors=lambda i, j: (lining or color) if n < j < k - 1 else color)
     return np.array([r[:n + 1] for r in rings])
@@ -2083,7 +2094,7 @@ def build_shield_trooper():
     b.applique([(0.052, 1.335), (0.118, 1.335), (0.118, 1.395), (0.052, 1.395)], "white", "chest", inflate=0.039, thick=0.0035)
     b.applique([(0.070, 1.348), (0.100, 1.348), (0.100, 1.382), (0.070, 1.382)], "red", "chest", inflate=0.0415, thick=0.003)
     # gorget: a steel collar standing round the neck over the top of the plates
-    b.collar("charcoal", h=0.040, gap=0.010)
+    b.collar("charcoal", h=0.040, gap=0.010, under=True)
     b.collar("gunmetal", h=0.052, gap=0.024, thick=0.006, piping="steel_dark")
     buckle(b, 1.012, "steel_dark", "spine", 0.024)
     for sx in (1, -1):
@@ -2224,7 +2235,7 @@ def build_general():
             if i == 2:
                 b.ball(p + R @ v3(0, -0.030, 0.003), (0.013, 0.013, 0.004), "gold", "chest", "metal", rings=3, segs=10)
     # cape hanging from behind the shoulders (under the epaulettes), held by a gold cord across the chest
-    b.cape("red_dark", length=0.98, spread=70.0, flare=0.11, folds=8, depth=0.040, lining="red", hem="red", seed=5, over=0.150, start=0.030,
+    b.cape("red_dark", length=0.98, spread=70.0, flare=0.11, folds=8, depth=0.040, lining="red", hem="red", seed=5, over=0.165, start=0.012,
            thick=0.007)
     # gold epaulettes with bullion fringe: they square off the shoulders
     shx = b.fig.J["upperarm_L"][0]
@@ -2323,16 +2334,17 @@ def build_rebel(variant=0):
         segs = 26
         rings = []
         for r, hh in ((0.098, -0.008), (0.104, -0.004), (0.105, 0.010), (0.118, 0.018), (0.140, 0.030), (0.146, 0.041), (0.138, 0.053),
-                      (0.104, 0.064), (0.052, 0.070), (0.0, 0.071)):
+                      (0.104, 0.064), (0.066, 0.0693), (0.030, 0.0708), (0.0, 0.071)):
             k = max(0.0, min(1.0, (hh - 0.010) / 0.02))
+            e = tailor.H.smooth(r, 0.0, 0.11)
             ring = []
             for j in range(segs):
                 a = 2 * math.pi * j / segs
                 c, sn = math.cos(a), math.sin(a)
                 rr = r * (1 + k * (0.03 * math.sin(3 * a + 1) + 0.02 * math.sin(7 * a)))
-                ring.append(base + R @ v3(rr * 0.95 * c - 0.012 * k, hh - 0.010 * k * max(0.0, -c) + 0.004 * k * math.sin(4 * a), rr * 1.03 * sn))
+                ring.append(base + R @ v3(rr * 0.95 * c - 0.012 * k, hh - 0.010 * k * (max(0.0, -c) * e + 0.32 * (1 - e)) + 0.004 * k * e * math.sin(4 * a), rr * 1.03 * sn))
             rings.append(ring)
-        b.loft(rings, "red", "head", subdiv=0, colors=["red_dark", "red_dark"] + ["red"] * 7)
+        b.loft(rings, "red", "head", subdiv=0, colors=["red_dark", "red_dark"] + ["red"] * 8)
         q = base + R @ v3(0.030, 0.030, 0.132)
         b.ball(q, (0.012, 0.012, 0.006), "gold", "head", "metal", rings=3, segs=10)
         b.capsule(base + R @ v3(-0.012, 0.068, 0), base + R @ v3(-0.010, 0.082, 0.0), 0.004, 0.003, "red_dark", "head", sides=6, rings=1)
@@ -3411,9 +3423,11 @@ def build_tomas():
     # blacksmith's leather apron in one piece, its straps crossed on the back
     b.belt(1.0, 1.055, 0.028, "black")
     b.apron("leather", top=1.405, bib=0.122, waist=0.180, length=0.50, edge="brown_dark")
+    # neckerchief with its knot in front, below the beard; the straps go over it
+    kerchief(b, O("red"), O("red_dark"), top=1.588, thick=0.034, spread=0.046, dip=0.040, gap=0.006, seed=5, size=1.1)
     for sx in (1, -1):
-        torso_strap(b, sx * 0.118, 1.47, -sx * 0.045, 1.05, 0.040, "leather", inflate=0.010, thick=0.005, front=1.375)
-        p, R = b.on(sx * 0.086, 1.385, 1, 0.024)
+        torso_strap(b, sx * 0.118, 1.47, -sx * 0.045, 1.05, 0.040, "leather", inflate=0.014, thick=0.005, front=1.375, over=1.66)
+        p, R = b.on(sx * 0.086, 1.385, 1, 0.0285)
         b.rbox(p, (0.036, 0.030, 0.005), "steel_dark", "chest", "metal", bevel=0.002, rot=R)  # the strap's slide
     buckle(b, 1.028, "steel", "spine", 0.034)
     # smithing tongs and a pouch on the belt
@@ -3423,8 +3437,6 @@ def build_tomas():
     b.ball(q + v3(0.002, 0.008, 0), (0.014, 0.018, 0.020), "steel_dark", "hips", "metal", rings=3, segs=8)
     pouch(b, -0.17, 1.0, "leather", "spine", 0.034, w=0.075, h=0.075, d=0.045, flap="brown_dark")
     armband(b, O("red"))
-    # neckerchief with its knot in front, below the beard
-    kerchief(b, O("red"), O("red_dark"), top=1.588, thick=0.034, spread=0.046, dip=0.040, gap=0.006, seed=5, size=1.1)
     # head: bald crown, a horseshoe of hair, full beard, goggles up on the brow
     b.face(dict(skin=(214, 158, 124), brows=(48, 33, 25), hair=(52, 37, 28), iris=(104, 70, 42), stubble=1.0, stubble_col=(44, 30, 24), lines=0.55,
                 tired=0.35, dirt=0.40, brow_w=1.45, blush=0.6, bald=0.060, seed=12),
@@ -3850,7 +3862,7 @@ def build_flamer():
     # rubber mask under an asbestos hood, big round goggles and a filter
     b.neck_head("rubber", face=False, ears=False, top=1.80)
     b.scarf("asbestos_dark", top=1.545, thick=0.030, spread=0.135, dip=0.030, gap=0.006, folds=1, amount=0.003, seed=4)  # the hood's cape
-    hood(b, "asbestos_dark", [(1.50, 14), (1.56, 26), (1.60, 40), (1.65, 52), (1.70, 55), (1.735, 46), (1.760, 24), (1.775, 0)], gap=0.018,
+    hood(b, "asbestos_dark", [(1.50, 14), (1.56, 26), (1.60, 40), (1.65, 52), (1.70, 55), (1.735, 47), (1.757, 34), (1.766, 20), (1.7705, 0)], gap=0.018,
          thick=0.008, folds=0.004, peak=0.012, lining="black")
     b.face_piece("rubber")
     for sx in (1, -1):
@@ -3980,7 +3992,7 @@ def build_sniper():
     # rubber face mask with one glowing sighting lens under a ghillie hood
     b.neck_head("rubber", face=False, ears=False, top=1.80)
     b.scarf("camo", top=1.552, dark="camo_dark", thick=0.030, spread=0.075, dip=0.024, gap=0.006, folds=3, amount=0.006, seed=7)
-    Hd = hood(b, "camo_dark", [(1.50, 16), (1.56, 24), (1.60, 36), (1.65, 50), (1.70, 53), (1.735, 45), (1.760, 24), (1.775, 0)], gap=0.016,
+    Hd = hood(b, "camo_dark", [(1.50, 16), (1.56, 24), (1.60, 36), (1.65, 50), (1.70, 53), (1.735, 46), (1.757, 33), (1.766, 20), (1.7705, 0)], gap=0.016,
          thick=0.007, folds=0.006, peak=0.026, seed=6, lining="black")
     b.face_piece("rubber_mask")
     p, n = b.mask_point(-0.034, 1.700)
@@ -4156,7 +4168,7 @@ def build_civilian(variant=0):
             a = -46 + 92 * (i + 0.5) / 16
             p = h.path(direction(a * 0.55, 57), direction(a * 1.25, float(h.line(a * 1.25)) + 3), 7, (0.001, 0.006, 0.004))
             h.lock(p, 0.018, soft=0.5, taper=(0.7, 1.0, 0.5))
-        head_cloth(b, h, "cream", [(0, 46), (30, 44), (50, 30), (64, 12), (78, -14), (96, -30), (120, -40), (150, -45), (180, -46)], dark="cream_fold")
+        head_cloth(b, h, "cream", [(0, 46), (30, 44), (50, 30), (64, 12), (78, -14), (96, -30), (120, -40), (150, -45), (180, -46)], dark="cream_fold", gap=0.013)
         k = h.skull.at(direction(180.0, -42.0), 0.014)[0]
         b.ball(k, (0.026, 0.021, 0.018), "cream", "head", rings=5, segs=12)
         for sx in (1, -1):

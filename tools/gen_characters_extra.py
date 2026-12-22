@@ -694,13 +694,14 @@ def build_worker(variant=0, armed=False):
         boot_cuffs(b, "brown_dark", 0.3)
         b.belt(1.018, 1.050, 0.017, "brown_dark")  # apron ties round the back
         b.apron("brown", top=1.42, bib=0.130, waist=0.175, length=0.50, wrap=78, flare=0.055, folds=5, depth=0.009, thick=0.007, edge="brown_dark")
+        kerchief(b, "cream", "cream_fold", top=1.556, thick=0.028, spread=0.044, seed=14, tails=False)
         for sx in (1, -1):
-            torso_strap(b, sx * 0.104, 1.46, -sx * 0.070, 1.04, 0.030, "brown_dark", inflate=0.0055 + 0.001 * sx, thick=0.006, front=1.40)
-            b.button(sx * 0.112, 1.405, "steel", "chest", 0.0075, inflate=0.014)
+            torso_strap(b, sx * 0.104, 1.46, -sx * 0.070, 1.04, 0.030, "brown_dark", inflate=0.0055 + 0.001 * sx, thick=0.006, front=1.40, over=1.62)
+            q = b.drape([(sx * 0.0815, 1.412), (sx * 0.0815, 1.410)], gap=0.001, n=2)[0]
+            b.ball(q, (0.0085, 0.0085, 0.006), "steel", "chest", "metal", rings=3, segs=8)
         for x, y, w, h_, t, j in ((0.06, 1.3, 0.05, 0.034, 0.5, "chest"), (-0.07, 1.17, 0.044, 0.044, -0.3, "spine")):
             b.patch(x, y, w, h_, "brown_dark", j, inflate=0.0165, thick=0.002, tilt=t)  # scorch marks
-        # head: dark hair and a heavy moustache, cotton scarf, welding goggles pushed up on the forehead
-        kerchief(b, "cream", "cream_fold", top=1.556, thick=0.028, spread=0.044, seed=14, tails=False)
+        # head: dark hair and a heavy moustache, welding goggles pushed up on the forehead
         b.face(dict(skin=(198, 144, 116), lips=(150, 92, 80), brows=(38, 28, 24), hair=(40, 30, 25), iris=(86, 62, 42), stubble=0.85, stubble_col=(42, 34, 30),
                     lines=0.65, tired=0.4, dirt=0.95, brow_w=1.5, blush=0.8, seed=87), mood={"browDown": 0.25, "eyeSquint": 0.25}, lash=0.45)
         h = b.hair("hair", seed=27)

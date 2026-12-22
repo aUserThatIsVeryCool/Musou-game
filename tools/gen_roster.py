@@ -713,6 +713,30 @@ def chain(b: Body, pts, joint, w=0.034, color="steel_dark"):
               bevel=0.0)
 
 
+def neck_guard(b: Body, color, wide=66.0, reach=0.050, gap=0.029):
+    """Leather against the sparks: it hangs from the helmet and spreads over collar, straps and shoulders."""
+    rows, cols = 9, 27
+    u = np.linspace(-1, 1, cols)
+    a = u * math.radians(wide)      # 0 = the middle of the back, + the wearer's left
+    d = np.stack([np.sin(a), np.zeros(cols), -np.cos(a)], 1)
+    o = v3(0, b.fig.J["head"][1], 0)
+    ring = lambda y, rx, rz, z: (np.stack([rx * np.sin(a), np.full(cols, y), z - rz * np.cos(a)], 1) - o) * b.head_k + o
+    A, B = ring(1.735, 0.120, 0.128, -0.008), ring(1.645, 0.136, 0.150, -0.014)
+    m, mn = b.coat_surface.march(b.neck_loop(np.where(a >= 0, math.pi - a, -math.pi - a)), d + np.array([0, -0.3, 0]), reach, steps=4)
+    C = m[-1] + mn[-1] * gap
+    R, W = [], []
+    head = np.eye(len(b.sk.names))[b.sk.idx("head")]
+    for t in np.linspace(0, 1, rows):
+        p = A * (1 - t) ** 2 + B * 2 * t * (1 - t) + C * t * t
+        p = p + d * (0.006 * np.sin(5 * math.pi * u + 0.6) * t)[:, None]
+        q, qn, w = b.coat_surface.near(p)
+        p = p + qn * np.maximum(gap - np.einsum("ij,ij->i", p - q, qn), 0)[:, None] * float(people.H.smooth(t, 0.2, 0.5))
+        k = float(people.H.smooth(t, 0.25, 0.95))
+        R.append(p)
+        W.append(head * (1 - k) + w * k)
+    b.grid(np.array(R), color, thick=0.007, W=np.array(W), out=(0, 1.60, 0.0))
+
+
 def chain_club(b: Body):
     """Heavy club: leather-wrapped grip, iron-banded shaft, flanged iron head wrapped in chain."""
     o = b.P("weapon") / b.s
@@ -843,8 +867,7 @@ def build_brask():
         b.revolve(p, n, [(0.029, 0.0), (0.032, 0.006), (0.032, 0.020), (0.029, 0.025), (0.0255, 0.022)], "steel_dark", "head", "metal", segs=18)
         b.revolve(p, n, [(0.0255, 0.021), (0.016, 0.0245), (0.0, 0.026)], "glow_orange", "head", "glow", segs=18)
     b.rbox(base + R @ v3(0, 0.074, 0.104), (0.036, 0.028, 0.006), "red", "head", bevel=0.002, rot=R @ rot_x(-0.62))
-    b.sheet([(1.735, 0, -0.008, 0.120, 0.128, 198, 342), (1.60, 0, -0.014, 0.138, 0.140, 202, 338),
-             (1.555, 0, -0.018, 0.150, 0.150, 204, 336)], "leather", "head", thick=0.009, segs=10, folds=5, fold_amp=0.012)  # neck curtain
+    neck_guard(b, "leather")
     chain_club(b)
     # the furnace door, modelled where it sits in the guard pose
     with posed(b, BRASK_GUARD_POSE, "shield") as ps:
@@ -1120,7 +1143,7 @@ def build_warden():
     # ankle-length leather greatcoat, belted, with a grey turned-up collar
     b.belt(0.995, 1.058, 0.013, "black")
     b.coat("charcoal", length=0.80, flare=0.125, folds=12, depth=0.046, lining="black", hem="black", opening=0.10, back=0.05, seed=12)
-    b.collar("black", h=0.040, gap=0.004)  # high-necked blouse
+    b.collar("black", h=0.040, gap=0.004, under=True)  # high-necked blouse
     b.collar("grey", h=0.066, gap=0.018, front=0.22, thick=0.006)
     lapels(b, "black", low=1.215, w=0.98, inflate=0.005, thick=0.009, edge="grey", top=1.478)
     for sx in (1, -1):  # double row of steel buttons

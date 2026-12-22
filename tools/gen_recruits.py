@@ -147,7 +147,7 @@ def build_ivo():
     b.belt(1.0, 1.055, 0.016, "leather")
     b.coat(C, length=0.62, flare=0.095, folds=10, depth=0.042, lining=CD, hem=CD, opening=0.13, overlap=0.05, back=0.045, ragged=0.030, seed=4)
     # wide turned-down collar over a dark shirt, broad lapels with a double row of buttons (two torn off)
-    b.collar("charcoal", h=0.036, gap=0.004, front=0.0)
+    b.collar("charcoal", h=0.036, gap=0.004, front=0.0, under=True)
     b.collar(C, h=0.046, gap=0.016, fall=0.060, front=0.42, point=0.092, spread=0.8, thick=0.005)
     for sx in (1, -1):
         lapel = [(sx * 0.020, 1.265), (sx * 0.105, 1.355), (sx * 0.158, 1.452), (sx * 0.112, 1.468), (sx * 0.118, 1.492), (sx * 0.070, 1.488),

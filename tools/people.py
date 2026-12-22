@@ -723,6 +723,15 @@ class People:
         """Depth of the face at (x, y) (as hats and hair are modelled)."""
         return self.hs.z(x, y)
 
+    def _clothed(self, P, margin=0.022):
+        """Which points of the skin lie under the clothes, further than `margin` beyond the neckline: they are left
+        out, so that they never come through when a strap or a fold presses the cloth in."""
+        if getattr(self, "neck_loop", None) is None:
+            return np.zeros(len(P), bool)
+        x, z = P[:, 0], P[:, 2] - self.neck_z
+        q = self.neck_loop(np.arctan2(x, z))
+        return (np.hypot(x, z) > np.hypot(q[:, 0], q[:, 2] - self.neck_z) + margin) & (P[:, 1] < q[:, 1] + 0.012)
+
     def neck_head(self, skin, face=True, ears=True, top=None, **kw):
         """Head and neck. face=False: only the shape in one colour (hidden behind a mask); top: cut the
         skull off at this height (under a helmet)."""
@@ -740,6 +749,7 @@ class People:
                 r = self.hs.m.radius(a, y) - 0.002
                 f = min(1.0, r / max(math.hypot(x, z - zc), 1e-6))
                 P[i] = (x * f * k, P[i][1], (zc + (z - zc) * f) * k)
+        T = T[~self._clothed(P)[T].all(1)]
         N = H.tri_normals(P, T)
         s = H.Surf(P, T, self.body_weights(), N, {"y": P[:, 1].copy()})
         if top is not None:
@@ -760,10 +770,8 @@ class People:
         import gen_character_shading as S
         fig = self.fig
         f = self.face_paint = faces.Face(fig, look or {}, size or (1024 if self.hi else 512))
-        gone = None
-        if top is not None:
-            y = (top - fig.J["head"][1]) * self.head_k + fig.J["head"][1]
-            gone = lambda P: P[:, 1] > y
+        y = 9.0 if top is None else (top - fig.J["head"][1]) * self.head_k + fig.J["head"][1]
+        gone = lambda P: (P[:, 1] > y) | self._clothed(P)
         W = self.sk_weights(self.body_weights())
         head = np.zeros((1, W.shape[1]))
         head[0, self.sk.idx("head")] = 1
@@ -898,9 +906,9 @@ def settle(geo, skel):
     arm = lambda b: b.startswith(("upperarm", "forearm", "hand"))
     skip = {i for i, b in enumerate(names) if b.startswith(("weapon", "head", "hair", "item", "hand", "finger", "thumb"))}
     side = np.array([0 if not arm(b) else (1 if b.endswith("L") else -1) for b in names])
-    G, GN, GS, GE = [], [], [], []
+    G, GN, GS, GE, GL = [], [], [], [], []
 
-    def spread(q, s, deep=None):
+    def spread(q, s, deep=None, low=False):
         """Points spread over triangles, close enough together that no corner of the cloth finds a gap between them."""
         fn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
         fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
@@ -918,6 +926,7 @@ def settle(geo, skel):
             GS.append(np.repeat(s[k == kk], on.sum()))
             e = np.zeros((len(t), 3)) if deep is None else deep.reshape(-1, 3)[k == kk]
             GE.append((e[:, :1] + u[None] * (e[:, 1:2] - e[:, :1]) + v[None] * (e[:, 2:3] - e[:, :1])).reshape(-1))
+            GL.append(np.full(len(t) * on.sum(), low))
     for mat, m in geo.mats.items():
         if not m["pos"]:
             continue
@@ -929,10 +938,10 @@ def settle(geo, skel):
     press = np.zeros(n)
     for c in [c for cs in geo.chunks.values() for c in cs if c.get("gear")]:
         q = c["pos"].astype(float).reshape(-1, 3, 3)
-        spread(q, np.zeros(len(q), int), c.get("cover"))
+        spread(q, np.zeros(len(q), int), c.get("cover"), c.get("low", False))
     h0 = np.einsum("ij,ij->i", d, nr)
     if G:
-        G, GN, GS, GE = [np.concatenate(a) for a in (G, GN, GS, GE)]
+        G, GN, GS, GE, GL = [np.concatenate(a) for a in (G, GN, GS, GE, GL)]
         mine = np.zeros(n, int)
         mine[inv] = side[jn]
         limit = np.full(n, 9.0)
@@ -953,6 +962,8 @@ def settle(geo, skel):
                 ok = (lat < 0.0065) & (GN[q] @ nr[i] > 0.25) & (hh > -0.014)
                 if ok.any():
                     limit[i] = (hh - GE[q])[ok].max() - 0.0035
+                    if (ok & GL[q]).any():      # a scarf that has straps over it
+                        limit[i] = min(limit[i], (hh - GE[q])[ok & GL[q]].max() - 0.0035)
         press = np.maximum(h0 - limit, 0.0)
         hit = np.nonzero(press > 0)[0]
         if len(hit):  # the cloth beside the strap slopes down to it

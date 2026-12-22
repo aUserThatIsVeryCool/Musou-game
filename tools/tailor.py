@@ -77,7 +77,7 @@ class Tailor:
         return self._cs
 
     def grid(self, R, color, inner=None, thick=0.004, closed=False, W=None, mat="cloth", cls=None, out=None,
-             edge=None, colors=None, ends=(True, True, True, True), up=None, rim=None, cover=None):
+             edge=None, colors=None, ends=(True, True, True, True), up=None, rim=None, cover=None, turn=False):
         """A piece of cloth from a grid of points R (rows, columns, 3) in the figure's space: smooth, `thick`
         thick with closed edges. closed: the columns run all round. W: weights (rows, columns, bones), else
         those of the clothes underneath. out: a point on its inner side (which way is outside), or up: the
@@ -86,7 +86,8 @@ class Tailor:
         first row, last row, first column, last column. thick: one number, or one for every row. rim: how much of
         the edge light a wide loose piece takes on its outside (0..1; its inside gets none), else as much as the
         body: on a flat panel seen from the side it would not stay at the edge. cover (rows, columns): by how much
-        more than usual the clothes under it are pressed in, for pieces that move against them."""
+        more than usual the clothes under it are pressed in, for pieces that move against them. turn: it shows its
+        face to the side where `out` is (a lining)."""
         R = np.asarray(R, float)
         nr, nc = R.shape[:2]
         nxt = (lambda j: (j + 1) % nc) if closed else (lambda j: min(j + 1, nc - 1))
@@ -101,7 +102,7 @@ class Tailor:
                 q = N[k].mean(0)
                 N[i] = q / max(np.linalg.norm(q), 1e-9)
         c = np.asarray(out, float) if out is not None else R.reshape(-1, 3).mean(0)
-        flip = float(np.einsum("ijk,ijk->ij", N, R - c if up is None else np.asarray(up)[:, None]).sum()) < 0
+        flip = (float(np.einsum("ijk,ijk->ij", N, R - c if up is None else np.asarray(up)[:, None]).sum()) < 0) != turn
         if flip:
             N = -N
         if W is None:
@@ -527,10 +528,11 @@ class Tailor:
         return np.array(out)
 
     def collar(self, color, h=0.042, gap=0.007, fall=None, front=0.0, thick=0.0035, lining=None, piping=None,
-               slope=0.012, point=None, spread=0.35, n=44, lean=0.0):
+               slope=0.012, point=None, spread=0.35, n=44, lean=0.0, under=False):
         """A collar that grows out of the neckline of the clothes: a stand of height h closing round the neck
         (front: half the opening in front, radians). fall: turned down over the stand, so many metres long
-        at the back; point: length of its points in front; spread: how far they point outwards."""
+        at the back; point: length of its points in front; spread: how far they point outwards. under: another
+        collar goes over it, so its foot stays inside that one."""
         a = np.linspace(front, 2 * math.pi - front, n) if front > 0 else np.linspace(0, 2 * math.pi, n + 1)
         closed = front <= 0
         aa = a[:-1] if closed else a
@@ -539,13 +541,13 @@ class Tailor:
         top_y = base[:, 1].max() * 0.35 + base[:, 1] * 0.65 + h - slope * np.cos(th)
         top = self.neck_ring(th, top_y, gap)
         _, bn, _ = self.coat_surface.near(base)
-        rows = [base + bn * 0.001 - v3(0, 0.007, 0), base + bn * 0.004]
+        rows = [base - bn * 0.003 + v3(0, 0.004, 0), base - bn * 0.002 + v3(0, 0.008, 0)] if under else [base + bn * 0.001 - v3(0, 0.007, 0), base + bn * 0.004]
         for t in (0.3, 0.62, 0.88, 1.0):
             k = t * t * (3 - 2 * t)
             p = base * (1 - t) + top * t
             hor = base * (1 - k ** 0.7) + top * k ** 0.7
             p[:, 0], p[:, 2] = hor[:, 0], hor[:, 2]
-            rows.append(p + bn * 0.004 * (1 - t))
+            rows.append(p + bn * (0.004 - 0.006 * under) * (1 - t) + v3(0, 0.008 * under * (1 - t), 0))
         ctr = v3(0, float(base[:, 1].mean()), self.neck_z)
         W = np.zeros((1, len(self.sk.names)))
         W[0, self.sk.idx("chest")] = 0.72
@@ -594,6 +596,7 @@ class Tailor:
         """A scarf wound round the neck: it rests on the shoulders, bulges out and closes in under the chin. top:
         its height at the back; dip: how much lower it sits in front; thick: how far it stands off the neck;
         spread: how far it lies over the shoulders; folds, amount: ridges winding round it."""
+        from scipy.ndimage import gaussian_filter1d, maximum_filter1d
         g = np.random.default_rng(seed)
         hi = self.hi
         rows, cols = (rows, cols) if hi else (max(8, rows * 2 // 3), cols * 5 // 9)
@@ -601,6 +604,10 @@ class Tailor:
         t = np.where(th > math.pi, th - 2 * math.pi, th)
         fr = (1 + np.cos(t)) / 2
         ty = top - dip * fr ** 1.5 + 0.003 * np.sin(2 * t + seed)
+        lp = self.neck_loop(t)
+        up = gaussian_filter1d(maximum_filter1d(np.maximum(lp[:, 1] + 0.010 - ty, 0), 5, mode="wrap"), 2.0, mode="wrap")  # above the neckline
+        ty = ty + up
+        pinch = H.smooth(up, 0.0, 0.022)        # high on the shoulders: narrower there, and a little further off them
         inner = self.neck_ring(t, ty, gap, tight=True)
         ctr = np.array([0.0, 0.0, self.neck_z])
         rad = inner - ctr
@@ -608,9 +615,8 @@ class Tailor:
         ri = np.linalg.norm(rad, axis=1)
         u = rad / ri[:, None]
         # where it lies on the shoulders
-        lp = self.neck_loop(t)
-        m, mn = self.coat_surface.march(lp, u + np.array([0, -0.25, 0]), spread * (0.62 + 0.38 * np.abs(np.sin(t))), steps=6)
-        end = m[-1] + mn[-1] * 0.005
+        m, mn = self.coat_surface.march(lp, u + np.array([0, -0.25, 0]), spread * (0.62 + 0.38 * np.abs(np.sin(t))) * (1 - 0.75 * pinch), steps=6)
+        end = m[-1] + mn[-1] * (0.005 + 0.003 * pinch)[:, None]
         ro = np.hypot(end[:, 0], end[:, 2] - self.neck_z)
         ue = np.stack([end[:, 0], np.zeros(cols), end[:, 2] - self.neck_z], 1) / ro[:, None]
         ys = end[:, 1]
@@ -634,7 +640,7 @@ class Tailor:
             p = np.stack([r * uu[:, 0], y, self.neck_z + r * uu[:, 2]], 1)
             if v > 0.12:
                 q, qn, _ = self.coat_surface.near(p)
-                p = p + qn * np.maximum(0.0055 - np.einsum("ij,ij->i", p - q, qn), 0)[:, None] * min(1.0, (v - 0.12) * 6)
+                p = p + qn * np.maximum(0.0055 + 0.0035 * pinch - np.einsum("ij,ij->i", p - q, qn), 0)[:, None] * min(1.0, (v - 0.12) * 6)
             R[i] = p
         W = np.zeros((rows, cols, len(self.sk.names)))
         cw = self.coat_surface.near(R[-1])[2]
@@ -643,8 +649,19 @@ class Tailor:
         for i in range(rows):
             k = float(H.smooth(i / (rows - 1), 0.1, 0.85))
             W[i] = n[None] * (1 - k) + cw * k
+        v = np.linspace(0, 1, rows)
+        room = 0.002 + 0.004 * H.smooth(v, 0.1, 0.35) * (1 - H.smooth(v, 0.85, 1.0))     # it moves with the neck
+        n0 = len(self.g.chunks["cloth"])
         self.grid(R, color, thick=0.0, closed=True, W=W, out=(0, float(ty.mean()) - 0.05, self.neck_z), inner=False,
-                  colors=(lambda i, j: dark if dark and i in (0, 1) else color))
+                  colors=(lambda i, j: dark if dark and i in (0, 1) else color), cover=np.repeat(room[:, None], cols, 1))
+        for c in self.g.chunks["cloth"][n0:]:
+            c["low"] = True         # the clothes stay below it, also where a strap crosses it
+        # its lining goes on down along the neck: seen when the neck turns away from the scarf
+        L = np.stack([R[0]] + [self.neck_ring(t, R[0][:, 1] - d, gap, tight=True) for d in (0.020, 0.045)])
+        W = np.zeros((3, 1, len(self.sk.names)))
+        W[:, 0, self.sk.idx("neck")], W[:, 0, self.sk.idx("chest")] = (0.6, 0.4, 0.2), (0.4, 0.6, 0.8)
+        self.grid(L, dark or color, thick=0.0, closed=True, W=np.repeat(W, cols, 1), out=ctr + v3(0, float(ty.mean()), 0), inner=False, turn=True)
+        self.g.chunks["cloth"][-1]["gear"] = False    # (it lies under the clothes)
         self._scarf = (t, R)
         return R
 
