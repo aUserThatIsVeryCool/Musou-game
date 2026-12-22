@@ -548,13 +548,19 @@ class Body(people.People, tailor.Tailor):
             A = sum((np.cross(R[i][j] - C[i], R[i][(j + 1) % ns] - C[i]) for j in range(ns)), v3(0, 0, 0))
             sgn += float(np.dot(A, C[min(i + 1, nr - 1)] - C[max(i - 1, 0)]))
         sgn = 1.0 if sgn >= 0 else -1.0
+
+        def pole(i, n):
+            """Normal of a pole: away from the ring next to it, or square to that ring where the top is flat (a cap)."""
+            k = i - 1 if i > 0 else 1
+            A = sum((np.cross(R[k][j] - C[k], R[k][(j + 1) % ns] - C[k]) for j in range(ns)), v3(0, 0, 0)) * (sgn if i > 0 else -sgn)
+            return A if np.linalg.norm(A) > 1e-12 and float(np.dot(normalize(A), normalize(n))) < 0.6 else n
         N = []
         for i in range(nr):
             row = []
             for j in range(ns):
                 ta, tb = T[i][j]
                 if np.linalg.norm(ta) < 1e-7:  # pole
-                    n = R[i][j] - C[i - 1 if i > 0 else 1]
+                    n = pole(i, R[i][j] - C[i - 1 if i > 0 else 1]) if j == 0 else row[0]
                 else:
                     n = np.cross(ta, tb) * sgn
                 row.append(normalize(n))
