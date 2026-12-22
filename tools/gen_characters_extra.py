@@ -753,7 +753,7 @@ def furnace_bar(b: Body):
     o = weapon_origin(b)
     W = lambda z, x=0.0, y=0.0: o + v3(x, y, z)
     Z = (0, 0, 1)
-    b.lathe(W(-0.2), Z, [(0.0, 0.0), (0.016, 0.004), (0.019, 0.02), (0.019, 0.8), (0.018, 0.95)], "iron",
+    b.lathe(W(-0.2), Z, [(0.0, 0.0), (0.016, 0.004), (0.019, 0.02), (0.019, 1.0), (0.018, 1.155)], "iron",
             "weapon", "metal", sides=6, caps=False)
     C.wrap(b, o, -0.14, 0.13, 0.024, "cream", step=0.045, sides=8)  # rag wound round the grip
     b.capsule(W(0.95), W(1.01, 0, 0.05), 0.018, 0.017, "iron", "weapon", "metal", sides=6, rings=2)

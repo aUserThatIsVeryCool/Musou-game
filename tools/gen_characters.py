@@ -944,11 +944,11 @@ class Body(people.People, tailor.Tailor):
         R = rot_x(math.radians(tilt))
         base = v3(0, base_y, -0.004)
         kx, kf, kb = 0.93, 1.02, 1.06   # longer than wide, as a head is
-        prof = [(r0 - 0.008, -0.005), (r0, -0.003), (r0 + 0.001, 0.040), (r0 + 0.0045, 0.042), (r0 + 0.0045, 0.0455),
+        prof = [(0.0, 0.014), (r0 - 0.016, 0.010), (r0 - 0.008, -0.005), (r0, -0.003), (r0 + 0.001, 0.040), (r0 + 0.0045, 0.042), (r0 + 0.0045, 0.0455),
                 (r0 + 0.002, 0.0475), ((r0 + r1) / 2 + 0.004, h * 0.60), (r1 - 0.004, h * 0.80), (r1, h * 0.87),
                 (r1 + 0.0022, h * 0.89), (r1 + 0.0005, h * 0.915), (r1 - 0.010, h * 0.95), (r1 * 0.55, h * 0.995), (0.0, h)]
         edge = piping or band
-        cols = [band, band, edge, edge, edge, crown, crown, crown, edge, edge, crown, crown, crown]
+        cols = ["black", "black", band, band, edge, edge, edge, crown, crown, crown, edge, edge, crown, crown, crown]  # lined with black
         segs = 34 if self.hi else 24
         rings = []
         for rad, hh in prof:
@@ -1253,21 +1253,26 @@ def pouch(b: Body, x, y, color, joint, inflate, w=0.06, h=0.065, d=0.04, flap=No
 
 
 def shoulder_boards(b: Body, color, pip=None, mat="cloth", w=1.0):
-    """Stiff boards lying on the shoulders, from the collar to the sleeve."""
-    sh = b.fig.J["upperarm_L"][0]
-    x0, x1 = 0.082 * w, sh - 0.004
+    """Stiff boards on the shoulders, from the collar to the seam of the sleeve. They are sewn on: when the arm hangs
+    down, their outer end goes along with the cloth."""
+    nr, nc = (10, 5) if b.hi else (6, 3)
+    t, u = np.linspace(0, 1, nr), np.linspace(-1, 1, nc)
+    x = 0.088 * w + (b.fig.J["upperarm_L"][0] - 0.004 - 0.088 * w) * t
+    hw = (0.028 - 0.004 * t) * (1 - 0.45 * np.exp(-t / 0.07))          # rounded off towards the collar
     for sx in (1, -1):
-        rows = []
-        for i in range(6):
-            x = x0 + (x1 - x0) * i / 5
-            hw = 0.028 - 0.005 * i / 5
-            y = max(b.top(sx * x, z) for z in (-0.034, -0.01, 0.014)) + 0.004
-            up = 0.007 if 0 < i < 5 else 0.004
-            rows.append([v3(sx * x, y + up * k, -0.01 + hw * c) for c, k in RIBBON_FLAT])
-        b.loft(rows, color, "chest", mat, cap0=True, cap1=True, subdiv=0)
+        y = np.array([max(float(people.figure_y(b.top(sx * q, z))) for z in (-0.030, -0.01, 0.010)) for q in x])
+        chord = np.array([max(np.interp(q, [x[i], x[j]], [y[i], y[j]]) for i in range(nr) for j in range(i, nr) if x[i] <= q <= x[j])
+                          for q in x])
+        y = y + 0.35 * (chord - y) + 0.0045                             # stiff: it bridges the hollows
+        R = np.stack([np.broadcast_to(sx * x[:, None], (nr, nc)), y[:, None] + 0.0015 * (1 - u ** 2)[None], -0.01 + hw[:, None] * u[None]], -1)
+        W = b.coat_surface.near(R[:, nc // 2])[2]
+        b.grid(R, color, thick=0.0045, W=np.repeat(W[:, None], nc, 1), mat=mat, up=np.repeat(v3(0, 1, 0)[None], nr, 0))
         if pip:
-            y = b.top(sx * (x1 - 0.022), -0.01) + 0.012
-            b.ball((sx * (x1 - 0.022), y, -0.01), (0.009, 0.006, 0.009), pip, "chest", "metal", rings=3, segs=8)
+            q = 2 * np.pi * np.arange(8) / 8
+            c, wt = R[-2, nc // 2], W[-2]
+            D = np.stack([[c + v3(0.0085 * r * math.cos(k), h, 0.0085 * r * math.sin(k)) for k in q] for r, h in ((0.0, 0.0055), (0.7, 0.0042), (1.0, 0.0))])
+            b.grid(D, pip, thick=0.0, closed=True, W=np.broadcast_to(wt, (3, 8, len(wt))), mat="metal", up=np.repeat(v3(0, 1, 0)[None], 3, 0),
+                   inner=False)
 
 
 RIBBON_FLAT = [(1.0, 0.0), (0.86, 1.0), (-0.86, 1.0), (-1.0, 0.0), (-0.86, -0.5), (0.86, -0.5)]  # (across, up)
