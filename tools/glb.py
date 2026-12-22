@@ -141,6 +141,10 @@ PAL_COLS = 16
 
 # hair going grey (last, so that no other colour's cell moves)
 PALETTE.update({"hair_greying": (82, 71, 62), "hair_greying_hi": (104, 95, 87)})
+# more of the town (tools/gen_backdrop.py and the houses of tools/gen_props.py)
+PALETTE.update({"stucco_cream": (198, 184, 152), "stucco_rose": (170, 130, 114), "stucco_blue": (118, 130, 140),
+                "stucco_umber": (134, 108, 86), "zinc": (120, 126, 130), "ashlar": (150, 142, 128),
+                "masonry": (112, 108, 102), "rock": (118, 110, 100)})
 
 
 def _palette_index():

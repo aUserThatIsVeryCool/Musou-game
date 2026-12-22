@@ -85,10 +85,10 @@ func _start_time() -> float:
 
 ## A cold blue night: blue moonlight and air, the lamps and fires the only warm things.
 func _mood() -> Dictionary:
-	return {"sun": Color(0.78, 0.88, 1.12), "sun_energy": 1.1, "fog": Color(0.09, 0.12, 0.21), "fog_mix": 0.75, "fog_bright": 0.8,
+	return {"sun": Color(1.0, 1.02, 1.02), "sun_energy": 1.12, "fog": Color(0.09, 0.12, 0.21), "fog_mix": 0.75, "fog_bright": 0.8,
 		"horizon": Color(0.1, 0.14, 0.26), "sky_top": Color(0.01, 0.02, 0.06), "sky_mix": 0.7, "ambient": 0.95,
 		"shadows": Color(0.9, 0.96, 1.1), "highlights": Color(1.0, 1.0, 1.02), "saturation": 0.9,
-		"contrast": 1.1}
+		"contrast": 1.1, "skies": [[0.0, "moon_clouds", 45.0]]}
 
 
 func _start_allies() -> int:

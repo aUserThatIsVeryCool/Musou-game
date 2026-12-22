@@ -78,19 +78,20 @@ func build() -> void:
 	_f_street()
 	_bounds()
 	backdrop({"seed": 1931, "n": "industry", "w": "industry", "e": "houses", "s": "houses", "far": "industry",
-		"hills": 0.6, "ground": ["cobblestone", 5.0, Color(0.66, 0.63, 0.6)]})
+		"hills": 0.6, "ground": ["cobblestone", "setts_dark", Color.WHITE]})
 
 
 func _f_ground() -> void:
-	ground(bounds.grow(60.0), 0.0, "cobblestone", 5.0, Color(0.66, 0.63, 0.6))   # sooty setts of the works district
+	soil = {"dirt": 0.7, "dirt_tint": Color(0.68, 0.63, 0.59), "moss": 0.1}   # soot and cinders
+	ground(bounds.grow(60.0), 0.0, "cobblestone", "setts_dark")   # sooty setts of the works district
 	for s in F_STREETS:
-		ground(s, 0.03, "asphalt", 6.0, Color(0.85, 0.83, 0.8))
+		ground(s, 0.03 + (0.004 if s.size.y > s.size.x else 0.0), "asphalt", "asphalt", Color(0.92, 0.9, 0.88))
 	for i in [2, 4, 5, 6, 9]:
-		ground(F_OPEN[i], 0.05, "gravel", 5.0, Color(0.62, 0.58, 0.54))
-	ground(F_OPEN[3], 0.05, "cobblestone", 4.0, Color(0.76, 0.69, 0.62))   # worn setts before the works gate
-	ground(F_OPEN[10], 0.05, "dirt", 6.0, Color(0.55, 0.42, 0.36))      # red ore dust
-	ground(F_OPEN[13], 0.05, "gravel", 5.0, Color(0.36, 0.34, 0.33))    # coke breeze
-	ground(F_OPEN[14], 0.05, "cobblestone", 4.0, Color(0.72, 0.68, 0.64))
+		ground(F_OPEN[i], 0.05, "gravel", "stones")
+	ground(F_OPEN[3], 0.05, "cobblestone", "setts", Color(0.85, 0.78, 0.7))   # worn setts before the works gate
+	ground(F_OPEN[10], 0.05, "dirt", "earth", Color(1.08, 0.8, 0.68))      # red ore dust
+	ground(F_OPEN[13], 0.05, "gravel", "gravel", Color(0.42, 0.4, 0.39))    # coke breeze
+	ground(F_OPEN[14], 0.05, "cobblestone", "setts_fan", Color(0.8, 0.75, 0.7))
 	surface_remap = {"concrete": "gravel"}   # footsteps: the works' concrete lies under cinders and slag
 
 

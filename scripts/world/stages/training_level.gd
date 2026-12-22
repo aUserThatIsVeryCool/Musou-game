@@ -34,15 +34,16 @@ func build() -> void:
 	_t_outside()
 	_bounds()
 	backdrop({"seed": 1905, "n": "industry", "w": "houses", "e": "houses", "s": "houses", "far": "industry",
-		"hills": 0.7, "ground": ["dirt", 6.0, Color(0.6, 0.5, 0.42)],
+		"hills": 0.7, "ground": ["dirt", "earth", Color(1.0, 0.88, 0.78)],
 		"clear": [Rect2(-36, -62, 12, 12), Rect2(22, -60, 12, 12)]})
 
 
 func _t_ground() -> void:
-	ground(bounds.grow(60.0), 0.0, "dirt", 6.0, Color(0.62, 0.5, 0.42))       # brick dust and packed clay
-	ground(Rect2(-3, -24, 6, 64), 0.03, "cobblestone", 4.0, Color(0.74, 0.66, 0.6))   # the path from the gate
-	ground(RING, 0.05, "gravel", 5.0, Color(0.66, 0.6, 0.54))
-	ground(Rect2(-22, -34, 44, 12), 0.04, "gravel", 5.0, Color(0.7, 0.62, 0.5))     # straw on the dummy line
+	soil = {"dirt": 0.7, "dirt_tint": Color(1.0, 0.88, 0.78), "moss": 0.25}
+	ground(bounds.grow(60.0), 0.0, "dirt", "earth", Color(1.0, 0.88, 0.78))       # brick dust and packed clay
+	ground(Rect2(-3, -24, 6, 64), 0.03, "cobblestone", "setts", Color(0.95, 0.88, 0.8))   # the path from the gate
+	ground(RING, 0.05, "gravel", "gravel", Color(0.98, 0.9, 0.82))
+	ground(Rect2(-22, -34, 44, 12), 0.04, "gravel", "clods", Color(1.1, 1.0, 0.82))     # straw on the dummy line
 
 
 ## Brick walls all round; the works gate (closed) in the south wall behind the hero.

@@ -86,19 +86,20 @@ func build() -> void:
 	_p_lamps()
 	_bounds()
 	backdrop({"seed": 1952, "n": "houses", "s": "houses", "w": "open", "e": "open", "far": "town",
-		"hills": 1.6, "ground": ["dirt", 6.0, Color(0.55, 0.52, 0.48)]})
+		"hills": 1.6, "ground": ["dirt", "clods", Color(0.9, 0.88, 0.86)]})
 
 
 func _p_ground() -> void:
-	ground(bounds.grow(60.0), 0.0, "cobblestone", 5.0, Color(0.62, 0.6, 0.6))
-	ground(Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), 0.04, "gravel", 5.0, Color(0.56, 0.54, 0.52))
-	ground(P_OPEN[0], 0.04, "dirt", 6.0, Color(0.5, 0.47, 0.44))
+	soil = {"dirt": 0.5, "dirt_tint": Color(0.7, 0.69, 0.7), "moss": 0.8}   # damp and overgrown
+	ground(bounds.grow(60.0), 0.0, "cobblestone", "setts_moss", Color(0.94, 0.94, 0.96))
+	ground(Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), 0.04, "gravel", "gravel", Color(0.72, 0.7, 0.68))
+	ground(P_OPEN[0], 0.04, "dirt", "clods", Color(0.9, 0.88, 0.86))
 	for s in P_STREETS:
-		ground(s, 0.05, "plaza_tiles", 5.5, Color(0.74, 0.72, 0.7))   # flagstone paths
-	ground(YARD, 0.04, "gravel", 5.0, Color(0.5, 0.48, 0.47))
+		ground(s, 0.05, "plaza_tiles", "slabs_square", Color(0.92, 0.92, 0.92))   # flagstone paths
+	ground(YARD, 0.04, "gravel", "stones", Color(1.0, 0.98, 0.98))
 	for i in [8, 9]:
-		ground(P_OPEN[i], 0.045, "dirt", 6.0, Color(0.5, 0.47, 0.44))
-	ground(P_OPEN[10], 0.045, "gravel", 5.0, Color(0.56, 0.54, 0.52))
+		ground(P_OPEN[i], 0.045, "dirt", "clods", Color(0.9, 0.88, 0.86))
+	ground(P_OPEN[10], 0.045, "gravel", "rubble", Color(0.75, 0.74, 0.74))
 
 
 func _p_walls() -> void:

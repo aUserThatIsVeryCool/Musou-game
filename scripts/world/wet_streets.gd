@@ -99,8 +99,7 @@ func setup(w: Weather, lv: Level, e: Environment) -> void:
 	var sh := Shader.new()
 	sh.code = GLINT_SHADER.replace("GLINT_FAR", "%.1f" % GLINT_RANGE)
 	_glint_mat.shader = sh
-	var cob := load("res://assets/textures/cobblestone.png") as Texture2D
-	_glint_mat.set_shader_parameter("stones", cob)
+	_glint_mat.set_shader_parameter("stones", GroundShading.map("setts"))
 	_glint_mat.set_shader_parameter("puddles", _puddle_mask())
 	var quad := PlaneMesh.new()
 	quad.size = Vector2(1, 1)

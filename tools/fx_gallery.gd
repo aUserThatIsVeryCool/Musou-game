@@ -99,11 +99,8 @@ func _build_world() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(120, 120)
 	floor_mi.mesh = pm
-	var fm := StandardMaterial3D.new()
-	fm.albedo_texture = load("res://assets/textures/cobblestone.png")
-	fm.uv1_scale = Vector3(30, 30, 1)
-	fm.roughness = 0.9
-	floor_mi.material_override = fm
+	GroundShading.clear_grime()
+	floor_mi.material_override = GroundShading.material("setts", Rect2(-60, -60, 120, 120))
 	add_child(floor_mi)
 	# a wall behind the effects to catch their light, and a dark backdrop further away
 	var wall := MeshInstance3D.new()

@@ -110,7 +110,6 @@ def main():
     if not only or only == "textures":
         T.write_world_textures(TEXTURES)
         import gen_detail_textures as D
-        D.write_layers(TEXTURES)
         D.write_classes(TEXTURES)
         import gen_character_shading as CS
         CS.write_detail(TEXTURES)

@@ -39,7 +39,7 @@ var _roof: StandardMaterial3D
 var _hills: MeshInstance3D
 var _hill_mat: ShaderMaterial
 var _env: Environment
-var _sky: ProceduralSkyMaterial
+var _sky: StageSky
 var _tick := 0.0
 var _chunks := {}             # "layer x z" -> {"center": Vector3, "far": bool, kind: SurfaceTool}
 # the building being built: its chunk, local-to-chunk transform, facade texture offset
@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 		var we := get_tree().get_first_node_in_group("world_env") as WorldEnvironment
 		if we:
 			_env = we.environment
-			_sky = _env.sky.sky_material as ProceduralSkyMaterial if _env.sky else null
+			_sky = _env.sky.sky_material as StageSky if _env.sky else null
 	if _env and _hill_mat:
 		var haze := _env.fog_light_color
 		var hz := _sky.sky_horizon_color if _sky else haze
@@ -189,12 +189,12 @@ func _ways_out() -> void:
 
 func _way(r: Rect2) -> void:
 	_clear.append(r)
-	level.ground(r, 0.03, "asphalt", 6.0, Color(0.85, 0.83, 0.8))
+	level.ground(r, 0.03, "asphalt", "asphalt")
 
 
 ## The land (and the river) out past the stage's own ground (which reaches 60 m past the edge).
 func _far_ground() -> void:
-	var g: Array = style.get("ground", ["concrete", 6.0, Color(0.7, 0.68, 0.66)])
+	var g: Array = style.get("ground", ["concrete", "concrete", Color.WHITE])
 	var inner := level.bounds.grow(60.0)
 	var outer := level.bounds.grow(520.0)
 	var strips := [
@@ -219,7 +219,7 @@ func _far_ground() -> void:
 
 func _land(r: Rect2, g: Array) -> void:
 	if r.size.x > 0.5 and r.size.y > 0.5:
-		level.ground(r, -0.02, String(g[0]), float(g[1]), g[2])
+		level.ground(r, -0.02, String(g[0]), String(g[1]), g[2])
 
 
 func _river(r: Rect2) -> void:
@@ -241,8 +241,8 @@ func _river(r: Rect2) -> void:
 	# the quay walls run on with it
 	for z in [r.position.y, r.end.y]:
 		var inward := 1.0 if z == r.position.y else -1.0
-		level._slab(Vector3(r.get_center().x, -1.3, z + inward * 0.4), Vector3(r.size.x, 2.6, 0.8), "concrete", 3.0,
-				Color(0.62, 0.6, 0.58), false)
+		level._slab(Vector3(r.get_center().x, -1.3, z + inward * 0.4), Vector3(r.size.x, 2.6, 0.8), "ashlar",
+				Color(0.44, 0.42, 0.4), false)
 
 
 # --- the ring -------------------------------------------------------------------------------------------

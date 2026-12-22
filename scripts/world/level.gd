@@ -161,9 +161,10 @@ var posters: Array[Sprite3D] = []
 var buildings: Array = []        # {node, pos, rot, size: Vector2 (x, z extent), h, name}
 var speakers: Array = []         # {node, pos, active}
 var ground_mats: Array[ShaderMaterial] = []   # GroundShading materials (Weather wets them)
+var soil := {"dirt": 0.55, "dirt_tint": Color(0.8, 0.76, 0.72), "moss": 0.35}   # what gathers in the joints here
 var lamp_lights: Array[OmniLight3D] = []
 var ministry_flags: Array[Node3D] = []
-var _lit_mats: Array[StandardMaterial3D] = []
+var _lit_mats: Array[Material] = []
 var barrel_spots: Array[Vector3] = []
 var tower_spots: Array[Vector3] = []   # standing watchtowers (snipers stand on their platforms)
 var towers: Array[Watchtower] = []
@@ -220,7 +221,7 @@ func build() -> void:
 	_loudspeakers()
 	_bounds()
 	backdrop({"seed": 1917, "n": "city", "w": "city", "e": "city", "s": "houses", "far": "city", "far_s": "town",
-		"hills": 0.8, "ground": ["cobblestone", 5.0, Color(0.85, 0.82, 0.8)], "river": RIVER})
+		"hills": 0.8, "ground": ["cobblestone", "setts", Color(0.96, 0.93, 0.9)], "river": RIVER})
 
 
 ## Empty map of the given half size: props root, collision body, navigation grid.
@@ -291,197 +292,22 @@ func _placeholder(n: String) -> PackedScene:
 func tex(n: String) -> Texture2D:
 	if not _tex.has(n):
 		var path := "res://assets/textures/%s.png" % n
-		var fallback := {"concrete": "asphalt", "gravel": "dirt", "billboard_0": "poster_0", "billboard_1": "poster_1"}
-		if not ResourceLoader.exists(path):
-			path = "res://assets/textures/%s.png" % fallback.get(n, "asphalt")
 		_tex[n] = load(path)
 	return _tex[n]
 
 
-## Shared by every level: the detail textures and the two shader variants.
-static var _detail := {}
-
-## The props' detail shader. The palette cell under UV gives the detail class (detail_classes.png, R for
-## matt materials, G for metal ones; 255 = none); the class gives the layer of detail_layers.png, its tile
-## size in metres and how strongly it changes colour (R: x0.5..1.5), normal (G/B) and blends to its second
-## colour (A: mortar, moss, chipped paint ...). Weathering uses the last layer at a large scale.
-const DETAIL_SHADER := """
-shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-
-uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
-uniform sampler2D classes : filter_nearest, repeat_disable;
-uniform sampler2DArray layers : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 tint : source_color = vec4(1.0);
-uniform float metallic = 0.0;
-uniform float roughness = 0.9;
-uniform float specular = 0.5;
-uniform float metal = 0.0;
-global uniform float cam_near_fade;
-
-// generic, brick, plaster, concrete, stone, tiles, wood, metal, rust, corrugated, cloth, tar
-// x tile size (m), y colour strength, z normal strength, w second-colour blend
-const vec4 CA[12] = vec4[12](
-	vec4(1.6, 0.8, 0.35, 0.0), vec4(1.0, 1.0, 0.8, 0.85), vec4(3.0, 1.0, 0.5, 0.85), vec4(2.4, 1.0, 0.5, 0.0),
-	vec4(1.6, 1.0, 0.4, 0.0), vec4(1.0, 1.0, 0.8, 0.6), vec4(1.2, 1.0, 0.6, 0.0), vec4(1.0, 0.8, 0.3, 0.55),
-	vec4(1.5, 1.0, 0.6, 0.6), vec4(1.0, 1.0, 0.9, 0.6), vec4(0.4, 0.8, 0.4, 0.0), vec4(4.0, 1.0, 0.4, 0.0));
-// rgb second colour (sRGB), a weathering
-const vec4 CB[12] = vec4[12](
-	vec4(0.0, 0.0, 0.0, 0.5), vec4(0.62, 0.60, 0.55, 1.0), vec4(0.50, 0.27, 0.20, 1.0), vec4(0.0, 0.0, 0.0, 0.9),
-	vec4(0.0, 0.0, 0.0, 0.8), vec4(0.24, 0.26, 0.18, 0.6), vec4(0.0, 0.0, 0.0, 0.3), vec4(0.30, 0.20, 0.15, 0.2),
-	vec4(0.55, 0.27, 0.12, 0.3), vec4(0.22, 0.22, 0.20, 0.5), vec4(0.0, 0.0, 0.0, 0.3), vec4(0.0, 0.0, 0.0, 0.3));
-const float MACRO = 12.0;
-
-varying vec3 opos;
-varying vec3 onrm;
-
-void vertex() {
-	opos = VERTEX;
-	onrm = NORMAL;
-}
-
-void fragment() {
-//NEAR_FADE//
-	vec4 base = texture(palette, UV) * tint;
-	ivec2 cell = ivec2(UV * vec2(textureSize(palette, 0))) / 8;
-	vec2 cv = texelFetch(classes, cell, 0).rg * 255.0;
-	int c = int((metal > 0.5 ? cv.y : cv.x) + 0.5);
-	float use = c > 11 ? 0.0 : 1.0;
-	c = min(c, 11);
-	vec4 a = CA[c];
-	vec4 b = CB[c];
-	vec3 n = normalize(onrm);
-	vec3 w = pow(abs(n), vec3(4.0));
-	w /= w.x + w.y + w.z;
-	vec3 p = opos / a.x;
-	float L = float(c);
-	vec4 tx = texture(layers, vec3(p.zy, L));
-	vec4 ty = texture(layers, vec3(p.xz, L));
-	vec4 tz = texture(layers, vec3(p.xy, L));
-	vec4 t = tx * w.x + ty * w.y + tz * w.z;
-	vec2 dx = tx.gb * 2.0 - 1.0;
-	vec2 dy = ty.gb * 2.0 - 1.0;
-	vec2 dz = tz.gb * 2.0 - 1.0;
-	vec3 pert = w.x * vec3(0.0, dx.y, dx.x) + w.y * vec3(dy.x, 0.0, dy.y) + w.z * vec3(dz.x, dz.y, 0.0);
-	vec3 nn = normalize(n + pert * a.z * use);
-	if (!FRONT_FACING) {
-		nn = -nn;
-	}
-	vec3 alb = base.rgb * mix(1.0, 0.5 + t.r, a.y * use);
-	// weathering: a wash of colour, rain streaks and damp at the foot of the walls
-	float cw = b.a * use;
-	float hz = abs(n.x) > abs(n.z) ? opos.z : opos.x;
-	vec4 ms = texture(layers, vec3(hz / 11.0, opos.y / 9.0, MACRO));
-	vec4 mt = texture(layers, vec3(opos.x / 13.0, opos.z / 13.0, MACRO));
-	float k = t.a * a.w * use;
-	if (c == 2) {
-		k *= smoothstep(0.6, 0.72, mix(ms.b, mt.b, w.y));   // render fallen off: only here and there
-	}
-	alb = mix(alb, pow(b.rgb, vec3(2.2)), k);
-	float vert = 1.0 - w.y;
-	float wash = mix(ms.r, mt.r, w.y);
-	alb *= 1.0 + (wash - 0.5) * 0.4 * cw;
-	alb *= 1.0 - smoothstep(0.55, 0.9, ms.g) * vert * 0.2 * cw;
-	float damp = 1.0 - smoothstep(0.1, 0.6 + ms.b * 0.9, opos.y);
-	alb *= 1.0 - damp * vert * 0.3 * cw;
-	ALBEDO = alb;
-	METALLIC = metallic * (1.0 - k * 0.7);
-	ROUGHNESS = clamp(roughness + k * 0.35 + (0.5 - t.r) * 0.12 * use, 0.05, 1.0);
-	SPECULAR = specular;
-	NORMAL = normalize((VIEW_MATRIX * (MODEL_MATRIX * vec4(nn, 0.0))).xyz);
-}
-"""
-
-
-## Fine surface detail for the props' plain palette colours, from Medium quality up. Every matt or metal
-## surface of a prop is given a small triplanar shader (object space, so no UVs are needed) that picks a
-## detail layer per palette colour: brick coursing, lime render, board-formed concrete, dressed stone,
-## clay roof tiles, boards, painted metal with chipped paint, rust, corrugated sheets, cloth, roofing felt
-## (tools/gen_detail_textures.py), plus large-scale weathering on masonry: a colour wash, rain streaks and
-## damp at the foot of the walls. Lamps, windows that light up, flags and posters stay clean; characters
-## never come through here.
-func surface_detail(inst: Node) -> void:
-	if Settings.quality < 1:
-		return
-	for mi in inst.find_children("*", "MeshInstance3D", true, false):
-		var m := (mi as MeshInstance3D).mesh
-		if m == null:
-			continue
-		for i in m.get_surface_count():
-			var mat := m.surface_get_material(i) as StandardMaterial3D
-			if mat == null:
-				continue   # already converted (meshes are shared by every instance of a model)
-			if mat.emission_enabled or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED \
-					or mat.albedo_texture == null:
-				continue   # lamps, windows that light up, flags and posters stay clean
-			var sm := _detail_material(mat)
-			if sm:
-				m.surface_set_material(i, sm)
-
-
-## The detail version of an imported palette material (one per source material, cached on it).
-func _detail_material(src: StandardMaterial3D) -> ShaderMaterial:
-	if src.has_meta("detail_mat"):
-		return src.get_meta("detail_mat")
-	var layers := _detail_tex("layers")
-	var classes := _detail_tex("classes")
-	if layers == null or classes == null:
-		return null
-	var sm := ShaderMaterial.new()
-	var both := src.cull_mode == BaseMaterial3D.CULL_DISABLED
-	if not _detail.has("shader_%s" % both):
-		CameraRig.register_globals()
-		var sh := Shader.new()
-		var code := DETAIL_SHADER.replace("//NEAR_FADE//", CameraRig.near_fade_code())   # posts in front of the lens fade
-		sh.code = code.replace("cull_back", "cull_disabled") if both else code
-		_detail["shader_%s" % both] = sh
-	sm.shader = _detail["shader_%s" % both]
-	sm.resource_name = src.resource_name
-	sm.set_shader_parameter("palette", src.albedo_texture)
-	sm.set_shader_parameter("classes", classes)
-	sm.set_shader_parameter("layers", layers)
-	sm.set_shader_parameter("tint", src.albedo_color)
-	sm.set_shader_parameter("metallic", src.metallic)
-	sm.set_shader_parameter("roughness", src.roughness)
-	sm.set_shader_parameter("specular", src.metallic_specular)
-	sm.set_shader_parameter("metal", 1.0 if src.metallic > 0.4 else 0.0)
-	src.set_meta("detail_mat", sm)
-	return sm
-
-
-## "layers": the detail tiles as one mipmapped Texture2DArray; "classes": the palette-cell -> layer map.
-func _detail_tex(kind: String) -> Texture:
-	if _detail.has(kind):
-		return _detail[kind]
-	var t: Texture = null
-	if kind == "classes":
-		t = load("res://assets/textures/detail_classes.png") as Texture2D
-	elif kind == "layers":
-		var src := load("res://assets/textures/detail_layers.png") as Texture2D
-		if src:
-			var img := src.get_image()
-			if img.is_compressed():
-				img.decompress()
-			img.clear_mipmaps()
-			img.convert(Image.FORMAT_RGBA8)
-			var w := img.get_width()
-			var imgs: Array[Image] = []
-			for k in img.get_height() / w:
-				var tile := img.get_region(Rect2i(0, k * w, w, w))
-				tile.generate_mipmaps()
-				imgs.append(tile)
-			var arr := Texture2DArray.new()
-			if arr.create_from_images(imgs) == OK:
-				t = arr
-	_detail[kind] = t
-	return t
+## Photo-scanned surfaces for the props' plain palette colours, from Medium quality up: brick, render, stone, roof
+## tiles, boards, painted and rusty metal, window glass with rooms behind it, wear and rain (SurfaceShading). Flags and
+## posters stay clean; characters never come through here.
+func surface_detail(inst: Node, prop := "") -> void:
+	SurfaceShading.apply(inst, prop)
 
 
 ## Instances a prop, adds its collision boxes and marks the nav grid.
 func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, parent: Node3D = null) -> Node3D:
 	Loader.pulse()
 	var inst: Node3D = scene(n).instantiate()
-	surface_detail(inst)
+	surface_detail(inst, n)
 	(parent if parent else props_root).add_child(inst)
 	inst.position = pos
 	inst.rotation.y = deg_to_rad(rot_deg)
@@ -813,8 +639,8 @@ func surface_at(p: Vector3) -> String:
 
 
 ## Ground plane helper for the stages (public wrapper).
-func ground(rect: Rect2, y: float, texture: String, tile: float, tint := Color.WHITE) -> void:
-	_ground_plane(rect, y, texture, tile, tint)
+func ground(rect: Rect2, y: float, kind: String, look: String, tint := Color.WHITE) -> void:
+	_ground_plane(rect, y, kind, look, tint)
 
 
 ## Everything the hero can strike that is not a unit.
@@ -949,13 +775,15 @@ func is_open(p: Vector3) -> bool:
 
 # --- ground ---------------------------------------------------------------------------------------------
 
-func _ground_plane(rect: Rect2, y: float, texture: String, tile: float, tint := Color.WHITE) -> void:
-	surface(rect, texture, y)
+## `kind`: what it sounds like underfoot and what lies about on it; `look`: what it looks like (GroundShading.LOOKS).
+func _ground_plane(rect: Rect2, y: float, kind: String, look: String, tint := Color.WHITE) -> void:
+	surface(rect, kind, y)
+	rect = rect.grow(GroundShading.spill(look))   # earth and gravel run out raggedly over the paving
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = rect.size
 	mi.mesh = pm
-	var m := GroundShading.material(texture, tile, tint, tex(texture))   # world-aligned, with depth
+	var m := GroundShading.material(look, rect, tint, soil)
 	ground_mats.append(m)
 	mi.material_override = m
 	mi.position = Vector3(rect.position.x + rect.size.x * 0.5, y, rect.position.y + rect.size.y * 0.5)
@@ -965,41 +793,32 @@ func _ground_plane(rect: Rect2, y: float, texture: String, tile: float, tint := 
 
 func _ground() -> void:
 	var b := bounds.grow(60.0)
-	var tint := Color(0.85, 0.82, 0.8)
+	var tint := Color(0.96, 0.93, 0.9)
 	# the land north and south of the Kalda (the river runs below in its channel)
 	_ground_plane(Rect2(b.position.x, b.position.y, b.size.x, RIVER.position.y - b.position.y), 0.0, "cobblestone",
-			5.0, tint)
-	_ground_plane(Rect2(b.position.x, RIVER.end.y, b.size.x, b.end.y - RIVER.end.y), 0.0, "cobblestone", 5.0, tint)
+			"setts", tint)
+	_ground_plane(Rect2(b.position.x, RIVER.end.y, b.size.x, b.end.y - RIVER.end.y), 0.0, "cobblestone", "setts", tint)
 	for s in STREETS:
 		if not (s as Rect2).intersects(RIVER):
-			_ground_plane(s, 0.03, "asphalt", 6.0)
-	_ground_plane(Rect2(-28, -6, 56, 34), 0.06, "plaza_tiles", 8.0)
-	_ground_plane(Rect2(-60, -110, 120, 54), 0.06, "plaza_tiles", 8.0, Color(0.9, 0.88, 0.86))
-	_ground_plane(Rect2(-32, 76, 64, 32), 0.05, "plaza_tiles", 8.0, Color(0.8, 0.78, 0.76))
-	_ground_plane(Rect2(-36, 147, 72, 29), 0.06, "dirt", 6.0, Color(0.72, 0.66, 0.6))
+			_ground_plane(s, 0.03 + (0.004 if s.size.y > s.size.x else 0.0), "asphalt", "asphalt")
+	_ground_plane(Rect2(-28, -6, 56, 34), 0.06, "plaza_tiles", "slabs")
+	_ground_plane(Rect2(-60, -110, 120, 54), 0.06, "plaza_tiles", "slabs_square")
+	_ground_plane(Rect2(-32, 76, 64, 32), 0.05, "cobblestone", "setts_fan")
+	_ground_plane(Rect2(-36, 147, 72, 29), 0.06, "dirt", "stones")
 	for bs in BASES:
 		var p: Vector3 = bs.pos
 		if bs.id in ["bridge", "market", "parade"]:
 			continue   # paved squares
-		_ground_plane(Rect2(p.x - 17, p.z - 17, 34, 34), 0.05, "dirt", 6.0, Color(0.68, 0.64, 0.6))
+		_ground_plane(Rect2(p.x - 17, p.z - 17, 34, 34), 0.05, "dirt", "stones")
 
 
-## A box of stone / concrete (quay walls, bridge decks, piers) with a world-aligned texture.
-func _slab(center: Vector3, size: Vector3, texture: String, tile: float, tint := Color.WHITE,
-		shadow := true) -> MeshInstance3D:
+## A box of masonry (quay walls, bridge decks, piers); `what` is one of SurfaceShading.CLASSES.
+func _slab(center: Vector3, size: Vector3, what: String, tint := Color.WHITE, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
 	mi.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex(texture)
-	m.albedo_color = tint
-	m.roughness = 0.92
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE / tile
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mi.material_override = m
+	mi.material_override = SurfaceShading.plain(what, tint)
 	mi.position = center
 	if not shadow:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1043,8 +862,8 @@ func _river() -> void:
 	# quay walls down to the water, with a coping stone along the top
 	for z in [RIVER.position.y, RIVER.end.y]:
 		var inward := 1.0 if z == RIVER.position.y else -1.0
-		_slab(Vector3(b.get_center().x, -1.3, z + inward * 0.4), Vector3(b.size.x, 2.6, 0.8), "concrete", 3.0,
-				Color(0.62, 0.6, 0.58), false)
+		_slab(Vector3(b.get_center().x, -1.3, z + inward * 0.4), Vector3(b.size.x, 2.6, 0.8), "ashlar",
+				Color(0.44, 0.42, 0.4), false)
 	# no walking into the river
 	_mark_rect(Vector3(RIVER.get_center().x, 0, RIVER.get_center().y), Vector3(RIVER.size.x, 1, RIVER.size.y - 0.4),
 			0.0, true)
@@ -1052,11 +871,10 @@ func _river() -> void:
 	for br in BRIDGES:
 		var r := br as Rect2
 		var c := Vector3(r.get_center().x, 0, r.get_center().y)
-		_slab(c + Vector3(0, -0.35, 0), Vector3(r.size.x, 0.8, r.size.y), "concrete", 3.0, Color(0.7, 0.68, 0.65))
-		_ground_plane(Rect2(r.position.x + 0.5, r.position.y, r.size.x - 1.0, r.size.y), 0.06, "asphalt", 6.0)
+		_slab(c + Vector3(0, -0.35, 0), Vector3(r.size.x, 0.8, r.size.y), "ashlar", Color(0.5, 0.48, 0.46))
+		_ground_plane(Rect2(r.position.x + 0.5, r.position.y, r.size.x - 1.0, r.size.y), 0.06, "asphalt", "asphalt")
 		for pz in [RIVER.position.y + 6.0, RIVER.end.y - 6.0]:
-			_slab(Vector3(c.x, -1.4, pz), Vector3(r.size.x - 1.0, 2.0, 1.8), "concrete", 3.0, Color(0.55, 0.53, 0.5),
-					false)
+			_slab(Vector3(c.x, -1.4, pz), Vector3(r.size.x - 1.0, 2.0, 1.8), "ashlar", Color(0.4, 0.38, 0.36), false)
 		_mark_rect(c, Vector3(r.size.x - 2.0 * AGENT_PAD - 0.2, 1, RIVER.size.y + 2.0), 0.0, false)
 		for sx in [-1.0, 1.0]:
 			_railing_run(Vector3(c.x + sx * (r.size.x * 0.5 - 0.3), 0, r.position.y + 0.6),
@@ -1235,7 +1053,7 @@ func _have(n: String, fallback: String) -> String:
 ## cover, the armoured train shuttles up and down the middle one. The Rail Depot (an outpost) holds the
 ## yard's east side in front of the locomotive shed.
 func _rail_yard() -> void:
-	_ground_plane(Rect2(-176, -112, 80, 78), 0.04, "gravel", 5.0, Color(0.58, 0.54, 0.5))
+	_ground_plane(Rect2(-176, -112, 80, 78), 0.04, "gravel", "gravel", Color(0.86, 0.82, 0.78))
 	for x in RAIL_X:
 		var z := -112.0
 		while z < -34.0:
@@ -1268,10 +1086,10 @@ func _rail_yard() -> void:
 ## North-east: the park and the regime's parade ground: a paved square in front of the reviewing stand,
 ## flags on both sides, lawns and avenues of trees round it.
 func _park() -> void:
-	_ground_plane(Rect2(96, -112, 80, 78), 0.04, "dirt", 5.0, Color(0.42, 0.5, 0.32))
-	_ground_plane(PARADE, 0.06, "plaza_tiles", 6.0, Color(0.82, 0.8, 0.78))
+	_ground_plane(Rect2(96, -112, 80, 78), 0.04, "dirt", "grass", Color(1.05, 1.16, 0.95))
+	_ground_plane(PARADE, 0.06, "plaza_tiles", "slabs_square")
 	for r in [Rect2(96, -50, 80, 5), Rect2(108, -112, 4, 62), Rect2(166, -112, 4, 62)]:
-		_ground_plane(r, 0.05, "gravel", 4.0, Color(0.66, 0.62, 0.56))
+		_ground_plane(r, 0.05, "gravel", "gravel")
 	add_building(_have("tribune", "booth"), TRIBUNE_POS, 0.0)
 	for x in [116.0, 126.0, 150.0, 160.0]:
 		ministry_flags.append(place("flag_regime", Vector3(x, 0, -101), 0.0))
@@ -1305,7 +1123,7 @@ func _park() -> void:
 ## East: the Old Market. Rows of stalls round the square (the Directorate's quartermasters hold it as an
 ## outpost), more along Stall Row; kiosks and crates everywhere.
 func _market() -> void:
-	_ground_plane(MARKET_SQ, 0.05, "cobblestone", 4.0, Color(0.86, 0.78, 0.68))
+	_ground_plane(MARKET_SQ, 0.05, "cobblestone", "setts_fan", Color(1.0, 0.95, 0.88))
 	var stall := _have("market_stall", "kiosk")
 	for z in range(-8, 28, 5):
 		place(stall, Vector3(MARKET_SQ.position.x + 2.4, 0, z), 90.0)
@@ -1332,7 +1150,7 @@ func _market() -> void:
 ## West: the Tenements. Tall blocks with narrow alleys between them (the city fill puts the blocks up)
 ## round an inner courtyard - the Tenement Yard outpost.
 func _tenements() -> void:
-	_ground_plane(Rect2(-162, 60, 36, 36), 0.04, "cobblestone", 4.0, Color(0.62, 0.6, 0.58))
+	_ground_plane(Rect2(-162, 60, 36, 36), 0.04, "cobblestone", "setts_moss")
 	for c in [["rubble", Vector3(-144, 0, 22), 10.0], ["car_wreck", Vector3(-160, 0, 7), 90.0],
 			["crate", Vector3(-144, 0, -8), 30.0], ["barricade", Vector3(-144, 0, 52), 0.0],
 			["rubble", Vector3(-118, 0, 78), 90.0], ["barricade", Vector3(-88, 0, 78), 90.0],
@@ -1643,8 +1461,11 @@ func active_speakers_near(p: Vector3, r: float) -> Array:
 
 # --- liberated districts -------------------------------------------------------------------------------------------
 
-func _lit_material(i: int) -> StandardMaterial3D:
+func _lit_material(i: int) -> Material:
 	if _lit_mats.is_empty():
+		if Settings.quality > 0 and SurfaceShading.ready():
+			_lit_mats.append(SurfaceShading.lit_material(1.35))   # every window its own room
+			return _lit_mats[0]
 		for c in [Color(1.0, 0.77, 0.43), Color(1.0, 0.68, 0.35), Color(1.0, 0.86, 0.6)]:
 			var m := StandardMaterial3D.new()
 			m.albedo_color = c

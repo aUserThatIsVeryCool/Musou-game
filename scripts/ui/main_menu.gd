@@ -130,8 +130,11 @@ func _ready() -> void:
 
 func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0) -> Node3D:
 	var m: Node3D = Game.model(n).instantiate()
-	CharShading.apply(m)
-	FaceLife.add(m, n)
+	if m.find_child("Skeleton3D", true, false):
+		CharShading.apply(m)
+		FaceLife.add(m, n)
+	else:
+		SurfaceShading.apply(m)
 	add_child(m)
 	m.position = pos
 	m.rotation.y = deg_to_rad(rot)
@@ -149,20 +152,19 @@ func _scene() -> void:
 	# from behind, the warm fire and the street lamp as the only strong lights (the red is in the banners)
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.035, 0.045, 0.1)
-	sm.sky_horizon_color = Color(0.42, 0.22, 0.17)
-	sm.sky_curve = 0.09
-	sm.ground_bottom_color = Color(0.03, 0.03, 0.035)
-	sm.ground_horizon_color = Color(0.2, 0.13, 0.12)
-	sm.sun_angle_max = 2.0
+	var sm := StageSky.new()
+	sm.put(0, "moon_clouds", 205.0)
+	sm.light(Color(1, 1, 1) * 0.075, Color.BLACK, Color.BLACK, Color(0.012, 0.01, 0.012), Color(0.2, 0.075, 0.045), 0.62)
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.5
+	env.ambient_light_color = Color(0.42, 0.47, 0.68)
 	env.ambient_light_energy = 0.42
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.08
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_agx_contrast = 1.25
+	env.tonemap_exposure = 1.25
 	env.glow_enabled = true
 	env.glow_intensity = 0.75
 	env.glow_bloom = 0.05
@@ -170,7 +172,7 @@ func _scene() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.17, 0.16, 0.22)
 	env.fog_density = 0.008
-	env.fog_sky_affect = 0.3
+	env.fog_sky_affect = 0.0
 	env.ssao_enabled = true
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.1
@@ -199,11 +201,10 @@ func _scene() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(120, 120)
 	ground.mesh = pm
-	var gm := StandardMaterial3D.new()
-	gm.albedo_texture = load("res://assets/textures/cobblestone.png")
-	gm.uv1_scale = Vector3(24, 24, 1)
-	gm.roughness = 0.95
-	ground.material_override = gm
+	GroundShading.clear_grime()
+	ground.material_override = GroundShading.material("setts", Rect2(-60, -60, 120, 120), Color(0.9, 0.87, 0.85),
+			{"dirt": 0.55, "dirt_tint": Color(0.7, 0.66, 0.63), "moss": 0.25})
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 
 	# Mara, Tomas and their comrades around the fire, the regime's city behind them
@@ -349,11 +350,16 @@ func _wanted_level() -> void:
 
 ## A few lit windows in the houses round the square: people are still awake.
 func _light_windows() -> void:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(1.0, 0.74, 0.42)
-	m.emission_enabled = true
-	m.emission = Color(1.0, 0.7, 0.38)
-	m.emission_energy_multiplier = 1.2
+	var m: Material
+	if Settings.quality > 0 and SurfaceShading.ready():
+		m = SurfaceShading.lit_material(0.8)
+	else:
+		var flat := StandardMaterial3D.new()
+		flat.albedo_color = Color(1.0, 0.74, 0.42)
+		flat.emission_enabled = true
+		flat.emission = Color(1.0, 0.7, 0.38)
+		flat.emission_energy_multiplier = 1.2
+		m = flat
 	for c in get_children():
 		if c is Node3D and (c.scene_file_path.contains("bld_house") or c.scene_file_path.contains("bld_block_b")):
 			var w := (c as Node3D).find_child("win_a", true, false) as MeshInstance3D

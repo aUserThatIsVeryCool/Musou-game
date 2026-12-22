@@ -85,21 +85,22 @@ func build() -> void:
 	_r_lamps()
 	_bounds()
 	backdrop({"seed": 1967, "n": "houses", "s": "city", "w": "city", "e": "city", "far": "city", "far_n": "town",
-		"hills": 1.2, "ground": ["cobblestone", 5.0, Color(0.7, 0.68, 0.66)]})
+		"hills": 1.2, "ground": ["cobblestone", "setts", Color(0.92, 0.9, 0.88)]})
 
 
 func _r_ground() -> void:
-	ground(bounds.grow(60.0), 0.0, "cobblestone", 5.0, Color(0.7, 0.68, 0.66))
+	soil = {"dirt": 0.5, "dirt_tint": Color(0.8, 0.76, 0.72), "moss": 0.3}
+	ground(bounds.grow(60.0), 0.0, "cobblestone", "setts", Color(0.92, 0.9, 0.88))
 	for s in R_STREETS:
-		ground(s, 0.03, "asphalt", 6.0, Color(0.85, 0.83, 0.8))
-	ground(R_OPEN[1], 0.05, "plaza_tiles", 6.0, Color(0.86, 0.82, 0.77))
-	ground(R_OPEN[4], 0.05, "cobblestone", 4.0, Color(0.8, 0.76, 0.72))
+		ground(s, 0.03 + (0.004 if s.size.y > s.size.x else 0.0), "asphalt", "asphalt")
+	ground(R_OPEN[1], 0.05, "plaza_tiles", "slabs_square", Color(1.0, 0.97, 0.92))
+	ground(R_OPEN[4], 0.05, "cobblestone", "setts_fan")
 	for i in [5, 6, 11, 12]:
-		ground(R_OPEN[i], 0.05, "gravel", 5.0, Color(0.62, 0.58, 0.54))
-	ground(R_OPEN[10], 0.05, "dirt", 6.0, Color(0.46, 0.5, 0.38))          # the mast field's trampled grass
-	ground(R_OPEN[13], 0.05, "cobblestone", 4.0, Color(0.84, 0.78, 0.7))
+		ground(R_OPEN[i], 0.05, "gravel", "gravel", Color(0.86, 0.82, 0.78))
+	ground(R_OPEN[10], 0.05, "dirt", "grass", Color(1.05, 1.16, 0.95))          # the mast field's trampled grass
+	ground(R_OPEN[13], 0.05, "cobblestone", "setts_fan", Color(1.0, 0.95, 0.88))
 	# the boulevard's central strip of paving
-	ground(Rect2(-2.5, -40, 5, 86), 0.06, "concrete", 4.0, Color(0.74, 0.72, 0.7))
+	ground(Rect2(-2.5, -40, 5, 86), 0.06, "concrete", "concrete")
 
 
 ## The broadcasting house, its mast and the sandbagged plaza in front of it.

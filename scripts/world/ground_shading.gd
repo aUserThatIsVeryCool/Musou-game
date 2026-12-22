@@ -1,46 +1,66 @@
 class_name GroundShading
 extends RefCounted
-## The ground's material: stone, asphalt, slabs, earth and gravel with real depth.
+## The ground's material: photo-scanned setts, slabs, asphalt, earth, gravel and grass (assets/textures/scans,
+## packed by tools/gen_scans.py) with real depth.
 ##
-## Each ground texture carries its height in alpha and has a normal map (tools/gen_ground_textures.py).
-## The shader adds:
-## - relief: parallax (joints sink in, stones stand up; High: a short ray march, Medium: one offset step),
-##   the normal map lit by the sun and the lamps, polished stone tops, rough gritty joints;
-## - variation at world scale, so the tiling does not show: light and dark drifts, dirt and damp patches
-##   that settle in the low parts first;
-## - grime along the walls: soot and dirt at the foot of every building and wall (a map of what stands on
-##   the ground, made by StreetDressing once the level is built);
+## Every scan carries its height in alpha and has a map of its relief and roughness. The shader adds:
+## - depth: parallax (joints sink in, stones stand up; High: a short ray march, Medium: one offset step), the
+##   relief lit by the sun and the lamps, worn tops and gritty joints;
+## - dirt and moss: earth that fills the joints first and then covers the stones, moss where it is damp, soot and dirt
+##   along the walls (a map of what stands on the ground, made by StreetDressing once the level is built);
+## - variation at world scale, so the tiling does not show: light and dark drifts, a second, turned sample on
+##   asphalt, earth, gravel and grass, repaired patches and wheel tracks on the roads;
+## - ragged edges: gravel, earth and grass spill over the paving instead of ending in a straight line;
 ## - rain: the joints fill with water first, then the whole surface turns dark and glossy.
-## Quality (global `ground_detail`): 0 Low (flat: normal map only), 1 Medium, 2 High.
+## Quality (global `ground_detail`): 0 Low (flat: relief map only), 1 Medium, 2 High.
 
-## kind: [relief (m), normal strength, roughness of the tops, roughness of the joints, break-up]
-const KINDS := {
-	"cobblestone": [0.045, 1.0, 0.62, 0.95, 0.0],
-	"plaza_tiles": [0.022, 0.9, 0.6, 0.95, 0.0],
-	"concrete": [0.012, 0.8, 0.82, 0.95, 0.0],
-	"asphalt": [0.008, 0.9, 0.78, 0.9, 1.0],
-	"dirt": [0.025, 0.9, 0.92, 0.98, 1.0],
-	"gravel": [0.03, 1.0, 0.86, 0.97, 1.0],
+const DIR := "res://assets/textures/scans/"
+
+## look: [scan, metres per repeat, depth (m), relief strength, turned second sample, ragged edge (m), share of the
+## level's dirt, share of its moss]
+const LOOKS := {
+	"setts": ["setts", 2.6, 0.03, 1.0, 0.0, 0.0, 1.0, 0.7],
+	"setts_fan": ["setts_fan", 2.5, 0.025, 1.0, 0.0, 0.0, 0.9, 0.6],
+	"setts_dark": ["setts_dark", 2.6, 0.03, 1.0, 0.0, 0.0, 1.0, 0.5],
+	"setts_moss": ["setts_moss", 2.6, 0.03, 1.0, 0.0, 0.0, 1.0, 1.0],
+	"slabs": ["slabs", 3.6, 0.015, 1.0, 0.0, 0.0, 0.8, 0.8],
+	"slabs_square": ["slabs_square", 3.4, 0.02, 1.0, 0.0, 0.0, 0.8, 0.8],
+	"asphalt": ["asphalt", 4.8, 0.008, 1.0, 1.0, 0.0, 0.7, 0.0],
+	"concrete": ["concrete", 4.0, 0.006, 1.0, 1.0, 0.0, 0.8, 0.3],
+	"gravel": ["gravel", 2.6, 0.03, 1.0, 1.0, 1.8, 0.5, 0.0],
+	"stones": ["stones", 2.6, 0.03, 1.1, 1.0, 2.2, 0.0, 0.25],
+	"earth": ["earth", 3.6, 0.02, 1.0, 1.0, 2.2, 0.0, 0.2],
+	"clods": ["clods", 3.2, 0.035, 1.0, 1.0, 2.2, 0.0, 0.2],
+	"grass": ["grass", 2.6, 0.03, 1.0, 1.0, 0.5, 0.5, 0.0],
+	"rubble": ["rubble", 3.0, 0.05, 1.0, 1.0, 2.4, 0.4, 0.0],
 }
 
 const SHADER := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D scan : source_color, filter_linear_mipmap_anisotropic, repeat_enable;    // a: height
+uniform sampler2D scan_n : filter_linear_mipmap_anisotropic, repeat_enable;                // rg relief, b roughness
+uniform sampler2D dirt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dirt_n : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;       // r soft, b ragged, spread evenly over 0 .. 1
 uniform vec4 tint : source_color = vec4(1.0);
-uniform float tile = 5.0;
+uniform vec4 dirt_tint : source_color = vec4(1.0);
+uniform float tile = 3.0;
 uniform float relief = 0.03;
-uniform float normal_strength = 1.0;
-uniform float rough_top = 0.7;
-uniform float rough_joint = 0.95;
-uniform float breakup = 0.0;
+uniform float bump = 1.0;
+uniform float turned = 0.0;
+uniform float ragged = 0.0;
+uniform float dirty = 0.0;
+uniform float mossy = 0.0;
+uniform float road = 0.0;
+uniform vec4 rect = vec4(-1e4, -1e4, 1e4, 1e4);     // the patch: x0, z0, x1, z1
 uniform float wet = 0.0;
 global uniform float ground_detail;
 global uniform sampler2D ground_grime : filter_linear_mipmap, repeat_disable;
 global uniform vec4 ground_grime_rect;
+
+const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 
 varying vec3 wpos;
 
@@ -48,95 +68,139 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
-vec4 ground(vec2 uv) {
-	return texture(albedo_tex, uv);
+float hash(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
 }
 
 void fragment() {
-	vec2 uv = wpos.xz / tile;
+	vec2 w = wpos.xz;
+	vec2 uv = w / tile;
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);   // towards the eye, world space
 	float dist = length(VERTEX);
+	vec2 gx = dFdx(uv);
+	vec2 gy = dFdy(uv);
+	vec4 na = texture(noise, w / 57.0);
+	vec4 nb = texture(noise, w / 19.0 + vec2(0.37, 0.71));
+	vec4 nc = texture(noise, w / 5.3 + vec2(0.11, 0.43));
 	// parallax: the visible point lies towards the eye where the surface stands proud, away where it sinks
 	vec2 par = vw.xz / max(vw.y, 0.2) * relief / tile * clamp(1.6 - dist / 30.0, 0.0, 1.0);
-	if (ground_detail > 1.5) {
+	if (ground_detail > 1.5 && dist < 48.0) {
 		// High: march down from the tops until the ray is below the surface, then interpolate
 		const int STEPS = 8;
-		vec2 gx = dFdx(uv);
-		vec2 gy = dFdy(uv);
 		float layer = 1.0 / float(STEPS);
 		float d = 1.0;
 		vec2 p = uv;
-		float h = textureGrad(albedo_tex, p, gx, gy).a;
-		float prev_h = h;
+		float hh = textureGrad(scan, p, gx, gy).a;
+		float prev_h = hh;
 		float prev_d = d;
 		vec2 prev_p = p;
 		for (int i = 0; i < STEPS; i++) {
-			if (h >= d) break;
-			prev_p = p; prev_h = h; prev_d = d;
+			if (hh >= d) break;
+			prev_p = p; prev_h = hh; prev_d = d;
 			d -= layer;
 			p = uv + par * (d - 1.0);
-			h = textureGrad(albedo_tex, p, gx, gy).a;
+			hh = textureGrad(scan, p, gx, gy).a;
 		}
 		float a0 = prev_h - prev_d;
-		float a1 = h - d;
-		float t = clamp(a0 / max(a0 - a1, 1e-4), 0.0, 1.0);
-		uv = mix(prev_p, p, t);
+		float a1 = hh - d;
+		uv = mix(prev_p, p, clamp(a0 / max(a0 - a1, 1e-4), 0.0, 1.0));
 	} else if (ground_detail > 0.5) {
-		float h = texture(albedo_tex, uv).a;
-		uv += par * (h - 1.0) * 0.6;
-		h = texture(albedo_tex, uv).a;
-		uv += par * (h - 1.0) * 0.4;
+		uv += par * (textureGrad(scan, uv, gx, gy).a - 1.0) * 0.8;
 	}
-	vec4 t = ground(uv);
-	float h = t.a;
-	vec3 nm = texture(normal_tex, uv).rgb * 2.0 - 1.0;
-	// asphalt, earth and gravel: a second, turned sample blended in by world noise (no repeating patches)
-	vec4 mac = texture(macro_tex, wpos.xz / 61.0);
-	vec4 mac2 = texture(macro_tex, wpos.xz / 17.0 + vec2(0.37, 0.71));
-	if (breakup > 0.5) {
-		vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.73 + vec2(0.31, 0.57);
-		vec4 t2 = texture(albedo_tex, uv2);
-		vec3 n2 = texture(normal_tex, uv2).rgb * 2.0 - 1.0;
-		n2.xy = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * n2.xy;
-		float k = smoothstep(0.35, 0.65, mac2.a);
+	vec4 t = textureGrad(scan, uv, gx, gy);
+	vec3 nm = textureGrad(scan_n, uv, gx, gy).rgb;
+	nm.xy = nm.xy * 2.0 - 1.0;
+	if (turned > 0.5) {
+		// asphalt, earth, gravel, grass: a second, turned sample blended in by world noise (no repeating patches)
+		vec2 uv2 = TURN * uv * 0.81 + vec2(0.31, 0.57);
+		vec4 t2 = textureGrad(scan, uv2, TURN * gx * 0.81, TURN * gy * 0.81);
+		vec3 n2 = textureGrad(scan_n, uv2, TURN * gx * 0.81, TURN * gy * 0.81).rgb;
+		n2.xy = (n2.xy * 2.0 - 1.0) * TURN;
+		float k = smoothstep(-0.12, 0.12, nb.r - 0.5 + (t2.a - t.a) * 0.35);
 		t = mix(t, t2, k);
-		nm.xy = mix(nm.xy, n2.xy, k);
-		h = t.a;
+		nm = mix(nm, n2, k);
+	}
+	float h = t.a;
+	vec2 e = min(w - rect.xy, rect.zw - w);
+	float inner = min(e.x, e.y);                 // metres inside the patch
+	if (ragged > 0.0 && inner < ragged * 1.3) {
+		// the edge runs out raggedly, single stones last
+		if (inner + (h - 0.5) * 0.35 < ragged * (nb.b * 0.45 + nc.b * 0.55)) {
+			discard;
+		}
 	}
 	vec3 alb = t.rgb * tint.rgb;
+	float rough = nm.b;
 	// world-scale drifts: lighter and darker stretches, a little warmer or cooler
-	alb *= 0.84 + 0.32 * mac.r;
-	alb *= mix(vec3(1.04, 1.0, 0.95), vec3(0.96, 0.99, 1.04), mac2.g);
-	// dirt and damp patches, settling in the joints first
-	float patch = smoothstep(0.5, 0.78, mac.b + (0.5 - h) * 0.25);
-	alb = mix(alb, alb * vec3(0.62, 0.55, 0.46) + vec3(0.025, 0.02, 0.012), patch * 0.55);
+	alb *= 0.8 + 0.4 * na.r;
+	alb *= mix(vec3(1.05, 1.0, 0.94), vec3(0.95, 0.99, 1.05), nb.r);
+	// the roads: wheel tracks, and patches where the asphalt was dug up and laid again
+	if (road > 0.5) {
+		bool east = rect.z - rect.x > rect.w - rect.y;
+		float across = east ? w.y - (rect.y + rect.w) * 0.5 : w.x - (rect.x + rect.z) * 0.5;
+		float along = east ? w.x : w.y;
+		float lane = abs(abs(across) - 2.1);
+		float track = exp(-pow((lane - 0.85) / 0.28, 2.0)) * (0.5 + 0.5 * nb.r);
+		alb *= 1.0 - 0.2 * track;
+		rough *= 1.0 - 0.16 * track;
+		vec2 cell = vec2(floor(along / 7.3), floor(across / 3.7));
+		float r1 = hash(cell + rect.xy);
+		if (r1 < 0.24) {
+			vec2 c = vec2(along, across) - (cell + 0.5) * vec2(7.3, 3.7);
+			vec2 half_size = vec2(0.6 + 2.4 * fract(r1 * 71.0), 0.5 + 1.1 * fract(r1 * 173.0));
+			float edge = max(abs(c.x) - half_size.x, abs(c.y) - half_size.y) + (nc.b - 0.5) * 0.09;
+			float inside = 1.0 - smoothstep(-0.02, 0.02, edge);
+			float seam = 1.0 - smoothstep(0.03, 0.06, abs(edge));
+			alb = mix(alb, alb * (0.62 + 0.3 * fract(r1 * 311.0)), inside);
+			alb = mix(alb, vec3(0.016), seam * 0.75);
+			rough = mix(rough, 0.55, seam * 0.7);
+			nm.xy *= 1.0 - 0.4 * inside;
+		}
+	}
 	// grime at the foot of the walls: soot and dirt, wider where the walls are long
-	vec2 gp = (wpos.xz - ground_grime_rect.xy) / ground_grime_rect.zw;
-	float inside = step(0.0, gp.x) * step(gp.x, 1.0) * step(0.0, gp.y) * step(gp.y, 1.0);
-	float g1 = textureLod(ground_grime, gp, 1.0).r;
-	float g2 = textureLod(ground_grime, gp, 3.0).r;
-	float grime = clamp(g1 * 1.3 + g2 * 0.9, 0.0, 1.0) * inside;
-	grime *= 0.75 + 0.5 * mac2.b;
-	alb = mix(alb, alb * vec3(0.42, 0.38, 0.34), grime * 0.75);
-	// rough gritty joints, smoother worn tops; damp gathers low
-	float rough = mix(rough_joint, rough_top, smoothstep(0.15, 0.8, h));
+	vec2 gp = (w - ground_grime_rect.xy) / ground_grime_rect.zw;
+	float on_map = step(0.0, gp.x) * step(gp.x, 1.0) * step(0.0, gp.y) * step(gp.y, 1.0);
+	float grime = clamp(textureLod(ground_grime, gp, 1.0).r * 1.3 + textureLod(ground_grime, gp, 3.0).r * 0.9, 0.0, 1.0)
+			* on_map * (0.7 + 0.6 * nb.b);
+	if (ground_detail > 0.5) {
+		// earth settles in the joints first, then it covers the stones; most of it along the walls and in the gutters
+		float gutter = road > 0.5 ? exp(-max(inner, 0.0) / 0.5) * (0.35 + 0.65 * nc.r) : 0.0;
+		float soil = dirty * (smoothstep(0.35, 1.0, nb.b) * 0.75 + nc.b * 0.22 + grime * 0.75 + gutter);
+		float k = smoothstep(0.0, 0.25, soil * 1.2 - h * 0.95) * 0.92;
+		vec2 dv = w / 3.3 + vec2(0.17, 0.4);
+		vec4 dt = texture(dirt, dv);
+		vec3 dn = texture(dirt_n, dv).rgb;
+		alb = mix(alb, dt.rgb * dirt_tint.rgb, k);
+		nm.xy = mix(nm.xy, dn.xy * 2.0 - 1.0, k);
+		rough = mix(rough, dn.b, k);
+		h = mix(h, max(h, dt.a * 0.6), k);
+		// moss in the damp joints
+		float green = mossy * (smoothstep(0.35, 0.95, na.b * 0.5 + nb.r * 0.5) + grime * 0.35);
+		float m = smoothstep(0.0, 0.22, green * (0.55 + 0.5 * nc.b) - h * 0.9) * 0.9;
+		alb = mix(alb, mix(vec3(0.035, 0.05, 0.012), vec3(0.11, 0.125, 0.035), nc.r) * (0.7 + dt.g * 2.2), m);
+		rough = mix(rough, 0.95, m);
+		nm.xy *= 1.0 - 0.35 * m;
+	}
+	alb = mix(alb, alb * vec3(0.45, 0.41, 0.37), grime * 0.7);
 	rough = mix(rough, 1.0, grime * 0.4);
 	// rain: water stands in the joints first, then the whole surface darkens and shines
 	float pool = wet * smoothstep(0.45, 0.1, h - wet * 0.25);
-	alb *= mix(vec3(1.0), vec3(0.6, 0.62, 0.68), clamp(wet * 1.1, 0.0, 1.0));
+	alb *= mix(vec3(1.0), vec3(0.5, 0.52, 0.58), clamp(wet * 1.1, 0.0, 1.0));
 	alb *= 1.0 - pool * 0.25;
-	rough = mix(rough, 0.32, wet);
+	rough = mix(rough, rough * 0.3 + 0.1, wet);
 	rough = mix(rough, 0.06, pool);
-	nm.xy *= normal_strength * (1.0 - pool * 0.9) * (1.0 - grime * 0.3);
-	nm.z = sqrt(max(1.0 - dot(nm.xy, nm.xy), 0.0));
+	nm.xy *= bump * (1.0 - pool * 0.9) * (1.0 - grime * 0.3);
+	float nz = sqrt(max(1.0 - dot(nm.xy, nm.xy), 0.05));
 	// texture x = world x, texture y (down the rows) = world z
-	vec3 wn = normalize(vec3(nm.x, nm.z, nm.y));
+	vec3 wn = normalize(vec3(nm.x, nz, nm.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	ALBEDO = alb;
-	ROUGHNESS = rough;
+	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(0.4, 0.6, wet);
-	AO = mix(0.55, 1.0, smoothstep(0.0, 0.5, h)) * (1.0 - grime * 0.35);
-	AO_LIGHT_AFFECT = 0.25;
+	AO = mix(0.7, 1.0, smoothstep(0.0, 0.5, h)) * (1.0 - grime * 0.35);
+	AO_LIGHT_AFFECT = 0.2;
 }
 """
 
@@ -174,31 +238,49 @@ static func set_grime(img: Image, rect: Rect2) -> void:
 			Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 
 
-## A ground material for one of the ground textures, laid `tile` metres per repeat.
-static func material(kind: String, tile: float, tint: Color, albedo: Texture2D) -> ShaderMaterial:
+## Nothing stands on the ground (the title screen).
+static func clear_grime() -> void:
+	var blank := Image.create(4, 4, true, Image.FORMAT_L8)
+	blank.fill(Color.BLACK)
+	blank.generate_mipmaps()
+	set_grime(blank, Rect2(0, 0, 1, 1))
+
+
+## How far a look spills over the edge of its patch (m): the patch is drawn this much larger and frays inwards again.
+static func spill(look: String) -> float:
+	return float((LOOKS[look] as Array)[5]) * 0.5
+
+
+## The material of a patch of ground. `soil`: the level's dirt and moss, {"dirt", "dirt_tint", "moss"} (0 .. 1).
+static func material(look: String, rect: Rect2, tint := Color.WHITE, soil := {}) -> ShaderMaterial:
 	register_globals()
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = SHADER
-	var k: Array = KINDS.get(kind, KINDS["concrete"])
+	var k: Array = LOOKS[look]
 	var m := ShaderMaterial.new()
 	m.shader = _shader
-	m.set_shader_parameter("albedo_tex", albedo)
-	m.set_shader_parameter("normal_tex", _map(kind + "_n"))
-	m.set_shader_parameter("macro_tex", _map("ground_macro"))
+	m.set_shader_parameter("scan", map(k[0]))
+	m.set_shader_parameter("scan_n", map(k[0] + "_n"))
+	m.set_shader_parameter("dirt", map("earth"))
+	m.set_shader_parameter("dirt_n", map("earth_n"))
+	m.set_shader_parameter("noise", map("weather"))
 	m.set_shader_parameter("tint", tint)
-	m.set_shader_parameter("tile", tile)
-	m.set_shader_parameter("relief", k[0])
-	m.set_shader_parameter("normal_strength", k[1])
-	m.set_shader_parameter("rough_top", k[2])
-	m.set_shader_parameter("rough_joint", k[3])
-	m.set_shader_parameter("breakup", k[4])
-	m.set_meta("dry_color", tint)
+	m.set_shader_parameter("dirt_tint", soil.get("dirt_tint", Color(0.85, 0.8, 0.76)))
+	m.set_shader_parameter("tile", k[1])
+	m.set_shader_parameter("relief", k[2])
+	m.set_shader_parameter("bump", k[3])
+	m.set_shader_parameter("turned", k[4])
+	m.set_shader_parameter("ragged", k[5])
+	m.set_shader_parameter("dirty", float(soil.get("dirt", 0.6)) * float(k[6]))
+	m.set_shader_parameter("mossy", float(soil.get("moss", 0.3)) * float(k[7]))
+	m.set_shader_parameter("road", 1.0 if look == "asphalt" else 0.0)
+	m.set_shader_parameter("rect", Vector4(rect.position.x, rect.position.y, rect.end.x, rect.end.y))
 	return m
 
 
-static func _map(n: String) -> Texture2D:
+## One of the packed scans ("setts", "setts_n", "weather" ...).
+static func map(n: String) -> Texture2D:
 	if not _maps.has(n):
-		var path := "res://assets/textures/%s.png" % n
-		_maps[n] = load(path) if ResourceLoader.exists(path) else null
+		_maps[n] = load(DIR + n + (".jpg" if n.ends_with("_n") else ".png" if n == "weather" else ".webp"))
 	return _maps[n]

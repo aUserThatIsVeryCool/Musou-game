@@ -268,13 +268,7 @@ func _kerbs() -> void:
 					_add(GRATE, Vector3(d.x, y, d.y), basis.scaled_local(Vector3(0.72, 1.0, 0.44)))
 	if kerbs.is_empty():
 		return
-	var km := StandardMaterial3D.new()
-	km.albedo_texture = level.tex("concrete")
-	km.uv1_triplanar = true
-	km.uv1_world_triplanar = true
-	km.uv1_scale = Vector3.ONE / 2.0
-	km.vertex_color_use_as_albedo = true
-	km.roughness = 0.78
+	var km := SurfaceShading.plain("stone", Color(0.62, 0.62, 0.62))
 	var bm := BoxMesh.new()
 	bm.size = Vector3.ONE
 	var mm := _multimesh(bm, kerbs.size(), true, false)
@@ -477,12 +471,7 @@ func _build_meshes() -> void:
 		var list: Array = group[0]
 		if list.is_empty():
 			continue
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.albedo_texture = level.tex("concrete")
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.roughness = 0.92
+		var m := SurfaceShading.plain("concrete" if list == _rocks else "generic", Color(0.66, 0.66, 0.66))
 		var mm := _multimesh(group[1], list.size(), true, false)
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])

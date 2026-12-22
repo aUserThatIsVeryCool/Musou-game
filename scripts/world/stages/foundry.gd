@@ -83,6 +83,7 @@ func _start_time() -> float:
 func _mood() -> Dictionary:
 	return {"sun": Color(1.06, 0.9, 0.74), "sun_energy": 1.2, "fog": Color(0.66, 0.5, 0.36), "fog_mix": 0.8,
 		"fog_density": 0.7, "horizon": Color(1.0, 0.6, 0.36), "sky_top": Color(0.32, 0.42, 0.62), "sky_mix": 0.6,
+		"skies": [[0.0, "belfast"], [1.0, "belfast"]],
 		"ambient": 1.1, "shadows": Color(1.02, 0.99, 0.96), "highlights": Color(1.08, 0.99, 0.86),
 		"saturation": 1.12, "contrast": 1.08}
 
