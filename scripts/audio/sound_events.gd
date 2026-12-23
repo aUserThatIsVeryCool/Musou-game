@@ -168,6 +168,7 @@ const EVENTS := {
 	"dog_command": {"cat": "effort", "max": 1, "cd": 0.3, "layers": [
 		{"g": "dog_command", "v": -1.0, "p": [0.98, 1.02], "fb": "male2_attack", "fbp": 1.1, "fbv": -4.0}]},
 	"nine_bark": {"cat": "shout", "max": 2, "cd": 0.15, "layers": [{"g": "nine_bark", "v": -2.0, "p": [0.95, 1.05]}]},
+	"pack_bark": {"cat": "shout", "max": 3, "cd": 0.12, "layers": [{"g": "pack_bark", "v": -2.0, "p": [0.92, 1.08]}]},
 	"nine_growl": {"cat": "pain", "max": 1, "cd": 0.8, "layers": [{"g": "nine_growl", "v": 1.0, "p": [0.96, 1.04]}]},
 	"nine_whine": {"cat": "pain", "max": 1, "cd": 0.8, "layers": [{"g": "nine_whine", "v": -6.0, "p": [0.97, 1.04]}]},
 	"pack_howl": {"cat": "shout", "max": 1, "cd": 1.0, "duck": [-6.0, 1.2, 1.2], "layers": [

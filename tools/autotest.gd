@@ -2,7 +2,7 @@ extends Node
 ## Automated smoke test: plays through the whole battle with scripted input
 ## and cheats, saving screenshots. Covers lock-on, the new enemy types and
 ## every mission event. Run with:
-##   godot --path . res://tools/autotest.tscn -- <out_dir> [mara|tomas|vesna] [cine] [rain|clear] [stage=<id>]
+##   godot --path . res://tools/autotest.tscn -- <out_dir> [<fighter>] [cine] [rain|clear] [stage=<id>]
 ## stage=foundry / prison / radio plays that campaign stage instead of the Battle of Kaldor.
 ## "cine" plays the cut-scenes (intro, entrances, ending) instead of skipping them;
 ## "cineonly" shows only the cut-scenes and a liberated district, "introonly" only the intro.

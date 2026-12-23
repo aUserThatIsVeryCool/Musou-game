@@ -1116,7 +1116,7 @@ outpost and defeats the boss) and saves screenshots:
 godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots tomas
 ```
 
-The arguments pick the fighter (`mara`, `tomas` or `vesna`), the stage (`stage=foundry`, `stage=prison` or
+The arguments pick the fighter (`mara`, `tomas`, `vesna`, `ivo`, `august`, `halina`, `nobody`, `radek` or `runa`), the stage (`stage=foundry`, `stage=prison` or
 `stage=radio`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes and the
 boss finishers instead of skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
 `rain` or `clear`. Three short modes test single features: `allytest` (the camp's rebels against waves of

@@ -7,14 +7,12 @@ his left hand takes it from there (weapon_L), and the water leaves it along its 
 """
 import math
 
-import numpy as np
-
 import gen_finishers as F
 from finisher_rig import FPS, Act, Track, euler_of, look_matrix, rad, sstep
-from gen_finishers import LIE, drop_weapon, fr, kneel, last_blow, lie_back, rig, throw_weapon, walk
-from glb import euler_deg, normalize, rot_x, rot_y, v3
+from gen_finishers import drop_weapon, fr, kneel, last_blow, lie_back, rig, throw_weapon, walk
+from glb import euler_deg, rot_x, rot_y, v3
 
-EDGE, BEARD, TOE = (0.0, -0.205, 0.834), (0.0, -0.085, 0.765), (0.0, -0.20, 0.93)      # of the blade: its middle, the notch behind it, its far corner
+EDGE, BEARD = (0.0, -0.205, 0.834), (0.0, -0.085, 0.765)      # of the blade: its middle, the notch behind it
 BUTT = -0.445
 SHOULDERED = dict(RH=(-0.396, 0.473, 0.213), W=(-28, -148, 90), RP=(-0.55, -1.0, -0.45))        # the axe on his right shoulder, as he stands and waits
 LOW = dict(LH=(0.38, 0.02, 0.14), WL=(18, 46, 0), LP=(0.8, -1.0, -0.5))                          # the nozzle at his side
@@ -48,14 +46,18 @@ def tank(a, t):
     return dict(LH=tuple(p / a.rig.k), WL=(math.degrees(math.atan2(G[0, 2], G[2, 2])), -88, 0))
 
 
-def carry(a, t):
-    """The axe as it lies on his shoulder, for the body as it is keyed at t: it leans over with him."""
+def carry(a, t, tip=0.0):
+    """The axe as it lies on his shoulder, for the body as it is keyed at t: it leans over with him, or tips up on the shoulder by so
+    many degrees, so that the end of the haft stays clear of what is in front of him."""
     (y, p, r), k = SHOULDERED["W"], a.rig.k
     p0, G0 = trunk(a, (0, -10, 0), (2, -4, 0), (-2, -4, 0))
     p1, G = trunk(a, *(a.at(c, t) for c in ("hips", "spine", "chest")))
     G = G @ G0.T
-    p, y, r = euler_of(G @ euler_deg(p, y, r), (p, y, r))
-    return dict(RH=tuple((p1 + G @ (v3(SHOULDERED["RH"]) * k - p0)) / k), W=(y, p, r), RP=SHOULDERED["RP"])
+    h, X = (p1 + G @ (v3(SHOULDERED["RH"]) * k - p0)) / k, G @ euler_deg(p, y, r)
+    on = h + X[:, 2] * 0.35                         # (here it lies on the shoulder)
+    X = rot_x(rad(-tip)) @ X
+    p, y, r = euler_of(X, (p, y, r))
+    return dict(RH=tuple(on - X[:, 2] * 0.35), W=(y, p, r), RP=SHOULDERED["RP"])
 
 
 def clip(a):
@@ -67,9 +69,10 @@ def draw(a, t):
     """Over the shoulder: at t the hand is at the nozzle and takes it out of the clips. The body has to be keyed before."""
     c = tank(a, t)
     p = c["LH"]
-    a.key(t - 0.15, "smooth", LH=(p[0] + 0.10, p[1] + 0.26, p[2] + 0.22), LP=(1.0, 0.5, 0.3))
+    a.key(t - 0.15, "smooth", LH=(p[0] + 0.10, p[1] + 0.34, p[2] + 0.28), LP=(1.0, 0.5, 0.3))
+    a.key(t - 0.07, "smooth", LH=(p[0] + 0.08, p[1] + 0.29, p[2] + 0.07), LP=(1.0, 0.9, 0.4))       # (over the shoulder, not through it)
     a.key(t, "smooth", LP=(0.6, 1.0, 0.45), **c)
-    a.pin_hand("L", t - 0.04, t - 0.002, lambda s: (clip(a)(s)[0], clip(a)(s)[1][:, 2]), a=0.12, b=0.0)
+    a.pin_hand("L", t - 0.03, t - 0.002, lambda s: (clip(a)(s)[0], clip(a)(s)[1][:, 2]), a=0.05, b=0.0)
     a.pin_weapon(t, t + 0.03, clip(a), a=0.0, b=0.10, bone="weapon_L")
     a.item(t, "nozzle", False)
     a.item(t, "weapon_L", True)
@@ -105,21 +108,27 @@ def spread(x, z, yaw):
 def split(a, t, spot, x, z, both=False, yaw=0.0):
     """The axe comes down on a man who lies before him, from a long arm's distance; he stands at x, z. The hand goes first."""
     c, tw, m, at = spot(t), 0 if both else 10, 0.08 if both else 0.0, spread(x, z, yaw)
-    if both:                                        # the left hand behind the right one
+    slip, RP = (-0.08, (-1.0, 0.6, -0.6)) if both else (0.0, (-1.0, 0.7, 0.2))
+    if both:                                        # the left hand behind the right one, which slides down to it
         a.key(t - 0.36, shaft=(1, -0.24))
         a.key(t - 0.24, LP=(1.0, -0.4, 0.2))
+        a.key(t - 0.12, choke=0)
+        a.key(t, choke=slip)
+        a.key(t + 0.14, choke=slip)
+        a.key(t + 0.30, choke=0)
     a.key(t - 0.24, "smooth", pel=at(0, 0.97, -0.10), yaw=yaw, hips=(-6, -2 * tw, 0), spine=(-8, -0.8 * tw, 0), chest=(-8, -0.8 * tw, 0), neck=(8, 6, 0), head=(12, 8, 0),
           RH=(m - 0.28, 0.86, 0.00), W=(-4, -190, 0), RP=(-1.0, -1.0, 0.4))
     f = at(-0.18, 0, 0.24)
     a.step(t - 0.30, t - 0.05, "R", f[0], f[2], yaw - 12, h=0.07)
     a.key(t - 0.10, "in", RH=(m - 0.26, 0.70, 0.48), W=(6, -106, 0), RP=(-1.0, -0.8, 0.5))
-    a.key(t, "lin", pel=(x, 0.82, z), hips=(22, tw, 0), spine=(16, 0.4 * tw, 0), chest=(6, 0.4 * tw, 0), neck=(-8, 0, 0), head=(-6, 0, 0), RP=(-1.0, 0.7, 0.2),
-          **a.put(EDGE, c, (x, 0.82, z), yaw, (10, 27, 0)))
+    a.key(t, "lin", pel=(x, 0.82, z), hips=(22, tw, 0), spine=(16, 0.4 * tw, 0), chest=(6, 0.4 * tw, 0), neck=(-8, 0, 0), head=(-6, 0, 0), RP=RP,
+          **a.put(v3(EDGE) - v3(0, 0, slip), c, (x, 0.82, z), yaw, (10, 27, 0)))
     a.touch(t, EDGE, spot, before=0.08, after=0.14, hard=0.08, name="the axe", tol=0.05)
-    a.key(t + 0.10, "out", pel=at(0, 0.76, 0.03), hips=(28, 1.2 * tw, 0), spine=(20, 0.4 * tw, 0), RP=(-1.0, 0.7, 0.2))
+    a.key(t + 0.10, "out", pel=at(0, 0.76, 0.03), hips=(28, 1.2 * tw, 0), spine=(20, 0.4 * tw, 0), RP=RP)
     if both:
-        a.key(t + 0.14, shaft=(1, -0.24))
-        a.key(t + 0.24, shaft=(0, -0.24), LH=(0.24, 0.16, 0.34))
+        a.key(t + 0.10, shaft=(1, -0.24))
+        a.key(t + 0.20, shaft=(0, -0.24))
+        a.key(t + 0.24, LH=(0.24, 0.16, 0.34))
     a.key(t + 0.24, RP=(-1.0, -0.1, 0.4))
     a.key(t + 0.36, "smooth", pel=at(0, 0.90, -0.06), yaw=yaw, hips=(8, -4, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(8, 0, 0), RH=(-0.36, 0.14, 0.24), W=(6, -18, 10))
 
@@ -132,8 +141,11 @@ def grip(a, t, e, place, W, u=(0.0, 0.0, 0.0)):
 
 def helmet(a, t, stay=0.16):
     """Two fingers at the brim: it sits straight again."""
-    a.pin_hand("L", t, t + stay, lambda s: (a.pt("head", (0.130, 0.160, 0.105), s), None), a=0.20, b=0.24, name="hand at the helmet", tol=0.05)
+    a.keys["LH"] = Track([q for q in a.keys["LH"] if not t - 0.18 < q[0] < t + stay + 0.30])       # (it does not swing with his steps meanwhile)
+    a.pin_hand("L", t, t + stay, lambda s: (a.pt("head", (0.130, 0.160, 0.105), s), None), a=0.20, b=0.10, name="hand at the helmet", tol=0.05)
     a.key(t, LH=(0.16, 0.72, 0.14), LP=(1.0, -0.3, 0.1), openL=0.25)
+    a.key(t + stay + 0.05, LH=(0.18, 0.72, 0.18), LP=(1.0, -0.3, 0.1))
+    a.key(t + stay + 0.20, "smooth", LH=(0.37, 0.36, 0.36), LP=(1.0, -0.6, 0.0))        # (down again before him, not past his shoulder)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -239,7 +251,8 @@ def boss(victim):
     # a door that sticks: both arms, and the whole weight behind it
     a.key(th + 0.08, "snap", pel=(xh, 0.88, zh + 0.08), hips=(4, 8, 0), spine=(4, 4, 0), chest=(0, 0, 0), RH=(-0.16, 0.54, 0.55), W=(70, -16, -14), RP=(-1.0, 0.6, -0.4), LP=(0.8, -1.0, 0.1), shaft=(1, 0.30))
     a.key(th + 0.05, shaft=(1, 0.30))
-    a.key(th + 0.095, shaft=(0, 0.30))
+    a.key(th + 0.08, LH=(0.14, 0.62, 0.62))
+    a.key(th + 0.15, shaft=(0, 0.30), LH=(0.33, 0.70, 0.40))
     # the axe goes on the shoulder, the left hand over the other one
     a.key(tn, "smooth", pel=(xh, 0.93, zh + 0.04), yaw=yaw * 0.5, hips=(0, -10, 0), spine=(2, -4, 0), chest=(-2, -4, 0), neck=(0, 0, 0), head=(4, 0, 0), **SHOULDERED)
     draw(a, tn)
@@ -267,11 +280,14 @@ def boss(victim):
     s = cut(tc)
     xs, zs = s[0] + 0.10, s[2] - 1.46
     a.key(tb + 0.12, "out", pel=(xb, 0.88, zb - 0.08), hips=(6, 2, 0), spine=(4, 2, 0), chest=(0, 0, 0), RH=(-0.42, 0.06, 0.06), W=(slant - 8, -186, 0))
-    a.key(tb + 0.32, "smooth", pel=((xb + xs) / 2, 0.92, (zb + zs) / 2 - 0.05), hips=(0, -10, 0), spine=(0, -4, 0), chest=(-2, -4, 0), RH=(-0.46, 0.32, 0.02), W=(6, -192, 0), RP=(-1.0, -0.4, 0.7))
-    a.key(tb + 0.42, RP=(-1.0, -1.2, 0.5))
+    a.key(tb + 0.32, "smooth", pel=((xb + xs) / 2, 0.92, (zb + zs) / 2 - 0.05), hips=(0, -10, 0), spine=(0, -4, 0), chest=(-2, -4, 0))
+    for t, RH, W, RP in ((0.20, (-0.50, 0.12, 0.17), (39, -177, 10), (-1.0, 0.0, 0.1)), (0.30, (-0.51, 0.21, 0.17), (39, -184, 9), (-1.0, -0.6, 0.7)),
+                         (0.40, (-0.51, 0.42, 0.02), (22, -194, 26), (-1.0, -1.4, -0.1)), (0.50, (-0.39, 0.65, -0.02), (3, -190, 37), (-1.0, -0.7, 0.5)),
+                         (0.60, (-0.37, 0.69, 0.03), (-18, -171, 17), (-1.0, -1.0, 0.5))):
+        a.key(tb + t, "lin", RH=RH, W=W, RP=RP)
     a.step(tb + 0.20, tb + 0.42, "L", (xb + xs) / 2 + 0.18, zs - 0.30, 14, h=0.06)
     # one step into it, and down: the hand goes first, the axe follows
-    a.key(tc - 0.24, "smooth", pel=(xs, 0.97, zs - 0.14), hips=(-8, -20, 0), spine=(-10, -8, 0), chest=(-10, -8, 0), neck=(6, 6, 0), head=(8, 10, 0), RH=(-0.28, 0.86, 0.00), W=(-4, -192, 0), RP=(-1.0, -1.0, 0.4))
+    a.key(tc - 0.24, "smooth", pel=(xs, 0.97, zs - 0.14), hips=(-8, -20, 0), spine=(-10, -8, 0), chest=(-10, -8, 0), neck=(6, 6, 0), head=(8, 10, 0))
     a.step(tc - 0.32, tc - 0.06, "R", xs - 0.15, zs + 0.26, -10, h=0.07)
     a.key(tc - 0.10, "in", RH=(-0.26, 0.70, 0.48), W=(8, -112, 0), RP=(-1.0, -0.6, 0.6))
     a.key(tc - 0.04, RP=(-1.0, -0.9, 0.0))
@@ -359,7 +375,7 @@ def mini1(victim):
     a.hold(0.08, "RH", "W", "LH", "pel", "hips", "spine", "chest")
     a.key(tp - 0.20, "smooth", pel=(xh, 0.93, zh - 0.05), hips=(2, -14, 0), spine=(2, -6, 0), chest=(0, -4, 0), RH=(-0.32, 0.30, 0.22), W=(64, -34, 150), RP=(-1.0, -0.6, 0.0), LH=(0.10, 0.34, 0.42), LP=(0.8, -1.0, 0.0), shaft=(0, 0.32))
     a.key(tp - 0.06, shaft=(1, 0.32))
-    a.key(tp, "in", pel=(xh, 0.88, zh), hips=(6, -4, 0), spine=(6, -2, 0), chest=(2, 0, 0), **a.put(BEARD, c, (xh, 0.88, zh), 0, hook))
+    a.key(tp, "in", pel=(xh, 0.88, zh), hips=(6, -4, 0), spine=(6, -2, 0), chest=(2, 0, 0), RP=(-1.0, -0.9, -0.9), **a.put(BEARD, c, (xh, 0.88, zh), 0, hook))
     a.touch(tp, BEARD, blade, before=0.12, after=0.05, hard=to - tp - 0.04, name="the sabre in the beard", tol=0.05)
     # torn out: the hips turn, the axe comes back to his right
     a.key(to, "in", pel=(xh, 0.84, zh - 0.12), hips=(4, -30, 0), spine=(2, -10, 0), chest=(0, -8, 0), RH=(-0.40, 0.20, 0.12), W=(48, 10, 186))
@@ -372,7 +388,7 @@ def mini1(victim):
     a.key(to + 0.20, "smooth", pel=((xh + x2) / 2, 0.93, (zh + z2) / 2 - 0.05), hips=(-2, -26, 0), spine=(-2, -8, 0), chest=(-2, -6, 0), RH=(-0.36, 0.40, 0.16), W=(-6, -84, 100), LH=(0.24, 0.26, 0.30), shaft=(0, 0.32))
     a.step(to + 0.02, to + 0.18, "R", x2 - 0.22, z2 - 0.36, -26, h=0.06)
     a.step(to + 0.15, t2 - 0.03, "L", x2 + 0.14, z2 + 0.21, 4, h=0.07)
-    a.key(t2 - 0.09, pel=(x2, 0.91, z2 - 0.02), RH=(-0.42, 0.18, 0.40), W=(-14, -30, 78))                                     # (past his arm, then in)
+    a.key(t2 - 0.09, pel=(x2, 0.91, z2 - 0.02), RH=(-0.41, 0.18, 0.36), W=(-14, -30, 78))                                     # (past his arm, then in)
     a.key(t2, "in", pel=(x2, 0.90, z2), hips=(6, -12, 0), spine=(6, -6, 0), chest=(2, -4, 0), RP=(-1.0, -0.8, -0.3), LH=(0.30, 0.24, 0.30), **a.put(BEARD, s, (x2, 0.90, z2), 0, (10, -24, 80)))
     a.touch(t2, BEARD, back, before=0.10, after=0.10, hard=0.12, name="the beard behind his shoulder", tol=0.05)
     a.key(t2 + 0.17, "in", pel=(x2 + 0.02, 0.84, z2 - 0.10), hips=(2, -30, 0), spine=(2, -12, 0), chest=(0, -8, 0), RH=(-0.42, 0.08, -0.02), W=(18, -26, 84), LH=(0.24, 0.30, 0.34))
@@ -380,16 +396,20 @@ def mini1(victim):
     # and down, with both hands
     cut = lambda t: b.pt("chest", (-0.130, 0.150, -0.02), t)
     s = cut(tc)
-    xs, zs = s[0] + 0.18, s[2] - 1.50
+    xs, zs = s[0] + 0.07, s[2] - 1.50
     a.key(t2 + 0.36, "smooth", pel=((x2 + xs) / 2, 0.93, (z2 + zs) / 2 - 0.10), hips=(-2, -20, 0), spine=(-2, -6, 0), chest=(-4, -6, 0), RH=(-0.34, 0.36, 0.14), W=(0, -76, 30))
     a.key(tc - 0.34, shaft=(0, -0.14))
     a.key(tc - 0.22, "smooth", pel=(xs, 0.98, zs - 0.14), hips=(-8, -14, 0), spine=(-10, -6, 0), chest=(-10, -4, 0), neck=(6, 0, 0), head=(8, 0, 0), RH=(-0.18, 0.86, 0.04), W=(-4, -166, 0), RP=(-1.0, -0.6, 0.4), LP=(1.0, -0.4, 0.2), shaft=(1, -0.14))
     a.step(tc - 0.32, tc - 0.05, "L", xs + 0.15, zs + 0.30, 4, h=0.09)
     a.key(tc - 0.09, "in", RH=(-0.18, 0.72, 0.46), W=(2, -112, 0), RP=(-1.0, -1.0, 0.7))
-    a.key(tc, "in", pel=(xs, 0.88, zs), hips=(12, 4, 0), spine=(10, 2, 0), chest=(4, 0, 0), neck=(-4, 0, 0), head=(-2, 0, 0), RP=(-1.0, -0.3, 0.2), LP=(0.8, -1.0, 0.0), shaft=(1, -0.14), **a.put(EDGE, s, (xs, 0.88, zs), 0, (4, -22, 0)))
-    a.touch(tc, EDGE, cut, before=0.08, after=0.12, hard=0.05, name="the axe", tol=0.05)
-    a.key(tc + 0.08, "out", pel=(xs, 0.80, zs + 0.15), hips=(18, 0, 0), spine=(18, 0, 0), chest=(6, -4, 0))
-    a.key(tc + 0.34, "smooth", pel=(xs, 0.90, zs - 0.06), hips=(8, -6, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(8, 0, 0), RH=(-0.28, 0.16, 0.28), W=(8, -16, 0))
+    a.key(tc, "in", pel=(xs, 0.88, zs), hips=(12, 4, 0), spine=(10, 2, 0), chest=(4, 0, 0), neck=(-4, 0, 0), head=(-2, 0, 0), RP=(-1.0, -0.3, -0.6), LP=(0.8, -1.0, 0.0), shaft=(1, -0.14), **a.put(EDGE, s, (xs, 0.88, zs), 0, (6, -24, 0)))
+    a.hold(tc + a.lead, "pel")
+    a.touch(tc, EDGE, cut, before=0.08, after=0.08, hard=0.01, name="the axe", tol=0.05)
+    a.key(tc + 0.12, "out", pel=(xs, 0.82, zs + 0.12), hips=(18, 0, 0), spine=(16, 0, 0), chest=(6, -4, 0), RH=(-0.18, 0.20, 0.52), W=(7, -19, 0), RP=(-1.0, -0.4, -0.5))
+    a.key(tc + 0.34, "smooth", pel=(xs, 0.90, zs - 0.06), hips=(8, -6, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(8, 0, 0))
+    for t, RH, W, RP in ((0.20, (-0.14, 0.28, 0.48), (14, -27, 3), (-1.0, 0.3, 0.1)), (0.27, (-0.16, 0.31, 0.43), (16, -33, 9), (-1.0, -0.4, -0.1)),     # (the butt has to pass his belly)
+                         (0.37, (-0.19, 0.37, 0.34), (10, -44, 20), (-1.0, -1.2, -0.3)), (0.47, (-0.27, 0.38, 0.30), (2, -59, 26), (-1.0, -1.0, -0.3))):
+        a.key(tc + t, "lin", RH=RH, W=W, RP=RP)
     a.key(tc + 0.30, shaft=(1, -0.14))
     a.key(tc + 0.42, shaft=(0, -0.14))
     a.key(tc + 0.62, RH=(-0.36, 0.44, 0.26), W=(-16, -92, 50), LH=(0.30, 0.10, 0.22), LP=(0.7, -1.0, -0.4))
@@ -410,7 +430,6 @@ def mini2(victim):
     """The water at his legs, and they are gone; the axe finds him on his back."""
     T = 2.9
     a, b, k = F._mini("august", victim, T, 0.74)    # (the blow he gets up for never comes)
-    ka = a.rig.k
     tj = fr(0.37)                                   # the water, for half a second
     tw = tj + 0.07                                  # ... at his ankles
     tg = fr(tw + 0.47)                              # on his back
@@ -478,7 +497,7 @@ def rider():
     hook = lambda t: b.pt("neck", (0.22, -0.08, -0.11), t)            # behind his left shoulder
     tl = th + 0.133                                                 # so long it holds
     c, yaw = chest(ti), -38
-    at = spread(c[0] - 1.34 * math.sin(rad(yaw)), c[2] - 1.34 * math.cos(rad(yaw)), yaw)            # where he stands for the end of it
+    at = spread(*spread(c[0], c[2], yaw)(0.10, 0, -1.34)[::2], yaw)       # where he stands for the end of it: the haft passes his right hip
     begin(a, 0.15, -1.56)
     # one step, and the axe goes up over the horse
     a.step(0.06, 0.34, "R", -0.06, -1.22, -4, h=0.08)
@@ -583,22 +602,22 @@ def hatch(a, s):
     a.key(tc - 0.10, "smooth", choke=-0.11, pel=(x, up(0.88), z), hips=(16, -4, 0), spine=(12, 0, 0), chest=(4, 0, 0))
     a.key(tc - 0.10, "lin", RP=(-1.0, -0.4, 0.0))
     grip(a, tc - 0.10, "in", (RIM[0], RIM[1] + 0.07, RIM[2] - 0.20), flat(16), FLAT)
-    a.key(tc, "smooth", choke=-0.22, pel=(x, up(0.88), z + 0.04), hips=(20, 0, 0), spine=(14, 0, 0), chest=(6, 0, 0), RP=(-1.0, 0.0, -0.4))
+    a.key(tc, "smooth", choke=-0.22, pel=(x, up(0.88), z + 0.04), hips=(20, 0, -3), spine=(14, 0, -3), chest=(6, 0, 0), RP=(-1.0, 0.0, -0.4))
     grip(a, tc, "in", RIM, flat(16), FLAT)
     a.touch(tc, FLAT, lambda t: v3(RIM), before=0.06, after=0.03, hard=topen - tc - 0.04, name="the blade under the lid", tol=0.05)
     a.key(tc + 0.02, shaft=(1, -0.11), LP=(1.0, 0.0, -0.4))
-    # his weight comes over it: it creaks ...
-    a.key(s.tb + 0.02, "smooth", pel=(x, up(0.90), z + 0.06), hips=(24, 0, 0), spine=(18, 0, 0), chest=(8, 0, 0))
-    a.key(s.tb + 0.11, "in", pel=(x, up(0.84), z + 0.05), hips=(28, 0, 0), spine=(20, 0, 0), chest=(10, 0, 0))
+    # his weight comes over it (past the aerial): it creaks ...
+    a.key(s.tb + 0.02, "smooth", pel=(x, up(0.90), z + 0.06), hips=(24, 0, -3), spine=(18, 0, -3), chest=(8, 0, 0))
+    a.key(s.tb + 0.11, "in", pel=(x, up(0.84), z + 0.05), hips=(28, 0, -3), spine=(20, 0, -3), chest=(10, 0, 0))
     grip(a, s.tb + 0.11, "in", RIM, flat(14.5), FLAT)
-    a.key(topen - 0.12, "smooth", pel=(x, up(0.91), z + 0.05), hips=(22, 0, 0), spine=(16, 0, 0), chest=(6, 0, 0))
+    a.key(topen - 0.12, "smooth", pel=(x, up(0.91), z + 0.05), hips=(22, 0, -3), spine=(16, 0, -3), chest=(6, 0, 0))
     grip(a, topen - 0.12, "smooth", RIM, flat(16), FLAT)
     # ... and gives
-    a.key(topen, "in", pel=(x, up(0.82), z + 0.06), hips=(28, 0, 0), spine=(20, 0, 0), chest=(10, 0, 0))
-    grip(a, topen, "in", TARP, flat(10), (0, 0, 0.02))
-    a.key(topen + 0.09, "out", pel=(x, up(0.70), z + 0.02), hips=(34, 0, 0), spine=(26, 0, 0), chest=(12, 0, 0))
+    a.key(topen, "in", pel=(x, up(0.88), z + 0.04), hips=(24, 0, -3), spine=(17, 0, -3), chest=(8, 0, 0))
+    a.key(topen + 0.11, "smooth", pel=(x + 0.04, up(0.72), z + 0.01), hips=(32, 0, -4), spine=(24, 0, -4), chest=(12, 0, 0))
+    grip(a, topen, "in", RIM, flat(15), FLAT)
     grip(a, topen + 0.09, "out", TARP, flat(-14), (0, 0, 0.02))
-    a.hold(topen + 0.12, "fL", "liftL", "fR", "liftR")
+    a.hold(topen + 0.12, "fL", "liftL", "fR", "liftR")             # (both feet stay where they are)
     return topen
 
 
@@ -606,7 +625,7 @@ def throw(a, s):
     """The axe on the shoulder, the charge goes in like a letter into the box."""
     cut_short(a, s.topen + 0.10)
     up = lambda y: (RUNG + y * s.k) / s.k
-    x, z = -0.34, -3.10
+    x, z = -0.30, -3.10
     a.key(s.topen + 0.12, shaft=(1, -0.11))
     a.key(s.topen + 0.20, shaft=(0, -0.11))
     a.key(s.topen + 0.10, yaw=a.at("yaw", s.topen))
@@ -619,7 +638,7 @@ def throw(a, s):
     a.key(s.tt - 0.20, "lin", **SHOULDERED)
     a.key(s.tt - 0.20, "smooth", LH=(0.36, 0.06, 0.02), LP=(0.8, -0.8, -0.8), openL=0.0, pel=(x, up(0.87), z), hips=(4, -12, 0), spine=(4, -4, 0), chest=(0, -4, 0))
     a.key(s.tt, "in", LH=(0.14, 0.40, 0.62), pel=(x, up(0.88), z + 0.06), hips=(16, 8, 0), spine=(14, 6, 0), chest=(4, 4, 0), neck=(4, 0, 0), head=(6, 0, 0))
-    a.key(s.tt, "in", **carry(a, s.tt))
+    a.key(s.tt, "in", **carry(a, s.tt, 16))
     a.key(s.tt + 0.08, openL=1.0)
     a.key(s.tt + 0.14, "out", LH=(0.14, 0.34, 0.60))
 
@@ -628,20 +647,21 @@ def leave(a, s):
     """Backwards off the tail, round, and away; behind his back it goes up, and he has seen fires before."""
     k = s.k
     up = lambda y: (RUNG + y * k) / k
-    x = -0.40
+    x = -0.33
     tj = fr(s.tt + 0.36)
     tl = fr(tj + 0.54)
     te = fr(tl + 1.57)
     zl = -4.10
     a.hold(tj, "fL", "fR")
     a.key(tj - 0.10, "smooth", pel=(x, up(0.74), -3.14), hips=(18, 0, 0), spine=(14, 0, 0), chest=(4, 0, 0), LH=(0.34, 0.16, 0.24), LP=(0.8, -0.8, -0.4), openL=0.3)
-    a.key(tj - 0.10, "smooth", **carry(a, tj - 0.10))
+    a.key(tj - 0.10, "smooth", **carry(a, tj - 0.10, 20))
     a.key(tj, pel=(x, up(0.80), -3.24), liftL=(RUNG, 36, 0), liftR=(RUNG, 36, 0))
+    a.key(tj, "smooth", **carry(a, tj, 28))
     y0 = up(0.80)
     a.path(tj, tl, lambda u: (x, y0 + (0.64 - y0) * u + 4 * 0.24 * u * (1 - u), -3.24 + (zl + 3.24) * u))
     a.key(tj + 0.02, legL=0, legR=0)
     a.key(tj + 0.12, legL=1, legR=1, thL=(-34, 0, 10), shL=(50, 0, 0), foL=(20, 0, 0), thR=(-14, 0, -10), shR=(44, 0, 0), foR=(24, 0, 0), hips=(10, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), LH=(0.54, 0.34, 0.10))
-    a.key(tj + 0.12, **carry(a, tj + 0.12))
+    a.key(tj + 0.12, **carry(a, tj + 0.12, 30))
     a.key(tl - 0.12, thL=(-36, 0, 12), shL=(34, 0, 0), foL=(4, 0, 0), thR=(-26, 0, -12), shR=(34, 0, 0), foR=(6, 0, 0))
     a.key(tl - 0.04, fL=(x + 0.19, zl + 0.10, 14), fR=(x - 0.18, zl - 0.02, -14), liftL=(0, 0, 0), liftR=(0, 0, 0))
     a.key(tl, legL=0, legR=0, hips=(14, 0, 0), spine=(10, 0, 0), chest=(2, 0, 0))
@@ -794,10 +814,11 @@ def film_car(f, k):
     hat = v3(-0.5, 2.4, -1.4)
     tc = tb - 0.13                                  # the blade is under the lid
     f.shot(0.0, t1 + 0.32, ((-3.15, 0.55, -6.65), (-3.35, 1.05, -5.55)), f.A("chest", r=0.3), (50, 46), "a")
-    # the whole lever in the picture: he at one end of it, the lid at the other
-    f.shot(t1 + 0.32, topen + 0.16, ((-3.05, 3.10, -1.95), (-2.75, 2.95, -1.80)), f.mix(f.A("chest", r=0.3), lambda t: hat, 0.42), (48, 43), "a")
-    f.shot(topen + 0.16, tt + 0.20, ((0.55, 2.95, -0.98), (0.40, 3.00, -1.08)), f.mix(f.A("head", r=0.3), lambda t: hat, 0.46), (56, 53), "a")
-    f.shot(tt + 0.16, tl + 0.40, ((2.10, 0.62, -6.75), (1.80, 0.70, -6.45)), f.mix(f.A("chest", r=0.3), lambda t: v3(0, 1.4, -2.9), 0.15), (50, 46), "a")
+    # the whole lever in the picture: he at one end of it, the lid at the other (and the aerial beside his face, not before it)
+    f.shot(t1 + 0.32, topen + 0.16, ((-2.25, 3.05, -3.50), (-2.00, 2.95, -3.40)), f.mix(f.A("chest", r=0.3), lambda t: hat, 0.43), (56, 53), "a")
+    # his face, his hand and the hole, until it is in
+    f.shot(topen + 0.16, tt + 0.38, ((-1.75, 2.80, -0.95), (-1.62, 2.86, -1.00)), f.mix(f.A("head", r=0.3), lambda t: hat, 0.50), (48, 46), "a")
+    f.shot(tt + 0.38, tl + 0.40, ((2.10, 0.62, -6.75), (1.80, 0.70, -6.45)), f.mix(f.A("chest", r=0.3), lambda t: v3(0, 1.4, -2.9), 0.15), (50, 46), "a")
     # he walks away from it
     e = lambda t: a.pt("hips", (0, 0, 0), t)
     f.shot(tl + 0.40, te + 0.30, (v3(e(tl + 0.4)[0] + 0.55, 0.85, e(tl + 0.4)[2] - 2.60), v3(e(te)[0] + 0.45, 0.95, e(te + 0.3)[2] - 2.25)), f.mix(f.A("chest", r=0.35), lambda t: v3(0, 1.9, -2.0), 0.22), (46, 44), "a", hand=1.6)

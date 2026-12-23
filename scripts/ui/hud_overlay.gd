@@ -204,7 +204,7 @@ func _on_screen(p: Vector3, margin := 0.0) -> Vector2:
 	if _cam.is_position_behind(p):
 		return Vector2.INF
 	var s := get_global_transform_with_canvas().affine_inverse() * _cam.unproject_position(p)
-	if s.x < margin or s.y < margin or s.x > size.x - margin or s.y > size.y - margin:
+	if not s.is_finite() or s.x < margin or s.y < margin or s.x > size.x - margin or s.y > size.y - margin:
 		return Vector2.INF
 	return s
 
@@ -308,7 +308,7 @@ func _draw_reticle() -> void:
 	if _cam.is_position_behind(wp):
 		return
 	var c := get_global_transform_with_canvas().affine_inverse() * _cam.unproject_position(wp)
-	if not Rect2(Vector2.ZERO, size).grow(200.0).has_point(c):
+	if not c.is_finite() or not Rect2(Vector2.ZERO, size).grow(200.0).has_point(c):
 		return                     # (right beside the camera the point flies off to infinity)
 	var r := 34.0 + sin(_t * 6.0) * 3.0
 	if lock.radius > 1.0:

@@ -310,6 +310,20 @@ class Act:
         self.aims.append(dict(t0=t0, t1=t1, fn=fn, a=a, b=b, up=up))
         return self
 
+    def _toward(self, c, t, A, B, w):
+        """From the axes A to B by w (0-1), the same way round as in the frame before (c remembers it): where the two are half a
+        turn apart, the shorter way is once this one and once the other, and the weapon would jump."""
+        if w > 0.999:
+            c.pop("way", None)
+            return B
+        q = mat_to_quat(A.T @ B)
+        t0, q0 = c.get("way", (t, q))
+        if float(q @ q0) < 0 if 0 < t - t0 < 1.5 * self.dt else q[3] < 0:
+            q = -q
+        c["way"] = (t, q)
+        s = float(np.linalg.norm(q[:3]))
+        return A @ _rot(q[:3] / s, 2 * math.atan2(s, q[3]) * w) if s > 1e-9 else A
+
     # -- asking for places --------------------------------------------------------------------------------------------
     def _gp(self, t):
         x = min(max(t / self.dt, 0.0), self.n - 1.0)
@@ -542,7 +556,7 @@ class Act:
                 continue
             p, R = c["fn"](min(max(t, c["t0"]), c["t1"]))
             if R is not None:
-                Gw = quat_to_mat(slerp(mat_to_quat(Gw), mat_to_quat(R), w))
+                Gw = self._toward(c, t, Gw, R, w)
             if p is not None:
                 g = g * (1 - w) + v3(p) * w
             firm = max(firm, w)
@@ -572,6 +586,10 @@ class Act:
             d = G["chest"].T @ normalize(v3(c["fn"](t)) - P["head"] - G["head"] @ v3(0, 0.1 * k, 0))
             ya = max(-78.0, min(78.0, math.degrees(math.atan2(d[0], d[2]))))
             pi_ = max(-46.0, min(48.0, -math.degrees(math.asin(max(-1, min(1, d[1]))))))
+            t1, y1 = c.get("last", (t, ya))               # (behind his back it changes sides: the head takes its time for that)
+            if 0 < t - t1 < 1.5 * self.dt:
+                ya = max(y1 - 24.0, min(y1 + 24.0, ya))
+            c["last"] = (t, ya)
             for b, q in (("neck", 0.36), ("head", 0.64)):
                 m = euler_deg(pi_ * q, ya * q, 0)
                 L[b] = quat_to_mat(slerp(mat_to_quat(L[b]), mat_to_quat(m), w))
@@ -624,7 +642,7 @@ class Act:
                         z = c["up"] - d * float(c["up"] @ d)
                         z = normalize(z) if np.linalg.norm(z) > 1e-3 else normalize(np.cross(d, v3(1, 0, 0)))
                         m = np.column_stack([np.cross(-d, z), -d, z])
-                        Gl = quat_to_mat(slerp(mat_to_quat(Gl), mat_to_quat(m), w))
+                        Gl = self._toward(c, t, Gl, m, w)
                 aimed = max([w for w, _ in ai] or [0.0])
                 how = ("hand", Gl) if self.rig.name == "ivo" and aimed > 0.5 else ("shaft", Gl[:, 1 if r.second == "shield_L" else 2], False)
                 e, back = self._arm(L, G, P, "L", gl, how, lp, 1.0 - aL)
@@ -722,12 +740,14 @@ class Act:
         if final:
             self._finish()
         self.gp = [self._place(f) for f in self.fr]
+        if final:
+            steady(self)
 
     def _edges(self, bone):
         """Turns the blade so that its edge leads: a cut is a cut and no slap."""
         gp = [self._place(f) for f in self.fr]
         n = self.n
-        free = [any(c["bone"] == bone and c["t0"] <= i * self.dt <= c["t1"] for c in self.frees) for i in range(n)]
+        free = [any(c["bone"] == bone and c["t0"] - 1e-6 <= i * self.dt <= c["t1"] + 1e-6 for c in self.frees) for i in range(n)]
         u = {"hero": 1.6, "vesna": 0.38}.get(self.rig.name, 0.65 * self.rig.k)
         tip = np.array([P[bone] + G[bone][:, 2] * u for G, P in gp])
         v = np.gradient(tip, self.dt, axis=0)
@@ -847,6 +867,169 @@ class Act:
                 rows.append((f"{label}{n} {i * self.dt:.2f}-{j * self.dt:.2f}", m * self.dt, q[m] * 100, q[m] < 0.06))
                 i = j + 1
         return rows
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# Between the frames
+# ---------------------------------------------------------------------------------------------------------------------------
+
+SOFT, SPREAD, SHORT = 2.5, 5, 10                  # frames: how far the smoothing reaches, half a change of grip, too short to be one
+UNWIND = 20.0                                     # what it costs to turn the forearm back: some ten frames with a twisted wrist
+
+
+def steady(act):
+    """The solver works out every frame for itself. Where an arm goes over the top, or a hand finds it easier to hold the shaft
+    the other way round, a bone turns about itself by up to half a circle from one frame to the next. Each frame is right, but
+    the game draws a curve through them, and between two of them the weapon would fly a loop. So when all is solved, the elbows
+    and the turns of the bones about themselves get an even course. Shoulders, wrists, ankles and weapons stay where they are."""
+    for s in "RL":
+        limb(act, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", s)
+        limb(act, f"thigh_{s}", f"shin_{s}", f"foot_{s}")
+    put_away(act)
+
+
+def put_away(act):
+    """What is not there (a revolver in its holster) lies in the hand as in the nearest frame in which it is, for the game still
+    draws the way from the last of them to the first without."""
+    b = act.rig.second
+    seen = [i for i in range(act.n) if act.shown(b, i * act.dt)] if b in act.rig.sk.parent else []
+    if not 0 < len(seen) < act.n:
+        return
+    for i in sorted(set(range(act.n)) - set(seen)):
+        (L, off, tr), (L1, _, tr1) = act.fr[i], act.fr[min(seen, key=lambda j: abs(j - i))]
+        act.fr[i] = (dict(L, **{b: L1[b]}), off, {**{q: v for q, v in tr.items() if q != b}, **({b: tr1[b]} if b in tr1 else {})})
+    act.gp = [act._place(f) for f in act.fr]
+
+
+def even(x, w=1.0):
+    """Numbers over time on an even course; w: how much each of them counts."""
+    r = int(3 * SOFT) + 1
+    bell = np.exp(-0.5 * (np.arange(-r, r + 1) / SOFT) ** 2)
+    mean = lambda y: np.convolve(np.pad(y, r, mode="edge"), bell, "valid")
+    w = np.broadcast_to(np.asarray(w, float), np.shape(x))
+    return mean(np.asarray(x) * w) / mean(w)
+
+
+def angle(n, a, b):
+    return math.atan2(float(n @ np.cross(a, b)), float(a @ b))
+
+
+def wound(x):
+    """How far a hand is turned against the elbow, on and on in one course where it goes past half a turn. Only where it would stay
+    beyond that for long, it is unwound by a whole turn, and takes its time for it."""
+    x = np.unwrap(x)
+    n, turns = len(x), np.arange(-2, 3)
+    cost = np.maximum(0.0, (np.abs(np.degrees(x)[:, None] - 360.0 * turns) - 120.0) / 60.0) ** 2
+    move = UNWIND * np.abs(turns[:, None] - turns)
+    best, back = cost[0], []
+    for i in range(1, n):
+        q = best[:, None] + move
+        back.append(q.argmin(0))
+        best = q.min(0) + cost[i]
+    k = [int(best.argmin())]
+    for b in reversed(back):
+        k.append(int(b[k[-1]]))
+    k = turns[k[::-1]]
+    out = x - 2 * math.pi * k
+    for i in [i for i in range(1, n) if k[i] != k[i - 1]]:
+        a = 2 * math.pi * (k[i] - k[i - 1])
+        for m in range(max(0, i - 8), min(n, i + 8)):
+            u = sstep((m - i + 8.5) / 16.0)
+            out[m] += a * (-u if m < i else 1 - u)
+    return out
+
+
+def turned(M, rest, way):
+    """A bone (its axes M, along `rest` in them) that points the given way and turns about itself evenly."""
+    side = normalize(np.cross(rest, (0, 0, 1)))
+    T, phi = [], []
+    for G, d in zip(M, way):
+        U = align(G @ rest, d) @ G
+        T.append(align(T[-1] @ rest, d) @ T[-1] if T else U)
+        phi.append(angle(d, T[-1] @ side, U @ side))
+    return [_rot(d, q) @ G for d, q, G in zip(way, even(np.unwrap(phi)), T)]
+
+
+def grips(act, s, R, W):
+    """The hand's axes R, where it takes the shaft the other way round (W: its wrist): not at all if it goes back at once,
+    otherwise it takes its time for it."""
+    n, gp = act.n, act.gp
+    armed = "weapon" in act.rig.sk.parent
+    if s == "L" and armed:
+        way = []
+        for r, w, (G, P) in zip(R, W, gp):
+            z = G["weapon"][:, 2]
+            p = w - r[:, 1] * act.rig.sk.grip - P["weapon"]
+            u, c = float(p @ z), float(r[:, 2] @ z)
+            way.append(int(math.copysign(1, c)) if np.linalg.norm(p - z * u) < 0.03 and 0.15 < u < 0.9 and abs(c) > 0.6 else 0)
+        while True:
+            cut = [0] + [i for i in range(1, n) if way[i] != way[i - 1]] + [n]
+            brief = [(j - i, i, j) for h, i, j in zip(cut, cut[1:], cut[2:]) if j < n and j - i < SHORT and way[i] and way[h] == way[j] == -way[i]]
+            if not brief:
+                break
+            _, i, j = min(brief)
+            for m in range(i, j):
+                R[m], way[m] = R[m] * np.array([-1.0, 1.0, -1.0]), -way[m]
+
+    def jump(i):
+        """How the hand turns in this frame against his chest or the weapon, whichever is less."""
+        out = []
+        for b in ("chest", "weapon") if armed else ("chest",):
+            q = mat_to_quat((gp[i - 1][0][b].T @ R[i - 1]).T @ (gp[i][0][b].T @ R[i]))
+            q = q * math.copysign(1, q[3])
+            out.append(q[:3] / max(np.linalg.norm(q[:3]), 1e-9) * 2 * math.acos(min(1.0, q[3])))
+        return min(out, key=np.linalg.norm)
+    for i in [i for i in range(1, n) if np.linalg.norm(jump(i)) > rad(40)]:
+        v = jump(i)
+        a = float(np.linalg.norm(v))
+        for m in range(max(0, i - SPREAD), min(n, i + SPREAD) if a > 1e-6 else 0):
+            u = sstep((m - i + SPREAD + 0.5) / (2 * SPREAD))
+            R[m] = R[m] @ _rot(v / a, a * (u if m < i else u - 1))
+    return R
+
+
+def limb(act, upper, lower, end, s=None):
+    """An even course for an arm (s: which) or a leg."""
+    sk, gp = act.rig.sk, act.gp
+    ru, rl = normalize(sk.local(lower)), normalize(sk.local(end))
+    S, E, W = ([P[b] for _, P in gp] for b in (upper, lower, end))
+    R = [G[end].copy() for G, _ in gp]
+    # the elbow swings round the line from the shoulder to the wrist, and so does the knee
+    way = [normalize(w - q) for q, w in zip(S, W)]
+    m = normalize(np.cross(way[0], (0.3, 0.5, 0.8)))
+    ref, psi, far = [], [], []
+    for i, d in enumerate(way):
+        m = align(way[max(i - 1, 0)], d) @ m
+        r = E[i] - S[i]
+        r = r - d * float(r @ d)
+        ref.append(m)
+        psi.append(angle(d, m, r))
+        far.append(float(np.linalg.norm(r)))
+    psi, was = even(np.unwrap(psi), np.minimum(1.0, np.array(far) / 0.06) ** 2 + 1e-3), np.unwrap(psi)
+    if not s:                                     # (a knee only where it jumps from one side to the other: it may rest on the ground)
+        near = [min([abs(i - j) for j in range(1, len(was)) if abs(was[j] - was[j - 1]) > rad(40) and far[j] > 0.04] or [99]) for i in range(len(was))]
+        psi = was + (psi - was) * np.array([sstep((9 - q) / 4.0) for q in near])
+    E = [q + d * float((e - q) @ d) + _rot(d, p) @ m * f for q, e, d, p, m, f in zip(S, E, way, psi, ref, far)]
+    if s:
+        R = grips(act, s, R, W)
+    d1, d2 = [normalize(e - q) for q, e in zip(S, E)], [normalize(w - e) for e, w in zip(E, W)]
+    U = turned([G[upper] for G, _ in gp], ru, d1)
+    if s:                                         # the forearm goes half the way with the hand
+        B = [align(u @ rl, d) @ u for u, d in zip(U, d2)]
+        rel = [b.T @ align(-r[:, 1], d) @ r for b, r, d in zip(B, R, d2)]
+        half = 0.5 * wound([math.atan2(q[0, 2] - q[2, 0], q[0, 0] + q[2, 2]) for q in rel])
+        V = turned([b @ _rot(rl, h if rl[1] > 0 else -h) for b, h in zip(B, half)], rl, d2)
+    else:
+        V = turned([G[lower] for G, _ in gp], rl, d2)
+    for i, (L, off, tr) in enumerate(act.fr):
+        G, P = gp[i]
+        L, tr = dict(L), dict(tr)
+        L[upper], L[lower], L[end] = G[sk.parent[upper]].T @ U[i], U[i].T @ V[i], V[i].T @ R[i]
+        for b in ("weapon", act.rig.second):
+            if sk.parent.get(b) == end:
+                L[b], tr[b] = R[i].T @ G[b], R[i].T @ (P[b] - P[end])
+        act.fr[i] = (L, off, tr)
+    act.gp = [act._place(f) for f in act.fr]
 
 
 class Pet:

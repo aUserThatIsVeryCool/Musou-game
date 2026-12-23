@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 import gen_finishers as F
-from finisher_rig import Act, look_matrix, rad, sstep
+from finisher_rig import Act, look_matrix, rad
 from gen_finishers import LIE, fr, kneel, last_blow, lie_back, rig, throw_weapon, walk
 from glb import normalize, rot_y, v3
 
@@ -297,9 +297,11 @@ def mini2(victim):
     p0 = b.at("pel", t1)
     zl = -2.55
     b.path(t1 + b.lead, tg, lambda s: (p0[0] * (1 - s), p0[1] + (LIE - p0[1]) * s + 4 * 1.02 * s * (1 - s), p0[2] + (zl - p0[2]) * s))
-    b.key(t1 + 0.10, "out", hips=(56, 0, 0), spine=(20, 0, 0), chest=(8, 0, 0), neck=(-6, 0, 0), head=(-10, 0, 0), legL=1, legR=1, armL=1, armR=1, uaL=(-70, 0, 30), faL=(-30, 0, 0), uaR=(-60, 0, -40), faR=(-30, 0, 0),
+    b.key(t1 + 0.10, "out", hips=(56, 0, 0), spine=(20, 0, 0), chest=(8, 0, 0), neck=(-6, 0, 0), head=(-10, 0, 0), legL=1, legR=1, armL=1, uaL=(-70, 0, 30), faL=(-30, 0, 0), uaR=(-60, 0, -40), faR=(-30, 0, 0),
           thL=(-20, 0, 10), shL=(50, 0, 0), foL=(20, 0, 0), thR=(6, 0, -10), shR=(40, 0, 0), foR=(30, 0, 0))
     b.key((t1 + tg) / 2, "lin", hips=(168, 0, 0), spine=(8, 0, 0), chest=(4, 0, 0), neck=(6, 0, 0), head=(6, 0, 0), uaL=(-120, 0, 40), uaR=(-130, 0, -46), thL=(-46, 0, 14), shL=(64, 0, 0), thR=(-20, 0, -14), shR=(70, 0, 0))
+    b.key(t1 + 0.04, armR=0)                        # (the sabre is still in his fist)
+    b.key(t1 + 0.26, "smooth", armR=1)
     lie = dict(hips=(272, 0, 0))
     lie_back(b, tg, 0.0, zl, 180, "lin", head=0, thL=(-50, 0, 10), shL=(34, 0, 0), thR=(-36, 0, -10), shR=(36, 0, 0), armL=1, armR=1, uaL=(-30, 0, 58), uaR=(-34, 0, -62), faL=(-10, 0, 0), faR=(-10, 0, 0), **lie)
     b.key(tg + 0.09, "out", pel=(0.0, 0.20, zl - 0.06), hips=(278, 0, 0), neck=(-8, 0, 0), head=(-14, 0, 0), thL=(-58, 0, 10), thR=(-44, 0, -10))
@@ -311,7 +313,7 @@ def mini2(victim):
     b.key(0, breath=1.0)
     b.key(ti, breath=1.0)
     b.key(ti + 0.1, breath=0.0)
-    throw_weapon(b, t1 + 0.10, tg - 0.06, (1.30, 0.04, -0.30), look_matrix((0.5, 0.0, 0.85)), top=1.0, turns=1.0, axis=(0.3, 0.2, 0.9))
+    throw_weapon(b, t1 + 0.10, tg - 0.06, (1.30, 0.04, -0.30), look_matrix((0.5, 0.0, 0.85)), top=1.3, turns=-1.0, axis=(0.3, 0.2, 0.9))
     b.solve()
     # -- Halina -----------------------------------------------------------------------------------------------------------
     belly = lambda t: b.pt("hips", (0.0, 0.04, 0.13), t)

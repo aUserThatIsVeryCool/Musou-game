@@ -12,7 +12,7 @@ import numpy as np
 import gen_finishers as F
 from chain_anim import along, direction
 from finisher_rig import Act, Pet, look_matrix, rad, window
-from gen_finishers import LIE, fr, last_blow, lie_back, rig, throw_weapon
+from gen_finishers import fr, last_blow, lie_back, rig, throw_weapon
 from glb import normalize, rot_y, v3
 
 READY = dict(RH=(-0.38, 0.04, 0.02), W=(-8, 74, 0), RP=(-0.7, -0.9, -0.5))            # the chain hangs at his side
@@ -87,7 +87,7 @@ def sits(a, t0, x, z, yaw):
 # The bosses: caught, disarmed, held - and all five metres of it
 # ---------------------------------------------------------------------------------------------------------------------------
 
-CATCH = {"brask": (0.45, 0.52, 0.0), "general": (1.07, 0.56, 0.85)}      # hammers: below the head (metres along the shaft, from it to his
+CATCH = {"brask": (0.45, 0.38, 0.0), "general": (1.07, 0.42, 0.85)}      # hammers: below the head (metres along the shaft, from it to his
 # hips, how far behind he waits until the first swing is past)
 
 
@@ -104,7 +104,7 @@ def boss(victim):
     tb = fr(tk + 1.16)                              # all of it
     tg = fr(tb + 0.34)
     last_blow(b, tp)
-    u, side, back = CATCH.get(victim, (q["u"], 0.44, 0.0))
+    u, side, back = CATCH.get(victim, (q["u"], 0.36, 0.0))
     # -- the boss ---------------------------------------------------------------------------------------------------------
     b.key(tp + 0.05, "out", W=(q["hit"][0] + 4, q["hit"][1] - 6, 0))
     for i, dz in enumerate((-0.43, -0.40)):
@@ -154,7 +154,7 @@ def boss(victim):
     def fist(s, t):
         d = bar(t)
         up = v3(0.10, 1.0, -0.15) - d * float(d @ v3(0.10, 1.0, -0.15))
-        return b.wpt(u, t) + normalize(up) * 0.22 * s - away * 0.09
+        return b.wpt(u, t) + normalize(up) * (0.19 if s > 0 else -0.20) - away * 0.07
     xh, zh = p[0] + away[0] * side, p[2] + away[2] * side           # he turns to it: the steel goes by in front of his chest
     a.pose(0.0, {}, at=(xh - 0.10 * back, zh - back), yaw=6)
     a.key(0.0, **READY, **SLEEVE)
@@ -165,14 +165,14 @@ def boss(victim):
     else:
         a.step(tp - 0.42, tp - 0.20, "R", xh - 0.22, zh - 0.18, -24, h=0.05)
     a.step(tp - 0.22, tp, "L", xh + 0.21, zh + 0.17, 16, h=0.05)
-    a.key(tp - 0.26, "smooth", pel=(xh - 0.02, 0.92, zh - 0.02 - 0.36 * back), hips=(2, 2, 0), spine=(2, 6, 0), chest=(-2, 6, 0), RH=(-0.10, 0.30, 0.42), W=(40, -40, 0), LH=(0.22, 0.52, 0.42), RP=(-1.0, -0.6, 0.0), LP=(1.0, -0.4, 0.0), openL=0.0)
-    a.key(tp, "in", pel=(xh, 0.86, zh), hips=(4, 14, 0), spine=(6, 10, 0), chest=(0, 10, 0))
-    a.pin_weapon(tp, tt - 0.07, lambda t: (fist(-1, t), None), a=0.14, b=0.10)
-    a.pin_hand("L", tp, tt - 0.07, lambda t: (fist(1, t), None), a=0.14, b=0.10, name="left fist", tol=0.06)
-    a.key(tp + 0.08, "out", pel=(xh - 0.03, 0.79, zh - 0.02), hips=(8, 16, 0), spine=(8, 10, 0), chest=(2, 10, 0), neck=(-4, 0, 0), head=(-4, 0, 0))
-    a.key(tt - 0.10, "smooth", pel=(xh, 0.78, zh + 0.02), hips=(8, 18, 0), spine=(8, 10, 0))
+    a.key(tp - 0.26, "smooth", pel=(xh - 0.02, 0.92, zh - 0.02 - 0.36 * back), hips=(2, 2, 0), spine=(2, 6, 0), chest=(-2, 6, 0), RH=(-0.06, 0.54, 0.40), W=(40, -40, 0), LH=(0.24, 0.28, 0.42), RP=(-0.7, 0.9, 0.0), LP=(0.6, -1.0, 0.0), openL=0.0)
+    a.key(tp, "in", pel=(xh, 0.90, zh), hips=(2, 16, 0), spine=(3, 12, 0), chest=(0, 12, 0))
+    a.pin_weapon(tp, tt - 0.07, lambda t: (fist(1, t), None), a=0.14, b=0.10)          # the right fist above it, the left one below
+    a.pin_hand("L", tp, tt - 0.07, lambda t: (fist(-1, t), None), a=0.14, b=0.10, name="left fist", tol=0.06)
+    a.key(tp + 0.08, "out", pel=(xh - 0.02, 0.85, zh - 0.01), hips=(5, 18, 0), spine=(4, 12, 0), chest=(0, 12, 0), neck=(-2, 0, 0), head=(-2, 0, 0))
+    a.key(tt - 0.10, "smooth", pel=(xh, 0.84, zh + 0.02), hips=(5, 20, 0), spine=(4, 12, 0), RP=(-0.7, 0.9, 0.0))
     # up with it, over his right shoulder, and out of the man's hand
-    a.key(to - 0.02, "smooth", pel=(xh, 0.93, zh - 0.02), hips=(-6, 4, 0), spine=(-8, 2, 0), chest=(-10, 0, 0), neck=(-6, 0, 0), head=(-6, 0, 0), RH=(-0.20, 0.72, 0.36), LH=(0.06, 0.94, 0.26), W=(-10, -40, 0))
+    a.key(to - 0.02, "smooth", pel=(xh, 0.93, zh - 0.02), hips=(-6, 4, 0), spine=(-8, 2, 0), chest=(-10, 0, 0), neck=(-6, 0, 0), head=(-6, 0, 0), RH=(-0.12, 0.86, 0.28), LH=(0.12, 0.66, 0.40), W=(-10, -40, 0))
     a.step(to - 0.14, to + 0.06, "R", xh - 0.26, zh - 0.42, -40, h=0.06)
     a.key(to + 0.13, "out", pel=(xh - 0.04, 0.84, zh - 0.16), hips=(2, -36, 0), spine=(4, -16, 0), chest=(-2, -14, 0), neck=(0, 22, 0), head=(0, 24, 0), RH=(-0.44, 0.56, -0.08), W=(-150, 20, 0), RP=(-1.0, -0.4, -0.5),
           LH=(0.02, 0.44, 0.38), LP=(0.9, -0.7, 0.2))
@@ -227,13 +227,13 @@ def boss(victim):
     swing(a, (tb - 0.34, base + 180 + y, 30, 4.1, "lin"), arm=False)
     swing(a, (tb - 0.3399, base + y, 150, 4.1, "lin"), (tb - 0.20, base + y, 112, 4.4, "lin"), (tb - 0.09, base + y, 52, 4.6, "lin"), (tb, base + y, pi, r + 0.55, "lin"), (tb + 0.12, base + y, pi - 12, r + 0.5, "out"), (tb + 0.60, base + y, -24, r), yaw=base, arm=False)
     a.key(tb - 0.42, W=(e, -24, 0))
-    a.key(tb - 0.34, "smooth", RH=(-0.18, 0.96, -0.12), W=(e, -40, 0))
-    a.key(tb - 0.3399, "lin", RH=(-0.18, 0.96, -0.12), W=(y, -140, 0))
-    a.key(tb - 0.20, "smooth", RH=(-0.18, 0.98, -0.02), W=(y, -110, 0), RP=(-1.0, 0.0, 0.0), pel=(xb, 0.96, zb + 0.02), hips=(-10, -16, 0), spine=(-12, -6, 0), chest=(-12, -6, 0), neck=(6, 6, 0), head=(8, 10, 0), LH=(0.30, 0.52, 0.36))
+    a.key(tb - 0.34, "smooth", RH=(-0.18, 0.96, -0.12), W=(base + 180 + y, -40, 0))
+    a.key(tb - 0.3399, "lin", RH=(-0.18, 0.96, -0.12), W=(y, -140, 180))              # (the same, the other way to say it)
+    a.key(tb - 0.20, "smooth", RH=(-0.18, 0.98, -0.02), W=(y, -110, 180), RP=(-1.0, 0.0, 0.0), pel=(xb, 0.96, zb + 0.02), hips=(-10, -16, 0), spine=(-12, -6, 0), chest=(-12, -6, 0), neck=(6, 6, 0), head=(8, 10, 0), LH=(0.30, 0.52, 0.36))
     a.step(tb - 0.22, tb - 0.02, "L", xb + 0.14, zb + 0.72, 4, h=0.08)
-    a.key(tb, "in", RH=(-0.06, 0.44, 0.52), W=(y, 4, 0), RP=(-0.9, -0.6, 0.0), pel=pb, hips=(26, 12, 0), spine=(22, 8, 0), chest=(10, 8, 0), neck=(-14, -4, 0), head=(-16, -8, 0), LH=(0.42, -0.04, -0.10), LP=(0.8, -0.6, -0.8))
-    a.key(tb + 0.12, "out", RH=(-0.04, 0.16, 0.54), W=(y, 18, 0), pel=(xb, 0.70, zb + 0.38), hips=(32, 16, 0), spine=(26, 8, 0))
-    a.key(tb + 0.62, "smooth", RH=(-0.08, 0.12, 0.52), pel=(xb, 0.73, zb + 0.36), hips=(26, 12, 0), spine=(20, 6, 0))
+    a.key(tb, "in", RH=(-0.06, 0.44, 0.52), W=(y, 4, 180), RP=(-0.9, -0.6, 0.0), pel=pb, hips=(26, 12, 0), spine=(22, 8, 0), chest=(10, 8, 0), neck=(-14, -4, 0), head=(-16, -8, 0), LH=(0.42, -0.04, -0.10), LP=(0.8, -0.6, -0.8))
+    a.key(tb + 0.12, "out", RH=(-0.04, 0.16, 0.54), W=(y, 18, 180), pel=(xb, 0.70, zb + 0.38), hips=(32, 16, 0), spine=(26, 8, 0))
+    a.key(tb + 0.62, "smooth", RH=(-0.08, 0.12, 0.52), W=(y, 18, 180), pel=(xb, 0.73, zb + 0.36), hips=(26, 12, 0), spine=(20, 6, 0))
 
     def across(t, hand):                                        # over his shoulder and down his back
         s1, s2, s3 = b.pt("chest", (0.075, 0.175, -0.04), t), b.pt("chest", (0.05, 0.02, -0.20), t), b.pt("hips", (0.02, 0.05, -0.22), t)
@@ -427,12 +427,12 @@ def mini2(victim):
     b.hold(tp + 0.12, "RH", "W", "LH")
     b.key(tp + 0.24, "snap", RH=(-0.52, 0.34, 0.12), W=(-104, -16, 0), LH=(0.36, 0.20, 0.20), chest=(0, -10, -2), RP=(-1.0, -0.5, -0.3))
     b.hold(tb + b.lead)
-    b.key(tb + 0.10, "snap", pel=(0.04, 0.86, -0.22 * k), hips=(-4, -20, 8), spine=(-4, -18, 8), chest=(-4, -18, 8), neck=(-4, -14, 12), head=(-10, -34, 14), LH=(0.46, 0.34, 0.12), RH=(-0.50, 0.24, 0.08), W=(-84, 10, 0))
+    b.key(tb + 0.10, "snap", pel=(0.04, 0.86, -0.22 * k), hips=(-4, -20, 8), spine=(-4, -18, 8), chest=(-4, -18, 8), neck=(-4, -14, 12), head=(-10, -34, 14), LH=(0.52, 0.26, 0.20), RH=(-0.50, 0.24, 0.08), W=(-84, 10, 0))
     b.step(tb + 0.04, tb + 0.22, "L", -0.14, 0.12 * k, 176, h=0.04)
     b.step(tb + 0.20, tb + 0.40, "R", 0.20, 0.52 * k, 150, h=0.05)
-    b.key(tb + 0.42, "smooth", pel=(0.06, 0.86, 0.22 * k), hips=(10, -10, 4), spine=(12, -6, 4), chest=(6, -4, 2), neck=(4, 0, 4), head=(10, -8, 6), LH=(0.24, 0.40, 0.24), RH=(-0.42, 0.04, 0.14), W=(-50, 34, 0))
+    b.key(tb + 0.42, "smooth", pel=(0.06, 0.86, 0.22 * k), hips=(10, -10, 4), spine=(12, -6, 4), chest=(6, -4, 2), neck=(4, 0, 4), head=(10, -8, 6), LH=(0.34, 0.24, 0.40), RH=(-0.42, 0.04, 0.14), W=(-50, 34, 0))
     # there she is
-    b.key(tn - 0.06, "smooth", pel=(0.06, 0.88, 0.24 * k), hips=(-4, -6, 0), spine=(-6, -4, 0), chest=(-4, 0, 0), neck=(4, 0, 0), head=(6, 0, 0), LH=(0.26, 0.46, 0.34), RH=(-0.42, 0.42, 0.18), W=(-62, -72, 0))
+    b.key(tn - 0.06, "smooth", pel=(0.06, 0.88, 0.24 * k), hips=(-4, -6, 0), spine=(-6, -4, 0), chest=(-4, 0, 0), neck=(4, 0, 0), head=(6, 0, 0), LH=(0.28, 0.46, 0.42), RH=(-0.42, 0.42, 0.18), W=(-62, -72, 0))
     b.hold(tn + b.lead)
     b.key(tn + 0.10, "out", pel=(0.05, 0.80, 0.36 * k), hips=(-18, -4, 0), spine=(-10, -2, 0), chest=(-10, 0, 0), neck=(10, 0, 0), head=(14, 0, 0), LH=(0.34, 0.46, 0.32), RH=(-0.44, 0.34, 0.24))
     F.fall_back(b, tn + 0.10, -0.02, 1.02 * k, 180, tg - tn - 0.10, head=26, hands=((0.40, 0.42, 0.24), (-0.50, 0.34, 0.20)))

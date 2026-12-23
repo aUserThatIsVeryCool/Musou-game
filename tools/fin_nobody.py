@@ -10,7 +10,7 @@ import math
 import numpy as np
 
 import gen_finishers as F
-from finisher_rig import Act, _rot, align, euler_deg, euler_of, look_matrix, mat_to_quat, normalize, rad, sstep
+from finisher_rig import Act, euler_deg, euler_of, look_matrix, rad, sstep
 from gen_finishers import LIE, fr, last_blow, lie_back, rig, throw_weapon, walk
 from glb import rot_y, v3
 
@@ -58,15 +58,6 @@ def limp(b, t, limb, sides="LR"):
     b.key(t, **{q: 1 for q in own}, **{q + s: euler_of(L[f"{n}_{s}"]) for s in sides for q, n in LIMBS[limb]})
 
 
-def rises(b, tp):
-    """He gets up for his last blow (at tp) without sliding on his knee, and his free hand comes up well in front of him."""
-    for t in (0.10 * tp / 0.6, 0.14 * tp / 0.6):
-        b.key(t, **{c: b.at(c, 0.0) for c in ("pel", "fL", "liftL", "fR", "liftR")})
-    b.key(tp - 0.34, fL=b.at("fL", 0.0))
-    b.key(0.14 * tp / 0.6, LH=(0.24, 0.06, 0.44))
-    b.key(tp - 0.24, LH=(0.46, 0.44, 0.56))
-
-
 def bolt(a, t):
     """He works the bolt (the case flies at t): the left hand and the hip hold the rifle where the keys have it, the right hand
     lifts the knob, draws it back, pushes it home and is on the grip again."""
@@ -90,131 +81,6 @@ def bolt(a, t):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
-# Between the frames
-# ---------------------------------------------------------------------------------------------------------------------------
-
-SOFT, SPREAD, SHORT = 2.5, 5, 10                  # frames: how far the smoothing reaches, half a change of grip, too short to be one
-
-
-def steady(*acts):
-    """The solver works out every frame for itself. Where an arm goes over the top, or a hand finds it easier to hold the shaft
-    the other way round, a bone turns about itself by up to half a circle from one frame to the next. Each frame is right, but
-    the game draws a curve through them, and between two of them the weapon would fly a loop. So when all is solved, the elbows
-    and the turns of the bones about themselves get an even course. Shoulders, wrists, ankles and weapons stay where they are."""
-    for act in acts:
-        def solve(it=0, final=False, act=act, before=act.solve):
-            before(it, final)
-            if final:
-                for s in "RL":
-                    limb(act, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", s)
-                    limb(act, f"thigh_{s}", f"shin_{s}", f"foot_{s}")
-        act.solve = solve
-    return acts
-
-
-def even(x, w=1.0):
-    """Numbers over time on an even course; w: how much each of them counts."""
-    r = int(3 * SOFT) + 1
-    bell = np.exp(-0.5 * (np.arange(-r, r + 1) / SOFT) ** 2)
-    mean = lambda y: np.convolve(np.pad(y, r, mode="edge"), bell, "valid")
-    w = np.broadcast_to(np.asarray(w, float), np.shape(x))
-    return mean(np.asarray(x) * w) / mean(w)
-
-
-def angle(n, a, b):
-    return math.atan2(float(n @ np.cross(a, b)), float(a @ b))
-
-
-def turned(M, rest, way):
-    """A bone (its axes M, along `rest` in them) that points the given way and turns about itself evenly."""
-    side = normalize(np.cross(rest, (0, 0, 1)))
-    T, phi = [], []
-    for G, d in zip(M, way):
-        U = align(G @ rest, d) @ G
-        T.append(align(T[-1] @ rest, d) @ T[-1] if T else U)
-        phi.append(angle(d, T[-1] @ side, U @ side))
-    return [_rot(d, q) @ G for d, q, G in zip(way, even(np.unwrap(phi)), T)]
-
-
-def grips(act, s, R, W):
-    """The hand's axes R, where it takes the shaft the other way round (W: its wrist): not at all if it goes back at once,
-    otherwise it takes its time for it."""
-    n, gp = act.n, act.gp
-    armed = "weapon" in act.rig.sk.parent
-    if s == "L" and armed:
-        way = []
-        for r, w, (G, P) in zip(R, W, gp):
-            z = G["weapon"][:, 2]
-            p = w - r[:, 1] * act.rig.sk.grip - P["weapon"]
-            u, c = float(p @ z), float(r[:, 2] @ z)
-            way.append(int(math.copysign(1, c)) if np.linalg.norm(p - z * u) < 0.03 and 0.15 < u < 0.9 and abs(c) > 0.6 else 0)
-        while True:
-            cut = [0] + [i for i in range(1, n) if way[i] != way[i - 1]] + [n]
-            brief = [(j - i, i, j) for h, i, j in zip(cut, cut[1:], cut[2:]) if j < n and j - i < SHORT and way[i] and way[h] == way[j] == -way[i]]
-            if not brief:
-                break
-            _, i, j = min(brief)
-            for m in range(i, j):
-                R[m], way[m] = R[m] * np.array([-1.0, 1.0, -1.0]), -way[m]
-
-    def jump(i):
-        """How the hand turns in this frame against his chest or the weapon, whichever is less."""
-        out = []
-        for b in ("chest", "weapon") if armed else ("chest",):
-            q = mat_to_quat((gp[i - 1][0][b].T @ R[i - 1]).T @ (gp[i][0][b].T @ R[i]))
-            q = q * math.copysign(1, q[3])
-            out.append(q[:3] / max(np.linalg.norm(q[:3]), 1e-9) * 2 * math.acos(min(1.0, q[3])))
-        return min(out, key=np.linalg.norm)
-    for i in [i for i in range(1, n) if np.linalg.norm(jump(i)) > rad(40)]:
-        v = jump(i)
-        a = float(np.linalg.norm(v))
-        for m in range(max(0, i - SPREAD), min(n, i + SPREAD) if a > 1e-6 else 0):
-            u = sstep((m - i + SPREAD + 0.5) / (2 * SPREAD))
-            R[m] = R[m] @ _rot(v / a, a * (u if m < i else u - 1))
-    return R
-
-
-def limb(act, upper, lower, end, s=None):
-    """An even course for an arm (s: which) or a leg."""
-    sk, gp = act.rig.sk, act.gp
-    ru, rl = normalize(sk.local(lower)), normalize(sk.local(end))
-    S, E, W = ([P[b] for _, P in gp] for b in (upper, lower, end))
-    R = [G[end].copy() for G, _ in gp]
-    if s:                                         # the elbow swings round the line from the shoulder to the wrist
-        way = [normalize(w - q) for q, w in zip(S, W)]
-        m = normalize(np.cross(way[0], (0.3, 0.5, 0.8)))
-        ref, psi, far = [], [], []
-        for i, d in enumerate(way):
-            m = align(way[max(i - 1, 0)], d) @ m
-            r = E[i] - S[i]
-            r = r - d * float(r @ d)
-            ref.append(m)
-            psi.append(angle(d, m, r))
-            far.append(float(np.linalg.norm(r)))
-        psi = even(np.unwrap(psi), np.minimum(1.0, np.array(far) / 0.06) ** 2 + 1e-3)
-        E = [q + d * float((e - q) @ d) + _rot(d, p) @ m * f for q, e, d, p, m, f in zip(S, E, way, psi, ref, far)]
-        R = grips(act, s, R, W)
-    d1, d2 = [normalize(e - q) for q, e in zip(S, E)], [normalize(w - e) for e, w in zip(E, W)]
-    U = turned([G[upper] for G, _ in gp], ru, d1)
-    if s:                                         # the forearm goes half the way with the hand
-        B = [align(u @ rl, d) @ u for u, d in zip(U, d2)]
-        rel = [b.T @ align(-r[:, 1], d) @ r for b, r, d in zip(B, R, d2)]
-        half = even([0.5 * math.atan2(q[0, 2] - q[2, 0], q[0, 0] + q[2, 2]) for q in rel])
-        V = [b @ _rot(rl, h if rl[1] > 0 else -h) for b, h in zip(B, half)]
-    else:
-        V = turned([G[lower] for G, _ in gp], rl, d2)
-    for i, (L, off, tr) in enumerate(act.fr):
-        G, P = gp[i]
-        L, tr = dict(L), dict(tr)
-        L[upper], L[lower], L[end] = G[sk.parent[upper]].T @ U[i], U[i].T @ V[i], V[i].T @ R[i]
-        for b in ("weapon", "weapon_L"):
-            if sk.parent.get(b) == end:
-                L[b], tr[b] = R[i].T @ G[b], R[i].T @ (P[b] - P[end])
-        act.fr[i] = (L, off, tr)
-    act.gp = [act._place(f) for f in act.fr]
-
-
-# ---------------------------------------------------------------------------------------------------------------------------
 # The bosses: parry, butt, thrust, fire
 # ---------------------------------------------------------------------------------------------------------------------------
 
@@ -235,7 +101,6 @@ def boss(victim):
     tk = fr(tf + 0.93)                              # the bolt
     # -- the boss ---------------------------------------------------------------------------------------------------------
     last_blow(b, tp)
-    rises(b, tp)
     u, gap = STOP[victim]
     # straight down from above: caught on the rifle over the other's brow
     over = lambda dy, dz: v3(0.10, 1.70 + gap + dy, -0.90 * k - u * 0.95 + dz)
@@ -373,7 +238,6 @@ def boss(victim):
     a.look_at(tu + 0.3, tf + 0.2, lambda t: b.pt("head", (0, 0.05, 0), t), a=0.15, b=0.25)
     b.look_at(tu + 0.6, ts - 0.02, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.15, b=0.05)
     b.look_at(ts + 0.36, tf - 0.01, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.2, b=0.04)
-    steady(a, b)
     return a, b, dict(parry=tp, aside=th, jaw=tu, stab=ts, blow=tf, thud=tg, rack=tk, about=t0 + 0.40)
 
 
@@ -386,7 +250,6 @@ def mini1(victim):
     T = 3.1
     tp = fr(0.53)
     a, b, _ = F._mini("nobody", victim, T, tp)
-    rises(b, tp)
     tb, tc = fr(tp + 0.36), fr(tp + 1.17)
     # -- a blow into nothing: he goes after it ------------------------------------------------------------------------------
     b.key(tp - 0.06, RH=(-0.10, 0.60, 0.46), W=(-14, -34, 0))
@@ -450,7 +313,6 @@ def mini1(victim):
     a.hold(tk + 0.40)
     bolt(a, tk)
     a.look_at(0.0, T, lambda t: b.pt("chest", (0, 0.1, 0), t), w=0.9)
-    steady(a, b)
     return a, b, dict(past=tp, butt=tb, blow=tc, thud=te, rack=tk)
 
 
@@ -459,7 +321,6 @@ def mini2(victim):
     T = 2.9
     tp = fr(0.47)
     a, b, _ = F._mini("nobody", victim, T, tp)
-    rises(b, tp)
     th = fr(tp + 0.37)
     tg, ti = fr(th + 0.44), fr(th + 0.87)
     tx = fr(ti + 0.42)
@@ -552,7 +413,6 @@ def mini2(victim):
     a.key(tx + 0.24, "smooth", pel=(p[0], 0.90, p[2] - 0.04), hips=(2, -20, 0), spine=(4, -4, 0), chest=(0, -4, 0), RH=(-0.26, 0.22, 0.10), W=(10, 32, 0))
     a.key(T - 0.02, pel=(p[0], 0.93, p[2] - 0.02), hips=(0, -20, 0), **GUARD)
     a.look_at(0.0, tx + 0.1, lambda t: b.pt("chest", (0, 0.1, 0), t), w=0.9, b=0.25)
-    steady(a, b)
     return a, b, dict(parry=tp, sweep=th, thud=tg, blow=ti, pull=tx)
 
 
@@ -627,19 +487,10 @@ def rider():
     a.key(T - 0.02, pel=(p[0], 0.93, p[2] - 0.02), hips=(0, -20, 0), **GUARD)
     a.look_at(0.0, tx + 0.1, lambda t: b.pt("chest", (0, 0.1, 0), t), w=0.9, b=0.25)
     ev.update(pull=tx)
-    steady(a, b)
     return a, b, ev
 
 
-def level(a, t0, t1, s, end=0.0):
-    """A step up there: the foot comes down on the roof and not a hand's breadth under it."""
-    for u, lift in ((0.0, 0.0), (0.86, end + 0.012), (1.0, end)):
-        a.key(t0 + (t1 - t0) * u, "smooth", **{f"lift{s}": (F.DECK + lift, 0, 0)})
-
-
 CALM = dict(RH=(-0.36, 0.00, 0.06), W=(6, 8, 0), shaft=(0, FORE), armL=0, LH=(0.30, 0.06, 0.16))      # at the trail, in the right hand
-# his right foot in the leap, from behind him and under him on top of the cans: how far on its way, z, height, heel
-LEAP = ((0.22, -4.42, 0.48, 40), (0.42, -3.90, 1.02, 30), (0.62, -3.48, 1.52, 14), (0.86, -3.14, F.CAN + 0.10, 4), (1.0, -3.06, F.CAN, 6))
 
 
 def hatch(a, s):
@@ -649,14 +500,6 @@ def hatch(a, s):
     tr = fr(tb + 0.36)
     topen = fr(tr + 0.10)
     up = lambda h: (F.DECK + h * s.k) / s.k
-    for u, zf, h, heel in LEAP:
-        a.key(0.46 + (s.t2 - 0.80) * u, "lin", fR=(x - 0.04, zf, 0), liftR=(h, heel, 0))
-    a.key(s.t2 - 0.04, fR=(x - 0.04, LEAP[-1][1], 0))
-    # (his left foot stands until the leg is long, and is drawn up after him)
-    for t, h, heel in ((0.40, 0.0, 0), (0.4264, 0.0, 6), (0.46, 0.0, 34), (0.50, 0.12, 50)):
-        a.key(t, "lin", fL=(x + 0.08, -3.95, 0), liftL=(h, heel, 0))
-    a.key(0.46, legL=0)
-    a.key(0.62, thL=(12, 0, 6), shL=(40, 0, 0))
     # the bayonet goes over the edge before him
     a.hold(s.t2 - 0.70, "RH", "W", "LH")
     a.key(s.t2 - 0.50, RH=(-0.34, 0.06, 0.12), W=(6, -50, 0))
@@ -674,7 +517,7 @@ def hatch(a, s):
     a.touch(tb, PLATE, lambda t: lock, before=0.10, after=0.10, hard=0.05, name="the lock", tol=0.05)
     a.key(tb + 0.12, "out", pel=(x, up(0.66), z - 0.04), hips=(20, 8, 0), RH=(0.06, -0.02, 0.36), W=(-66, -98, 0))
     a.step(tb + 0.08, tb + 0.28, "R", x - 0.26, -2.28, -34, h=F.DECK + 0.05)
-    level(a, tb + 0.08, tb + 0.28, "R")
+    F.level(a, tb + 0.08, tb + 0.28, "R")
     # two: the rifle turns over, the point goes under the rim
     q = (x, up(0.70), z - 0.14)
     a.key(tb + 0.22, "smooth", RH=(-0.22, 0.24, 0.34), W=(12, -36, 0), RP=(-1.0, -0.8, -0.3), LP=(0.8, -0.8, 0.0))
@@ -693,7 +536,6 @@ def throw(a, s):
     up = lambda h: (F.DECK + h * s.k) / s.k
     tc = fr(t0 + 0.46)
     name = "weapon_L"
-    level(a, t0 + 0.16, t0 + 0.36, "R")
     a.item(0.0, name, False)
     a.item(t0 + 0.27, name, True)
     # the rifle comes across, in the right hand alone; the left one is at the belt
@@ -727,28 +569,6 @@ def leave(a, s):
     """Over the tail like the others, but clear of the aerial. Behind him it burns; he shoulders the rifle and marches off."""
     x = s.x + 0.18
     tj, tl, te = F._over_the_tail(a, "nobody", None, CALM, x, s.h0, s.z1, s.tt)
-    level(a, s.tt + 0.10, s.tt + 0.28, "L")
-    level(a, s.tt + 0.26, s.tt + 0.42, "R")
-    # turned about, he has his left foot at his left, up here as well as down there. The last step is on top of the rolled
-    # tarpaulin; the other foot stays where it is until then
-    level(a, s.tt + 0.42, tj, "L", 0.24)
-    roll, zl = (x - 0.08, -2.46, 182), a.at("pel", tl)[2]
-    for t in (s.tt + 0.28, s.tt + 0.42):
-        a.key(t, fL=(x - 0.12, -2.34, 110))
-    a.key(tj - 0.04, fL=roll, liftL=(F.DECK + 0.24, 0, 0))
-    a.key(tj, fL=roll, liftL=(F.DECK + 0.24, 0, 0))
-    a.key(tj + 0.06, legL=0, fL=roll, liftL=(F.DECK + 0.25, 24, 0))
-    for t in (s.tt + 0.42, tj - 0.08):
-        a.key(t, legR=0, fR=(x + 0.10, -2.16, 180), liftR=(F.DECK, 0, 0))
-    a.key(tj + 0.02, legR=0.7)
-    for t in (tl - 0.05, te + 0.62):
-        a.key(t, fL=(x - 0.10, zl + 0.46, 180))
-    for t in (tl - 0.05, te + 0.96):
-        a.key(t, fR=(x + 0.10, zl - 0.22, 184))
-    # ... and comes down on the knee of it
-    a.key(tl + 0.10, "out", liftL=(0, 80, 0))
-    a.key(te + 0.12, "out", pel=(x, 0.49, zl - 0.04), liftL=(0, 80, 0))
-    a.key(tl - 0.085, liftR=(0.07, 0, 0), liftL=(0.10, 26, 0))
     a.key(s.tt + 0.36, RH=(-0.34, 0.04, 0.10), W=(8, -6, 0), RP=(-0.8, -0.8, -0.6))
     for t in (s.tt + 0.34, tj + 0.05):                 # (the arm close to his body, until he is past it)
         a.key(t, LH=(0.14, 0.16, 0.24), LP=(0.3, -1.0, -0.3))
@@ -756,7 +576,6 @@ def leave(a, s):
     a.key(t, RH=(-0.24, 0.18, 0.28), W=(8, -62, 0), RP=(-0.6, -1.0, 0.1))
     for u in (t + 0.24, t + 0.76, a.length):
         a.key(u, RH=SHOULDER["RH"], W=SHOULDER["W"])
-    steady(a)
     return tj, tl, te
 
 

@@ -125,7 +125,7 @@ def main():
         for take, rows in pool.imap(check, names):
             villain = F.takes()[take][3][0]
             for who, t0, t1, cm, where in rows:
-                wrong = who == villain
+                wrong = who == villain and not all(b.startswith("chain") for b in where.split("+"))      # (a chain is there to catch it)
                 bad += wrong
                 print(f"  {'!!' if wrong else '  '} {take}: the weapon of {who} in {where}, {t0:.2f}-{t1:.2f} s, {cm:.0f} cm")
     print(f"{len(names)} takes, {bad} times a villain's weapon touches a hero")

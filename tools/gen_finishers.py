@@ -12,7 +12,6 @@ Outputs:
     scripts/data/finisher_meta.gd     lengths, the moments of the blows and the ground a take needs
 """
 import importlib
-import json
 import math
 import os
 import pickle
@@ -27,8 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 
 import finisher_rig as R  # noqa: E402
-from finisher_rig import Act, Duo, look_matrix, rad, sstep, window  # noqa: E402
-from glb import euler_deg, normalize, rot_x, rot_y, rot_z, v3  # noqa: E402
+from finisher_rig import Act, Duo, look_matrix, rad, sstep  # noqa: E402
+from glb import normalize, rot_x, rot_y, v3  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, "assets", "models")
@@ -151,8 +150,8 @@ def drop_weapon(b, t0, p1, G1, t1=None, spin=0.0, bounce=0.05, length=None, up=0
         p = p0 * (1 - u) + p1 * u
         p[1] = p0[1] + (p1[1] - p0[1]) * u * u + up * 4 * u * (1 - u)
         G = quat_to_mat(slerp(mat_to_quat(G0), mat_to_quat(G1), u))
-        if spin:
-            G = R._rot(G1[:, 0], rad(spin) * (1 - u)) @ G
+        if spin:                                          # (whole turns: it leaves the hand the way it lay in it)
+            G = R._rot(G1[:, 0], rad(360.0 * round(spin / 360.0)) * (1 - u)) @ G
         return p, G
     b.free_weapon(t0, b.length, fly, bone)
 
@@ -208,6 +207,12 @@ def last_blow(b, t, x=0.0, z=0.0):
     b.step(w - 0.10, t - 0.02, "L", x - 0.14 * k, z - 0.62 * k, 186, h=0.10)
     b.key(t, "in", pel=(x + 0.02 * k, 0.83, z - 0.40 * k), hips=(12, 14, 2), spine=(14, 12, 3), chest=(8, 14, 3), RH=q["fist"], W=q["hit"], RP=(-0.8, -1.0, -0.2),
           LH=(0.36, 0.20, 0.02) if not q["two"] else (0.1, 0.3, 0.5))
+    # he gets up without sliding on his knee, and his free hand comes up well in front of him
+    for s in (0.10 * t / 0.6, 0.14 * t / 0.6):
+        b.key(s, **{c: b.at(c, 0.0) for c in ("pel", "fL", "liftL", "fR", "liftR")})
+    b.key(t - 0.34, fL=b.at("fL", 0.0))
+    b.key(0.14 * t / 0.6, LH=(0.24, 0.06, 0.44))
+    b.key(w, LH=(0.46, 0.44, 0.56))
     return q["u"]
 
 
@@ -277,7 +282,8 @@ def arc(p0, p1, top):
 
 
 def throw_weapon(b, t0, t1, p1, G1, top=1.0, turns=2.0, axis=(1, 0, 0), bounce=0.05, bone="weapon"):
-    """The weapon flies out of the hand at t0, tumbling, and comes to rest at p1 with the axes G1 at t1."""
+    """The weapon flies out of the hand at t0, tumbling, and comes to rest at p1 with the axes G1 at t1 (turns: whole ones, so that it
+    leaves the hand the way it lay in it)."""
     p1, G1, ax = v3(p1), np.asarray(G1), normalize(v3(axis))
     last = (math.ceil(t0 / b.dt - 1e-6) - 1) * b.dt
 
@@ -289,7 +295,7 @@ def throw_weapon(b, t0, t1, p1, G1, top=1.0, turns=2.0, axis=(1, 0, 0), bounce=0
             w = (t - t1) / 0.18
             return p1 + v3(0, bounce * abs(math.sin(math.pi * min(1.0, w))) if w < 1 else 0.0, 0), G1
         G = quat_to_mat(slerp(mat_to_quat(G0), mat_to_quat(G1), sstep(u)))
-        return arc(p0, p1, top)(u), R._rot(ax, rad(360.0 * turns * (1 - u))) @ G
+        return arc(p0, p1, top)(u), R._rot(ax, rad(360.0 * round(turns) * (1 - u))) @ G
     b.free_weapon(t0, b.length, fly, bone)
 
 
@@ -467,8 +473,11 @@ def mara_boss(victim):
     y3 = yl - 180
     a.key(tx + 0.22, yaw=yl)
     a.key(tx + 0.68, "smooth", yaw=y3)
-    a.key(tx + 0.36, choke=c2, shaft=(1, -0.42), armL=0)
-    a.key(tx + 0.54, shaft=(0, -0.42))
+    a.key(tx + 0.36, choke=c2, armL=0)
+    a.key(tx + 0.04, shaft=(1, -0.42))              # (the left hand lets go while the blade comes out, before she turns ...
+    a.key(tx + 0.20, shaft=(0, -0.42))
+    for t, h in ((-0.02, (0.12, 0.80, 0.36)), (0.14, (0.34, 0.50, 0.42)), (0.32, (0.40, 0.12, 0.26))):
+        a.key(tx + t, LH=h)                         # ... and comes down in front of her)
     a.key(tx + 0.80, choke=0.0)
     a.key(tx + 0.32, W=(-60, 10, 0), RH=(-0.26, 0.20, 0.30))
     a.key(tx + 0.72, W=(-171, 13, 0), RH=(-0.37, -0.05, 0.05), RP=(-0.7, -1.0, -0.4), LH=(0.26, -0.10, 0.10), hips=(0, 0, 0), spine=(4, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(2, 0, 0))
@@ -543,7 +552,7 @@ def tomas_boss(victim):
     b.key(ts, breath=1.0)
     b.key(ts + 0.1, breath=0.0)
     G1 = look_matrix((-0.75, 0.0, 0.65))
-    throw_weapon(b, tu + 0.07, tg + 0.12, (0.62 * k + 0.7, 0.05 * k, 0.36 * k + 1.5), G1, top=1.5 + 0.2 * k, turns=1.5, axis=(0.4, 0.1, 0.9))
+    throw_weapon(b, tu + 0.07, tg + 0.12, (0.62 * k + 0.7, 0.05 * k, 0.36 * k + 1.5), G1, top=1.5 + 0.2 * k, turns=2.0, axis=(0.4, 0.1, 0.9))
     b.other = a
     b.solve()
     # -- Tomas ------------------------------------------------------------------------------------------------------------
@@ -813,7 +822,7 @@ def ivo_boss(victim):
         p1, G1 = (pl[0], 1.02, pl[2]), look_matrix((-0.16, -1.0, 0.10), (0, 0, 1))
     else:
         p1, G1 = (pl[0], 0.05 * k, pl[2]), look_matrix((0.8, 0.0, 0.6))
-    throw_weapon(b, to + 0.02, to + 0.76, p1, G1, top=1.55, turns=2.0 if blade else 1.5, axis=(0.3, 0.0, 1.0), bounce=0.0 if blade else 0.10)
+    throw_weapon(b, to + 0.02, to + 0.76, p1, G1, top=1.55, turns=2.0, axis=(0.3, 0.0, 1.0), bounce=0.0 if blade else 0.10)
     b.key(t1 - 0.02, LH=(0.36, 0.22, 0.34), RH=(-0.40, 0.24, 0.30), hips=(6, -8, 0), spine=(8, -4, 0), chest=(4, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), pel=(0.03 * k, 0.86, -0.30 * k),
           RP=(-0.8, -1.0, -0.2))
     b.hold(t1 + b.lead)
@@ -1361,9 +1370,11 @@ def ivo_mini2(victim):
     t1, t2, t3 = fr(0.50), fr(0.77), fr(1.10)
     tx = fr(t3 + 0.22)
     # the arm is open to him before the blow falls
-    b.key(t1, RH=(-0.30, 0.66, 0.24), W=(-34, -84, 0), pel=(0.03, 0.88, -0.30))
+    for t in (t1, 0.52):                            # (and it never gets as far as last_blow has it)
+        b.key(t, RH=(-0.30, 0.66, 0.24), W=(-34, -84, 0), pel=(0.03, 0.88, -0.30))
     b.hold(t1 + b.lead)
-    b.key(t1 + 0.12, "snap", RH=(-0.46, 0.46, 0.10), W=(-80, -20, 0), hips=(0, -22, 0), spine=(-4, -10, 0), chest=(-4, -8, 0), LH=(0.10, 0.36, 0.36))
+    b.key(t1 + 0.12, "smooth", W=(-80, -20, 0))
+    b.key(t1 + 0.12, "snap", RH=(-0.46, 0.46, 0.10), hips=(0, -22, 0), spine=(-4, -10, 0), chest=(-4, -8, 0), LH=(0.10, 0.36, 0.36))
     drop_weapon(b, t1 + 0.10, (0.72, 0.04, -0.10), look_matrix((0.6, 0.0, -0.8)), t1 + 0.52, spin=260, up=0.25)
     b.key(t2 - 0.03, RH=(-0.36, 0.30, 0.24), pel=(0.02, 0.88, -0.24), hips=(6, -8, 0), spine=(6, -4, 0), chest=(2, 0, 0), LH=(-0.10, 0.30, 0.34))
     b.hold(t2 + b.lead)
@@ -1625,6 +1636,14 @@ def rider(hero):
 
 DECK, CAN = 2.32, 1.69                  # the roof, the jerry cans on the tail (tools/gen_props.py: apc)
 HATCH = (-0.50, 2.38, -1.40)
+# the right foot in the leap, from behind him and under him on top of the cans: how far on its way, z, height, heel
+LEAP = ((0.22, -4.42, 0.48, 40), (0.42, -3.90, 1.02, 30), (0.62, -3.48, 1.52, 14), (0.86, -3.14, CAN + 0.10, 4), (1.0, -3.06, CAN, 6))
+
+
+def level(a, t0, t1, s, end=0.0):
+    """A step up on the car: the foot comes down on the roof and not a hand's breadth under it."""
+    for u, lift in ((0.0, 0.0), (0.86, end + 0.012), (1.0, end)):
+        a.key(t0 + (t1 - t0) * u, "smooth", **{f"lift{s}": (DECK + lift, 0, 0)})
 
 
 def _over_the_tail(a, hero, own, calm, x, h0, z1, tt):
@@ -1634,25 +1653,32 @@ def _over_the_tail(a, hero, own, calm, x, h0, z1, tt):
     a.key(tt + 0.12, yaw=0)
     a.key(tt + 0.40, "smooth", yaw=180)
     a.key(tt + 0.34, LH=(0.34, 0.10, 0.10), LP=(0.8, -0.8, -0.6), openL=0.3, pel=(x, h0 - 0.05, z1 - 0.10), hips=(8, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0))
-    a.step(tt + 0.10, tt + 0.28, "L", x + 0.02, z1 - 0.26, 120, h=DECK + 0.06)
-    a.step(tt + 0.26, tt + 0.42, "R", x - 0.10, max(z1 - 0.46, -2.34), 180, h=DECK + 0.10)
-    for t, s in ((tt + 0.10, "L"), (tt + 0.28, "L"), (tt + 0.26, "R"), (tt + 0.42, "R")):
-        a.key(t, **{f"lift{s}": (DECK, 0, 0)})
-    a.step(tt + 0.42, tj, "L", x + 0.08, -2.72, 182, h=DECK + 0.36)
-    a.key(tt + 0.42, liftL=(DECK, 0, 0))
-    a.key(tj - 0.04, liftL=(DECK + 0.20, 0, 0), pel=(x, h0 - 0.02, -2.42), hips=(20, 0, 0), spine=(10, 0, 0))
-    a.key(tj, liftL=(DECK + 0.18, 20, 0))
+    # turned about, the left foot is on the left, up here as well as down there; the last step is on top of the rolled tarpaulin,
+    # and the other foot stands until then
+    a.step(tt + 0.10, tt + 0.28, "L", x - 0.12, -2.34, 110, h=DECK + 0.06)
+    a.step(tt + 0.26, tt + 0.42, "R", x + 0.10, -2.16, 180, h=DECK + 0.10)
+    level(a, tt + 0.10, tt + 0.28, "L")
+    level(a, tt + 0.26, tt + 0.42, "R")
+    roll = (x - 0.08, -2.46, 182)
+    a.step(tt + 0.42, tj - 0.04, "L", *roll, h=DECK + 0.36)
+    level(a, tt + 0.42, tj - 0.04, "L", 0.24)
+    a.key(tj - 0.08, legR=0, fR=a.at("fR", tt + 0.42), liftR=(DECK, 0, 0))
+    a.key(tj - 0.04, pel=(x, h0 - 0.02, -2.42), hips=(20, 0, 0), spine=(10, 0, 0))
+    a.key(tj, fL=roll, liftL=(DECK + 0.24, 0, 0))
+    a.key(tj + 0.06, legL=0, fL=roll, liftL=(DECK + 0.25, 24, 0))
     a.path(tj, tl, lambda u: (x, h0 + (0.60 - h0) * u + 4 * 0.50 * u * (1 - u), -2.42 + (zl + 2.42) * u))
-    a.key(tj + 0.02, legL=0, legR=0)
+    a.key(tj + 0.02, legR=0.7)
     a.key(tj + 0.12, legL=1, legR=1, thL=(26, 0, 10), shL=(40, 0, 0), foL=(40, 0, 0), thR=(-74, 0, -8), shR=(70, 0, 0), foR=(10, 0, 0), hips=(16, 0, 0), RH=(-0.56, 0.36, 0.0), W=(-110, -10, 0), LH=(0.56, 0.40, 0.06))
     a.key(tl - 0.16, thL=(-20, 0, 14), shL=(60, 0, 0), foL=(20, 0, 0), thR=(-60, 0, -12), shR=(50, 0, 0), foR=(0, 0, 0))
-    a.key(tl - 0.05, fR=(x - 0.10, zl - 0.22, 176), fL=(x + 0.10, zl + 0.34, 190), liftR=(0, 0, 0), liftL=(0, 26, 0))
+    a.key(tl - 0.085, liftR=(0.07, 0, 0), liftL=(0.10, 26, 0))
+    a.key(tl - 0.05, fR=(x + 0.10, zl - 0.22, 184), fL=(x - 0.10, zl + 0.46, 180), liftR=(0, 0, 0), liftL=(0, 26, 0))
     a.key(tl, legL=0, legR=0, hips=(24, 0, 0), spine=(18, 0, 0))
-    a.key(tl + 0.10, "out", pel=(x, 0.50, zl - 0.02), hips=(34, 0, 0), spine=(30, 0, 0), chest=(10, 0, 0), neck=(-14, 0, 0), head=(-14, 0, 0), liftL=(0, 50, 0), RH=(-0.44, 0.10, 0.02), W=(-130, 16, 0) if hero != "tomas" else (-164, 10, 0), LH=(0.22, -0.26, 0.32))
+    a.key(tl + 0.10, "out", pel=(x, 0.50, zl - 0.02), hips=(34, 0, 0), spine=(30, 0, 0), chest=(10, 0, 0), neck=(-14, 0, 0), head=(-14, 0, 0), liftL=(0, 80, 0), RH=(-0.44, 0.10, 0.02), W=(-130, 16, 0) if hero != "tomas" else (-164, 10, 0), LH=(0.22, -0.26, 0.32))
     # behind the back it goes up: the wave goes through, then up and away
     te = fr(tl + 0.26)
     a.key(te, pel=(x, 0.50, zl - 0.02))
-    a.key(te + 0.12, "out", pel=(x, 0.47, zl - 0.10), hips=(44, 0, 0), spine=(36, 0, 0), neck=(4, 0, 0), head=(10, 0, 0))
+    a.key(te + 0.12, "out", pel=(x, 0.49, zl - 0.04), hips=(44, 0, 0), spine=(36, 0, 0), neck=(4, 0, 0), head=(10, 0, 0), liftL=(0, 80, 0))
+    a.key(te + 0.96, fR=a.at("fR", tl))
     a.key(te + 0.66, "smooth", pel=(x, 0.90, zl - 0.20), hips=(8, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), LH=(0.30, -0.04, 0.10), liftL=(0, 20, 0),
           RH=(-0.37, -0.05, 0.05) if hero == "hero" else (-0.36, 0.04, 0.06), W=(-171, 13, 0) if hero == "hero" else calm["W"])
     a.step(te + 0.62, te + 0.96, "L", x - 0.10, zl - 0.72, 186, h=0.08)
@@ -1694,9 +1720,13 @@ def car(hero):
     a.key(0.46, "lin", pel=(x, 0.86, -4.20), hips=(8, 0, 0))
     t1, t2 = 0.80, 1.12                             # a foot on the cans, a foot on the roof
     a.path(0.46, t1, lambda u: (x, (0.86 * k + (CAN + 0.62 - 0.86 * k) * math.sin(u * math.pi / 2)) / k, -4.20 + (4.20 - 3.20) * u))
+    for t, h, heel in ((0.40, 0.0, 0), (0.4264, 0.0, 6), (0.46, 0.0, 34), (0.50, 0.12, 50)):
+        a.key(t, "lin", fL=(x + 0.08, -3.95, 0), liftL=(h, heel, 0))
+    a.key(0.46, legL=0)
     a.key(0.50, legL=0, legR=0)
-    a.key(0.62, legL=1, legR=0, thL=(24, 0, 6), shL=(46, 0, 0), foL=(40, 0, 0))
-    a.step(0.46, t1 - 0.02, "R", x - 0.04, -2.99, 0, h=CAN + 0.10)
+    a.key(0.62, legL=1, legR=0, thL=(12, 0, 6), shL=(40, 0, 0), foL=(40, 0, 0))
+    for u, z, h, heel in LEAP:
+        a.key(0.46 + (t1 - 0.02 - 0.46) * u, "lin", fR=(x - 0.04, z, 0), liftR=(h, heel, 0))
     a.key(t1, liftR=(CAN, 6, 0))
     a.key(t1 + 0.24, liftR=(CAN, 34, 0))
     zt = -2.02
@@ -1705,7 +1735,7 @@ def car(hero):
     a.key(t2 - 0.06, fL=(x + 0.18, zt + 0.12, 8), liftL=(DECK + 0.10, 0, 0))
     a.key(t2, legL=0, liftL=(DECK, 0, 0))
     a.key(t2 + 0.06, "smooth", pel=(x, (DECK + 0.78 * k) / k, zt - 0.10), hips=(22, 0, 0), spine=(18, 0, 0))
-    a.key(t1 + 0.28, fR=(x - 0.04, -2.99, 0))
+    a.key(t1 + 0.28, fR=(x - 0.04, LEAP[-1][1], 0))
     a.key(t2 + 0.10, fR=(x - 0.20, -2.52, -16), liftR=(DECK + 0.42, 30, 0))
     a.key(t2 + 0.26, fR=(x - 0.20, zt - 0.10, -24), liftR=(DECK, 0, 0))
     h0 = (DECK + 0.93 * k) / k
@@ -1773,8 +1803,7 @@ def car(hero):
     z1 = a.at("pel", topen + 0.3)[2]
     if hero != "tomas":
         a.step(topen + 0.16, topen + 0.36, "R", x - 0.18, max(z1 - 0.30, -2.30), -20, h=DECK + 0.05)
-        a.key(topen + 0.16, liftR=(DECK, 0, 0))
-        a.key(topen + 0.36, liftR=(DECK, 0, 0))
+        level(a, topen + 0.16, topen + 0.36, "R")
     if hero == "ivo":
         a.item(topen + 0.26, "weapon_L", False)
     if own and hasattr(own, "throw"):
