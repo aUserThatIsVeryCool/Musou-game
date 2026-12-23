@@ -115,6 +115,7 @@ uniform float feather = 0.0;        // 1: the puffs melt into each other (a plum
 // Smoke may hide people from each other, but never the hero from the player: between the play camera and the hero
 // it is nearly see-through (clear_view: how much of it is taken away), beside them it thickens, behind them it is whole.
 uniform float clear_view = 0.9;
+uniform float carpet = 0.0;         // ... but this share of it stays on the ground, to show how far a cloud reaches
 global uniform vec3 hero_at;
 global uniform float cam_near_fade;  // 1: seen through the play camera
 varying flat float hero_z;           // how far away the hero is along the view
@@ -145,6 +146,7 @@ void fragment() {
 	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
 	float near_k = smoothstep(fade_near, fade_far, z);
 	float before = 1.0 - smoothstep(hero_z - 1.5, hero_z + 3.0, z);
+	before *= 1.0 - carpet * (1.0 - smoothstep(0.25, 1.3, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y));
 	ALPHA = clamp(dens * COLOR.a * density * soft_k * near_k * (1.0 - clear_view * cam_near_fade * before), 0.0, 1.0);
 	// a fluffy rounded volume: the normal bulges out at the middle and is ruffled by the same noise
 	NORMAL = normalize(vec3((c.x + n.x * 0.6) * 1.8, -(c.y + n.y * 0.6) * 1.8, 0.55));
@@ -431,7 +433,7 @@ static func mat(mat_name: String) -> Material:
 		"smoke":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8})
 		"smoke_thick":   # the thrown smoke screen: it hides people, so the "Fog and smoke" setting leaves it alone
-			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8})
+			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8, "carpet": 0.7})
 		"smoke_far":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 3.0, "fade_far": 14.0, "soft": 2.0,
 				"swirl": 0.7, "feather": 1.0})

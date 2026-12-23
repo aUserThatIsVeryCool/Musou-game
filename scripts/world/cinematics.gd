@@ -11,7 +11,8 @@ var playing := ""
 var _skipped := false
 var _skip_lock := 0.0
 var _voice: AudioStreamPlayer
-var _ropes: Array = []          # [MeshInstance3D straight part, MeshInstance3D ground part, attach (pivot local), lead, tail]
+var _ropes: Array = []          # [MeshInstance3D straight part, MeshInstance3D part in their hands, attach (pivot local), lead, tail]
+var _slack := false             # the statue is down: the ropes lie on the ground
 var _crowd: Node3D
 var _statue_tween: Tween
 var elapsed := 0.0               # camera time of the running cut-scene (for tests)
@@ -368,6 +369,7 @@ func ending() -> void:
 	battle.units_root.visible = false
 	level.liberate_everything()
 	_build_crowd(level)
+	_clear_way(Vector3(-11.6, 0, -57.9), Vector3(-5.6, 0, -61.0), 2.5)   # the last shot
 	Sfx.set_loop("crowd_chant_loop", -8.0, 2.0)
 	battle.audio.set_mode("none")
 	var pivot := level.statue_pivot
@@ -460,11 +462,47 @@ func _fall(pivot: Node3D) -> void:
 	t.tween_property(pivot, "rotation:x", deg_to_rad(84.0), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
+## Takes sandbags, crates and the like out of the way of a shot from a to b.
+func _clear_way(a: Vector3, b: Vector3, r: float) -> void:
+	for n in battle.level.props_root.get_children():
+		if n is Node3D and String(n.get_meta("prop", "")) in Level.MOVABLE \
+				and Geometry3D.get_closest_point_to_segment(n.position, a, b).distance_to(n.position) < r:
+			(n as Node3D).visible = false
+
+
 # --- the crowd -------------------------------------------------------------------------------------------------
 
 const ROPES := [[-2.6, Vector3(-0.45, 4.3, 0.3)], [0.4, Vector3(0.0, 4.4, 0.35)], [3.4, Vector3(0.45, 4.3, 0.3)]]
 const LEAD_Z := -62.0
 const TAIL_Z := -54.5
+const ROPE_R := 0.035
+## Three strands laid round each other: dark grooves run round the rope, the strands' backs catch the light.
+const ROPE_SHADER := "
+shader_type spatial;
+varying float along;      // metres from the end (UV.y counts in half metres, as on a cylinder mesh)
+
+void vertex() {
+	along = UV.y * 2.0 * length(MODEL_MATRIX[1].xyz);
+}
+
+void fragment() {
+	float s = UV.x * 3.0 + along * 12.5;
+	float far = smoothstep(0.35, 1.1, fwidth(s));   // too small to be drawn: its mean
+	float back = mix(sin(fract(s) * PI), 0.64, far);
+	float fibre = mix(0.5 + 0.5 * sin(UV.x * 88.0 - along * 260.0), 0.5, smoothstep(0.1, 0.5, fwidth(along * 41.0)));
+	ALBEDO = mix(vec3(0.07, 0.045, 0.025), vec3(0.36, 0.26, 0.145), smoothstep(0.05, 0.75, back)) * (0.86 + 0.28 * fibre);
+	// bumps from the height of the strands (metres), without tangents
+	float h = back * 0.011 * (1.0 - far);
+	vec3 px = dFdx(VERTEX);
+	vec3 py = dFdy(VERTEX);
+	vec3 r1 = cross(py, NORMAL);
+	vec3 r2 = cross(NORMAL, px);
+	float det = dot(px, r1);
+	NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.2;
+}
+"
 
 
 func _actor(level: Level, model: String, pos: Vector3, look_at: Vector3, anim: String, speed := 1.0) -> Node3D:
@@ -490,10 +528,11 @@ func _build_crowd(level: Level) -> void:
 	_crowd.name = "Crowd"
 	add_child(_crowd)
 	var people := ["civilian_a", "civilian_b", "civilian_c", "prisoner_a", "prisoner_b", "civilian_a", "civilian_b"]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.45, 0.33, 0.2)
-	mat.roughness = 1.0
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = ROPE_SHADER
 	var k := 0
+	_slack = false
 	for rp in ROPES:
 		var x: float = rp[0]
 		var z := LEAD_Z + 0.4
@@ -511,8 +550,8 @@ func _build_crowd(level: Level) -> void:
 		var ground := MeshInstance3D.new()
 		for m in [straight, ground]:
 			var cm := CylinderMesh.new()
-			cm.top_radius = 0.035
-			cm.bottom_radius = 0.035
+			cm.top_radius = ROPE_R
+			cm.bottom_radius = ROPE_R
 			cm.height = 1.0
 			cm.radial_segments = 6
 			cm.rings = 1
@@ -557,9 +596,7 @@ func _crowd_cheer() -> void:
 			get_tree().create_timer(randf() * 0.6, false).timeout.connect(func():
 				if is_instance_valid(ap):
 					ap.play("cheer", 0.3, randf_range(0.9, 1.15)))
-	for r in _ropes:
-		(r[0] as Node3D).visible = false   # the ropes go slack and drop
-		(r[1] as Node3D).position.y = -0.8
+	_drop_ropes()
 
 
 func _update_ropes() -> void:
@@ -568,8 +605,71 @@ func _update_ropes() -> void:
 		return
 	for r in _ropes:
 		var top: Vector3 = pivot.global_transform * (r[2] as Vector3)
-		_place_rope(r[0], top, r[3])
-		_place_rope(r[1], r[3], r[4])
+		if _slack:
+			_place_rope(r[0], top, _loose_end(top))
+		else:
+			_place_rope(r[0], top, r[3])
+			_place_rope(r[1], r[3], r[4])
+
+
+## Where the piece that dangles from the fallen statue's neck touches the ground.
+static func _loose_end(top: Vector3) -> Vector3:
+	return Vector3(top.x, ROPE_R, top.z + 0.35)
+
+
+## Nobody pulls any more: the ropes drop out of their hands and lie on the square in loose bends.
+func _drop_ropes() -> void:
+	var pivot := battle.level.statue_pivot as Node3D
+	if _slack or pivot == null:
+		return
+	_slack = true
+	const N := 48
+	for i in _ropes.size():
+		var r: Array = _ropes[i]
+		var from := _loose_end(pivot.global_transform * (r[2] as Vector3))
+		var tail: Vector3 = r[4]
+		var pts := PackedVector3Array()
+		for j in N + 1:
+			var f := float(j) / N
+			var bend := (sin(f * 11.0 + i * 2.1) * 0.24 + sin(f * 23.0 + i * 4.7) * 0.11) * smoothstep(0.0, 0.1, f)
+			pts.append(Vector3(lerpf(from.x, tail.x, smoothstep(0.0, 0.32, f)) + bend, ROPE_R, lerpf(from.z, tail.z, f)))
+		var m := r[1] as MeshInstance3D
+		m.mesh = _rope_mesh(pts, (m.mesh as CylinderMesh).material)
+		m.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, tail.y, 0))
+		m.create_tween().tween_property(m, "global_position:y", 0.0, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+## A thin tube with six sides through the given points.
+static func _rope_mesh(pts: PackedVector3Array, mat: Material) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var along := 0.0
+	for i in pts.size():
+		if i > 0:
+			along += pts[i].distance_to(pts[i - 1])
+		var dir := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var side := dir.cross(Vector3.UP).normalized()
+		var up := side.cross(dir)
+		for k in 7:
+			var o := side * cos(TAU * k / 6.0) + up * sin(TAU * k / 6.0)
+			v.append(pts[i] + o * ROPE_R)
+			nrm.append(o)
+			uv.append(Vector2(k / 6.0, along * 0.5))
+			if i > 0 and k < 6:
+				var p := (i - 1) * 7 + k
+				idx.append_array([p, p + 1, p + 7, p + 1, p + 8, p + 7])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(0, mat)
+	return am
 
 
 func _place_rope(m: MeshInstance3D, a: Vector3, b: Vector3) -> void:
