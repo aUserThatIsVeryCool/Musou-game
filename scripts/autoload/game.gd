@@ -280,6 +280,7 @@ func set_film(on: bool) -> void:
 	_hitstop_serial += 1   # whatever slow motion was on its way back lets go
 	_slowmo_until = 0.0
 	Engine.time_scale = 1.0
+	FxAssets.apply_smoke()
 
 
 func set_cinematic(on: bool) -> void:

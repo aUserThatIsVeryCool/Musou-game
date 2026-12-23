@@ -14,7 +14,7 @@ extends RefCounted
 ##   fireball     billowing puffs, additive
 ##   smoke        swirling smoke lit by the scene (SMOKE_SHADER), alpha   smoke_far   the same, fades out further
 ##                from the lens
-##   smoke_thick  the same for the thrown smoke screen (not thinned by Settings.fog)
+##   smoke_thick  the same for the thrown smoke screen and tear gas (as thick at every Settings.fog)
 ##   chip         2x2 atlas of debris chips            scorch        blackened ground, flat
 ##   droplet      small soft dot, alpha (rain splashes)
 ##   trail        weapon trail ribbon (vertex colour + UV), additive
@@ -112,12 +112,19 @@ uniform float soft = 0.9;
 uniform float density = 1.0;
 uniform float swirl = 1.0;
 uniform float feather = 0.0;        // 1: the puffs melt into each other (a plume seen from afar), 0: billows
+// Smoke may hide people from each other, but never the hero from the player: between the play camera and the hero
+// it is nearly see-through (clear_view: how much of it is taken away), beside them it thickens, behind them it is whole.
+uniform float clear_view = 0.9;
+global uniform vec3 hero_at;
+global uniform float cam_near_fade;  // 1: seen through the play camera
+varying flat float hero_z;           // how far away the hero is along the view
 varying float age;
 varying float cell;
 varying vec2 seed;
 %s
 void vertex() {
 %s
+	hero_z = hero_at.y > -500.0 ? -(VIEW_MATRIX * vec4(hero_at + vec3(0.0, 1.0, 0.0), 1.0)).z : -1000.0;
 }
 
 void fragment() {
@@ -137,7 +144,8 @@ void fragment() {
 	float z = -VERTEX.z;
 	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
 	float near_k = smoothstep(fade_near, fade_far, z);
-	ALPHA = clamp(dens * COLOR.a * density * soft_k * near_k, 0.0, 1.0);
+	float before = 1.0 - smoothstep(hero_z - 1.5, hero_z + 3.0, z);
+	ALPHA = clamp(dens * COLOR.a * density * soft_k * near_k * (1.0 - clear_view * cam_near_fade * before), 0.0, 1.0);
 	// a fluffy rounded volume: the normal bulges out at the middle and is ruffled by the same noise
 	NORMAL = normalize(vec3((c.x + n.x * 0.6) * 1.8, -(c.y + n.y * 0.6) * 1.8, 0.55));
 	// young puffs right above a fire are lit hard by it: keep them from reading as bright clumps
@@ -348,6 +356,13 @@ void fragment() {
 }
 "
 
+## Smoke material -> [how thick, how much is gone in front of the hero], each for Settings.fog = off, light, full.
+const SMOKE := {
+	"smoke": [[0.45, 0.65, 1.0], [0.92, 0.88, 0.6]],
+	"smoke_thick": [[1.0, 1.0, 1.0], [0.96, 0.94, 0.8]],
+	"smoke_far": [[0.5, 0.8, 1.25], [0.92, 0.88, 0.6]],
+}
+
 static var tinted: Array[BaseMaterial3D] = []
 static var _mats := {}
 static var _meshes := {}
@@ -360,6 +375,8 @@ static func tex(tex_name: String) -> Texture2D:
 
 static func shader(shader_name: String) -> Shader:
 	if not _shaders.has(shader_name):
+		Plants.register_globals()       # hero_at
+		CameraRig.register_globals()    # cam_near_fade
 		var s := Shader.new()
 		s.code = {"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
 			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER,
@@ -428,17 +445,20 @@ static func mat(mat_name: String) -> Material:
 			m = _billboard("scorch", false)
 			(m as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 	_mats[mat_name] = m
-	if mat_name in ["smoke", "smoke_far"]:
+	if mat_name.begins_with("smoke"):
 		apply_smoke()
 	return m
 
 
-## How thick the smoke of fires, blasts and guns is, and the plumes over burning roofs (Settings.fog: off, light, full).
+## How thick the smoke of fires, blasts and guns is, and the plumes over burning roofs (Settings.fog: off, light, full),
+## and how much of it is taken out of the way between the camera and the hero. A finisher's film has little smoke.
 static func apply_smoke() -> void:
-	if _mats.has("smoke"):
-		(_mats["smoke"] as ShaderMaterial).set_shader_parameter("density", [0.45, 0.65, 1.0][Settings.fog])
-	if _mats.has("smoke_far"):
-		(_mats["smoke_far"] as ShaderMaterial).set_shader_parameter("density", [0.5, 0.8, 1.25][Settings.fog])
+	var film := 0.3 if Game.film else 1.0
+	for n in SMOKE:
+		if _mats.has(n):
+			var m := _mats[n] as ShaderMaterial
+			m.set_shader_parameter("density", float(SMOKE[n][0][Settings.fog]) * film)
+			m.set_shader_parameter("clear_view", SMOKE[n][1][Settings.fog])
 
 
 ## A quad mesh with one of the materials above (cached per material and size).

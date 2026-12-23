@@ -89,7 +89,7 @@ func _ready() -> void:
 			Settings.CROWD_NAMES, Settings.crowd_detail, func(i: int):
 		Settings.crowd_detail = i
 		Settings.apply())
-	_choice(right, "Fog and smoke", "Light: the air around you stays clear.  Full: mist and gun smoke fill the streets.  Off: none at all.",
+	_choice(right, "Fog and smoke", "Light: the air around you stays clear.  Full: mist and gun smoke fill the streets.  Off: no mist, very thin smoke.",
 			Settings.FOG_NAMES, Settings.fog, func(i: int):
 		Settings.fog = i
 		Settings.apply())

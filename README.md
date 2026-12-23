@@ -423,7 +423,10 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
   clear, so nothing hides the fight, and gun smoke is thin and gone after a few seconds. *Full* fills the
   streets with ground mist and lets a grey veil hang over a battlefield for about a minute. *Off* switches the
   volumetric fog off, which also saves graphics power. The setting also decides how thick the smoke of fires and
-  explosions is; a thrown smoke grenade always gives full cover.
+  explosions is.
+- **Smoke never hides your fighter:** whatever drifts between the camera and your fighter (smoke grenades, tear gas,
+  the smoke of a blast) turns nearly see-through. Behind them it stays thick, and a smoke grenade still blinds the
+  enemy exactly as before.
 - **Cost:** volumetric fog is the most expensive effect in the game, so it is on only at High quality. On
   Medium the game keeps the wet-street reflections and the painted light beams; on Low both are off.
 
