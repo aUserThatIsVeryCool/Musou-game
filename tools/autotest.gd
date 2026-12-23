@@ -184,14 +184,27 @@ func force_capture(o: Outpost) -> void:
 	var pl: Player = Game.player
 	o.strength = 1
 	for e in o.garrison.duplicate():
-		if is_instance_valid(e) and not e.dead and e != o.commander:
+		if is_instance_valid(e) and not e.dead and not e.broken and e != o.commander:
 			kill(e, "launch")
 			break
 	await wait(1.5)
-	if o.commander:
+	if is_instance_valid(o.commander):
 		kill(o.commander)
 	pl.hp = pl.max_hp
 	await wait(1.0)
+	# an officer struck down at arm's length kneels first and falls a few seconds later (Finisher)
+	var t0 := 0.0
+	while o.team == Game.TEAM_REGIME and t0 < 14.0 and o.garrison.any(func(e): return is_instance_valid(e) and e.broken):
+		await wait(0.5)
+		t0 += 0.5
+		if is_instance_valid(o.commander) and not o.commander.dead and not o.commander.broken:
+			kill(o.commander)
+	if o.team == Game.TEAM_REGIME:
+		log_line("not taken: %s strength=%d garrison=%s commander=%s room=%d" % [o.title, o.strength,
+			o.garrison.map(func(e): return "gone" if not is_instance_valid(e) else "%s%s %.0fm" % [e.display_name,
+				" (kneeling)" if e.broken else (" (dead)" if e.dead else ""), e.global_position.distance_to(o.global_position)]),
+			"none" if not o.commander_spawned else ("gone" if not is_instance_valid(o.commander) else str(o.commander.global_position.round())),
+			battle.enemy_room()])
 
 
 ## Waits until the running cut-scene has finished, taking a few screenshots on the way.
@@ -1462,7 +1475,7 @@ func _run_stage() -> void:
 
 
 func _capture_all() -> void:
-	for attempt in 3:   # anything a counterattack takes back meanwhile is taken again
+	for attempt in 8:   # anything a counterattack takes back meanwhile is taken again
 		for o in battle.outposts:
 			if o.team == Game.TEAM_REGIME and battle.phase == 0:
 				teleport(open_near(o.global_position + Vector3(0, 0, 14)), 0.0)

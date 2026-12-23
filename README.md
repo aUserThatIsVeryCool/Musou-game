@@ -113,7 +113,7 @@ the overall rank **S, A, B or C** and the score. The screen shows your best resu
 buttons for the next stage, a retry, the stage select and the main menu. It is printed as a newspaper front
 page: after a victory the uprising's own paper, *The Red Banner*, with a headline for the stage ("KALDOR
 RISES", "BLACKWATER FALLS"), the grades and experience as its articles and the rank stamped on in red ink;
-after a defeat the Directorate's grey *Herald* gloats, with the rebels' answer scrawled across it.
+after a defeat the Directorate's grey *Herald* gloats, with the rebels' answer stamped on it in red.
 
 | Stage | KO target (grade S) | Par time |
 |---|---|---|
