@@ -535,10 +535,23 @@ func _quarry(sd: Array) -> void:
 			var n := _pick("cliff")
 			var k := rng.randf_range(0.85, 1.15) * (1.0 + 0.5 * row)
 			var w := _size(n).x * k
-			_put(n, _at(sd, EDGE + 5.0 + 34.0 * row + rng.randf_range(0.0, 4.0), s + w * 0.5), sd[5], false,
-					Color.WHITE * rng.randf_range(0.86, 1.05), Vector3.ONE * k)
+			var p := _at(sd, EDGE + 5.0 + 34.0 * row + rng.randf_range(0.0, 4.0), s + w * 0.5)
+			_put(n, p, sd[5], false, Color.WHITE * rng.randf_range(0.86, 1.05), Vector3.ONE * k)
+			_pines_on(n, Transform3D(Basis(Vector3.UP, sd[5]).scaled(Vector3.ONE * k), p), 16)
 			s += w * 0.86
 	_clear.append(Rect2(level.bounds.position.x - 80.0, level.bounds.position.y - 90.0, level.bounds.size.x + 160.0, 84.0))
+
+
+## Pines along the top of a cliff.
+func _pines_on(n: String, at: Transform3D, count: int) -> void:
+	var tm: TriangleMesh = (_lib[n].mesh as Mesh).generate_triangle_mesh()
+	var box: AABB = _lib[n].box
+	for i in count:
+		var p := Vector3(rng.randf_range(box.position.x + 3.0, box.end.x - 3.0), 200.0,
+				rng.randf_range(box.position.z + box.size.z * 0.35, box.position.z + box.size.z * 0.62))
+		var hit := tm.intersect_ray(p, Vector3.DOWN)
+		if not hit.is_empty() and (hit.normal as Vector3).y > 0.3:
+			_tree(at * (hit.position as Vector3) - Vector3(0, 0.5, 0), 0.9)
 
 
 func _grove(p: Vector3, most: int) -> void:

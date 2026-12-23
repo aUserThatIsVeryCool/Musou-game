@@ -1028,9 +1028,13 @@ def cliff(name, w, h, d, seed, col="rock", steps=5):
         prof.append((y + rng.uniform(-0.3, 0.3), z))
     prof.append((h + 6.0, z - d))
     for yy, zz in prof:
-        rows.append([v3(-w / 2 + w * i / nx + rng.uniform(-1.4, 1.4) * (0 < i < nx), yy * (1.0 if yy < 0 else
-                        (0.72 + 0.28 * math.sin(math.pi * (0.12 + 0.76 * i / nx)))) + rng.uniform(-0.9, 0.9) * (yy > 0),
-                        zz + rng.uniform(-1.6, 1.6)) for i in range(nx + 1)])
+        row = []
+        for i in range(nx + 1):
+            turn = abs(2 * i / nx - 1) ** 7        # the ends turn back into the hill
+            row.append(v3(-w / 2 + w * i / nx + rng.uniform(-1.4, 1.4) * (0 < i < nx),
+                          yy * (1.0 if yy < 0 else (0.72 + 0.28 * math.sin(math.pi * (0.12 + 0.76 * i / nx))) * (1 - 0.8 * turn))
+                          + rng.uniform(-0.9, 0.9) * (yy > 0), (zz + rng.uniform(-1.6, 1.6)) * (1 - turn) - (d + 9.0) * turn))
+        rows.append(row)
     for j, (a, b) in enumerate(zip(rows[:-1], rows[1:])):
         c = col if j < len(rows) - 2 else "leaf_dark"
         m = "stone" if j < len(rows) - 2 else "cloth"

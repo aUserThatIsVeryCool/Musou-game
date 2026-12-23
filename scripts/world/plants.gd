@@ -364,7 +364,8 @@ func _ivy() -> int:
 				continue
 			var nrm: Vector3 = basis * (sp[1] as Vector3)
 			var foot: Vector3 = (b.pos as Vector3) + basis * (sp[0] as Vector3)
-			if level._open_ground(foot + nrm * 1.2):
+			if level._open_ground(foot + nrm * 1.2) and level._wall_free(foot, 1.7):
+				level._walls_used.append(foot)
 				climb(list, foot, nrm, minf(float(b.h) - 1.0, rng.randf_range(3.5, 9.0)), rng.randf_range(0.7, 1.3))
 	for w in level.ivy_walls:
 		climb(list, w[0], w[1], w[2], w[3])

@@ -68,6 +68,7 @@ func build() -> void:
 	facing_rects = [P_OPEN[3], P_OPEN[0], P_OPEN[5], P_OPEN[6], P_OPEN[7], P_OPEN[8], P_OPEN[9], P_OPEN[10]]
 	fill_names = ["bld_block_a", "bld_block_b", "bld_house_a", "bld_house_b", "bld_house_c", "bld_shop"]
 	player_start = Vector3(0, 0, 72)
+	slogans = [3, 3, 2, 4, 1]
 	spawns = SOUTH_SPAWNS
 	map_areas = [[Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), Color(0.22, 0.2, 0.24, 0.9)],
 		[P_OPEN[0], Color(0.26, 0.24, 0.2, 0.8)], [YARD, Color(0.24, 0.22, 0.22, 0.85)],
@@ -101,7 +102,7 @@ func build() -> void:
 		"scaffolds": 1, "laundry": 14,
 		"flocks": [[Rect2(-40, 36, 80, 20), 1], [Rect2(-40, -108, 80, 36), 1]],
 		"rows": [[Vector3(-86, 0, 73), Vector3(86, 0, 73), ["tree_dead", "tree_yellow", "tree"], 12.0], [Vector3(-86, 0, -151.2), Vector3(86, 0, -151.2), ["tree_yellow", "tree_dead"], 13.0],
-			[Vector3(-9.6, 0, -118), Vector3(-9.6, 0, -140), ["pine_a"], 9.0], [Vector3(9.6, 0, -118), Vector3(9.6, 0, -140), ["pine_a"], 9.0]],
+			[Vector3(-9.6, 0, -118), Vector3(-9.6, 0, -140), ["tree_yellow", "tree_c"], 11.0], [Vector3(9.6, 0, -118), Vector3(9.6, 0, -140), ["tree_c", "tree_yellow"], 11.0]],
 		"spots": [["pine_b", Vector3(-76, 0, -120)], ["pine_a", Vector3(-75, 0, -135)], ["pine_a", Vector3(-57, 0, -193)], ["pine_b", Vector3(56, 0, -193)],
 			["tree_dead", Vector3(-46, 0, 40)], ["tree_dead", Vector3(47, 0, 38)]],
 		"bushes": [[Rect2(-50, 31, 100, 29), 16, ["bush_c"]], [Rect2(-78, -138, 50, 22), 9, ["bush_c", "bush_b"]], [Rect2(20, -138, 50, 22), 7, ["bush_c"]],
@@ -115,10 +116,23 @@ func build() -> void:
 func _p_ground() -> void:
 	soil = {"dirt": 0.5, "dirt_tint": Color(0.7, 0.69, 0.7), "moss": 0.8}   # damp and overgrown
 	ground(bounds.grow(60.0), 0.0, "cobblestone", "setts_moss", Color(0.94, 0.94, 0.96))
-	ground(Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), 0.04, "gravel", "gravel", Color(0.72, 0.7, 0.68))
+	ground(Rect2(-WALL_X, WALL_N, WALL_X * 2, WALL_S - WALL_N), 0.04, "gravel", "stones", Color(0.86, 0.83, 0.82))
 	ground(P_OPEN[0], 0.04, "dirt", "clods", Color(0.9, 0.88, 0.86))
-	for s in P_STREETS:
-		ground(s, 0.05, "plaza_tiles", "slabs_square", Color(0.92, 0.92, 0.92))   # flagstone paths
+	for i in P_STREETS.size():
+		var s: Rect2 = P_STREETS[i]
+		if i == 0 or i == 2:         # flagstones up to the gate and through the courtyard
+			ground(s, 0.056, "plaza_tiles", "slabs_square", Color(0.92, 0.92, 0.92))
+		elif i < 5:                  # the roads of the town
+			ground(s, 0.05 + (0.003 if s.size.y > s.size.x else 0.0), "asphalt", "asphalt", Color(0.9, 0.91, 0.94))
+		else:
+			ground(s, 0.05, "cobblestone", "setts_dark", Color(0.95, 0.95, 0.97))
+	# inside the walls: weeds along the foot of the walls, concrete round the cell blocks, flagstones to their doors
+	for sx in [-1.0, 1.0]:
+		ground(Rect2(46.2 if sx > 0 else -49.4, WALL_N + 0.6, 3.2, 90.8), 0.044, "dirt", "grass", Color(0.8, 0.84, 0.76))
+		ground(Rect2(9.0 if sx > 0 else -46.0, WALL_N + 0.6, 37.0, 2.6), 0.044, "dirt", "grass", Color(0.8, 0.84, 0.76))
+		ground(Rect2(8.0 if sx > 0 else -30.0, 0.8, 22.0, 3.4), 0.052, "plaza_tiles", "slabs", Color(0.86, 0.86, 0.88))
+	for b in BLOCKS:
+		ground(Rect2(b.pos.x - 13.8, b.pos.z - 6.8, 27.6, 13.6), 0.048, "concrete", "concrete", Color(0.74, 0.74, 0.76))
 	ground(YARD, 0.04, "gravel", "stones", Color(1.0, 0.98, 0.98))
 	for i in [8, 9]:
 		ground(P_OPEN[i], 0.045, "dirt", "clods", Color(0.9, 0.88, 0.86))
@@ -228,6 +242,8 @@ func _p_approach() -> void:
 	for b in [[Vector3(-46, 0, 52), 90.0], [Vector3(46, 0, 52), -90.0]]:
 		Destructible.create(self, "billboard", "billboard", b[0], b[1], 260.0)
 	add_speaker(Vector3(-9, 0, 62), 90.0)
+	paint(3, Vector3(-13.6, 0, WALL_S + 0.5), Vector3.BACK, 3.6, false, 2.3)     # "Free Ilya", right beside the gate
+	paint(2, Vector3(33.0, 0, WALL_S + 0.5), Vector3.BACK, 2.6, false, 1.9)
 	# regime banners on the wall
 	for x in [-23.0, 23.0]:
 		_banner(Vector3(x, 5.0, WALL_S + 0.6), 0.0, false)

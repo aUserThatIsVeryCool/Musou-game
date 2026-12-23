@@ -60,6 +60,7 @@ func build() -> void:
 		[Rect2(-80, -144, 224, 48), ["bld_block_c", "bld_house_b", "bld_block_c"], ["bld_house_b", "bld_house_c"]],
 	]
 	player_start = Vector3(0, 0, 66)
+	slogans = [6, 6, 2, 1, 5]
 	spawns = [Vector3(-76, 0, 9), Vector3(140, 0, 9), Vector3(-76, 0, -100), Vector3(140, 0, -100),
 		Vector3(-40, 0, -140), Vector3(56, 0, -140), Vector3(85, 0, -140), Vector3(85, 0, 76), Vector3(140, 0, 67),
 		Vector3(-62, 0, 48), Vector3(-62, 0, -40), Vector3(26, 0, -58), Vector3(4, 0, -94)]

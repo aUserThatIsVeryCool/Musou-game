@@ -134,7 +134,8 @@ func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0
 		CharShading.apply(m)
 		FaceLife.add(m, n)
 	else:
-		SurfaceShading.apply(m)
+		SurfaceShading.apply(m, n)
+		Plants.dress(m, n)
 	add_child(m)
 	m.position = pos
 	m.rotation.y = deg_to_rad(rot)
@@ -236,6 +237,14 @@ func _scene() -> void:
 	_model("watchtower", Vector3(-24, 0, -30), 0.0, "")
 	_model("lamp", Vector3(8, 0, -6), 0.0, "")
 	_model("wall", Vector3(12.6, 0, -8.6), -36.0, "")
+	# the street behind the fighters: trees, a lorry with their supplies, a bicycle against the lamp
+	_model("tree_yellow", Vector3(-1.6, 0, -12.5), 30.0, "")
+	_model("tree_c", Vector3(9.8, 0, -13.5), 200.0, "")
+	_model("tree_c", Vector3(-8.0, 0, -14.0), 80.0, "")
+	_model("lorry_open", Vector3(5.4, 0, -11.0), 98.0, "")
+	_model("bicycle", Vector3(7.5, 0, -6.2), 12.0, "")
+	_model("coal_sacks", Vector3(10.6, 0, -6.0), 144.0, "")
+	_model("bins", Vector3(-3.4, 0, -21.2), 0.0, "")
 	_posters(Vector3(12.6, 0, -8.6), -36.0)
 	var fire := OmniLight3D.new()
 	fire.light_color = Color(1.0, 0.52, 0.22)
@@ -332,7 +341,7 @@ func _posters(at: Vector3, rot: float) -> void:
 			_wanted_level()
 		else:
 			s.texture = load("res://assets/textures/%s.png" % e[0])
-			s.pixel_size = 0.0037
+			s.pixel_size = 0.00185
 		s.shaded = true
 		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		s.position = at + front + right * float(e[1]) + Vector3(0, float(e[2]), 0)

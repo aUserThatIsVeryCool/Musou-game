@@ -155,7 +155,7 @@ def _centered(d, y, text, f, fill, w):
     d.text(((w - tw) / 2, y), text, font=f, fill=fill)
 
 
-def poster(kind, w=384, h=512):
+def poster(kind, w=768, h=1024):
     paper = (214, 202, 176)
     img = Image.new("RGB", (w, h), paper)
     d = ImageDraw.Draw(img)
@@ -186,35 +186,8 @@ def poster(kind, w=384, h=512):
         draw_gear_eye(d, w / 2, h * 0.52, w * 0.16, fg=BLACK, bg=paper)
         _centered(d, h * 0.78, "REPORT", font(int(w * 0.16)), paper, w)
         _centered(d, h * 0.89, "ALL DISSENT", font(int(w * 0.09)), paper, w)
-    img = grunge(img, 0.25, 10 + kind)
-    # torn edges
-    a = Image.new("L", (w, h), 255)
-    da = ImageDraw.Draw(a)
-    rng = random.Random(kind)
-    for x in range(0, w, 6):
-        da.rectangle([x, 0, x + 6, rng.randint(0, 6)], fill=0)
-        da.rectangle([x, h - rng.randint(0, 6), x + 6, h], fill=0)
-    img = img.convert("RGBA")
-    img.putalpha(a)
-    return img
-
-
-def graffiti(kind, w=512, h=256):
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    col = (210, 30, 30, 235)
-    if kind == 0:
-        _centered(d, h * 0.18, "RISE UP!", font(int(h * 0.48)), col, w)
-    elif kind == 1:
-        _centered(d, h * 0.08, "BREAK THE", font(int(h * 0.34)), col, w)
-        _centered(d, h * 0.50, "CHAINS", font(int(h * 0.40)), col, w)
-    else:
-        img = Image.new("RGBA", (h, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.ellipse([h * 0.06, h * 0.06, h * 0.94, h * 0.94], outline=col, width=int(h * 0.07))
-        draw_three_arrows(d, h / 2, h / 2, h * 0.62, color=col)
-    img = img.filter(ImageFilter.GaussianBlur(1.2))
-    return img
+    import gen_street_art as SA
+    return SA.aged(img, 40 + kind)
 
 
 # ---------------------------------------------------------------------------
@@ -539,8 +512,9 @@ def write_world_textures(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     import gen_ground_textures as GT   # the small things on the ground (the ground itself: gen_scans.py)
     GT.write_ground(out_dir)
-    for i in range(3):
-        graffiti(i).save(os.path.join(out_dir, f"graffiti_{i}.png"))
+    import gen_street_art as SA
+    for i in range(len(SA.SLOGANS)):
+        SA.graffiti(i).save(os.path.join(out_dir, f"graffiti_{i}.png"), optimize=True)
     for i in range(4):
         poster(i).save(os.path.join(out_dir, f"poster_{i}.png"))
     flag_rebel().save(os.path.join(out_dir, "flag_rebel.png"))

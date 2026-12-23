@@ -117,6 +117,7 @@ EXPLICIT = {
     "verdigris": ("metal", "metal"), "soot": ("generic", "generic"), "straw": ("cloth", "cloth"),
     "straw_dark": ("cloth", "cloth"), "leaf": ("generic", "generic"),
     "ashlar": ("ashlar", "ashlar"), "masonry": ("masonry", "masonry"), "rock": ("rock", "rock"), "zinc": ("metal", "metal"),
+    "brick_raw": ("concrete", "concrete"), "brick_burnt": ("concrete", "concrete"),
 }
 RULES = [  # (substring, matt class, metal class)
     ("lacquer", "generic", "generic"),

@@ -146,7 +146,8 @@ PALETTE.update({"stucco_cream": (198, 184, 152), "stucco_rose": (170, 130, 114),
                 "stucco_umber": (134, 108, 86), "zinc": (120, 126, 130), "ashlar": (150, 142, 128),
                 "masonry": (112, 108, 102), "rock": (118, 110, 100),
                 # car paint (tools/gen_street.py): dusty, but not chipped like the steel of the works
-                "lacquer_black": (24, 24, 28), "lacquer_green": (36, 60, 48), "lacquer_red": (98, 24, 28), "lacquer_army": (66, 74, 56), "lacquer_grey": (96, 100, 106)})
+                "lacquer_black": (24, 24, 28), "lacquer_green": (36, 60, 48), "lacquer_red": (98, 24, 28), "lacquer_army": (66, 74, 56), "lacquer_grey": (96, 100, 106),
+                "brick_raw": (150, 78, 52), "brick_burnt": (84, 52, 44)})     # single bricks (no mortar joints in the scan)
 
 
 def _palette_index():

@@ -5000,42 +5000,13 @@ def rail(g, x0, x1, z, y0, col="rust", head="steel"):
 
 
 def rail_track():
-    """12 m of straight track along x: ballast bed with sloped shoulders (0.25 m high with the rails), creosoted
-    sleepers, tie plates with spikes, flat-bottom rails (rail tops at RAIL_TOP, centres at +-RAIL_Z) with
-    fishplates at the joints, loose ballast and rusty brake dust between the rails. No collision."""
+    """12 m of straight track along x: creosoted sleepers, tie plates with spikes, flat-bottom rails (rail tops at
+    RAIL_TOP, centres at +-RAIL_Z) with fishplates at the joints, loose stones. No collision."""
     g = Geo()
     rng = random.Random(105)
     yb = 0.045
-    # faceted ballast bed: crushed stone packed up between the sleepers, sloping shoulders, rust-brown brake dust
-    # and oil between the rails; the edges at x = +-6 are straight so pieces of track join up
-    zs = [-1.4, -1.28, -1.15, -0.98, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 0.98, 1.15, 1.28, 1.4]
-    nx = 40
-    hgt = {}
-    for i in range(nx + 1):
-        x = -6.0 + 12.0 * i / nx
-        for j, z in enumerate(zs):
-            base = 0.068 if abs(z) <= 1.15 else 0.068 * (1.4 - abs(z)) / 0.25
-            edge = 0 < i < nx and 0 < j < len(zs) - 1
-            hgt[i, j] = v3(x + (rng.uniform(-0.06, 0.06) if edge else 0.0),
-                           base + (rng.uniform(-0.018, 0.012) if edge else 0.0),
-                           z + (rng.uniform(-0.04, 0.04) if edge else 0.0))
-    for i in range(nx):
-        for j in range(len(zs) - 1):
-            a, b, c, d = hgt[i, j], hgt[i + 1, j], hgt[i + 1, j + 1], hgt[i, j + 1]
-            zc = abs((a[2] + c[2]) / 2)
-            for tri in ((a, b, c), (a, c, d)) if (i + j) % 2 else ((a, b, d), (b, c, d)):
-                if zc < 0.6:
-                    col = rng.choice(["brown_dark", "asbestos_dark", "concrete_dark", "grey", "asbestos_dark"])
-                elif zc > 1.2:
-                    col = rng.choice(["concrete_dark", "grey", "dirt", "asbestos_dark"])
-                else:
-                    col = rng.choice(["concrete_dark", "grey", "asbestos_dark", "grey", "concrete_dark"])
-                g._oriented(list(tri), v3(0, 1, 0), col, 0, "stone")
-    for sx in (-1, 1):  # end faces of the bed
-        i = nx if sx > 0 else 0
-        for j in range(len(zs) - 1):
-            p, q = hgt[i, j], hgt[i, j + 1]
-            g._oriented([v3(p[0], 0, p[2]), v3(q[0], 0, q[2]), q, p], v3(sx, 0, 0), "concrete_dark", 0, "stone")
+    # the bed itself is a patch of photographed crushed stone (Level._ballast()); this is only what shows without it
+    qbox(g, (0, yb / 2, 0), (12.0, yb, 2.5), "concrete_dark", "stone", "YzZ")
     ytp = RAIL_TOP - 0.13  # rail foot / top of the tie plates
     for i in range(20):
         x = -5.7 + i * 0.6 + rng.uniform(-0.03, 0.03)
@@ -5065,8 +5036,8 @@ def rail_track():
         z = rng.choice([-1, 1]) * rng.uniform(1.12, 1.42) if rng.random() < 0.6 else rng.uniform(-1.1, 1.1)
         x = rng.uniform(-5.9, 5.9)
         y = 0.06 if abs(z) < 1.15 else 0.06 * (1.4 - abs(z)) / 0.25
-        rock(g, (x, y, z), rng.uniform(0.04, 0.08), rng.choice(["concrete_dark", "grey", "asbestos_dark", "grey"]),
-             rng, flat=0.6, segs=4, rings=2)
+        rock(g, (x, y, z), rng.uniform(0.04, 0.08), rng.choice(["concrete_dark", "grey", "concrete", "grey"]),
+             rng, flat=0.6, segs=5, rings=2)
     write_static(os.path.join(OUT, "rail_track.glb"), g)
 
 
@@ -5240,12 +5211,11 @@ def rail_wagon():
 
 
 def coal_pile():
-    """Heap of coal and coke, 7 x 6 m, 2.5 m high: a faceted mound with a second shoulder and a slumped flank,
-    every facet a different black so it glints like broken coal; lumps of coal and grey coke all over it and
-    rolled down round the foot; a shovel stuck in the top and a rusty wheelbarrow parked at the foot."""
+    """Heap of coal and coke, 7 x 6 m, 2.5 m high, with a second shoulder and a slumped flank: hundreds of lumps in
+    every shade of black that catch the light, some grey coke, the biggest rolled down round the foot; a shovel
+    stuck in the top and a rusty wheelbarrow parked at the foot."""
     g = Geo()
     rng = random.Random(107)
-    nr, ns = 10, 30
     cx0 = -0.15
 
     def shape(rho, th):
@@ -5254,39 +5224,31 @@ def coal_pile():
         h = 2.45 * max(0.0, 1 - rho ** 1.5) * (1 - 0.18 * max(0.0, math.cos(th - 2.2)) * rho)
         h += 0.25 * math.exp(-((th - 5.2) % (2 * math.pi) - 0.0) ** 2 * 3) * rho * (1 - rho) * 2  # shoulder
         return x, h, z
-    P = []
-    for i in range(nr + 1):
-        ring = []
-        for j in range(ns):
-            th = 2 * math.pi * (j + 0.5 * (i % 2)) / ns
-            x, h, z = shape(i / nr, th)
-            if 0 < i < nr:
-                h += rng.uniform(-0.06, 0.06)
-                x += rng.uniform(-0.05, 0.05)
-                z += rng.uniform(-0.05, 0.05)
-            ring.append(v3(x, max(0.0, h), z))
-        P.append(ring)
-    P[0] = [v3(cx0, 2.47, 0)] * ns
-    shades = ["black", "black", "charcoal", "soot", "tire", "black", "charcoal", "black", "gunmetal"]
-    for i in range(nr):
-        for j in range(ns):
-            k = (j + 1) % ns
-            a, b, c, d = P[i][j], P[i][k], P[i + 1][k], P[i + 1][j]
-            for tri in ((a, b, c), (a, c, d)) if i else ((a, c, d),):
-                cen = sum(tri, v3(0, 0, 0)) / 3
-                g._oriented(list(tri), cen - v3(cx0, -2.0, 0), rng.choice(shades), 0, "stone")
-    for _ in range(170):  # lumps all over the heap and rolled down round the foot
+    # the heap itself: a fine crumpled skin, every facet about as big as a lump of coal and black in its own way
+    shades = ["black", "black", "charcoal", "tire", "black", "black_sheen"]
+    step = 0.21
+    grid = {}
+    for a in range(-20, 21):
+        for c in range(-18, 19):
+            x, z = (a + 0.5 * (c % 2)) * step + rng.uniform(-0.06, 0.06), c * step * 0.87 + rng.uniform(-0.05, 0.05)
+            th = math.atan2(z / 2.9, x / 3.4)
+            rho = math.hypot(x / 3.4, z / 2.9) / (1 + 0.09 * math.sin(2 * th + 1.0) + 0.06 * math.sin(3 * th + 0.4) + 0.04 * math.sin(7 * th))
+            if rho <= 1.0:
+                grid[a, c] = v3(x + cx0, max(0.0, shape(rho, th)[1] + rng.uniform(-0.1, 0.1)) if rho < 0.95 else -0.02, z)
+    for (a, c), p in grid.items():
+        o = c % 2
+        for q, r in (((a + 1, c), (a + o, c + 1)), ((a + o, c + 1), (a + o - 1, c + 1))):
+            if q in grid and r in grid:
+                g._oriented([p, grid[q], grid[r]], v3(0, 1, 0), rng.choice(shades), 0, "stone")
+    for n in range(270):               # lumps all over it, some grey coke, the big ones rolled down round the foot
         th = rng.uniform(0, 2 * math.pi)
-        rho = min(1.2, abs(rng.gauss(0.0, 0.62)))
+        rho = 1.16 * math.sqrt(rng.random())
         x, h, z = shape(min(rho, 1.0), th)
         if rho > 1.0:
-            x, z = cx0 + (x - cx0) * rho, z * rho
-            h = 0.0
-        r = rng.uniform(0.06, 0.16) if rho < 1.0 else rng.uniform(0.05, 0.14)
-        coke = rng.random() < 0.18
-        col = rng.choice(["grey", "concrete_dark", "gunmetal"]) if coke else rng.choice(["black", "black", "charcoal",
-                                                                                         "soot", "gunmetal"])
-        rock(g, (x, h + r * 0.25, z), r, col, rng, flat=0.75 if not coke else 0.9, segs=5, rings=2)
+            x, z, h = cx0 + (x - cx0) * rho, z * rho, 0.0
+        r = 0.055 / (1 - 0.82 * rng.random()) ** 0.75 * (1.15 if rho > 0.8 else 1.0)
+        col = rng.choice(["grey", "concrete_dark"]) if rng.random() < 0.05 else rng.choice(shades)
+        rock(g, (x, h + r * 0.2, z), r, col, rng, flat=rng.uniform(0.65, 0.95), segs=5, rings=3 if r > 0.14 else 2)
     for _ in range(8):  # a few big lumps at the foot
         th = rng.uniform(0, 2 * math.pi)
         x, h, z = shape(1.0, th)

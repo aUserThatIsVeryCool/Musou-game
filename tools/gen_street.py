@@ -12,7 +12,7 @@ import numpy as np
 
 import gen_props as P
 from gen_props import (UP, barbed, bbox, beam, broken_slab, curve_tube, cyl_patch, fillet_poly, filled_sack, flange, frame, handwheel,
-                       ibeam, ladder, loft, pipe_run, polygonal, qbox, quad, railing, round_corners, sign_text, sweep, tessellation, torus,
+                       ibeam, ladder, loft, pipe_run, polygonal, qbox, quad, railing, round_corners, sbox, sign_text, sweep, tessellation, torus,
                        wheel, wire)
 from glb import Geo, euler_deg, normalize, v3, write_static
 
@@ -665,13 +665,30 @@ def scaffold():
         bbox(g, (-2.2 + k * 0.03, 4.56 + k * 0.075, 0.55), (0.75, 0.07, 0.24), "brick" if k % 2 else "brick_dark", "stone", 0.008, rot=euler_deg(0, k * 4, 0))
     for x, y, z in ((1.0, 4.55, 0.4), (2.3, 2.39, 0.75), (-0.9, 6.69, 0.5)):
         lathe(g, (x, y, z), [(0.1, 0.0), (0.14, 0.26), (0.13, 0.26), (0.1, 0.05), (0.0, 0.05)], "steel_dark", sides=10)
-    rows = []
-    for k in range(9):                                  # sacking against the dust, torn at the lower edge
-        x = -W / 2 + k * 0.42
-        rows.append([v3(x, 6.62 - 0.05 * (k % 2), D + 0.16 + 0.05 * math.sin(k * 1.9)), v3(x + 0.02, 5.6, D + 0.2 + 0.07 * math.sin(k * 1.3)),
-                     v3(x - 0.02, rng.uniform(4.35, 4.95), D + 0.17 + 0.08 * math.sin(k * 2.3))])
+    ragged = [rng.uniform(-0.28, 0.12) + 0.22 * math.sin(k * 0.8) for k in range(33)]
+
+    def cloth(u, t, off=0.0):                           # sacking against the dust: tied up every 0.85 m, sagging, blown a little outwards
+        x = -W / 2 - 0.06 + 3.5 * u
+        tie = abs(math.sin(math.pi * u * 4.0))
+        fold = math.sin(x * 11 + 0.8 * math.sin(x * 3.1)) * 0.6 + math.sin(x * 23 + 1.3) * 0.25
+        low = 4.66 + ragged[min(32, int(u * 32))]
+        y = 6.66 - 0.13 * tie * (1 - 0.6 * t) + (low - 6.66) * t
+        z = D + 0.17 + off + 0.05 * fold * (0.35 + 0.65 * t) + 0.16 * math.sin(math.pi * min(1.0, 0.15 + 0.8 * t)) * (0.6 + 0.4 * math.sin(u * 5 + 1))
+        return v3(x + 0.03 * math.sin(t * 6 + x * 2), y, z)
+
+    rows = [[cloth(a / 32, b / 9) for b in range(10)] for a in range(33)]
     loft(g, rows, "sandbag_dark", "cloth", smooth=True, close=False)
     loft(g, rows, "sandbag_dark", "cloth", smooth=True, close=False, flip=True)
+    for u0, u1, y0, y1, col in ((0.09, 0.25, 6.1, 5.5, "khaki"), (0.55, 0.66, 6.45, 6.0, "sandbag"), (0.7, 0.88, 5.75, 5.2, "olive_dark")):   # patches
+        rows = []
+        for a in range(6):
+            u = u0 + (u1 - u0) * a / 5
+            low = 4.66 + ragged[int(u * 32)]
+            rows.append([cloth(u, (6.66 - (y0 + (y1 - y0) * b / 4)) / (6.66 - low), 0.014) for b in range(5)])
+        loft(g, rows, col, "cloth", smooth=True, close=False)
+    for k in range(5):                                  # the cords it hangs by
+        a = cloth(k / 4, 0.0)
+        lathe(g, tuple(a + v3(0, -0.02, -0.03)), [(0.03, 0), (0.05, 0.05), (0.03, 0.1)], "rope", "cloth", sides=6)
     save("scaffold", g, *[((x, 1.2, z), (0.2, 2.4, 0.2)) for x in (-W / 2, 0, W / 2) for z in (0.18, D)])
 
 
@@ -1120,6 +1137,159 @@ MODELS = ("car_black", "car_green", "car_red", "lorry_army", "lorry_open", "hand
           "portal_crane", "pipe_bridge", "quarry_derrick", "stone_blocks")
 
 
+# ---------------------------------------------------------------------------
+# the old brickworks (training yard)
+# ---------------------------------------------------------------------------
+
+def brick_wall():
+    """Yard wall of an old works, 10 m along x: brick panels between piers, a dogtooth course under a stone coping set with
+    broken glass."""
+    g = Geo()
+    rng = random.Random(77)
+    H = 4.2
+    sbox(g, (0, 0.2, 0), (10, 0.4, 0.86), "concrete_dark", "stone", "zZY")
+    sbox(g, (0, (H + 0.3) / 2, 0), (10, H - 0.3, 0.46), "brick", "stone", "zZ")
+    for i in range(4):
+        x = -5 + i * 2.5
+        sbox(g, (x, H / 2, 0), (0.66, H, 0.74), "brick_dark", "stone", "xXzZ", bevel=0.02)
+        sbox(g, (x, 0.55, 0), (0.78, 0.3, 0.88), "brick_dark", "stone", "xXzZY", bevel=0.02)
+        bbox(g, (x, H + 0.3, 0), (0.86, 0.2, 0.94), "concrete", "stone", 0.05)
+    for zs in (1, -1):
+        for k in range(40):                              # dogtooth course: bricks laid on edge, their corners out
+            x = -5 + (k + 0.5) * 0.25
+            qbox(g, (x, H - 0.26, zs * 0.235), (0.15, 0.085, 0.15), rng.choice(["brick_raw", "brick_raw", "brick_burnt"]), "stone", "xXyYzZ", rot=euler_deg(0, 45, 0))
+        qbox(g, (0, H - 0.1, zs * 0.26), (10, 0.2, 0.1), "brick_dark", "stone", "zZy")
+    bbox(g, (0, H + 0.08, 0), (10, 0.16, 0.7), "concrete_light", "stone", 0.04, faces="zZyY")
+    for k in range(70):                                  # broken bottles set in the mortar
+        x, z = -5 + (k + rng.random()) / 7, rng.uniform(-0.22, 0.22)
+        if min(abs(x + 5 - i * 2.5) for i in range(5)) < 0.46:
+            continue
+        h, w, a = rng.uniform(0.07, 0.19), rng.uniform(0.03, 0.06), rng.uniform(0, math.pi)
+        d = v3(math.cos(a), 0, math.sin(a))
+        c = v3(x, H + 0.155, z)
+        tip = c + v3(rng.uniform(-0.03, 0.03), h, rng.uniform(-0.03, 0.03))
+        n = v3(-math.sin(a), 0, math.cos(a))
+        col = rng.choice(["dark_green", "dark_green", "leaf_dark", "bronze_dark"])
+        for m in (n, -n):
+            g._oriented([c - d * w, c + d * w, tip], m, col, 0, "metal")
+    save("wall_brick", g, ((0, 2.2, 0), (10, 4.4, 0.8)))
+
+
+def voussoirs(g, x, y, r, t, z0, z1, rng, n, cols=("brick_raw", "brick_raw", "brick_raw", "brick_burnt")):
+    """Half a ring of wedge-shaped bricks over a round arch (wall frame): radii r … r + t, depth z0 … z1."""
+    for k in range(n):
+        a0, a1 = math.pi * (k + 0.05) / n, math.pi * (k + 0.95) / n
+        z = z1 + rng.uniform(-0.012, 0.012)
+        c = [(x + math.cos(a) * q, y + math.sin(a) * q) for a, q in ((a0, r), (a0, r + t), (a1, r + t), (a1, r))]
+        col = rng.choice(cols)
+        g._oriented([v3(p[0], p[1], z) for p in c], v3(0, 0, 1), col, 0, "stone")
+        mid = v3(sum(p[0] for p in c) / 4, sum(p[1] for p in c) / 4, 0)
+        for i in range(4):
+            a, b = c[i], c[(i + 1) % 4]
+            g._oriented([v3(a[0], a[1], z0), v3(b[0], b[1], z0), v3(b[0], b[1], z), v3(a[0], a[1], z)], v3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0) - mid, col, 0, "stone")
+
+
+def kiln():
+    """A round down-draught kiln of a brickworks: drum and dome of soot-stained brick held by iron hoops, fire holes with
+    buttresses round the foot, an arched doorway half bricked up, loose bricks and ash in front of it (door towards +z)."""
+    g = Geo()
+    rng = random.Random(78)
+    R0, HD = 3.7, 2.9
+
+    def rad(a, y):
+        if y <= HD:
+            return R0 + 0.12 * (1 - y / HD)
+        t = min(1.0, (y - HD) / 2.0)
+        return R0 * math.sqrt(max(0.0, 1 - t * t * 0.985))
+
+    prof = [(R0 + 0.35, 0.0), (R0 + 0.33, 0.42), (R0 + 0.12, 0.52)]
+    prof += [(rad(0, y), y) for y in (0.9, 1.4, 1.9, 2.4, HD)]
+    lathe(g, (0, 0, 0), prof, "brick", "stone", sides=44, crease=40)
+    lathe(g, (0, 0, 0), [(R0 + 0.02, HD - 0.16), (R0 + 0.2, HD - 0.12), (R0 + 0.2, HD + 0.06), (R0 - 0.12, HD + 0.14)], "brick_dark", "stone", sides=44, crease=35)
+    lathe(g, (0, 0, 0), [(rad(0, HD + 2.0 * k / 9), HD + 2.0 * k / 9) for k in range(9)] + [(0.75, HD + 1.985)], "brick", "stone", sides=44, crease=60)
+    lathe(g, (0, HD + 1.93, 0), [(0.95, 0.0), (0.95, 0.24), (0.7, 0.3), (0.6, 0.3), (0.56, 0.05), (0.0, 0.02)], "iron", "metal", sides=20)
+    for y in (0.72, 1.35, 2.0, 2.56):                    # iron hoops with their screw locks
+        r = rad(0, y) + 0.02
+        lathe(g, (0, y, 0), [(r, -0.06), (r + 0.035, -0.055), (r + 0.035, 0.055), (r, 0.06)], "rust_dark", "metal", sides=44, crease=30)
+        for a in (0.62, 3.6):
+            p = v3(math.sin(a) * (r + 0.07), y, math.cos(a) * (r + 0.07))
+            bbox(g, p, (0.34, 0.16, 0.14), "iron", "metal", 0.02, rot=euler_deg(0, math.degrees(a), 0))
+
+    def at(a, r=None):
+        n = v3(math.sin(a), 0, math.cos(a))
+        return n * (R0 if r is None else r), v3(math.cos(a), 0, -math.sin(a)), n
+
+    for k in range(8):                                   # fire holes
+        a = math.radians(45 * k + 22.5)
+        o, r, n = at(a, R0 + 0.1)
+        with frame(g, o, r, n):
+            for sx in (-1, 1):
+                bbox(g, (sx * 0.62, 0.6, 0.22), (0.36, 1.2, 0.62), "brick_dark", "stone", 0.02, faces="xXYZ")
+            bbox(g, (0, 1.32, 0.16), (1.7, 0.26, 0.6), "brick", "stone", 0.03, faces="xXyYZ")
+            qbox(g, (0, 0.6, 0.2), (0.9, 1.2, 0.02), "black", "stone", "Z")
+            qbox(g, (0, 0.52, 0.27), (0.84, 0.05, 0.12), "iron", "metal", "xXyYZ")
+            for i in range(5):
+                rod(g, (-0.32 + i * 0.16, 0.04, 0.3), (-0.32 + i * 0.16, 0.5, 0.3), 0.018, "rust_dark")
+            if k % 3:                                    # its iron door, ajar on some
+                w = rng.choice([8, 70, 110])
+                with frame(g, (-0.42, 0.0, 0.36), v3(math.cos(math.radians(w)), 0, math.sin(math.radians(w))), v3(-math.sin(math.radians(w)), 0, math.cos(math.radians(w)))):
+                    bbox(g, (0.42, 0.84, 0), (0.82, 0.62, 0.05), "iron", "metal", 0.015)
+                    for y in (0.64, 1.04):
+                        qbox(g, (0.42, y, 0.035), (0.8, 0.06, 0.02), "rust_dark", "metal", "xXyYZ")
+    o, r, n = at(0.0, R0 + 0.02)                         # the doorway ("wicket")
+    with frame(g, o, r, n):
+        for sx in (-1, 1):
+            bbox(g, (sx * 0.98, 0.95, 0.14), (0.44, 1.9, 0.6), "brick_dark", "stone", 0.02, faces="xXYZ")
+        voussoirs(g, 0, 1.42, 0.74, 0.3, 0.16, 0.44, rng, 19)
+        ring = [(0.74 * math.cos(math.pi * k / 12), 1.42 + 0.74 * math.sin(math.pi * k / 12), 0.16) for k in range(13)]
+        g._oriented([v3(p) for p in ring] + [v3(-0.74, 0, 0.16), v3(0.74, 0, 0.16)], v3(0, 0, 1), "black", 0, "stone")
+        for row in range(9):                             # bricked up for the last firing, broken open again
+            y = 0.05 + row * 0.1
+            for c in range(6):
+                x = -0.62 + c * 0.25 + (0.12 if row % 2 else 0.0)
+                if abs(x) > 0.66 or (row > 5 and x > 0.1 - (row - 6) * 0.25) or (row > 7 and rng.random() < 0.5):
+                    continue
+                bbox(g, (x, y, 0.22 + rng.uniform(-0.02, 0.03)), (0.235, 0.09, 0.13), rng.choice(["brick_raw", "brick_raw", "brick_raw", "brick_burnt"]), "stone", 0.01, faces="xXyYZ", rot=euler_deg(0, rng.uniform(-4, 4), 0))
+        for i in range(26):                              # and lying in front
+            x, z = rng.gauss(0.3, 0.6), 0.55 + abs(rng.gauss(0, 0.7))
+            bbox(g, (x, 0.05 + (0.09 if rng.random() < 0.25 else 0.0), z), (0.235, 0.08, 0.115), rng.choice(["brick_raw", "brick_raw", "brick_raw", "brick_burnt"]), "stone", 0.01, faces="xXyYzZ", rot=euler_deg(rng.uniform(-9, 9), rng.uniform(0, 180), rng.uniform(-9, 9)))
+    save("kiln_round", g, ((0, 1.7, 0), (7.4, 3.4, 4.6)), ((0, 1.7, 0), (4.6, 3.4, 7.4)), ((0, 1.7, 0), (6.3, 3.4, 6.3)))
+
+
+def brick_stack():
+    """Bricks stacked for the lorry: two neat blocks and one half taken down, on planks, some lying about."""
+    g = Geo()
+    rng = random.Random(79)
+    BL, BH, BW = 0.25, 0.075, 0.12
+    for cx, nx, ny, nz in ((-0.82, 6, 15, 8), (0.86, 6, 8, 8)):
+        w, d = nx * BL, nz * BW
+        for z in (-0.32, 0.32):
+            bbox(g, (cx, 0.05, z), (w + 0.1, 0.1, 0.12), "wood_dark", "cloth", 0.01)
+        top = 0.1 + ny * BH
+        bbox(g, (cx, (top + 0.1) / 2, 0), (w - 0.03, top - 0.1, d - 0.03), "brick", "stone", 0.01, faces="xXzZY")
+        for lay in range(ny):                            # the bricks that stand out of the faces
+            y = 0.1 + (lay + 0.5) * BH
+            for side in range(4):
+                n = nx if side < 2 else nz // 2
+                for k in range(n):
+                    if rng.random() > 0.3 and lay < ny - 1:
+                        continue
+                    out = rng.uniform(-0.004, 0.016)
+                    col = rng.choice(["brick_raw", "brick_raw", "brick_raw", "brick_burnt"])
+                    if side < 2:
+                        s = 1 if side == 0 else -1
+                        bbox(g, (cx - w / 2 + (k + 0.5) * BL, y, s * (d / 2 - BW / 2 + out)), (BL * 0.96, BH * 0.93, BW), col, "stone", 0.008, faces="xXyY" + ("Z" if s > 0 else "z"))
+                    else:
+                        s = 1 if side == 2 else -1
+                        bbox(g, (cx + s * (w / 2 - BW / 2 + out), y, -d / 2 + (k + 0.5) * 2 * BW), (BW, BH * 0.93, 2 * BW * 0.96), col, "stone", 0.008, faces="yYzZ" + ("X" if s > 0 else "x"))
+        for k in range(rng.randint(7, 12)):              # odd ones on top
+            bbox(g, (cx + rng.uniform(-w / 2 + 0.15, w / 2 - 0.15), top + BH / 2, rng.uniform(-d / 2 + 0.1, d / 2 - 0.1)), (BL * 0.96, BH, BW * 0.96), rng.choice(["brick_raw", "brick_raw", "brick_burnt"]), "stone", 0.01, faces="xXYzZ", rot=euler_deg(0, rng.choice([0, 0, 90, 90, rng.uniform(0, 180)]), 0))
+    for k in range(14):
+        a = rng.uniform(0, 2 * math.pi)
+        bbox(g, (0.4 + math.cos(a) * rng.uniform(0.9, 1.6), 0.045, 0.75 + abs(math.sin(a)) * rng.uniform(0.0, 0.5)), (BL * 0.96, BH, BW * 0.96), rng.choice(["brick_raw", "brick_raw", "brick_burnt"]), "stone", 0.01, rot=euler_deg(rng.uniform(-6, 6), rng.uniform(0, 180), rng.uniform(-6, 6)))
+    save("brick_stack", g, ((0, 0.6, 0), (3.3, 1.2, 1.1)))
+
+
 def build_all(out_dir, collide):
     global OUT, _collide
     OUT, _collide = out_dir, collide
@@ -1155,6 +1325,9 @@ def build_all(out_dir, collide):
     pipe_bridge()
     quarry_derrick()
     stone_blocks()
+    brick_wall()
+    kiln()
+    brick_stack()
 
 
 if __name__ == "__main__":

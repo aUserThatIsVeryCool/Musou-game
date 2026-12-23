@@ -159,6 +159,9 @@ var gate_body: StaticBody3D
 var statue_pivot: Node3D
 var regime_banners: Array[Sprite3D] = []
 var posters: Array[Sprite3D] = []
+var slogans: Array = [0, 1, 2, 4, 5, 7]    # what the rebels paint on the walls of this stage (tools/gen_street_art.py)
+var _sheets: Array = []                 # posters and slogans to come: [poster?, which, house, pos, rot, size, where along the front]
+var _walls_used: Array[Vector3] = []    # the feet of the stretches of wall that carry a poster, a slogan or ivy
 var buildings: Array = []        # {node, pos, rot, size: Vector2 (x, z extent), h, name}
 var speakers: Array = []         # {node, pos, active}
 var ground_mats: Array[ShaderMaterial] = []   # GroundShading materials (Weather wets them)
@@ -361,6 +364,11 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 	var inst: Node3D = scene(n).instantiate()
 	surface_detail(inst, n)
 	Plants.dress(inst, n)
+	if n.begins_with("bld_"):
+		for w in ["win_a", "win_b"]:
+			var panes := inst.find_child(w, true, false) as VisualInstance3D
+			if panes:
+				panes.layers = 1 << 1    # slogans are painted on the walls, not on the glass
 	(parent if parent else props_root).add_child(inst)
 	inst.position = pos
 	inst.rotation.y = deg_to_rad(rot_deg)
@@ -964,6 +972,7 @@ func _railing() -> String:
 
 ## The world past the map's edge (see Backdrop for the style keys).
 func backdrop(style: Dictionary) -> void:
+	_paper_the_walls()
 	if not has_meta("no_life"):      # (tools that compare)
 		var sl := StreetLife.new()
 		sl.name = "StreetLife"
@@ -971,8 +980,10 @@ func backdrop(style: Dictionary) -> void:
 		sl.build(self, life)
 	var bd := Backdrop.new()
 	bd.name = "Backdrop"
+	bd.process_mode = Node.PROCESS_MODE_ALWAYS   # the hills go with the camera in photo mode too
 	add_child(bd)
 	bd.build(self, style)
+	_ballast()
 	# last of all: kerbs, gutters, rails, grime along the walls and the things lying about
 	var sd := StreetDressing.new()
 	add_child(sd)
@@ -980,6 +991,28 @@ func backdrop(style: Dictionary) -> void:
 	var plants := Plants.new()
 	add_child(plants)
 	plants.build(self, sd)
+
+
+## Beds of crushed stone under the railway tracks: one patch for every straight run of rail_track pieces.
+func _ballast() -> void:
+	var lines := {}                  # [along x?, where the line lies (dm)] -> centres of its pieces
+	for t in rails:
+		if is_instance_valid(t):
+			var ew := absf(cos(t.rotation.y)) > 0.99
+			if ew or absf(sin(t.rotation.y)) > 0.99:
+				var key := [ew, roundi((t.position.z if ew else t.position.x) * 10.0)]
+				lines[key] = lines.get(key, []) + [t.position.x if ew else t.position.z]
+	for key in lines:
+		var at: Array = lines[key]
+		at.sort()
+		var c := float(key[1]) * 0.1 - 1.4
+		var from: float = at[0] - 6.0
+		for i in at.size():
+			if i == at.size() - 1 or float(at[i + 1]) - float(at[i]) > 12.5:
+				var n := float(at[i]) + 6.0 - from
+				_ground_plane(Rect2(from, c, n, 2.8) if key[0] else Rect2(c, from, 2.8, n), 0.062, "gravel", "stones", Color(0.84, 0.8, 0.77))
+				if i < at.size() - 1:
+					from = float(at[i + 1]) - 6.0
 
 
 func _bounds() -> void:
@@ -1312,32 +1345,121 @@ func _try_building(c: Vector3, offsets: Array, small_only: bool) -> void:
 
 
 func _decorate_facade(n: String, pos: Vector3, rot: float, size: Vector2, height: float) -> void:
-	var basis := Basis(Vector3.UP, deg_to_rad(rot))
-	var front := basis * Vector3(0, 0, size.y * 0.5 + 0.09)
-	var right := basis * Vector3(1, 0, 0)
 	var roll := rng.randf()
 	if roll < 0.55:
-		var s := Sprite3D.new()
-		s.texture = tex("poster_%d" % rng.randi_range(0, 3))
-		s.pixel_size = 0.0036
-		s.shaded = true
-		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		s.position = pos + front + right * rng.randf_range(-size.x * 0.3, size.x * 0.3) + Vector3(0, 2.6, 0)
-		s.rotation.y = deg_to_rad(rot)
-		props_root.add_child(s)
-		posters.append(s)
+		_sheets.append([true, rng.randi_range(0, 3), n, pos, rot, size, rng.randf_range(-size.x * 0.3, size.x * 0.3)])
 	elif roll < 0.8:
-		var s := Sprite3D.new()
-		var gi := rng.randi_range(0, 2)
-		s.texture = tex("graffiti_%d" % gi)
-		s.pixel_size = 0.007 if gi < 2 else 0.009
-		s.shaded = true
-		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		s.position = pos + front * 1.005 + right * rng.randf_range(-size.x * 0.25, size.x * 0.25) + Vector3(0, 1.7, 0)
-		s.rotation.y = deg_to_rad(rot)
-		props_root.add_child(s)
+		_sheets.append([false, rng.randi_range(0, 2), n, pos, rot, size, rng.randf_range(-size.x * 0.25, size.x * 0.25)])
 	if height > 11.0 and rng.randf() < 0.6:
-		_banner(pos + front + Vector3(0, height - 5.5, 0), rot, false)
+		_banner(pos + Basis(Vector3.UP, deg_to_rad(rot)) * Vector3(0, 0, size.y * 0.5 + 0.09) + Vector3(0, height - 5.5, 0), rot, false)
+
+
+## Once all the houses stand, the Directorate's posters and the rebels' slogans go up on the bare stretches of their
+## walls: between the windows of the front if there is room, or else on a side wall that faces open ground.
+func _paper_the_walls() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1789
+	for e in _sheets:
+		var sheet: bool = e[0]
+		var pos: Vector3 = e[3]
+		var basis := Basis(Vector3.UP, deg_to_rad(float(e[4])))
+		var best: Array = []
+		var most := 0.0
+		for sp in _front_spots(e[2], e[5]) + _wanted_spots(e[2]):
+			var nrm: Vector3 = basis * (sp[1] as Vector3)
+			var p: Vector3 = pos + basis * (sp[0] as Vector3)
+			var room: float = sp[2]
+			if room < 0.85 or not _open_ground(p + nrm * 3.0) or not _wall_free(p, 1.4):
+				continue
+			var front := absf((sp[1] as Vector3).z) > 0.5
+			var score := (10.0 - absf((sp[0] as Vector3).x - float(e[6])) * 0.5 if front else 4.0 + r.randf()) if sheet \
+					else minf(room, 2.5) * 3.0 + r.randf() * 1.5
+			if score > most:
+				most = score
+				best = [p, nrm, room]
+		if best.is_empty():
+			continue
+		if sheet:
+			var w := minf(1.38, float(best[2]) * 0.93)
+			_poster(int(e[1]), best[0], best[1], w, r.randf_range(-0.03, 0.03))
+		else:
+			paint(slogans[r.randi() % slogans.size()], best[0], best[1], minf(2.5, float(best[2])), String(e[2]) in BRICK)
+	_sheets.clear()
+
+
+const BRICK := ["bld_house_a", "bld_house_c", "bld_block_c"]   # houses with brick at street level: whitewash shows better there
+
+func _wall_free(p: Vector3, d: float) -> bool:
+	for q in _walls_used:
+		if q.distance_squared_to(p) < d * d:
+			return false
+	return true
+
+
+## A poster of the Directorate, `width` metres wide, on the wall above `p` (its foot).
+func _poster(i: int, p: Vector3, nrm: Vector3, width: float, tilt := 0.0) -> void:
+	var s := Sprite3D.new()
+	s.texture = tex("poster_%d" % i)
+	s.pixel_size = width / 768.0
+	s.shaded = true
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	s.position = p + nrm * 0.05 + Vector3(0, 1.15 + width * 0.6667, 0)
+	s.rotation = Vector3(0, atan2(nrm.x, nrm.z), tilt)
+	props_root.add_child(s)
+	posters.append(s)
+	_walls_used.append(p)
+
+
+## A slogan of the rebels, painted on the wall above `p` (its foot), `width` metres wide.
+func paint(i: int, p: Vector3, nrm: Vector3, width: float, white := false, up := -1.0) -> void:
+	var d := Decal.new()
+	d.texture_albedo = tex("graffiti_%d" % i)
+	d.size = Vector3(width, 0.6, width)
+	d.basis = Basis(Vector3.UP.cross(nrm), nrm, Vector3.DOWN)
+	d.position = p + Vector3(0, up if up > 0.0 else 0.95 + width * 0.5, 0)
+	d.modulate = Color(0.87, 0.85, 0.79) if white else Color(0.66, 0.07, 0.07)
+	d.albedo_mix = 0.94
+	d.normal_fade = 0.35
+	d.upper_fade = 0.05
+	d.lower_fade = 0.05
+	d.cull_mask = 1              # walls, not the window panes (place() puts those on a layer of their own) or the people
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 60.0
+	d.distance_fade_length = 20.0
+	props_root.add_child(d)
+	_walls_used.append(p)
+
+
+## Bare stretches of the ground floor's front on a building model: [point on the wall (local), outward normal, width].
+func _front_spots(n: String, size: Vector2) -> Array:
+	var w := size.x - 0.3        # the model's own footprint (its collision box is 0.15 larger all round)
+	var length := w
+	var face := (size.y - 0.3) * 0.5
+	var taken: Array = []
+	if n.begins_with("bld_block"):       # the entrance with its lamps, shops either side, all 0.15 proud of the wall
+		length = w + 0.3
+		face += 0.15
+		taken.append([length * 0.5 - 1.6, length * 0.5 + 1.6])
+		var bays := maxi(1, int(length / 3.0))
+		for b in bays:
+			var bx := (b + 0.5) * length / bays
+			if absf(bx - length * 0.5) >= 1.9:
+				var half := minf(2.3, length / bays - 0.6) * 0.5 + 0.12
+				taken.append([bx - half, bx + half])
+	elif n.begins_with("bld_house"):     # the front door, a window in every other column, the drainpipe
+		taken.append([length * 0.5 - 1.05, length * 0.5 + 1.05])
+		var cols := maxi(1, int(w / 2.4))
+		for c in cols:
+			var cx := (c + 0.5) * w / cols
+			if absf(cx - w * 0.5) >= 1.2:
+				taken.append([cx - 0.64, cx + 0.64])
+		taken.append([w - 0.5, w])
+	else:
+		return []
+	var out: Array = []
+	for t in _free_stretches(taken, length, 0.85, 0.1):
+		out.append([Vector3(t[0] - length * 0.5, 0, face), Vector3(0, 0, 1), t[1]])
+	return out
 
 
 func _banner(pos: Vector3, rot: float, rebel: bool) -> void:
@@ -1634,7 +1756,7 @@ func add_wanted_posters(share := 0.4) -> void:
 			var sp: Array = spots[(first + i) % spots.size()]
 			var nrm: Vector3 = basis * (sp[1] as Vector3)
 			var p: Vector3 = (b.pos as Vector3) + basis * (sp[0] as Vector3)
-			if not _open_ground(p + nrm * 3.0):
+			if not _open_ground(p + nrm * 3.0) or not _wall_free(p, 1.6):
 				continue
 			var w := WantedPoster.sprite(self)
 			w.pixel_size = WANTED_PIXEL
@@ -1645,7 +1767,7 @@ func add_wanted_posters(share := 0.4) -> void:
 			break
 
 
-## Bare stretches of ground-floor wall on a building model: [point on the wall (local), outward normal].
+## Bare stretches of the side walls at street level on a building model: [point on the wall (local), outward normal, width].
 func _wanted_spots(n: String) -> Array:
 	if not AssetMeta.PROPS.has(n):
 		return []
@@ -1684,19 +1806,19 @@ func _wanted_spots(n: String) -> Array:
 			return []
 		for t in _free_stretches(taken, length):
 			# the right wall runs from the front corner backwards, the left one from the back corner forwards
-			var z: float = length / 2.0 - t if side > 0.0 else -length / 2.0 + t
-			out.append([Vector3(side * face, 0, z), Vector3(side, 0, 0)])
+			var z: float = length / 2.0 - t[0] if side > 0.0 else -length / 2.0 + t[0]
+			out.append([Vector3(side * face, 0, z), Vector3(side, 0, 0), t[1]])
 	return out
 
 
-## The middles of the stretches of a wall of this length that are free and wide enough for a wanted poster.
-static func _free_stretches(taken: Array, length: float) -> Array:
+## The stretches of a wall of this length that are free and wide enough: [middle, width]. `corner`: how far to keep off the corners.
+static func _free_stretches(taken: Array, length: float, room := WANTED_ROOM, corner := 0.3) -> Array:
 	taken.sort_custom(func(a, b): return a[0] < b[0])
 	var out: Array = []
-	var at := 0.3                 # keep off the corners
-	for iv in taken + [[length - 0.3, length]]:
-		if float(iv[0]) - at >= WANTED_ROOM:
-			out.append((at + float(iv[0])) * 0.5)
+	var at := corner
+	for iv in taken + [[length - corner, length]]:
+		if float(iv[0]) - at >= room:
+			out.append([(at + float(iv[0])) * 0.5, float(iv[0]) - at])
 		at = maxf(at, float(iv[1]))
 	return out
 

@@ -39,7 +39,7 @@ func build() -> void:
 	life = {
 		"pieces": [["lorry_open", Vector3(25, 0, 15), 205.0], ["lorry_army", Vector3(-30, 0, 22), 75.0], ["crate_stack", Vector3(35.4, 0, -15), -90.0], ["crate_stack", Vector3(35.4, 0, -20), -90.0],
 			["coal_sacks", Vector3(24, 0, 24), 180.0], ["handcart", Vector3(-25, 0, 27), 60.0], ["street_pump", Vector3(-35, 0, 10), 90.0], ["bins", Vector3(35.8, 0, -4), -90.0],
-			["coal_sacks", Vector3(-35.6, 0, -16), 90.0], ["stone_blocks", Vector3(32, 0, -27), 60.0], ["planter", Vector3(-11, 0, 35), 0.0], ["planter", Vector3(11, 0, 35), 0.0]],
+			["coal_sacks", Vector3(-35.6, 0, -16), 90.0], ["stone_blocks", Vector3(-33.4, 0, -24), 20.0], ["planter", Vector3(-11, 0, 35), 0.0], ["planter", Vector3(11, 0, 35), 0.0]],
 		"wires": [[Vector3(-37, 0, -36), Vector3(-37, 0, 36), 18.0], [Vector3(-14, 0, 37), Vector3(-36, 0, 37), 22.0]],
 		"bushes": [[Rect2(-38, -38, 76, 76), 16, ["bush_c", "bush_c", "bush_b"]]],
 		"flocks": [[Rect2(-20, 20, 40, 15), 1]],
@@ -53,19 +53,19 @@ func _t_ground() -> void:
 	soil = {"dirt": 0.7, "dirt_tint": Color(1.0, 0.88, 0.78), "moss": 0.25}
 	ground(bounds.grow(60.0), 0.0, "dirt", "earth", Color(1.0, 0.88, 0.78))       # brick dust and packed clay
 	ground(Rect2(-3, -24, 6, 64), 0.03, "cobblestone", "setts", Color(0.95, 0.88, 0.8))   # the path from the gate
-	ground(RING, 0.05, "gravel", "gravel", Color(0.98, 0.9, 0.82))
+	ground(RING, 0.05, "dirt", "clods", Color(1.42, 1.26, 1.0))          # trampled sand
 	ground(Rect2(-22, -34, 44, 12), 0.04, "gravel", "clods", Color(1.1, 1.0, 0.82))     # straw on the dummy line
 
 
 ## Brick walls all round; the works gate (closed) in the south wall behind the hero.
 func _t_walls() -> void:
 	for x in [-35.0, -25.0, -15.0, -5.0, 5.0, 15.0, 25.0, 35.0]:
-		place("wall", Vector3(x, 0, -39.5), 0.0)
+		place("wall_brick", Vector3(x, 0, -39.5), 0.0)
 	for x in [-35.0, -25.0, -15.0, 15.0, 25.0, 35.0]:
-		place("wall", Vector3(x, 0, 39.5), 0.0)
+		place("wall_brick", Vector3(x, 0, 39.5), 0.0)
 	for z in [-35.0, -25.0, -15.0, -5.0, 5.0, 15.0, 25.0, 35.0]:
-		place("wall", Vector3(-39.5, 0, z), 90.0)
-		place("wall", Vector3(39.5, 0, z), 90.0)
+		place("wall_brick", Vector3(-39.5, 0, z), 90.0)
+		place("wall_brick", Vector3(39.5, 0, z), 90.0)
 	place("gate", Vector3(0, 0, 39.5), 0.0)
 	add_box(Vector3(0, 0, 39.5), 0.0, Vector3(0, 4, 0), Vector3(10.4, 8, 1.2))   # the closed doors
 	for p in [Vector3(-20, 0, 21), Vector3(20, 0, 21), Vector3(-20, 0, -19), Vector3(20, 0, -19)]:
@@ -84,9 +84,12 @@ func _t_dummy_line() -> void:
 	place(rack, Vector3(4, 0, -35.5), 0.0)
 	place("crate", Vector3(-30, 0, -34), 15.0)
 	place("crate", Vector3(-31.2, 0, -33.4), 40.0)
-	place("crate", Vector3(30, 0, -34), 70.0)
+	place("kiln_round", Vector3(31.5, 0, -31.5), -38.0)        # the old works: a kiln and bricks nobody came to fetch
+	place("brick_stack", Vector3(22.0, 0, -36.6), 0.0)
+	place("brick_stack", Vector3(36.4, 0, -23.6), 90.0)
+	place("brick_stack", Vector3(-22.0, 0, -36.6), 180.0)
 	place("flag_rebel", Vector3(-28, 0, -24), 0.0)
-	place("flag_rebel", Vector3(28, 0, -24), 0.0)
+	place("flag_rebel", Vector3(25, 0, -26), 0.0)
 
 
 ## The sparring ring: sandbags at the corners, a pair of benches for the ones waiting their turn.
@@ -137,6 +140,10 @@ func _t_stores() -> void:
 	place("tree", Vector3(34, 0, 33), 70.0)
 	place("flag_rebel", Vector3(-7, 0, 33), 0.0)
 	place("flag_rebel", Vector3(7, 0, 33), 0.0)
+	paint(5, Vector3(-13.9, 0, -39.27), Vector3.BACK, 5.6, true, 2.2)      # what the fighters wrote on their own walls
+	paint(0, Vector3(39.27, 0, -13.8), Vector3.LEFT, 3.4, true, 2.1)
+	paint(2, Vector3(16.2, 0, -39.27), Vector3.BACK, 2.6, false, 2.2)
+	paint(1, Vector3(-39.27, 0, 8.7), Vector3.RIGHT, 3.6, true, 2.1)
 
 
 ## Past the walls: the brick kilns' chimneys and the works' long shed.

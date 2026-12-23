@@ -34,6 +34,13 @@ func _start_time() -> float:
 	return 0.97   # a clear morning
 
 
+## Fresh morning light under a pale sky: the one place in Kaldor without a fight.
+func _mood() -> Dictionary:
+	return {"sun": Color(1.0, 0.97, 0.9), "sun_energy": 1.15, "fog": Color(0.66, 0.68, 0.7), "fog_mix": 0.6,
+		"fog_density": 0.6, "horizon": Color(0.9, 0.86, 0.8), "sky_mix": 0.4, "shadows": Color(0.97, 0.99, 1.04),
+		"highlights": Color(1.05, 1.0, 0.93), "saturation": 1.06, "skies": [[0.0, "morning"], [1.0, "morning"]]}
+
+
 func _start_allies() -> int:
 	return 0
 
