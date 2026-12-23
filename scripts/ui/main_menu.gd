@@ -116,7 +116,7 @@ var _spot: SpotLight3D
 var _back: SpotLight3D
 var _blur: CameraAttributesPractical
 var _settings_button: Button
-var _news: PrintStamp          # "NEW FIGHTER" beside the Campaign button
+var _news: NewsTag             # "NEW FIGHTER" beside the Campaign button
 var _photos_button: Button
 var _stages: Control
 var _stage_buttons: Array = []
@@ -602,8 +602,7 @@ func _ui() -> void:
 		_training_pick = false
 		_show_stages())
 	_menu.add_child(start)
-	_news = PrintStamp.create("NEW FIGHTER", "", UiKit.GOLD, 20)
-	_news.tilt = -5.0
+	_news = NewsTag.new()
 	start.add_child(_news)
 	_menu.add_child(Hud.make_button("Training Yard", func():
 		_training_pick = true
@@ -974,12 +973,11 @@ func _open_photos() -> void:
 		_photos_button.grab_focus())
 
 
-## A stamp on the Campaign button while somebody new has not been looked at.
+## A tag on the Campaign button while somebody new has not been looked at.
 func _update_news() -> void:
 	_news.visible = not Campaign.unseen.is_empty()
-	_news.heading = "NEW FIGHTER" if Campaign.unseen.size() < 2 else "%d NEW FIGHTERS" % Campaign.unseen.size()
-	_news._measure()
-	_news.position = Vector2(430, 23) - Vector2(0, _news.size.y * 0.5)
+	_news.words = "NEW FIGHTER" if Campaign.unseen.size() < 2 else "%d NEW FIGHTERS" % Campaign.unseen.size()
+	_news.queue_redraw()
 
 
 func _update_photos_button() -> void:
@@ -1061,3 +1059,19 @@ func _start() -> void:
 			Campaign.start_training()
 		else:
 			Campaign.start_stage(_stage_i))
+
+
+## A small gold tag, a little askew, to the right of a button's words.
+class NewsTag extends Control:
+	const SIZE := 22
+	var words := ""
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w := UiKit.text_width(words, SIZE) + 28.0
+		draw_set_transform(Vector2(436, 25), deg_to_rad(-3.0))
+		UiKit.draw_print(self, UiKit.slanted(Rect2(4, -13, w, 33), 6.0), Color(UiKit.INK, 0.55), 0.0)
+		UiKit.draw_print(self, UiKit.slanted(Rect2(0, -17, w, 33), 6.0), UiKit.GOLD, 0.15)
+		UiKit.text(self, Vector2(14, 8), words, SIZE, UiKit.INK)

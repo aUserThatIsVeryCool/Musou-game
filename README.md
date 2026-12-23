@@ -37,6 +37,7 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![August Brand, the Fire Chief: the Water Cannon](docs/screenshots/august_foundry.jpg) | ![Halina Mur, the Wall: her Fury, the Shield Wall](docs/screenshots/halina_kaldor.jpg) |
 | ![No. 307, the Nobody: his old company changes sides](docs/screenshots/nobody_kaldor.jpg) | ![Radek Wolny, the Houndmaster: Chain Sweep, while Nine holds an officer](docs/screenshots/radek_prison.jpg) |
 | ![Runa Lind, the Owl: one shot through a whole row](docs/screenshots/runa_radio.jpg) | ![Finisher: the Wall over Overseer Brask](docs/screenshots/finisher_halina.jpg) |
+| ![Finisher: the Fire Chief turns the hose on Colonel Kreutz](docs/screenshots/finisher_august.jpg) | ![Finisher: No. 307 stops Overseer Brask's club with his rifle](docs/screenshots/finisher_nobody.jpg) |
 | ![Finisher: Tomas brings the hammer down on Colonel Kreutz](docs/screenshots/finisher_kreutz.jpg) | ![Finisher: Mara vaults over Grand Marshal Vorn](docs/screenshots/finisher_vorn.jpg) |
 | ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
 | ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
