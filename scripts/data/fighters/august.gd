@@ -121,4 +121,7 @@ const LINES := {
 	"foundry": [["player", "Every furnace in there has had my brigade in it. They know the sound of my bell."]],
 	"prison": [["player", "Four times I reported this place: no fire exits. Tonight I make one."]],
 	"radio": [["player", "All that wire, and not one bucket of water. Let me help them out."]],
+	"foundry_boss": [["player", "Three letters I wrote you about these furnace doors, Brask. Now I'm here in person."]],
+	"kaldor_boss": [["player", "You let the workers' quarter burn, Vorn. I've come about the fire."]],
+	"ending": [["player", "Fire's out. Best news I ever had for this city."]],
 }

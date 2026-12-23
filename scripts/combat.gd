@@ -18,7 +18,8 @@ static var last_hit_player := false
 ##    targets inside this front arc; the rest are just staggered),
 ##    center (Vector3) and dir: a blow struck away from the attacker (a thrown shield, a jet of water),
 ##    skip (Dictionary of instance ids): those it has struck already; whoever is struck now joins them
-##    clear: walls protect whoever stands behind one (a shot, not a blow that shakes the ground)
+##    clear: walls protect whoever stands behind one (a shot, not a blow that shakes the ground),
+##    with: what struck, if not the fighter's main weapon ("shield", "butt", "shot" ...)
 ## The player's blows can be critical hits (Player.crit_chance) and show damage
 ## numbers; everybody else's damage is scaled by battle morale.
 ## Returns the number of targets that took damage.
@@ -81,6 +82,8 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 			"force": p.get("force", 3.0), "lift": p.get("lift", 7.0), "source": attacker,
 			"guard_break": p.get("guard_break", false), "unblockable": p.get("unblockable", false),
 		}
+		if p.has("with"):
+			h["with"] = p.with
 		if water:
 			h["water"] = true
 			if u is Enemy and (u as Enemy).soak():

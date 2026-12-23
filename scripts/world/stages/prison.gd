@@ -168,15 +168,7 @@ func _setup_stage() -> void:
 
 func intro_done() -> void:
 	audio.set_mode("auto")
-	match player.char_id:
-		"tomas":
-			Game.talk("player", "Walls, wire and searchlights. They built this place to keep people like Ilya quiet.")
-		"vesna":
-			Game.talk("player", "Lights first, then the gate. Quiet as a cat... for about a minute.")
-		"ivo":
-			Game.talk("player", "I signed men into this place once. Now I'm signing them out. Lights first.")
-		_:
-			Game.talk("player", "Hold on, Ilya. We're coming for you.")
+	_first_words()
 	_radio("This is Dana. They dragged Ilya to Blackwater last night - cell block C.")
 	_radio("Knock out the three searchlight towers. If a beam finds you, the whole garrison and their dogs come running.")
 	Game.say("Knock out the searchlight towers - stay out of the beams!", Game.COL_GOLD)
@@ -486,7 +478,7 @@ func _start_boss() -> void:
 	boss.alert()
 	Game.focus_changed.emit(boss)
 	audio.set_mode("boss")
-	Game.talk("player", "Your prison is empty, Warden, and the train is waiting. Only you are left.")
+	_to_boss("Your prison is empty, Warden, and the train is waiting. Only you are left.")
 
 
 func _on_boss_phase(e: Enemy, p: int) -> void:

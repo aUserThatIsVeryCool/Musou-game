@@ -166,15 +166,7 @@ func reinforce_mix() -> Array:
 func intro_done() -> void:
 	audio.set_mode("auto")
 	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
-	match player.char_id:
-		"tomas":
-			Game.talk("player", "Twenty years I forged their chains. Tonight we break them! With me, comrades!")
-		"vesna":
-			Game.talk("player", "Every train they ran to the camps, I stopped one tonight. Now the city! Follow me!")
-		"ivo":
-			Game.talk("player", "I wore their uniform on this square once. Tonight I take it back - for the people I was told to shoot. Forward!")
-		_:
-			Game.talk("player", "Today the city takes back its streets. With me, comrades!")
+	_first_words()
 	_radio("This is Ilya. The whole city heard that broadcast - now let them hear us.")
 	_radio("They hold the bridges and nine outposts across the city. Take seven and the gate machinery is ours.")
 	Game.say("Cross the river and liberate %d of the %d outposts to break open the Ministry gate." % [OUTPOSTS_NEEDED,
@@ -307,7 +299,7 @@ func _engage_boss() -> void:
 		Game.focus_changed.emit(boss)
 	audio.set_mode("boss")
 	Sfx.play("battle_cry", null, -6.0, 0.85, 0.0)
-	Game.talk("player", "Vorn! Your Directorate ends tonight!")
+	_to_boss("Vorn! Your Directorate ends tonight!")
 
 
 func _on_boss_phase(e: Enemy, p: int) -> void:

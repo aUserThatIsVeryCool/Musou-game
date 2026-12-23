@@ -348,9 +348,7 @@ func morale_mult(team: int) -> float:
 
 
 func player_short_name() -> String:
-	if player != null and is_instance_valid(player):
-		return String(player.display_name).get_slice(" ", 0)
-	return String(Player.CHARS.get(character, Player.CHARS["mara"]).name).get_slice(" ", 0)
+	return Fighters.short_name(character if Fighters.exists(character) else "mara")
 
 
 func shake(amount: float) -> void:

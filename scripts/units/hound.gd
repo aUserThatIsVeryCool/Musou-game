@@ -230,8 +230,8 @@ func _on_attack_hit(_n: String, _i: int) -> void:
 		var u := target if is_instance_valid(target) and target != null and not target.dead \
 				and flat_to(target.global_position).length() < 1.9 + target.radius else null
 		if u:
-			hurt = 1 if master.hit_one(u, {"damage": bite * 1.35, "kind": "light", "force": 2.5, "dir": forward()},
-					Color(1.0, 0.55, 0.4)) > 0 else 0
+			hurt = 1 if master.hit_one(u, {"damage": bite * 1.35, "kind": "light", "force": 2.5, "dir": forward(),
+					"with": "teeth"}, Color(1.0, 0.55, 0.4)) > 0 else 0
 	else:
 		hurt = Combat.melee(self, {"radius": 1.6, "arc": 120, "offset": 0.7, "damage": bite, "kind": "light", "force": 2.5,
 			"spark": Color(1.0, 0.55, 0.4)})
@@ -431,7 +431,7 @@ func _seize(u: Unit, to: Vector3) -> void:
 			e.cooldown = maxf(e.cooldown, 0.0) + 1.3
 		return
 	master.hit_one(u, {"damage": bite * 1.6, "kind": "knockdown", "force": 1.0, "dir": forward(), "guard_break": true,
-		"unblockable": true}, Color(1.0, 0.6, 0.4))
+		"unblockable": true, "with": "teeth"}, Color(1.0, 0.6, 0.4))
 	if u.dead or u.state != State.DOWN:
 		_let_go()
 		return
@@ -516,7 +516,8 @@ func _fetching(delta: float) -> void:
 	# straight through their legs
 	var n := Combat.melee(master, {"center": global_position, "radius": 1.05, "arc": 360, "skip": _ran, "dir": forward(),
 		"damage": float(_run_hit.get("damage", 60.0)) * _run_dmg, "kind": String(_run_hit.get("kind", "knockdown")),
-		"force": float(_run_hit.get("force", 4.0)), "guard_break": true, "spark": Color(1.0, 0.7, 0.45)})
+		"force": float(_run_hit.get("force", 4.0)), "guard_break": true, "with": "teeth",
+		"spark": Color(1.0, 0.7, 0.45)})
 	if n > 0:
 		for k in n:
 			Game.add_hit()

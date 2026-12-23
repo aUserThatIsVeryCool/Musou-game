@@ -135,6 +135,6 @@ func _from_the_roofs() -> bool:
 		Fx.muzzle_flash(from, dir)
 		Sfx.event("owl_shot", from, -5.0, randf_range(0.86, 0.96))
 		by.hit_one(unit, {"damage": HARM * by.atk_mult, "kind": "heavy" if not unit.super_armor else "light",
-				"force": 3.0, "dir": Vector3(dir.x, 0, dir.z).normalized()})
+				"force": 3.0, "dir": Vector3(dir.x, 0, dir.z).normalized(), "with": "shot"})
 		return true
 	return false

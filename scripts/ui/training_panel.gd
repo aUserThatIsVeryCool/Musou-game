@@ -111,7 +111,7 @@ func _ready() -> void:
 		var n := yard.clear_yard()
 		_say("The yard is clear." if n > 0 else "Nobody to send away - the dummies' tallies are reset.")))
 	right.add_child(_heading("FIGHTER"))
-	var fname := String(Player.CHARS.get(Game.character, {}).get("name", Game.character))
+	var fname := Fighters.known_as(Game.character)
 	right.add_child(_button("Switch fighter  (now %s)" % fname, _switch_fighter))
 	right.add_child(_button("Move List", _open_moves))
 	var note := UiKit.label("No experience is earned in the yard, and nobody stays down for long.", UiKit.S,

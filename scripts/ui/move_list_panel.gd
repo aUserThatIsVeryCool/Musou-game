@@ -94,10 +94,9 @@ func _switch(d: int) -> void:
 func _fill() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	var sheet: Dictionary = Player.CHARS.get(fighter, {})
 	var level := Campaign.fighter_level(fighter)
-	_title.text = String(sheet.get("name", fighter)).to_upper()
-	_sub.text = "%s      Level %d" % [String(sheet.get("title", "")), level]
+	_title.text = Fighters.known_as(fighter).to_upper()
+	_sub.text = "%s      Level %d" % [Fighters.title_of(fighter), level]
 	var group := ""
 	for r in MoveList.rows(fighter):
 		if r.group != group:

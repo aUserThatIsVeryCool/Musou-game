@@ -146,15 +146,7 @@ func _setup_stage() -> void:
 func intro_done() -> void:
 	audio.set_mode("auto")
 	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
-	match player.char_id:
-		"tomas":
-			Game.talk("player", "My own forge, turned into a barracks. Not for one more shift. With me!")
-		"vesna":
-			Game.talk("player", "Rails, coal and guards. I've derailed worse. Let's wake up the ironworks!")
-		"ivo":
-			Game.talk("player", "I used to guard these gates. I know every sentry post - and every weak one. Let's go!")
-		_:
-			Game.talk("player", "The workers have waited long enough. Today they put down their tools - and pick us up!")
+	_first_words()
 	_radio("Morning, comrade. The Directorate has turned the ironworks into a barracks and the workers into slaves.")
 	_radio("Free the six workshops and the workers will rise with you. Watch that balloon - it calls in mortars.")
 	Game.say("Liberate the six workshops of the ironworks.", Game.COL_GOLD)
@@ -319,7 +311,7 @@ func _start_boss() -> void:
 	boss.alert()
 	Game.focus_changed.emit(boss)
 	audio.set_mode("boss")
-	Game.talk("player", "Your shift is over, Brask!")
+	_to_boss("Your shift is over, Brask!")
 
 
 func _on_boss_phase(e: Enemy, p: int) -> void:

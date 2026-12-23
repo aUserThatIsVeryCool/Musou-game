@@ -383,6 +383,21 @@ static func _grade(v: float, th: Array) -> String:
 
 # --- shared helpers ------------------------------------------------------------------------------
 
+## What the hero says as the battle begins (Fighters.lines).
+func _first_words() -> void:
+	for l in Fighters.lines(player.char_id, stage_key()):
+		Game.talk(l[0], l[1])
+
+
+## The hero's words to the stage's boss: their own if the two have met before, or `common`.
+func _to_boss(common: String) -> void:
+	var own := Fighters.lines(player.char_id, stage_key() + "_boss")
+	for l in own:
+		Game.talk(l[0], l[1])
+	if own.is_empty():
+		Game.talk("player", common)
+
+
 func _radio(text: String) -> void:
 	Game.talk(radio_speaker(), text, "radio")
 

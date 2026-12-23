@@ -205,7 +205,9 @@ func shoot_at(n: String, hit: Dictionary, from: Vector3, aim: Unit) -> int:
 	Fx.muzzle_flash(from, dir)
 	Sfx.event(String(hit.get("sound", "rifle_shot")), from, 0.0, randf_range(0.97, 1.03), true)
 	streak(from, end, hit)
-	var landed := strike_all(n, row.map(func(r): return r[1]), hit, Vector3(dir.x, 0.0, dir.z).normalized())
+	var shot := hit.duplicate()
+	shot["with"] = "shot"
+	var landed := strike_all(n, row.map(func(r): return r[1]), shot, Vector3(dir.x, 0.0, dir.z).normalized())
 	if landed > 0:
 		Sfx.event(String(p._fs.hit), row[0][1].global_position + Vector3(0, 1, 0), -5.0, 1.1, true)
 		if String(hit.get("kind", "")) == "blast":

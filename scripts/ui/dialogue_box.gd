@@ -21,6 +21,7 @@ const SPEAKERS := {
 }
 const WIDTH := 1040.0
 const PORTRAIT := 92.0
+const LETTERS := 48.0        # typed per second
 const FACES := 4            # pictures in a portrait's strip (tools/portraits.gd): at rest, eyes shut, talking, mouth open
 
 var _queue: Array = []
@@ -146,7 +147,7 @@ func _speaker_info(key: String) -> Dictionary:
 		key = Game.character
 	var info: Dictionary = SPEAKERS.get(key, {"name": key.capitalize(), "portrait": key, "side": "people"}).duplicate()
 	if Fighters.exists(key):
-		info = {"name": String(Player.CHARS[key].name), "portrait": key, "side": "rebel"}
+		info = {"name": Fighters.known_as(key), "portrait": key, "side": "rebel"}
 	if override_name != "":
 		info.name = override_name
 	return info
@@ -206,14 +207,23 @@ func _next() -> void:
 	for c in _frame.get_children():
 		(c as Control).queue_redraw()
 	var n := String(_cur.text).length()
-	_cur["type_time"] = n / 48.0
-	_cur["hold"] = clampf(1.4 + n * 0.045, 2.6, 7.5) * (0.7 if _queue.size() > 2 else 1.0)
+	_cur["type_time"] = n / LETTERS
+	_cur["hold"] = _hold(n) * (0.7 if _queue.size() > 2 else 1.0)
 	_t = _cur.type_time + _cur.hold
 	# as long as it takes to say it, but no longer than it can be read
 	_cur["speak"] = minf(0.4 + n / 15.0, _t - 0.5)
 	FaceLife.say(_cur.speaker, _cur.text, _cur.speak, _mode)
 	if not visible or modulate.a < 0.99:
 		UiKit.show_item(self, Vector2(0, 14))
+
+
+static func _hold(letters: int) -> float:
+	return clampf(1.4 + letters * 0.045, 2.6, 7.5)
+
+
+## How long a line stays on the screen (cut-scenes plan with it).
+static func seconds(text: String) -> float:
+	return text.length() / LETTERS + _hold(text.length())
 
 
 func _process(delta: float) -> void:

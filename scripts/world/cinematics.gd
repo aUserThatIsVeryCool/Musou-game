@@ -5,6 +5,8 @@ extends Node3D
 ## While one plays, Game.cinematic is on: units hold still, the hero can't be hurt, the HUD hides
 ## (except the dialogue box) and black bars slide in. Enter / Space / Esc / click / A / Start skip.
 
+const WORDS_AT := 5.0            # seconds into the ending's last shot: the hero speaks
+
 var battle: Node
 var cam: Camera3D
 var playing := ""
@@ -389,12 +391,19 @@ func ending() -> void:
 			Vector3(0, lerpf(6.5, 4.0, e), -71)], {0.4: _tug.bind(pivot, 7.0), 1.5: _fall.bind(pivot)}):
 		await _skip_ending(pivot)
 		return
-	# 3. the hero at sunrise
-	if await _shot(7.0, func(t: float):
+	# 3. the hero at sunrise, and what they have to say about it
+	var words := Fighters.lines(battle.player.char_id, "ending")
+	var long := WORDS_AT + 0.6
+	for l in words:
+		long += DialogueBox.seconds(l[1])
+	if await _shot(maxf(7.0, long), func(t: float):
 		var e := _smooth(t)
 		return [Vector3(lerpf(-11.6, -10.6, e), lerpf(1.6, 1.85, e), lerpf(-57.9, -58.7, e)),
 			Vector3(lerpf(-5.0, -4.6, e), lerpf(2.3, 2.6, e), lerpf(-62.0, -62.5, e))],
-			{1.0: func(): hud.title_card("KALDOR IS FREE", "Dawn of the first day", 4.0)}):
+			{1.0: func(): hud.title_card("KALDOR IS FREE", "Dawn of the first day", 3.4),
+			WORDS_AT: func():
+				for l in words:
+					Game.talk(l[0], l[1])}):
 		await _skip_ending(pivot)
 		return
 	_finish_ending()
@@ -570,8 +579,13 @@ func _build_crowd(level: Level) -> void:
 		a.set_meta("onlooker", true)
 	# the hero, facing the sunrise camera
 	var hero: String = battle.player.model_name
-	var h := _actor(level, hero, Vector3(-5.6, 0, -61.0), Vector3(-11.0, 0, -58.3), "idle")
+	var at := Vector3(-5.6, 0, -61.0)
+	var h := _actor(level, hero, at, Vector3(-11.0, 0, -58.3), "idle")
 	h.set_meta("hero", true)
+	Outfits.apply(h, battle.player.char_id, Outfits.chosen(battle.player.char_id))
+	FaceLife.stand_in = h
+	if battle.player.char_id == "radek":   # Nine at his left hand
+		_actor(level, "nine", h.transform * Vector3(0.66, 0, 0.12), at + (Vector3(-11.0, 0, -58.3) - at) * 3.0, "sit")
 
 
 func _crowd_heave() -> void:

@@ -29,6 +29,7 @@ const WHO := {
 }
 
 static var _inst: FaceLife
+static var stand_in: Node3D     # who plays the hero in the ending (their lips move then)
 
 var _faces: Array[Face] = []
 var _near: Array[Face] = []
@@ -98,7 +99,7 @@ static func say(speaker: String, text: String, seconds: float, mode := "") -> vo
 	var f: Face = null
 	var key := speaker.get_slice(":", 0)
 	if key == "player" or key == Game.character:
-		f = of(Game.player)
+		f = of(stand_in if is_instance_valid(stand_in) else Game.player)
 	elif mode == "" and _inst and is_instance_valid(_inst):
 		f = _inst._speaker(key, speaker.get_slice(":", 1) if ":" in speaker else "")
 	if f == null:

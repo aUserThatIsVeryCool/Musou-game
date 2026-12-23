@@ -156,15 +156,7 @@ func _setup_stage() -> void:
 func intro_done() -> void:
 	audio.set_mode("auto")
 	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
-	match player.char_id:
-		"tomas":
-			Game.talk("player", "One broadcast and the whole city hears us. Let's make it loud.")
-		"vesna":
-			Game.talk("player", "Billboards, loudspeakers, a radio house. They talk a lot. Time we answered.")
-		"ivo":
-			Game.talk("player", "They read my name on that radio as a traitor. Let's see who the city believes now.")
-		_:
-			Game.talk("player", "Kaldor has listened to their lies long enough. Tonight it hears the truth!")
+	_first_words()
 	_radio("Dana here. The broadcasting house only goes out to the city through its two relay stations.")
 	_radio("Take both relays - and the Arcades, the Press House and the Tram Depot that guard them. Then I can get Ilya's broadcast on the air.")
 	Game.say("Take the relay stations of Radio Kaldor and the strongpoints round them.", Game.COL_GOLD)
@@ -366,7 +358,7 @@ func _start_boss() -> void:
 			_duel_state = 2 if w else 3)
 	Game.focus_changed.emit(boss)
 	audio.set_mode("boss")
-	Game.talk("player", "You've had the airwaves for twenty years, Kreutz. Now it's our turn.")
+	_to_boss("You've had the airwaves for twenty years, Kreutz. Now it's our turn.")
 
 
 ## The duel is the hero's alone - until Kreutz calls in his riot squad, or the duel is over: then the

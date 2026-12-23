@@ -50,6 +50,35 @@ const CARDS := {
 	"runa": Runa.CARD,
 }
 
+## What the first four say as a stage begins, and at the very end (the others have LINES in their own file; a
+## fighter who has met a stage's boss before has "<stage>_boss" too).
+const LINES := {
+	"mara": {
+		"kaldor": [["player", "Today the city takes back its streets. With me, comrades!"]],
+		"foundry": [["player", "The workers have waited long enough. Today they put down their tools - and pick us up!"]],
+		"prison": [["player", "Hold on, Ilya. We're coming for you."]],
+		"radio": [["player", "Kaldor has listened to their lies long enough. Tonight it hears the truth!"]],
+		"ending": [["player", "Camp 7 is open, they say. My brother is somewhere on that road. I'm going to meet him."]]},
+	"tomas": {
+		"kaldor": [["player", "Twenty years I forged their chains. Tonight we break them! With me, comrades!"]],
+		"foundry": [["player", "My own forge, turned into a barracks. Not for one more shift. With me!"]],
+		"prison": [["player", "Walls, wire and searchlights. They built this place to keep people like Ilya quiet."]],
+		"radio": [["player", "One broadcast and the whole city hears us. Let's make it loud."]],
+		"ending": [["player", "All that bronze. That's bells for half the city. I'd better light the forge."]]},
+	"vesna": {
+		"kaldor": [["player", "Every train they ran to the camps, I stopped one tonight. Now the city! Follow me!"]],
+		"foundry": [["player", "Rails, coal and guards. I've derailed worse. Let's wake up the ironworks!"]],
+		"prison": [["player", "Lights first, then the gate. Quiet as a cat... for about a minute."]],
+		"radio": [["player", "Billboards, loudspeakers, a radio house. They talk a lot. Time we answered."]],
+		"ending": [["player", "First train leaves at noon. No guards, no wire. I checked the rails myself."]]},
+	"ivo": {
+		"kaldor": [["player", "I wore their uniform on this square once. Tonight I take it back - for the people I was told to shoot. Forward!"]],
+		"foundry": [["player", "I used to guard these gates. I know every sentry post - and every weak one. Let's go!"]],
+		"prison": [["player", "I signed men into this place once. Now I'm signing them out. Lights first."]],
+		"radio": [["player", "They read my name on that radio as a traitor. Let's see who the city believes now."]],
+		"ending": [["player", "A full square, and nobody gives the order to fire. I waited years to see that."]]},
+}
+
 ## How far past the camera each of them stands turned in the fighter select.
 const STANCE := {"mara": -0.05, "tomas": 0.2, "vesna": 0.3, "ivo": 0.3, "august": 0.25, "halina": 0.35, "nobody": 0.3,
 	"radek": 0.25, "runa": 0.3}
@@ -82,7 +111,31 @@ static func exists(id: String) -> bool:
 
 
 static func card(id: String) -> Dictionary:
-	return CARDS.get(id, CARDS["mara"])
+	var c: Dictionary = CARDS.get(id, CARDS["mara"])
+	if _named(id):
+		c = c.duplicate()
+		c.name = known_as(id).to_upper()
+		c.title = title_of(id)
+	return c
+
+
+## No. 307 is only a number until he has seen the last stage through: then somebody asks him for his name.
+static func _named(id: String) -> bool:
+	return own(id, "TRUE_NAME", "") != "" and not Campaign.record("kaldor", id).is_empty()
+
+
+## The name a fighter goes by.
+static func known_as(id: String) -> String:
+	return String(own(id, "TRUE_NAME", "")) if _named(id) else String(Player.CHARS[id].name)
+
+
+static func title_of(id: String) -> String:
+	return String(own(id, "TRUE_TITLE", "")) if _named(id) else String(Player.CHARS[id].title)
+
+
+## What comrades call them over the radio.
+static func short_name(id: String) -> String:
+	return "307" if known_as(id).begins_with("No.") else known_as(id).get_slice(" ", 0)
 
 
 ## "him" / "her" for lines about a fighter.
@@ -90,9 +143,10 @@ static func pronoun(id: String) -> String:
 	return "him" if MEN.has(id) else "her"
 
 
-## Their first radio line on a stage ([speaker, text] pairs), or an empty list if they have none of their own.
-static func lines(id: String, stage: String) -> Array:
-	return (own(id, "LINES", {}) as Dictionary).get(stage, [])
+## What they say ([speaker, text] pairs) as a stage begins ("kaldor"), to its boss ("kaldor_boss") or at the very end
+## ("ending"); an empty list if they have nothing of their own to say.
+static func lines(id: String, when: String) -> Array:
+	return (own(id, "LINES", LINES.get(id, {})) as Dictionary).get(when, [])
 
 
 # --- earning them -----------------------------------------------------------------------------------------------

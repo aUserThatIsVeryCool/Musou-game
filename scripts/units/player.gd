@@ -454,8 +454,8 @@ func _init() -> void:
 	char_id = Game.character if CHARS.has(Game.character) else "mara"
 	_sheet = CHARS[char_id]
 	model_name = _sheet.model
-	display_name = _sheet.name
-	title = _sheet.title
+	display_name = Fighters.known_as(char_id)
+	title = Fighters.title_of(char_id)
 	move_speed = _sheet.speed
 	weight = _sheet.weight
 	crit_chance = _sheet.crit
@@ -1160,6 +1160,7 @@ func _revolver_shot(n: String, p: Dictionary) -> void:
 		return
 	var q := p.duplicate()
 	q.erase("special")
+	q["with"] = "shot"
 	q["offset"] = flat_to(tgt.global_position).length()
 	q["radius"] = 0.35
 	q["arc"] = 360

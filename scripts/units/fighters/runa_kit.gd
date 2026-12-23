@@ -326,6 +326,7 @@ func _start_chain(n: String, hit: Dictionary) -> void:
 	_chain_from = from
 	_chain_hit = hit.duplicate()
 	_chain_hit["n"] = n
+	_chain_hit["with"] = "shot"
 	_chain_n = 0
 	_chain_t = 0.0
 	_next_link()

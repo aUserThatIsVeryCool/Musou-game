@@ -108,3 +108,12 @@ const OUTFITS := [
 const CARD := {"name": "HALINA MUR", "title": "the Wall",
 	"text": "Fifteen years a sergeant of the riot police, until they told her to clear the bread queue. She turned her shield around instead. Slow and very hard to move: a perfectly timed guard throws blows and bullets back, a whole squad is pushed along in front of her, and whoever stands behind her is safe.",
 	"stats": [2, 4, 2, 5]}
+
+const LINES := {
+	"kaldor": [["player", "Fifteen years I stood in this line, facing the wrong way. Get behind me, all of you!"]],
+	"foundry": [["player", "Last time I stood at this gate, my orders were to keep the workers in. Orders change."]],
+	"prison": [["player", "I brought people to this door. Tonight I hold it open until the last of them is out."]],
+	"radio": [["player", "The radio says I stole this shield. It's the one true thing I ever heard on it."]],
+	"kaldor_boss": [["player", "You gave me this shield to keep them away from you, Marshal. Look which way it faces now."]],
+	"ending": [["player", "There will be a queue for bread tomorrow. I'll be standing in it."]],
+}

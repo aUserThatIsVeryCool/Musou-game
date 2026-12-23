@@ -903,7 +903,7 @@ func _stage_pick(i: int) -> void:
 	var lines := PackedStringArray()
 	for e in runs.slice(0, BEST_SHOWN):
 		var t := float(e[2].get("time", 0.0))
-		lines.append("%s:  rank %s,  %d points,  %02d:%02d" % [Player.CHARS[e[1]].name, e[2].get("rank", "-"), e[0],
+		lines.append("%s:  rank %s,  %d points,  %02d:%02d" % [Fighters.known_as(e[1]), e[2].get("rank", "-"), e[0],
 				int(t) / 60, int(t) % 60])
 	if runs.size() > BEST_SHOWN:
 		lines.append("... and won with %d more" % (runs.size() - BEST_SHOWN))

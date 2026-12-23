@@ -252,7 +252,8 @@ func _fighter(pl: Player, ko_xp: int, bonus: Dictionary) -> VBoxContainer:
 	c.add_child(photo)
 	if pl == null or not is_instance_valid(pl):
 		return c
-	c.add_child(_text("%s, %s. Photograph smuggled out of the district." % [pl.display_name, pl.title], UiKit.INK,
+	c.add_child(_text("%s, %s. Photograph smuggled out of the district." % [Fighters.known_as(pl.char_id),
+			Fighters.title_of(pl.char_id)], UiKit.INK,
 			UiKit.italic_font(), 15, 380.0))
 	var total := ko_xp + int(bonus.get("total", 0))
 	c.add_child(UiKit.label("+%d EXPERIENCE" % total, UiKit.M + 4, UiKit.RED, 0, UiKit.display_font()))

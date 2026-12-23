@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## - Severing. A heavy blade blow that kills can take off the head or an arm (now and then a leg): about
 ##   a third of heavy kills, most finishers (the last blow of the combo or a charge attack, Fury, the
-##   blow that fells an officer), a few light ones. The hammer's heaviest finishers knock the head off.
+##   blow that fells an officer), a few light ones. What has no edge (the hammer, the shield, the chain, a
+##   rifle butt) knocks the head off in its heaviest finishers only; shots, teeth and boots take nothing.
 ##   The body falls and dies as it would, without the part: its bone is shrunk to nothing on the
 ##   skeleton, a wound cap rides on the bone it hung from, and a jet of blood pumps from it.
 ## - The part flies off with the blow (the head in its helmet or cap, an arm with its hand, a leg in its
@@ -39,6 +40,11 @@ const GIB_PARTS := ["torso", "head", "arm_L", "arm_R", "leg_L", "leg_R", "weapon
 ## How a severed part is thrown (by the first three letters of its name): the share of the body's
 ## knock-back it keeps, its own speed along the blow and its speed upwards (m/s).
 const FLING := {"hea": Vector3(0.8, 3.1, 3.8), "arm": Vector3(0.6, 2.6, 2.9), "leg": Vector3(0.25, 1.2, 1.8)}
+
+## How often the heaviest finishers of something blunt knock the head off: by what struck ("with", see
+## Combat.melee), or else by the fighter. Whatever is not listed has an edge.
+const BLUNT := {"shot": 0.0, "teeth": 0.0, "boot": 0.0, "sleeve": 0.0, "butt": 0.25, "shield": 0.3,
+		"tomas": 0.45, "halina": 0.3, "radek": 0.25}
 
 static var _lib := {}           # model -> part -> {"mesh", "xf" (on its bone), "wound" (on the part), "aabb"}
 static var _state := 0          # 0 not asked for, 1 loading, 2 ready, -1 not there
@@ -84,9 +90,10 @@ static func on_death(u: Unit, h: Dictionary, dir: Vector3) -> bool:
 		finisher = true   # the officer's fall is played in slow motion
 	var chance := 0.0
 	var part := ""
-	if pl.char_id == "tomas":   # the hammer: only its heaviest blows, and only the head
+	var blunt := float(BLUNT.get(h.get("with", ""), BLUNT.get(pl.char_id, -1.0)))
+	if blunt >= 0.0:   # only its heaviest blows, and only the head
 		if finisher and kind != "light":
-			chance = 0.45
+			chance = blunt
 		part = "head"
 	else:
 		chance = 0.75 if finisher else (0.33 if kind != "light" else 0.05)
