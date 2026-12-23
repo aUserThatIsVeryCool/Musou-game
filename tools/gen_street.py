@@ -874,7 +874,7 @@ def metro_entrance():
         a = math.pi * k / 6
         rod(g, (0, 3.02, zs[-1]), (math.cos(a) * (x1 + 0.33), 3.02 + math.sin(a) * 0.94, zs[-1]), 0.016, "dark_green")
     bbox(g, (0, 2.9, zs[-1]), (W + 0.7, 0.42, 0.1), "denim_fold", "metal", 0.02)
-    sign_text(g, rng, 0, 2.9, zs[-1] + 0.055, 2.2, 0.2, "white", 7)
+    sign_text(g, rng, 0, 2.9, zs[-1] + 0.055, 2.2, 0.2, "white", 7, "UNITY SQUARE")
     for sx in (-1, 1):                                   # lamps at the head of the stairs
         lathe(g, (sx * x1, 1.48, z1), [(0.09, 0.0), (0.05, 0.1), (0.04, 0.9), (0.09, 0.95)], "dark_green", sides=10)
         g.sphere((sx * x1, 2.58, z1), (0.17, 0.17, 0.17), "glow_yellow", 0, "glow", rings=8, segs=14)
@@ -889,8 +889,8 @@ def metro_entrance():
     curve_tube(g, [(-0.12, 1.2, z1 + 0.0), (-0.05, 1.05, z1 + 0.03), (0.06, 1.04, z1 + 0.03), (0.12, 1.2, z1)], 0.018, "steel", sides=5)
     bbox(g, (0, 1.05, z1 + 0.03), (0.1, 0.12, 0.05), "gold_dark", "metal", 0.012)
     qbox(g, (0.85, 1.35, z1 + 0.0), (0.7, 0.45, 0.02), "cream", "cloth", "ZzxXyY", rot=euler_deg(0, 0, -4))
-    sign_text(g, rng, 0.85, 1.42, z1 + 0.014, 0.5, 0.1, "red_dark", 6)
-    sign_text(g, rng, 0.85, 1.28, z1 + 0.014, 0.54, 0.05, "black", 9)
+    sign_text(g, rng, 0.85, 1.42, z1 + 0.014, 0.5, 0.1, "red_dark", 6, "METRO")
+    sign_text(g, rng, 0.85, 1.28, z1 + 0.014, 0.54, 0.05, "black", 9, "LINES 1 AND 2")
     save("metro_entrance", g, ((0, 1.1, 0), (W + 0.5, 2.2, D + 0.4)))
 
 
@@ -930,7 +930,7 @@ def triumph_arch():
         with frame(g, (0, 0, zs * 0.955), (zs, 0, 0), (0, 0, zs)):
             for sx in (-1, 1):
                 qbox(g, (sx * 5.6, H + 0.35, 0.02), (6.0, 1.15, 0.05), "red_dark", "metal", "ZxXyY")
-                sign_text(g, rng, sx * 5.6, H + 0.35, 0.05, 5.0, 0.62, "cream", 11)
+                sign_text(g, rng, sx * 5.6, H + 0.35, 0.05, 5.0, 0.62, "cream", 11, "LABOR" if sx < 0 else "LOYALTY")
         for x in np.linspace(-X + 0.6, X - 0.6, 7):      # floodlights along the cornice
             rod(g, (x, H + 1.5, zs * 1.1), (x, H + 1.62, zs * 1.35), 0.03, "black")
             lathe(g, (x, H + 1.66, zs * 1.42), [(0.05, 0.0), (0.13, 0.06), (0.16, 0.22)], "black", sides=10, axis=(0, -0.7, -zs * 0.5))
@@ -1073,7 +1073,7 @@ def pipe_bridge():
         qbox(g, (0, 0, 0), (3.4, 0.7, 0.04), "gold_dark", "metal", "ZzxXyY")
         for k in range(8):
             quad(g, [(-1.7 + k * 0.44, -0.35, 0.022), (-1.5 + k * 0.44, -0.35, 0.022), (-1.34 + k * 0.44, -0.24, 0.022), (-1.54 + k * 0.44, -0.24, 0.022)], "black", "metal")
-        sign_text(g, rng, 0, 0.08, 0.024, 2.8, 0.3, "black", 9)
+        sign_text(g, rng, 0, 0.08, 0.024, 2.8, 0.3, "black", 9, "LIVE STEAM")
     P.weather(g, lambda col, c, n, a: ("rust" if col == C and rng.random() < 0.3 else "rust_dark" if col in (C, "rust") and rng.random() < 0.2 else None), mats=("metal",))
     save("pipe_bridge", g, *[((sx * X, 1.5, 0), (2.0, 3.0, 2.8)) for sx in (-1, 1)])
 

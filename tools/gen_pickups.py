@@ -161,8 +161,8 @@ def supply_box():
             qbox(g, (x, H / 2, sz * (D / 2 + 0.002)), (0.03, H, 0.004), "steel_dark", "metal", "zZ")
     # stencils on the front: a lot number and a red band
     qbox(g, (0, 0.05, D / 2 + 0.002), (W - 0.06, 0.03, 0.002), "red_dark", "cloth", "Z")
-    sign_text(g, rng, -0.06, 0.15, D / 2 - 0.002, 0.3, 0.07, "black", 5)
-    sign_text(g, rng, 0.18, 0.15, D / 2 - 0.002, 0.1, 0.05, "black", 2)
+    sign_text(g, rng, -0.06, 0.15, D / 2 - 0.002, 0.3, 0.07, "black", 5, "SUPPLY")
+    sign_text(g, rng, 0.18, 0.15, D / 2 - 0.002, 0.1, 0.05, "black", 2, "24")
     # the lid, thrown open on its hinges and leaning back
     g.push(rot_x(-1.95), (0, H + 0.01, -D / 2 - 0.01))   # turned ~112 degrees about the hinge line
     for k in range(3):

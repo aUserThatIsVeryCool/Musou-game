@@ -338,12 +338,23 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
 - **Liberated districts change:** the windows light up, the regime's banners drop and red banners unroll,
   propaganda posters are torn down, the loudspeakers fall silent and rebels guard the sandbags. If the
   Directorate retakes an outpost, the lights go out again.
-- **The city goes on past the edge:** beyond the playing area, rows of plainer buildings carry the streets
-  on (tenements and side streets in Kaldor and at Radio Kaldor, halls and chimneys round the Foundry,
-  cottages, trees and fields round the prison). Roads, the rail line and the river run on out of the map,
-  and farther away a skyline of blocks, towers, churches, gasholders and factory chimneys stands against low
-  hills on the horizon, in the colours of the sky and the haze. At night some of their windows are lit.
-  They are cheap to draw: merged into a few big meshes, about 4 % more draw calls.
+- **The city goes on past the edge:** beyond the playing area the streets, the railway and the river simply run
+  on between real rows of houses, with a landmark closing the view at their end. Farther out stands a skyline of
+  blocks, halls and chimneys, and each stage has its own landmarks: a cathedral, a town hall, a great dome and the
+  harbour cranes in Kaldor; cooling towers, furnaces and a pit-head behind the Foundry; a castle on its hill and
+  pine woods round the prison; the cathedral and the castle beyond Radio Kaldor. Hills and distant roofs close the
+  horizon in the colours of the sky and the haze. At night some of the windows are lit.
+- **Streets that are lived in:** avenues of trees, parked cars and lorries, handcarts, bicycles and bins, café
+  tables, poster columns, scaffolding, telegraph poles and the tram's overhead wires. Washing hangs between the
+  houses and moves in the wind. Pigeons walk about on the squares and take off in a flock when you run at them or
+  something explodes, then settle again a while later.
+- **Slogans on the walls:** the rebels' slogans ("VORN MUST FALL", "FREE ILYA", "WE ARE MANY") are painted across
+  whole walls with a broad brush, with drips and dry strokes. The Directorate's posters hang wrinkled, washed out
+  and torn at the corners, some with older ones showing through beneath.
+- **Every stage has its own places:** coke ovens, an ore yard and a proper railway bed at the Foundry; a quarry
+  with cliffs and pines behind Blackwater Prison; avenues and arcades at Radio Kaldor; a leafy park, narrow alleys
+  and the quay in Kaldor. The training yard is an old brickworks with a round kiln, stacks of bricks and a brick wall
+  all round.
 - **Fires spread:** burning buildings send up smoke columns you can see across the city, and every so often
   the fire jumps to a neighbouring building.
 - **Rain (optional):** wet, shiny streets, lightning and thunder. On Medium and High quality the wet street
@@ -422,17 +433,27 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
   and the sky fill more of the screen. Anything between the camera and your fighter (a lamp post, a pole, a
   wall corner) dissolves into a fine dither as it comes close to the lens, and where a wall or a crowd hides
   your fighter, an orange outline shows where you are.
-- **Ground:** the streets are cobbles, paving slabs, worn asphalt, packed earth and gravel with real depth:
-  every stone and slab casts its own relief (parallax, deeper on High), joints hold grit, and in the rain the
-  water collects in them. Large patches of wear, damp and dirt break up the repeat, and grime gathers along
-  the foot of every wall. Streets have kerbs, gutters with drain grates, manhole covers and tram rails set
-  into the cobbles. Rubble and broken bricks lie along the walls; leaves, leaflets, newspaper, torn posters,
-  oil stains and cracks are scattered across the ground.
-- **Light and colour:** a filmic colour process (AgX) holds bright fires and skies without burning them out,
-  the sun is stronger with sharper shadows, and the lilac haze that washed out the dawn is gone. Every stage
-  has its own mood on top of the time of day: a warm amber sunrise at the Foundry, a cold blue moonlit night
-  at the Prison, a golden evening at Radio Kaldor, and dusk turning to dawn over Kaldor. Shadows and
-  highlights are split-toned per stage (for example cool shadows and warm light at the Foundry).
+- **Real surfaces:** ground, walls, roofs, wood and metal use photo-scanned materials: granite setts laid in rows
+  or arcs, old flagstones, worn asphalt, gravel, mud and rubble; brick, plaster, concrete, stone, roof tiles, planks
+  and rusty iron. The setts have real depth (parallax, deeper on High), and in the rain the water collects in the
+  joints. Bricks, tiles and stones have their real size.
+- **Wear in the right places:** bare bricks show where the plaster has come off, rust where the paint has
+  flaked, moss and damp at the foot of the walls and streaks where the rain runs down. Large patches of wear and
+  dirt break up the repeat, so no two houses look the same.
+- **Windows with rooms behind them:** the glass mirrors the sky, and behind it lies a room with walls, a floor
+  and a lamp: dark by day, warm where somebody is at home.
+- **Kerbs, gutters and rubble:** streets have kerbs, gutters with drain grates, manhole covers and tram rails;
+  rubble and broken bricks lie along the walls, and leaves, leaflets, newspaper and oil stains are scattered about.
+- **Trees and plants:** oaks, poplars, firs, bushes and hedges have grown branches and real leaves that move in
+  the wind and let the sun shine through. Grass grows on the lawns, weeds along the walls and rails, and ivy
+  climbs bare facades. Low quality leaves out the grass and the wind.
+- **Skies:** every stage has photographed skies with real clouds, from the burning evening over Kaldor to the
+  moonlit night at the prison. They fade into each other as the hours pass, with the game's own sun, moon and
+  stars.
+- **Light and colour:** a filmic colour process (AgX) holds bright fires and skies without burning them out.
+  Sunlight is warm and shadows are cool but never black, because the open sky lights them. Every stage has its own
+  mood on top of the time of day: a warm sunrise at the Foundry, a cold blue moonlit night at the Prison, a golden
+  evening at Radio Kaldor, and dusk turning to dawn over Kaldor.
 - **Smooth edges:** Medium and High use SMAA plus temporal anti-aliasing (TAA), so thin things like spears,
   lamp posts, wires and rain stop flickering and looking jagged. Low keeps the cheap FXAA. The *Smooth
   edges* setting can override this.
@@ -482,6 +503,37 @@ prisoners never do.
   wound with bone, the stump spurts, and the parts fly, bounce, roll and come to rest with a splatter. This
   applies to ordinary regime troops (not dogs, duelists or bosses) near the camera; caps on how many cuts
   happen at once and how many parts lie around keep it fast.
+
+### Finishers
+
+A boss or mini boss does not simply drop when their health runs out. They **break**: down on one knee, out of
+breath, nothing hurts them any more, and the soldiers around them step back and stare. A red **FINISH** sign with
+your attack key hangs over them. Walk up and press **Attack** (Charge and Fury work too), and your fighter gives
+them the last blow in a short film with its own cameras, slow motion, faces and sounds.
+
+- **Forty films, ten for each fighter.** Every pair moves together: the blade arrives where the shoulder is, the
+  hand closes round the wrist, and every boss has their own version, because a tall Vorn falls differently from a
+  slight Marr.
+
+  | Fighter | Against a boss (about 7 seconds) |
+  |---|---|
+  | **Mara** | Leads the weapon aside, sweeps the legs with the shaft, vaults over the boss on her glaive and ends it with one thrust |
+  | **Tomas** | Catches the arm in mid-swing, headbutts, sends the boss flying with an uppercut of the hammer and leaps after them |
+  | **Vesna** | Slides under the blow, cuts the legs in passing, runs up the boss's back and somersaults over their head |
+  | **Ivo** | Turns the weapon out of the boss's hand, shoots from the hip, runs them through and fires the last shot over his shoulder without looking |
+
+- **Mini bosses (3 to 7 seconds):** officers and duelists have two different films per fighter. A mounted
+  policeman is pulled from the saddle while the horse bolts. On the armoured car your fighter climbs the roof,
+  breaks the hatch open, throws in dynamite and jumps clear.
+- **Never in the way of the fight:** the officers of the story, duelists, the armoured car and bosses always
+  get their film; ordinary officers and riders only when you strike the blow yourself, and at most once a minute.
+  Nothing can hurt you during a film. If you do nothing, the last blow comes by itself after 2.5 seconds beside
+  them; if you stay away, they collapse on their own.
+- **Room to move:** the film looks for clear, level ground nearby, and a camera whose view is blocked by a wall
+  picks another angle.
+- **Skip** it like any cut-scene. A key that also strikes (such as the left mouse button) asks for a second press,
+  so the click that won the fight does not skip the film.
+- **Boss finishers** in the settings: *All*, *Bosses only* or *Off*. The films respect the *Blood and gore* setting.
 
 ### Cut-scenes and dialogue
 
@@ -596,7 +648,7 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 | Full map (the battle goes on) | M | D-pad up |
 | Hide / show the HUD (Full, Minimal, Hidden) | H | Back |
 | Photo mode (also in the pause menu) | V | Pause menu |
-| Skip a cut-scene | Enter / Space / Esc / click | A / Start |
+| Skip a cut-scene or a finisher | Enter / Space / Esc / click | A / Start |
 
 **Remapping:** Settings > **Controls** lists every action with a keyboard / mouse slot and a gamepad slot.
 Pick a slot and press the new key, mouse button, gamepad button or trigger (Esc cancels). If another action
@@ -627,7 +679,7 @@ strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8, Ivo C1 to C7; see *Fight
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
 
-**Fight feel:** defeating an officer triggers a short slow-motion zoom, the camera pulls back during the
+**Fight feel:** defeating an officer triggers a short slow-motion zoom or a whole *finisher*, the camera pulls back during the
 Fury attack, and a gamepad vibrates on hits, explosions and big moments.
 
 **Guard and counter:** hold Guard to block blows from the front: normal blows do nothing, heavy ones and a
@@ -739,7 +791,8 @@ Main menu or pause menu: music, effects and voice volume, mouse sensitivity, inv
 (Low / Medium / High; Medium adds ground relief, the wet-street reflections and TAA, High adds deep ground
 relief, volumetric fog and light bouncing off walls), **smooth edges** (Auto / Fast FXAA / Sharp SMAA /
 Smooth SMAA + TAA; Auto uses Fast on Low and Smooth on Medium and High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
-numbers, blood and gore (Off / Blood / Full), **fog and smoke** (Off / Light / Full, see *Atmosphere*), controller vibration, touch controls (Auto / On / Off), crowd detail (Low / Medium / High: how far
+numbers, blood and gore (Off / Blood / Full), **boss finishers** (All / Bosses only / Off, see *Finishers*), **fog and
+smoke** (Off / Light / Full, see *Atmosphere*), controller vibration, touch controls (Auto / On / Off), crowd detail (Low / Medium / High: how far
 out soldiers stay fully simulated, 26 / 34 / 46 m), **colour-blind mode** (Off / Red-green / Blue-yellow, see
 *Red flash = dodge!*) and **Controls** (button remapping, see *Controls*). Settings, the chosen fighter and the difficulty are
 saved to `user://settings.cfg` (with how often each prompt has been shown).
@@ -769,9 +822,13 @@ scripts/
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
   world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 4),
                   stages/ (foundry, prison, radio: mission + map per stage), level.gd (city builder,
-                  A* grid, liberated districts), backdrop.gd (the plain city past the map edge and the
-                  horizon), ground_shading.gd (the ground shader: relief, wear, grime at the walls, rain),
+                  A* grid, liberated districts), backdrop.gd (the city past the map edge, the skyline
+                  and the hills), ground_shading.gd (the ground shader: relief, wear, grime at the walls, rain),
+                  surface_shading.gd (scanned walls, roofs, wood and metal, worn places, rooms behind the
+                  windows), stage_sky.gd (the photographed skies), plants.gd (trees, grass, weeds, ivy, wind),
+                  street_life.gd (parked cars, avenues, wires, washing, set pieces), birds.gd (pigeons),
                   street_dressing.gd (kerbs, gutters, manholes, tram rails, rubble and litter),
+                  finisher.gd (the last blow on bosses and mini bosses: the short films),
                   outpost.gd, civilians.gd, destructible.gd, duel.gd,
                   search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
                   atmosphere.gd (volumetric fog: ground mist, lit air, gun smoke), wet_streets.gd (reflections,
@@ -795,7 +852,8 @@ scripts/
                   splatters and pools, blood on characters, lens drops)
   data/           asset_meta.gd (generated: animation timings, collision boxes), progression.gd (fighter
                   levels: experience curve, stat growth, move unlocks), move_list.gd (inputs, names and
-                  descriptions of every move), outfits.gd (the alternate outfits and the palette recolour)
+                  descriptions of every move), outfits.gd (the alternate outfits and the palette recolour),
+                  finisher_meta.gd (generated: cameras, slow motion and moments of the finishers)
   combat.gd, camera_rig.gd
 assets/
   models/         .glb models (generated)
@@ -811,10 +869,14 @@ docs/             screenshots and the trailer
 
 ## Models and textures are our own
 
-Every 3D model, animation and texture is generated by the Python scripts in `tools/`. One thing was not made for
-this game: the people's bodies, hands and expressions start from the **public-domain human base** of the MakeHuman
-community (CC0, see *Credits*), a neutral figure that our scripts shape into each character. Their hair, painted
-faces, clothes, gear and animations, and the animals and everything else, are our own.
+Every 3D model and animation, and most textures, are generated by the Python scripts in `tools/`. Three things were
+not made for this game, all of them public domain (CC0, see *Credits*):
+
+- The people's bodies, hands and expressions start from the **human base** of the MakeHuman community, a neutral
+  figure that our scripts shape into each character. Their hair, painted faces, clothes, gear and animations, and the
+  animals, are our own.
+- The **surfaces** of ground, walls, roofs, wood and metal and the **skies** are photo scans from Poly Haven.
+- The **leaves** on the trees are scans from ambientCG; the trees themselves are our own.
 
 - `tools/glb.py`: a small glTF 2.0 (GLB) writer with skinned meshes, a skeleton, baked animations
   (including a two-handed IK for the glaive grip) and emissive materials. Its modelling kit keeps shapes
@@ -877,6 +939,9 @@ faces, clothes, gear and animations, and the animals and everything else, are ou
   and wear, soft light on skin, a sheen on hair, a thin rim from the sun, lamps and sky, and the soft own light
   that keeps dark uniforms readable at dusk, at night and in rain. The far-off crowd uses the same shading, so nothing pops when a unit moves
   between the two. Low quality keeps only the occlusion and the material values.
+- `tools/gen_finishers.py`: the finishers. Each one is a choreography for two, solved for the bodies that play it, so
+  a blade arrives where the shoulder is and a hand closes round a wrist (`tools/finisher_rig.py`);
+  `tools/finisher_shots.py` sets the cameras, the slow motion, the faces and the moments that are heard and felt.
 - `tools/gen_props.py`: the stage buildings (factory halls, blast furnace, smokestacks, rail wagons, prison
   walls and gate, cell blocks, kennels, the broadcasting house and its mast, relay stations, trams, kiosks,
   billboards, the observation balloon and its winch), buildings with plinths, cornices, framed windows with sashes and shutters,
@@ -889,17 +954,22 @@ faces, clothes, gear and animations, and the animals and everything else, are ou
   clock tower with a spire and fire bowls. Street props, vehicles and trees look used: `weather()`
   recolours faces (mud at the foot, rust on top, patina on bronze), and `streak()` and `blob()` add rust
   runs and stains. Trees have root flares, bark and lumpy leaf clumps.
-- `tools/gen_detail_textures.py`: tileable surface detail layers (brick, plaster, concrete, stone, roof
-  tiles, wood, metal, rust, corrugated sheet, cloth, tar) and a map from each palette colour to its layer.
-  In the game, `Level.surface_detail()` gives every prop a small shader that adds that layer plus wash,
-  rain streaks and damp at the base (Medium and High quality; glowing and see-through parts and the
-  characters are left alone).
+- `tools/gen_street.py`: what stands about in the streets: parked cars and lorries, handcarts, bicycles, poster
+  columns, telegraph poles, tram masts, scaffolding, washing lines, bins, and set pieces such as the round kiln.
+- `tools/gen_backdrop.py`: the 59 models past the edge of the maps: town houses, cottages, works, towers, cliffs and
+  the landmarks on the horizon, made of few triangles.
+- `tools/gen_plants.py`: trees whose branches grow towards the light, firs, bushes and hedges, and the pictures of
+  leaves, grass, weeds and ivy put together from scanned leaves.
+- `tools/gen_scans.py` and `tools/gen_skies.py`: pack the photo scans and the skies for the game (`fetch` downloads
+  the originals, which are not in the repository).
+- `tools/gen_street_art.py`: the rebels' brushed slogans and the ageing of the Directorate's posters.
+- `tools/gen_detail_textures.py`: a map from each palette colour to its kind of surface (brick, plaster, stone, roof
+  tile, wood, metal and so on). In the game, `SurfaceShading` lays the scan of that surface over every prop, in its
+  real size, and tints it with the palette colour (Medium and High quality; Low keeps the plain colours).
 - `tools/gen_textures.py`: flags, propaganda posters, rebel graffiti, banners, UI icons and the particle
   textures (smoke and flame sheets, star, ring, shock wave, glow, stone chips, scorch mark). It calls
   `tools/gen_ground_textures.py` for the ground.
-- `tools/gen_ground_textures.py`: the seamless ground surfaces (granite cobbles, worn asphalt, paving slabs,
-  concrete, packed earth, gravel), each with a height map and a normal map for the relief, a large-scale
-  wear and damp map, and the atlas of ground details (leaves, leaflets, newspaper, posters, oil stains,
+- `tools/gen_ground_textures.py`: the atlas of ground details (leaves, leaflets, newspaper, posters, oil stains,
   cracks, manhole cover, drain grate, soot, damp, litter, mud).
 - `tools/gen_blood_textures.py`: the blood splatter, spray and pool textures for the ground decals.
 - `tools/gen_gore.py`: cuts the severed parts (head, arms, legs, torso, weapon) and their wound caps and stumps
@@ -971,6 +1041,20 @@ sets blood and gore to Off / Blood / Full.
 - MakeHuman / MPFB2 core data by the MakeHuman community, https://github.com/makehumancommunity/mpfb2
 - "Face Units 01" by Mika Suominen, https://static.makehumancommunity.org/assets/assetpacks/index.html
 
+**Surfaces, skies and leaves** (all CC0 1.0, public domain):
+
+- Photo-scanned surfaces from Poly Haven, https://polyhaven.com/textures: asphalt_02, bark_brown_02, bitumen,
+  brick_wall_001, brown_mud_dry, brown_mud_rocks_01, clay_roof_tiles_03, cobblestone_floor_02, cobblestone_floor_08,
+  concrete_floor_02, concrete_layers_02, corrugated_iron_02, damaged_plaster, dry_mud_field_001, floor_pattern_02,
+  gravel_floor_02, green_metal_rust, grey_roof_tiles_02, hessian_380, large_grey_tiles, large_square_pattern_01,
+  leafy_grass, medieval_blocks_03, medieval_red_brick, mossy_cobblestone, old_planks_02, painted_plaster_wall,
+  rock_wall_08, rough_wood, rubble, rustic_stone_wall, rusty_metal_04, rusty_metal_05, white_plaster_02
+- Skies (HDR panoramas) from Poly Haven, https://polyhaven.com/hdris: belfast_sunset_puresky,
+  citrus_orchard_road_puresky, evening_road_01_puresky, kloppenheim_06_puresky, kloppenheim_07_puresky,
+  overcast_soil_puresky, the_sky_is_on_fire
+- Leaf and grass scans from ambientCG, https://ambientcg.com: LeafSet012, LeafSet014, LeafSet016, LeafSet017,
+  LeafSet019, LeafSet021, LeafSet024, LeafSet026, Foliage001, Foliage002, Foliage004, Foliage006
+
 **Fonts** (SIL Open Font License 1.1, from the official Google Fonts repository, licence texts next to the
 fonts in `assets/fonts/`):
 
@@ -1037,7 +1121,8 @@ kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick, 
 SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijohnstone, FlaxGod, gmsmith1918, GreatNate98,
 greenlinker, lolamadeus, MaddieCooper, minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow,
 sound_and_fury, Valerie-Vivegnis, Vinni_R and aoristos from https://freesound.org and
-https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition.
+https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition. The pigeons are
+from the USC Cinema / Sunset Editorial Collection, https://archive.org/details/Red_Library_Animals_Birds.
 
 **Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by
 Malone, https://archive.org/details/aeneidis_libri_xii_dm_librivox, played through a loudspeaker filter.

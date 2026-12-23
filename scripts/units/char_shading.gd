@@ -141,6 +141,19 @@ float char_rim_edge(float ndv) {
 	return e * e;
 }
 
+// How much of the edge light a piece takes (v_mask: 1 on the body, less on wide loose cloth, 0 on seams). A cape or a coat's
+// skirt seen at a flat angle is all "edge" and would shine white from hem to collar: they get next to none.
+float char_rim_body(float body) {
+	body = clamp(body, 0.0, 1.0);   // (between vertices it can end up a hair below 0)
+	return body * body * sqrt(body);
+}
+
+// The gloss of cloth class c: wide loose cloth (v_mask) seen at a flat angle with the light behind it would mirror the sky
+// and the sun like polished stone; wool does not.
+float char_gloss(float spec, int c, float body) {
+	return c >= 2 && c <= 5 ? spec * mix(0.1, 1.0, body) : spec;
+}
+
 vec3 char_rim_tint(vec3 alb) {
 	float lum = dot(alb, vec3(0.3, 0.59, 0.11));
 	vec3 hue = alb / max(max(alb.r, max(alb.g, alb.b)), 1e-3);
@@ -395,14 +408,14 @@ void fragment() {
 	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
 	METALLIC = met;
-	SPECULAR = ca.z;
+	v_spec = char_gloss(ca.z, c, v_mask);
+	SPECULAR = v_spec;
 	AO = occ;
 	AO_LIGHT_AFFECT = 0.75;
 	NORMAL = nrm;
-	v_spec = ca.z;
 	v_wrap = cc.x;
 	v_sheen = cc.y;
-	v_rim = cc.z * occ * v_mask;
+	v_rim = cc.z * occ * char_rim_body(v_mask);
 	EMISSION = char_emission(UV, base.rgb) + char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim)
 			+ char_own_light(nrm, alb, occ);
 }
@@ -622,7 +635,7 @@ void fragment() {
 	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = rough;
 	METALLIC = ca.y;
-	SPECULAR = ca.z;
+	SPECULAR = char_gloss(ca.z, c, v_mask);
 	AO = occ;
 	AO_LIGHT_AFFECT = 0.75;
 	EMISSION = char_emission(UV, base.rgb) + char_own_light(NORMAL, alb, occ);
@@ -631,10 +644,10 @@ void fragment() {
 		frag += """
 	vec3 cc = CLS_C[c];
 	v_gn = normalize(NORMAL);
-	v_spec = ca.z;
+	v_spec = SPECULAR;
 	v_wrap = cc.x;
 	v_sheen = cc.y;
-	v_rim = cc.z * occ * v_mask;
+	v_rim = cc.z * occ * char_rim_body(v_mask);
 	EMISSION += char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim);
 """
 	frag += "}\n"

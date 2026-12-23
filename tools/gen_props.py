@@ -1153,28 +1153,160 @@ def shopfront(g, dark, rng, x, w, h, lit, sign_col, frame_col="steel_dark", shut
     sign_text(g, rng, x, fy, 0.16, w * 0.8, 0.26, lc, rng.randint(4, 7))
 
 
-GLYPHS = [  # block letters from strokes: (x0, y0, x1, y1) in a unit cell
-    [(0, 0, .25, 1), (.75, 0, 1, 1), (0, .42, 1, .58)],                     # H
-    [(0, 0, .25, 1), (.75, 0, 1, 1), (0, .8, 1, 1)],                        # P (pi)
-    [(0, .8, 1, 1), (.38, 0, .62, 1)],                                      # T
-    [(0, 0, .25, 1), (0, .8, 1, 1), (0, .42, .8, .58), (0, 0, 1, .2)],      # E
-    [(0, 0, .25, 1), (.75, 0, 1, 1), (0, .8, 1, 1), (0, 0, 1, .2)],         # O
-    [(0, 0, .25, 1), (0, .8, 1, 1)],                                        # G (gamma)
-    [(0, 0, .22, 1), (.39, 0, .61, 1), (.78, 0, 1, 1), (0, 0, 1, .2)],      # SH
-    [(0, 0, .25, 1), (0, 0, 1, .2), (0, .42, 1, .58), (.75, 0, 1, .5)],     # soft sign
-    [(.38, 0, .62, 1)],                                                     # I
-]
+# Letters from strokes: the centre lines in a unit cell (x right, y up), and the width of the cell for a height of 1.
+_O = [(.28, 0), (0, .2), (0, .8), (.28, 1), (.72, 1), (1, .8), (1, .2), (.72, 0), (.28, 0)]
+_C = [(1, .74), (1, .82), (.72, 1), (.28, 1), (0, .8), (0, .2), (.28, 0), (.72, 0), (1, .18), (1, .28)]
+_P = [(0, 0), (0, 1), (.7, 1), (1, .86), (1, .6), (.7, .46), (0, .46)]
+LETTERS = {
+    "A": (.7, [[(0, 0), (.5, 1), (1, 0)], [(.22, .32), (.78, .32)]]),
+    "B": (.62, [[(0, .52), (.68, .52), (.94, .64), (.94, .87), (.68, 1), (0, 1), (0, 0), (.7, 0), (1, .14), (1, .38), (.68, .52)]]),
+    "C": (.62, [_C]),
+    "D": (.64, [[(0, 0), (0, 1), (.6, 1), (1, .74), (1, .26), (.6, 0), (0, 0)]]),
+    "E": (.54, [[(1, 1), (0, 1), (0, 0), (1, 0)], [(0, .52), (.8, .52)]]),
+    "F": (.52, [[(1, 1), (0, 1), (0, 0)], [(0, .5), (.8, .5)]]),
+    "G": (.64, [_C + [(1, .46), (.58, .46)]]),
+    "H": (.64, [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .52), (1, .52)]]),
+    "I": (.18, [[(.5, 0), (.5, 1)]]),
+    "J": (.5, [[(1, 1), (1, .2), (.7, 0), (.3, 0), (0, .2), (0, .3)]]),
+    "K": (.64, [[(0, 0), (0, 1)], [(.95, 1), (.1, .43)], [(.36, .6), (1, 0)]]),
+    "L": (.5, [[(0, 1), (0, 0), (1, 0)]]),
+    "M": (.82, [[(0, 0), (0, 1), (.5, .3), (1, 1), (1, 0)]]),
+    "N": (.66, [[(0, 0), (0, 1), (1, 0), (1, 1)]]),
+    "O": (.66, [_O]),
+    "P": (.6, [_P]),
+    "Q": (.66, [_O, [(.6, .3), (1.02, 0)]]),
+    "R": (.62, [_P, [(.5, .46), (1, 0)]]),
+    "S": (.6, [[(1, .76), (1, .84), (.72, 1), (.28, 1), (0, .86), (0, .66), (.22, .54), (.78, .46), (1, .34), (1, .14),
+               (.72, 0), (.28, 0), (0, .16), (0, .24)]]),
+    "T": (.6, [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)]]),
+    "U": (.64, [[(0, 1), (0, .2), (.28, 0), (.72, 0), (1, .2), (1, 1)]]),
+    "V": (.68, [[(0, 1), (.5, 0), (1, 1)]]),
+    "W": (.96, [[(0, 1), (.25, 0), (.5, .74), (.75, 0), (1, 1)]]),
+    "X": (.66, [[(0, 0), (1, 1)], [(0, 1), (1, 0)]]),
+    "Y": (.66, [[(0, 1), (.5, .46), (1, 1)], [(.5, .46), (.5, 0)]]),
+    "Z": (.6, [[(0, 1), (1, 1), (0, 0), (1, 0)]]),
+    "0": (.58, [_O]),
+    "1": (.34, [[(0, .74), (.75, 1), (.75, 0)]]),
+    "2": (.56, [[(0, .72), (0, .82), (.28, 1), (.72, 1), (1, .8), (1, .6), (0, 0), (1, 0)]]),
+    "3": (.56, [[(0, .78), (0, .86), (.28, 1), (.72, 1), (1, .84), (1, .64), (.7, .52), (1, .4), (1, .16), (.72, 0), (.28, 0), (0, .14), (0, .22)],
+               [(.4, .52), (.7, .52)]]),
+    "4": (.6, [[(1, .28), (0, .28), (.7, 1), (.7, 0)]]),
+    "5": (.56, [[(1, 1), (0, 1), (0, .56), (.7, .56), (1, .42), (1, .16), (.72, 0), (0, 0)]]),
+    "6": (.56, [[(1, .8), (1, .86), (.72, 1), (.28, 1), (0, .8), (0, .18), (.28, 0), (.72, 0), (1, .16), (1, .42), (.72, .56), (0, .56)]]),
+    "7": (.56, [[(0, 1), (1, 1), (.34, 0)]]),
+    "8": (.58, [[(.28, .53), (0, .66), (0, .86), (.28, 1), (.72, 1), (1, .86), (1, .66), (.72, .53), (.28, .53), (0, .4), (0, .14),
+               (.28, 0), (.72, 0), (1, .14), (1, .4), (.72, .53)]]),
+    "9": (.56, [[(0, .2), (0, .14), (.28, 0), (.72, 0), (1, .2), (1, .82), (.72, 1), (.28, 1), (0, .84), (0, .58), (.28, .44), (1, .44)]]),
+    ".": (.16, [[(.5, 0), (.5, .01)]]),
+    "-": (.36, [[(0, .48), (1, .48)]]),
+    "&": (.72, [[(1, 0), (.18, .76), (.26, .96), (.52, 1), (.74, .86), (.7, .68), (.08, .36), (0, .16), (.26, 0), (.6, .02), (1, .42)]]),
+    " ": (.3, []),
+}
+# What the shops sell, by the number of letters.
+TRADES = {4: ["WINE", "HATS", "TOYS", "FISH", "COAL", "TEAS"], 5: ["BOOKS", "BREAD", "SHOES", "MUSIC", "DAIRY", "GOODS"],
+          6: ["BAKERY", "TAILOR", "TAVERN", "BARBER", "CLOCKS", "PAPERS"],
+          7: ["BUTCHER", "TOBACCO", "LAUNDRY", "CHEMIST", "FLORIST", "PRINTER"]}
+OWNERS = ["NOVAK", "HORVAT", "KOSTA", "MAREK", "PETRIK", "BREM", "TOLL", "VIDAK", "DORN", "KARPA", "SABO", "OREL"]
 
 
-def sign_text(g, rng, x, y, z, width, height, col, n):
-    """A row of n block letters (axis-aligned strokes) centred at (x, y) on a sign at depth z."""
-    cell = width / n
-    lw = min(cell * 0.72, height * 0.75)
-    for i in range(n):
-        cx = x - width / 2 + cell * (i + 0.5)
-        for x0, y0, x1, y1 in rng.choice(GLYPHS):
-            qbox(g, (cx - lw / 2 + lw * (x0 + x1) / 2, y - height / 2 + height * (y0 + y1) / 2, z + 0.006),
-                 (lw * (x1 - x0), height * (y1 - y0), 0.012), col, "cloth", "Z")
+def _stroke(pts, t, flat):
+    """The left and right edge of a stroke of thickness t along the line pts (closed if it ends where it began).
+    Corners are mitred; ends reach t / 2 further and are cut level where they stand on a line of the text (flat)."""
+    p = [np.array(q, float) for q in pts]
+    closed = len(p) > 2 and np.linalg.norm(p[0] - p[-1]) < 1e-6
+    d = [(b - a) / max(np.linalg.norm(b - a), 1e-9) for a, b in zip(p, p[1:])]
+    n = [np.array([-e[1], e[0]]) for e in d]
+    left, right = [], []
+    for i, q in enumerate(p):
+        if not closed and i in (0, len(p) - 1):
+            k = 0 if i == 0 else -1
+            e = d[k]
+            sg = -1.0 if i == 0 else 1.0
+            if abs(e[1]) > 0.5 and flat[k]:
+                c = q + e * sg * (t / 2) / abs(e[1])
+                o = np.array([-math.copysign(1.0, e[1]) * t / 2 / abs(e[1]), 0.0])
+            else:
+                c, o = q + e * sg * t / 2, n[k] * t / 2
+        else:
+            n0, n1 = n[(i - 1) % len(n)], n[i % len(n)]
+            m = n0 + n1
+            m = m / max(np.linalg.norm(m), 1e-6)
+            c, o = q, m * t / 2 / max(float(m @ n0), 0.2)
+        left.append(c + o)
+        right.append(c - o)
+    return left, right
+
+
+def _between(poly, y0, y1):
+    """A convex polygon [(point, True if the edge after it is a joint)] cut off below y0 and above y1."""
+    for lim, sg in ((y0, 1.0), (y1, -1.0)):
+        out = []
+        for i, (p, joint) in enumerate(poly):
+            q = poly[(i + 1) % len(poly)][0]
+            a, b = (p[1] - lim) * sg, (q[1] - lim) * sg
+            if a >= -1e-9:
+                out.append((p, joint if b >= -1e-9 or a > 1e-9 else False))
+            if (a > 1e-9 and b < -1e-9) or (a < -1e-9 and b > 1e-9):
+                out.append((p + (q - p) * (a / (a - b)), False if b < 0 else joint))
+        poly = out
+    return poly
+
+
+def lettering(g, text, x, y, z, width, height, col, mat="cloth", bold=0.19, raised=0.0, depth=0.006):
+    """Block capitals centred at (x, y), `height` tall, no wider than `width`: flat paint `depth` in front of z, or letters
+    that stand `raised` metres out from the wall."""
+    cells = [LETTERS[c][0] for c in text]
+    gap = 0.17
+    natural = sum(cells) + gap * (len(text) - 1)
+    room = width / height
+    squeeze = 1.0
+    if natural > room:                              # too long: a little narrower, then smaller
+        squeeze = max(room / natural, 0.82)
+        height *= min(1.0, room / (natural * squeeze))
+    elif len(text) > 1:
+        gap += min((room - natural) / (len(text) - 1), 0.14)
+    t = bold * height
+    cur = x - (sum(cells) + gap * (len(text) - 1)) * height * squeeze / 2
+    zf = z + (raised if raised else depth)
+    lo, hi = y - height / 2, y + height / 2
+    for c, w in zip(text, cells):
+        w *= height * squeeze
+        x0, x1 = cur + t / 2, cur + w - t / 2
+        for line in LETTERS[c][1]:
+            pts = [(x0 + (x1 - x0) * u, lo + t / 2 + (height - t) * v) for u, v in line]
+            le, ri = _stroke(pts, t, [line[k][1] in (0, 1, .46) for k in (0, -1)])
+            closed = len(line) > 2 and line[0] == line[-1]
+            last = len(le) - 2
+            for i in range(last + 1):
+                q = _between([(le[i], False), (le[i + 1], closed or i < last), (ri[i + 1], False), (ri[i], closed or i > 0)],
+                             lo, hi)
+                if len(q) < 3:
+                    continue
+                g._oriented([v3(k[0], k[1], zf) for k, _ in q], v3(0, 0, 1), col, 0, mat)
+                if raised:
+                    mid = sum(k for k, _ in q) / len(q)
+                    for j, (a, joint) in enumerate(q):
+                        b = q[(j + 1) % len(q)][0]
+                        e = b - a
+                        if joint or np.linalg.norm(e) < 1e-6:
+                            continue
+                        o = np.array([-e[1], e[0]])
+                        o = o if o @ ((a + b) / 2 - mid) > 0 else -o
+                        g._oriented([v3(a[0], a[1], z), v3(b[0], b[1], z), v3(b[0], b[1], zf), v3(a[0], a[1], zf)],
+                                    v3(o[0], o[1], 0), col, 0, mat)
+        cur += w + gap * height * squeeze
+
+
+def sign_text(g, rng, x, y, z, width, height, col, n, text=None, mat="cloth", raised=0.0):
+    """A sign's lettering (see lettering). Without a text: a trade of n letters, with the owner's name if there is room.
+    `n` draws are always taken from rng, so a new text does not change the rest of a building."""
+    k = [rng.choice(range(9)) for _ in range(n)]
+    if text is None:
+        text = TRADES[n][(sum(k) + k[0] * 5) % 6]
+        owner = OWNERS[(k[1] * 9 + k[2]) % len(OWNERS)]
+        if width / height > 0.8 * (len(text) + len(owner) + 1) and k[3] < 6:
+            text = text + " " + owner if k[0] % 2 else owner + " " + text
+    lettering(g, text, x, y, z, width, height, col, mat, raised=raised)
 
 
 STREAK = {"brick": "brick_dark", "brick_dark": "soot", "concrete": "concrete_dark", "concrete_light": "concrete",
@@ -1723,7 +1855,7 @@ def shop(name, w, d, h, wall, awning, seed):
         sbox(g, (sx * (pw / 2 + 0.35), h + 0.85, d / 2 - 0.12), (0.7, 0.3, 0.3), wall, "stone", "xXzZ")
         g.rbox((sx * (pw / 2 + 0.35), h + 1.04, d / 2 - 0.1), (0.8, 0.08, 0.44), "concrete", 0, "stone", bevel=0.02)
     qbox(g, (0, h + 1.1, d / 2 + 0.055), (pw - 0.6, 0.5, 0.02), "plaster_dark", "stone", "ZxXyY")
-    sign_text(g, rng, 0, h + 1.1, d / 2 + 0.065, pw - 1.0, 0.3, "brown_dark", 6)
+    sign_text(g, rng, 0, h + 1.1, d / 2 + 0.065, pw - 1.0, 0.3, "brown_dark", 6, "M. HORVAT")
     for o, r, n, width in faces(w - 0.4, d - 0.4):  # inner face of the parapet
         o, r, n = v3(o), v3(r), v3(n)
         quad(g, [o + v3(0, h + 0.5, 0), o + r * width + v3(0, h + 0.5, 0), o + r * width + v3(0, h + 0.7, 0),
@@ -1753,7 +1885,7 @@ def shop(name, w, d, h, wall, awning, seed):
         # fascia sign board with raised letters
         g.rbox((w / 2, h - 0.8, 0.12), (w * 0.72, 0.75, 0.2), "black", 0, "cloth", bevel=0.03)
         qbox(g, (w / 2, h - 0.8, 0.2), (w * 0.68, 0.6, 0.04), "red_dark", "cloth", "ZyYxX")
-        sign_text(g, rng, w / 2, h - 0.8, 0.22, w * 0.6, 0.36, "cream", 7)
+        sign_text(g, rng, w / 2, h - 0.8, 0.22, w * 0.6, 0.36, "cream", 7, "BAKERY")
         # awning: striped canvas on two steel arms with a scalloped valance
         top_y, out = 3.55, 1.8
         drop = out * math.tan(math.radians(18))
@@ -2064,7 +2196,7 @@ def ministry():
         x = -15.3 + i * 1.8
         sbox(g, (x, h - 1.15, zc + 1.32), (0.55, 0.62, 0.06), "concrete", "stone", "ZxXyY")  # triglyphs
     sbox(g, (0, h - 1.15, zc + 1.32), (7.0, 0.5, 0.06), "black", "stone", "ZxXyY")  # inscription panel
-    sign_text(g, rng, 0, h - 1.15, zc + 1.36, 6.2, 0.32, "gold", 9)
+    sign_text(g, rng, 0, h - 1.15, zc + 1.36, 6.2, 0.32, "gold", 9, "MINISTRY OF ORDER")
     g.box((0, h - 0.7, zc), (31.4, 0.2, 2.6), "concrete", 0, "stone", taper=(32.6 / 31.4, 3.8 / 2.6))
     for i in range(54):
         x = -16.0 + 0.6 * i + 0.3
@@ -2078,7 +2210,7 @@ def ministry():
         sbox(g, (sx * 10.3, h + 1.8, zc - 0.3), (1.6, 0.14, 2.0), "concrete", "stone", "xXzZyY")
         brazier(g, sx * 10.3, zc - 0.3, h + 1.87)
     sbox(g, (0, h + 0.62, zc + 0.52), (16.0, 0.8, 0.06), "bronze_dark", "metal", "ZxXyY")
-    sign_text(g, rng, 0, h + 0.62, zc + 0.55, 15.0, 0.5, "bronze", 18)
+    sign_text(g, rng, 0, h + 0.62, zc + 0.55, 15.0, 0.52, "gold", 18, "ORDER IS FREEDOM", "metal", 0.06)
     for i in range(4):  # steps (Level.step_lift relies on them: do not change)
         g.box((0, 0.2 + i * 0.4, d / 2 + 3.9 + (3 - i) * 0.8 - 0.8), (34 - i * 0.6, 0.4, 1.6 + (3 - i) * 1.6),
               "concrete", 0, "stone")
@@ -2464,8 +2596,8 @@ def statue():
     for zs in (1, -1):  # dedication plaque and a bronze emblem
         with frame(base, (0, 0, zs * 2.4), (zs, 0, 0), (0, 0, zs)):
             base.rbox((0, 1.45, 0.03), (3.0, 0.8, 0.06), "bronze_dark", 0, "metal", bevel=0.02)
-            sign_text(base, random.Random(9), 0, 1.55, 0.06, 2.4, 0.22, "gold", 8)
-            sign_text(base, random.Random(10), 0, 1.25, 0.06, 1.6, 0.14, "gold", 7)
+            sign_text(base, random.Random(9), 0, 1.55, 0.06, 2.4, 0.22, "gold", 8, "MARSHAL VORN")
+            sign_text(base, random.Random(10), 0, 1.25, 0.06, 1.6, 0.14, "gold", 7, "FATHER OF ORDER")
     emblem(base, (0, 2.35, 2.41), 0.42, lit=False)
     with polygonal():  # the small round parts of the pedestal keep their few sides
         rng = random.Random(31)
@@ -2944,14 +3076,14 @@ def crate():
                  bevel=0.01)
             if n[2] > 0.5:  # stencil plate on the front, a lot number below
                 qbox(g, (0.5, 0.5, 0.054), (0.42, 0.18, 0.005), "black", "cloth", "Z")
-                sign_text(g, rng, 0.5, 0.5, 0.056, 0.36, 0.1, "cream", 4)
-                sign_text(g, rng, 0.3, 0.25, 0.0215, 0.22, 0.06, "black", 3)
+                sign_text(g, rng, 0.5, 0.5, 0.056, 0.36, 0.1, "cream", 4, "KD 17")
+                sign_text(g, rng, 0.3, 0.25, 0.0215, 0.22, 0.06, "black", 3, "NO 4")
             elif abs(n[0]) > 0.5:  # rope handle through two cleats
                 for x in (0.3, 0.7):
                     g.rbox((x, 0.62, 0.05), (0.08, 0.1, 0.06), "wood_dark", 0, "cloth", bevel=0.01)
                 curve_tube(g, [(0.3, 0.62, 0.085), (0.36, 0.5, 0.12), (0.5, 0.46, 0.13), (0.64, 0.5, 0.12),
                                (0.7, 0.62, 0.085)], 0.014, "rope", "cloth", sides=6)
-                sign_text(g, rng, 0.5, 0.82, 0.0215, 0.3, 0.07, "black", 4)
+                sign_text(g, rng, 0.5, 0.82, 0.0215, 0.3, 0.07, "black", 4, "THIS UP")
             else:  # stencilled arrow: this side up
                 qbox(g, (0.5, 0.55, 0.0215), (0.04, 0.28, 0.001), "black", "cloth", "Z")
                 g._oriented([v3(0.42, 0.69, 0.0215), v3(0.58, 0.69, 0.0215), v3(0.5, 0.8, 0.0215)], v3(0, 0, 1),
@@ -3072,7 +3204,7 @@ def barrel():
     g._oriented(flame_pts, v3(0, 0, 1), "black", 0, "cloth")
     with frame(g, (math.sin(3.4) * (R0 + 0.004), 0, math.cos(3.4) * (R0 + 0.004)), (math.cos(3.4), 0, -math.sin(3.4)),
                (math.sin(3.4), 0, math.cos(3.4))):
-        sign_text(g, rng, 0.0, 0.26, 0.0, 0.34, 0.07, "white", 4)
+        sign_text(g, rng, 0.0, 0.26, 0.0, 0.34, 0.07, "white", 4, "FUEL")
     # chipped paint (bare steel with a rusty heart), rust running down from the top chime, dirt splashes
     for _ in range(9):
         a, y = rng.uniform(0, 2 * math.pi), rng.uniform(0.08, 1.0)
@@ -3445,7 +3577,7 @@ def booth():
     g.lathe((-1.5, 1.85, 1.62), (0, 0, 1), [(0.0, 0.0), (0.28, 0.0), (0.28, 0.02), (0.0, 0.02)], "red", 0, "metal",
             sides=16, caps=False)
     g.lathe((-1.5, 1.85, 1.641), (0, 0, 1), [(0.24, 0.0), (0.2, 0.0)], "white", 0, "metal", sides=16, caps=False)
-    sign_text(g, rng, -1.5, 1.85, 1.643, 0.28, 0.1, "white", 4)
+    sign_text(g, rng, -1.5, 1.85, 1.643, 0.28, 0.1, "white", 4, "HALT")
     for o, r, n, width in faces(2.2, 2.2):
         o, r, n = v3(o), v3(r), v3(n)
         with frame(g, o, r, n):
@@ -3558,7 +3690,7 @@ def apc():
         beam(g, (sx * 1.3, 1.62, 0.2), (sx * 1.3, 1.62, 1.3), 0.035, 0.035, "steel_dark", "metal", up=(sx, 0, 0))
         # tactical number
         with frame(g, (sx * 1.255, 0, 1.6), (0, 0, -sx), (sx, 0, 0)):
-            sign_text(g, random.Random(40 + sx), 0.0, 1.95, -0.04, 0.6, 0.16, "white", 3)
+            sign_text(g, random.Random(40 + sx), 0.0, 1.95, -0.04, 0.6, 0.16, "white", 3, "207")
     # front: vision blocks with armoured covers, headlights with guards, tow hooks, marker light
     for sx in (-1, 1):
         p = v3(sx * 0.45, 1.95, 2.55)
@@ -4679,8 +4811,8 @@ def factory_hall():
                           h=(0.3, 1.0))
                 # sign board with the Directorate emblem, two high windows above
                 g.rbox((c, 7.1, 0.08), (9.4, 0.9, 0.16), "black", 0, "metal", bevel=0.03)
-                sign_text(g, rng, c - 2.8, 7.1, 0.16, 3.8, 0.46, "cream", 5)
-                sign_text(g, rng, c + 2.8, 7.1, 0.16, 3.8, 0.46, "cream", 5)
+                sign_text(g, rng, c - 2.8, 7.1, 0.16, 3.8, 0.46, "cream", 5, "KALDOR")
+                sign_text(g, rng, c + 2.8, 7.1, 0.16, 3.8, 0.46, "cream", 5, "WORKS")
                 g.lathe((c, 7.1, 0.16), (0, 0, 1), [(0.58, 0), (0.58, 0.04)], "red", 0, "metal", sides=20)
                 emblem(g, (c, 7.1, 0.2), 0.5, lit=False)
                 for sx in (-1, 1):
@@ -5154,9 +5286,9 @@ def rail_wagon():
             beam(g, (-0.6, yf + 0.55, 0.07), (0.6, yf + 0.55, 0.07), 0.05, 0.05, "iron", "metal")
             # data panel and stencilled lettering
             qbox(g, (-2.55, yf + 0.55, 0.012), (0.9, 0.5, 0.004), "black", "metal", "Z")
-            sign_text(g, rng, -2.55, yf + 0.66, 0.014, 0.75, 0.1, "white", 6)
-            sign_text(g, rng, -2.55, yf + 0.44, 0.014, 0.6, 0.08, "white", 5)
-            sign_text(g, rng, 2.6, yt - 0.55, 0.012, 1.4, 0.22, "white", 5)
+            sign_text(g, rng, -2.55, yf + 0.66, 0.014, 0.75, 0.1, "white", 6, "LOAD 15 T")
+            sign_text(g, rng, -2.55, yf + 0.44, 0.014, 0.6, 0.08, "white", 5, "TARE 9 T")
+            sign_text(g, rng, 2.6, yt - 0.55, 0.012, 1.4, 0.22, "white", 5, "2207")
             for _ in range(5):  # rust and scuffs
                 x = rng.uniform(-4.2, 4.2)
                 y = rng.uniform(yf + 0.1, yt - 0.6)
@@ -5315,7 +5447,7 @@ def steel_beams():
             if z == zs[-1] or z == zs[0]:  # chalk marks on the outer webs
                 sz = 1 if z == zs[-1] else -1
                 with frame(g, (dx, y, z + sz * 0.0065), (sz, 0, 0), (0, 0, sz)):
-                    sign_text(g, rng, rng.uniform(-1.5, 1.5), 0.15, 0.0, 0.5, 0.09, "white", 4)
+                    sign_text(g, rng, rng.uniform(-1.5, 1.5), 0.15, 0.0, 0.5, 0.09, "white", 4, "LOT 6")
         y += 0.3
         if li < 2:
             for x in (-2.3, 0.05, 2.35):
@@ -5812,8 +5944,8 @@ def prison_wall():
         g.tube((5.0, 5.58, 0.08), (5.0, 5.85, 0.06), 0.025, 0.025, "steel_dark", 0, "metal", sides=5)
         wall_lamp(g, 5.0, 6.2, reach=0.6, shade="dark_green", lit=True)
         qbox(g, (7.6, 2.3, 0.012), (0.8, 0.5, 0.024), "red_dark", "metal", "ZxXyY")
-        sign_text(g, rng, 7.6, 2.42, 0.024, 0.6, 0.12, "white", 6)
-        sign_text(g, rng, 7.6, 2.2, 0.024, 0.5, 0.08, "white", 7)
+        sign_text(g, rng, 7.6, 2.42, 0.024, 0.6, 0.12, "white", 6, "DANGER")
+        sign_text(g, rng, 7.6, 2.2, 0.024, 0.5, 0.08, "white", 7, "KEEP OUT")
         rivets(g, [(7.25, 2.5, 0.025), (7.95, 2.5, 0.025), (7.25, 2.1, 0.025), (7.95, 2.1, 0.025)], (0, 0, 1),
                "steel", 0.012)
     write_static(os.path.join(OUT, "prison_wall.glb"), g)
@@ -5891,7 +6023,7 @@ def prison_gate():
                     barred_window(g, dark, rng, width / 2, 2.9, 0.34, 1.7, bars=1)
                     barred_window(g, dark, rng, width / 2, 6.75, 0.9, 0.9, lit=0.15)
                     qbox(g, (width / 2, 5.3, 0.01), (0.9, 0.55, 0.02), "black", "metal", "ZxXyY")
-                    sign_text(g, rng, width / 2, 5.3, 0.02, 0.7, 0.3, "white", 3)
+                    sign_text(g, rng, width / 2, 5.3, 0.02, 0.7, 0.3, "white", 3, "NO 1")
                 elif n[2] < -0.5:  # back: wicket door and a window over it
                     door(g, width / 2, 1.0, 2.1, col="steel_dark", sur=0.14, sur_col="concrete", glass=None,
                          double=False, panels=False, frame_d=0.1)
@@ -5943,7 +6075,7 @@ def prison_gate():
     emblem(g, (0, 7.65, 2.3), 0.52)
     sbox(g, (0, 7.15, 2.21), (5.6, 0.001, 0.02), "concrete", "stone", "Z")
     qbox(g, (0, 6.55, 2.22), (3.0, 0.32, 0.04), "black", "metal", "ZxXyY")
-    sign_text(g, rng, 0, 6.55, 0.0 + 2.24, 2.6, 0.2, "white", 10)
+    sign_text(g, rng, 0, 6.55, 0.0 + 2.24, 2.6, 0.2, "white", 10, "BLACKWATER PRISON")
     with frame(g, (-3.0, 0, 2.2), (1, 0, 0), (0, 0, 1)):
         wall_lamp(g, 3.0 + 1.9, 6.75, reach=0.65, shade="black", lit=True)
         wall_lamp(g, 3.0 - 1.9, 6.75, reach=0.65, shade="black", lit=True)
@@ -6052,7 +6184,7 @@ def cell_block():
                         if long_side and f > 0 and rng.random() < (0.45 if fi == 0 else 0.8):
                             louvre_hood(g, x, FL[f] + 1.75, 0.8, 1.0)
             if not long_side:  # the block's letters, stencilled in white
-                sign_text(g, rng, 3.85, FL[1] + 2.25, 0.004, 1.4, 1.2, "white", 2)
+                sign_text(g, rng, 3.85, FL[1] + 2.25, 0.004, 1.4, 1.2, "white", 2, "BW")
             holed_wall(g, 0.0, width, 0.0, Hr, holes, "brick_dark")
             grime(g, rng, 0.5, width - 0.5, 0.8, Hr - 0.4, 14 if long_side else 6, cols=("charcoal", "brown_dark"),
                   z=0.005, w=(0.12, 0.5), h=(1.5, 4.5), top=True)
@@ -6087,7 +6219,7 @@ def cell_block():
     sbox(g, (0, 0.03, zf + 0.12), (2.4, 0.06, 0.24), "concrete_dark", "stone", "ZY")
     g.rbox((0, 3.75, zf + 0.75), (3.8, 0.2, 1.5), "concrete", 0, "stone", bevel=0.03)
     qbox(g, (0, 3.75, zf + 1.505), (3.3, 0.16, 0.01), "black", "metal", "Z")
-    sign_text(g, rng, 0, 3.75, zf + 1.51, 3.0, 0.11, "white", 14)
+    sign_text(g, rng, 0, 3.75, zf + 1.51, 3.0, 0.11, "white", 14, "PRISONERS KEEP SILENT")
     for sx in (-1, 1):
         g.tube((sx * 1.6, 5.1, zf + 0.02), (sx * 1.7, 3.85, zf + 1.4), 0.018, 0.018, "steel_dark", 0, "metal", sides=4)
         g.box((sx * 1.6, 5.1, zf + 0.02), (0.1, 0.14, 0.04), "steel_dark", 0, "metal")
@@ -6233,8 +6365,8 @@ def barbed_fence():
         barbed(g, (-hl, p[1], p[2]), (hl, p[1], p[2]), step=0.5)
     concertina(g, -hl, hl, 2.34, 0.12, r=0.24, loops=8)
     qbox(g, (0.0, 1.45, 0.11), (0.5, 0.34, 0.012), "red_dark", "metal", "ZzxXyY")
-    sign_text(g, rng, 0.0, 1.5, 0.116, 0.4, 0.1, "white", 5)
-    sign_text(g, rng, 0.0, 1.36, 0.116, 0.34, 0.06, "white", 6)
+    sign_text(g, rng, 0.0, 1.5, 0.116, 0.4, 0.1, "white", 5, "DANGER")
+    sign_text(g, rng, 0.0, 1.36, 0.116, 0.34, 0.06, "white", 6, "KEEP OUT")
     # spalled post corner with bare rebar, rust bleeding from the bolts, weeds and dirt along the kerb, a rag
     for px in (-1.5, 1.5):
         g.box((px + 0.072, 0.62, 0.072), (0.03, 0.2, 0.03), "concrete_dark", 0, "stone",
@@ -6302,7 +6434,7 @@ def guard_house():
                 barred_window(g, dark, rng, 3.45, 1.1, 1.3, 1.0, lit=0.35, bars=6)
                 qbox(g, (3.45, 1.02, 0.17), (1.5, 0.05, 0.3), "wood_dark", "cloth", "ZYyxX")
                 qbox(g, (2.35, 2.55, 0.01), (0.55, 0.25, 0.02), "black", "metal", "ZxXyY")
-                sign_text(g, rng, 2.35, 2.55, 0.02, 0.45, 0.12, "white", 5)
+                sign_text(g, rng, 2.35, 2.55, 0.02, 0.45, 0.12, "white", 5, "GUARD")
             elif fi == 1:
                 barred_window(g, dark, rng, width / 2, 1.6, 0.7, 0.6, bars=3)
             elif fi == 2:
@@ -6374,7 +6506,7 @@ def kennel():
     g.box((gx0 - 0.03, 1.1, gz + 0.02), (0.14, 0.05, 0.03), "steel_dark", 0, "metal")
     g.rbox((gx0 - 0.05, 1.0, gz + 0.05), (0.06, 0.08, 0.03), "gold_dark", 0, "metal", bevel=0.008)
     qbox(g, (-2.0, 1.3, hd + 0.03), (0.46, 0.3, 0.012), "red_dark", "metal", "ZzxXyY")
-    sign_text(g, rng, -2.0, 1.33, hd + 0.036, 0.38, 0.12, "white", 4)
+    sign_text(g, rng, -2.0, 1.33, hd + 0.036, 0.38, 0.12, "white", 4, "DOGS")
     # corrugated roof over the back half
     sheet_rows(g, (-hw - 0.1, 2.08, 0.15), (hw + 0.1, 2.08, 0.15), (-hw - 0.1, 2.02, -hd - 0.15), 2,
                ["iron", "roof_dark"], rng, lift=0.03, patch_cols=("rust",), patches=2)
@@ -6588,7 +6720,7 @@ def radio_house():
         g.box(c - v3(0, 0.23, 0), (0.3, 0.06, 0.3), "bronze_dark", 0, "metal")
     # entablature: station name, relief band
     sbox(g, (0, 8.75, zc + 0.03), (8.6, 1.3, 0.06), "concrete_light", "stone", "ZyYxX")
-    sign_text(g, rng, 0, 8.75, zc + 0.06, 7.6, 0.8, "bronze", 12)
+    sign_text(g, rng, 0, 8.75, zc + 0.06, 7.6, 0.8, "bronze", 12, "RADIO KALDOR", "metal", 0.09)
     for k in range(9):
         sbox(g, (-4.0 + k, 10.1, zc + 0.05), (0.5, 0.5, 0.1), "concrete_light", "stone", "ZyYxX")
     # tower
@@ -6750,7 +6882,7 @@ def relay_station():
                      double=False, panels=True, frame_d=0.08)
                 wall_lamp(g, 1.5, 2.85, reach=0.4, shade="dark_green", lit=True)
                 qbox(g, (1.5, 1.6, 0.06), (0.32, 0.24, 0.01), "yellow", "metal", "Z")
-                sign_text(g, rng, 1.5, 1.6, 0.065, 0.26, 0.1, "black", 3)
+                sign_text(g, rng, 1.5, 1.6, 0.065, 0.26, 0.1, "black", 3, "6 KV")
                 sbox(g, (1.5, 0.08, 0.3), (1.3, 0.16, 0.6), "concrete_dark", "stone", "ZxXY")
                 g.rbox((4.2, 1.5, 0.18), (1.0, 1.3, 0.36), "army", 0, "metal", bevel=0.03)  # switch cabinet
                 for sx in (-1, 1):
@@ -7016,7 +7148,7 @@ def tram():
                 w_, h_ = rng.uniform(0.2, 0.7), rng.uniform(0.15, 0.45)
                 quad(g, [(x, y, 0.01), (x + w_, y + 0.05, 0.01), (x + w_ * 0.8, y + h_, 0.01), (x + 0.1, y + h_ * 0.9, 0.01)],
                      rng.choice(["rust", "brown_dark", "charcoal"]), "metal")
-            sign_text(g, rng, lx(0.0), 1.42, 0.012, 0.6, 0.26, "gold", 3)
+            sign_text(g, rng, lx(0.0), 1.42, 0.012, 0.6, 0.26, "gold", 3, "217")
             qbox(g, (5.2, 0.6, -0.05), (4.8, 0.3, 0.02), "red_dark", "metal", "Z")
     # ends: windscreens, destination box, headlamp, coupler, lifeguard tray
     for xs_ in (1, -1):
@@ -7034,11 +7166,11 @@ def tram():
             qbox(g, (0.715, 2.42, 0.02), (0.08, 0.9, 0.03), "cream", "metal", "ZxX")
             qbox(g, (0.715, 2.42, 0.002), (1.43, 0.95, 0.004), "cream", "metal", "Z")
             qbox(g, (0.715, 3.1, 0.03), (0.8, 0.22, 0.06), "black", "metal", "ZxXyY")
-            sign_text(g, rng, 0.715, 3.1, 0.06, 0.66, 0.12, "white", 6)
+            sign_text(g, rng, 0.715, 3.1, 0.06, 0.66, 0.12, "white", 6, "DEPOT")
             g.lathe((0.715, 1.35, 0.0), (0, 0, 1), [(0.13, 0.0), (0.14, 0.08), (0.12, 0.1)], "black", 0, "metal",
                     sides=10, caps=False)
             g.lathe((0.715, 1.35, 0.08), (0, 0, 1), [(0.115, 0.0), (0.0, 0.02)], "white", 0, "metal", sides=10)
-            sign_text(g, rng, 0.715, 1.0, 0.01, 0.4, 0.14, "gold", 3)
+            sign_text(g, rng, 0.715, 1.0, 0.01, 0.4, 0.14, "gold", 3, "217")
         g.box((xs_ * 6.1, 0.62, 0), (0.25, 0.14, 0.18), "black", 0, "metal")
         g.tube((xs_ * 6.0, 0.62, 0), (xs_ * 6.3, 0.62, 0), 0.05, 0.05, "black", 0, "metal", sides=6)
         for k in range(4):  # lifeguard tray slats
@@ -7174,7 +7306,7 @@ def kiosk():
                         qbox(g, (x, 1.02 + m * 0.025, 0.16), (0.24, 0.022, 0.18), "white" if m % 2 else "cream",
                              "cloth", "ZYxX")
                     qbox(g, (x, 1.03 + (3 - j % 2) * 0.025, 0.16), (0.2, 0.003, 0.03), "black", "cloth", "Y")
-                sign_text(g, rng, w / 2, 2.38, 0.056, w * 0.8, 0.14, "red_dark", 5)
+                sign_text(g, rng, w / 2, 2.38, 0.056, w * 0.8, 0.14, "red_dark", 5, "HERALD")
                 wall_lamp(g, w / 2, 2.75, reach=0.35, shade="dark_green", lit=True)
             elif k in (1, 7):  # wire racks of newspapers
                 for j in range(3):
@@ -7185,7 +7317,7 @@ def kiosk():
                         quad(g, [(x - 0.13, y - 0.02, 0.06), (x + 0.13, y - 0.02, 0.06), (x + 0.13, y + 0.32, 0.03),
                                  (x - 0.13, y + 0.32, 0.03)], rng.choice(["cream", "white", "grey_light"]), "cloth")
                         qbox(g, (x, y + 0.26, 0.04), (0.2, 0.04, 0.004), rng.choice(["black", "red_dark"]), "cloth", "Z")
-                sign_text(g, rng, w / 2, 2.38, 0.056, w * 0.8, 0.14, "red_dark", 5)
+                sign_text(g, rng, w / 2, 2.38, 0.056, w * 0.8, 0.14, "red_dark", 5, "NEWS")
             elif k == 4:  # back door
                 qbox(g, (w / 2, 1.15, 0.02), (0.62, 1.8, 0.04), "olive_dark", "metal", "ZxXyY")
                 g.box((w / 2 + 0.22, 1.1, 0.06), (0.04, 0.12, 0.04), "steel", 0, "metal")
@@ -7194,8 +7326,8 @@ def kiosk():
                 if rng.random() < 0.8:
                     pc = rng.choice(["cream", "white", "red_dark"])
                     qbox(g, (w / 2, 1.55, 0.008), (w * 0.7, 0.9, 0.006), pc, "cloth", "Z")
-                    sign_text(g, rng, w / 2, 1.85, 0.012, w * 0.55, 0.12, "black" if pc != "red_dark" else "white", 4)
-                    sign_text(g, rng, w / 2, 1.35, 0.012, w * 0.5, 0.08, "red_dark" if pc != "red_dark" else "cream", 5)
+                    sign_text(g, rng, w / 2, 1.85, 0.012, w * 0.55, 0.12, "black" if pc != "red_dark" else "white", 4, "ORDER")
+                    sign_text(g, rng, w / 2, 1.35, 0.012, w * 0.5, 0.08, "red_dark" if pc != "red_dark" else "cream", 5, "IS FREEDOM")
                     if rng.random() < 0.5:  # torn corner
                         quad(g, [(w * 0.85 - 0.2, 1.1, 0.012), (w * 0.85, 1.1, 0.012), (w * 0.85, 1.32, 0.012)],
                              "dark_green", "metal")
@@ -7721,8 +7853,8 @@ def market_stall():
         g.lathe((x, 1.15, 0.3), (0, 1, 0), [(0.1, 0.0), (0.12, 0.03), (0.0, 0.03)], "bronze", 0, "metal", sides=8,
                 caps=False)
     # price board hanging under the roof
-    qbox(g, (0, 1.95, D / 2 + 0.1), (0.9, 0.3, 0.03), "black", "cloth", "zZxXyY")
-    sign_text(g, rng, 0, 1.95, D / 2 + 0.117, 0.7, 0.12, "white", 4)
+    qbox(g, (0, 1.76, D / 2 + 0.1), (0.9, 0.24, 0.03), "black", "cloth", "zZxXyY")
+    sign_text(g, rng, 0, 1.76, D / 2 + 0.117, 0.7, 0.12, "white", 4, "APPLES")
     with coarse(0.06, 8):
         # strings of onions and dried peppers hanging from the front beam, a lantern on a hook
         for x0, cols in ((-1.25, ("gold_dark", "brown", "khaki")), (1.2, ("red", "red_dark", "barrel_red"))):
@@ -7812,7 +7944,7 @@ def tribune():
     sbox(g, (0, 6.75, -2.3), (W + 0.6, 0.5, 3.0), "concrete_light", "stone", "xXyYzZ")
     sbox(g, (0, 7.15, -2.3), (W - 1.0, 0.3, 2.4), "concrete", "stone", "xXyYzZ")
     qbox(g, (0, 6.75, -0.79), (8.0, 0.36, 0.02), "red_dark", "cloth", "Z")
-    sign_text(g, rng, 0, 6.75, -0.775, 7.0, 0.26, "gold", 9)
+    sign_text(g, rng, 0, 6.75, -0.775, 7.0, 0.26, "gold", 9, "OBEDIENCE IS SAFETY")
     # parapet along the front of the top terrace
     sbox(g, (0, 3.45, -1.15), (W - 3.0, 0.9, 0.2), "marble", "stone", "xXyYzZ")
     # long red drapes down the front of the terraces

@@ -64,7 +64,7 @@ def ammo_crate(g, c, yaw, rng, open_=False, w=0.56, d=0.3, h=0.3):
         for y in (0.06, h - 0.05):
             qbox(g, (0, y, z), (w - 0.02, 0.012, 0.004), "wood_dark", "cloth", "zZ")
         qbox(g, (0.0, h * 0.55, z + np.sign(z) * 0.0005), (0.18, 0.06, 0.003), "black", "cloth", "zZ")
-        P.sign_text(g, rng, 0.0, h * 0.55, z + np.sign(z) * 0.003, 0.15, 0.045, "cream", 3)
+        P.sign_text(g, rng, 0.0, h * 0.55, z + np.sign(z) * 0.003, 0.15, 0.045, "cream", 3, "MG 2")
     for sx in (-1, 1):
         for sz in (-1, 1):
             g.rbox((sx * (w / 2 - 0.02), h / 2, sz * (d / 2 - 0.02)), (0.05, h + 0.006, 0.05), "wood_dark", 0, "cloth",
