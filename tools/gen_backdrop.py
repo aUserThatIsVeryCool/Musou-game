@@ -820,6 +820,21 @@ def spire(g, x, z, y0, r, h, col="verdigris", sides=8):
     g.tube((x, y0 + h * 0.96, z), (x, y0 + h * 1.08, z), 0.08, 0.05, "gold_dark", 0, "metal", sides=4)
 
 
+def clock_face(g, x, y, r, lit):
+    """A round clock on a wall frame, ten past ten: milk glass with a lamp behind it, or a painted board."""
+    g.lathe((x, y, 0.02), (0, 0, 1), [(r * 1.13, 0.0), (r * 1.13, 0.2), (r, 0.2), (r, 0.1)], "iron", 0, "metal", sides=20, caps=False,
+            crease=40)
+    g.lathe((x, y, 0.02), (0, 0, 1), [(r, 0.0), (r, 0.1)], "glow_white" if lit else "cream", 0, "glow" if lit else "stone", sides=20)
+    for k in range(12):
+        a = k * math.pi / 6
+        ln = r * (0.3 if k % 3 == 0 else 0.17)
+        qbox(g, (x + math.sin(a) * (r * 0.93 - ln / 2), y + math.cos(a) * (r * 0.93 - ln / 2), 0.14), (r * (0.11 if k % 3 == 0 else 0.075), ln, 0.02),
+             "black", "stone", "Z", rot=euler_deg(0, 0, -math.degrees(a)))
+    for deg, ln, t in ((305.0, r * 0.52, r * 0.13), (60.0, r * 0.8, r * 0.09)):
+        a = math.radians(deg)
+        qbox(g, (x + math.sin(a) * ln * 0.42, y + math.cos(a) * ln * 0.42, 0.17), (t, ln, 0.02), "black", "stone", "Z", rot=euler_deg(0, 0, -deg))
+
+
 def belfry(g, rng, x, z, w, h, wall, trim, clock=True):
     """A square church tower with louvred openings under the top and a clock on its front."""
     g.push(None, (x, 0, z))
@@ -833,9 +848,8 @@ def belfry(g, rng, x, z, w, h, wall, trim, clock=True):
         with frame(g, o, r, n):
             g.poly(P.opening(width / 2, h * 0.72, w * 0.36, h * 0.2, w * 0.18, 6, z=0.04), "black", 0, "stone")
             g.poly(P.opening(width / 2, h * 0.44, w * 0.2, h * 0.14, w * 0.1, 6, z=0.04), "window", 0, "metal")
-            if clock and fi != 1:
-                g.lathe((width / 2, h * 0.62, 0.02), (0, 0, 1), [(w * 0.2, 0.0), (w * 0.2, 0.1)], "glow_white" if fi == 0 else "cream", 0,
-                        "glow" if fi == 0 else "stone", sides=16)
+            if clock:
+                clock_face(g, width / 2, h * 0.62, w * 0.22, fi == 0)
     g.pop()
 
 
