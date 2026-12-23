@@ -359,6 +359,10 @@ func _vip_threat() -> Unit:
 func _lock_on_target(p: Unit) -> Unit:
 	if p == null or p.dead:
 		return null
+	var marked := OwlMark.current()            # the Owl has marked somebody: everybody goes for that one
+	if marked != null and (marked.global_position.distance_to(home) < POST_LEASH if guard_home \
+			else marked.global_position.distance_to(global_position) < OwlMark.CALL):
+		return marked
 	var lt = p.get("lock_target")
 	if not is_instance_valid(lt) or lt.dead or lt.team == team:
 		return null

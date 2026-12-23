@@ -2512,6 +2512,184 @@
    "loop": false
   }
  },
+ "runa": {
+  "atk1": {
+   "hits": [
+    0.15
+   ],
+   "length": 0.6,
+   "loop": false
+  },
+  "atk2": {
+   "hits": [
+    0.19
+   ],
+   "length": 0.66,
+   "loop": false
+  },
+  "atk3": {
+   "hits": [
+    0.19
+   ],
+   "length": 0.62,
+   "loop": false
+  },
+  "atk4": {
+   "hits": [
+    0.24
+   ],
+   "length": 0.8,
+   "loop": false
+  },
+  "atk5": {
+   "hits": [
+    0.25
+   ],
+   "length": 0.86,
+   "loop": false
+  },
+  "atk6": {
+   "hits": [
+    0.17,
+    0.52
+   ],
+   "length": 1.02,
+   "loop": false
+  },
+  "atk7": {
+   "hits": [
+    0.44
+   ],
+   "length": 1.26,
+   "loop": false
+  },
+  "charge1": {
+   "hits": [
+    0.27
+   ],
+   "length": 0.88,
+   "loop": false
+  },
+  "charge2": {
+   "hits": [
+    0.59
+   ],
+   "length": 1.46,
+   "loop": false
+  },
+  "charge3": {
+   "hits": [
+    0.36
+   ],
+   "length": 1.24,
+   "loop": false
+  },
+  "charge4": {
+   "hits": [
+    0.24,
+    0.87
+   ],
+   "length": 1.52,
+   "loop": false
+  },
+  "charge5": {
+   "hits": [
+    0.5,
+    0.68,
+    0.86
+   ],
+   "length": 1.52,
+   "loop": false,
+   "wind": 4.0
+  },
+  "charge6": {
+   "hits": [
+    0.29,
+    0.48,
+    0.67,
+    1.045
+   ],
+   "length": 1.52,
+   "loop": false
+  },
+  "charge7": {
+   "hits": [
+    0.92
+   ],
+   "length": 1.66,
+   "loop": false
+  },
+  "death": {
+   "hits": [],
+   "length": 2.3,
+   "loop": false
+  },
+  "dodge": {
+   "hits": [],
+   "length": 0.5,
+   "loop": false
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.9,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "guard_hit": {
+   "hits": [],
+   "length": 0.35,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.45,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 5.2,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.7,
+   "loop": false
+  },
+  "musou": {
+   "hits": [
+    1.36
+   ],
+   "length": 2.5,
+   "loop": false
+  },
+  "pose": {
+   "hits": [],
+   "length": 4.0,
+   "loop": true
+  },
+  "run": {
+   "ground_speed": 7.394,
+   "hits": [],
+   "length": 0.55,
+   "loop": true
+  },
+  "throw": {
+   "hits": [
+    0.44
+   ],
+   "length": 0.9,
+   "loop": false
+  },
+  "victory": {
+   "hits": [],
+   "length": 3.6,
+   "loop": true
+  }
+ },
  "shield_trooper": {
   "air": {
    "hits": [],

@@ -9,8 +9,9 @@ class_name Fighters
 const August := preload("res://scripts/data/fighters/august.gd")
 const Halina := preload("res://scripts/data/fighters/halina.gd")
 const Nobody := preload("res://scripts/data/fighters/nobody.gd")
+const Runa := preload("res://scripts/data/fighters/runa.gd")
 
-const ORDER := ["mara", "tomas", "vesna", "ivo", "august", "halina", "nobody"]
+const ORDER := ["mara", "tomas", "vesna", "ivo", "august", "halina", "nobody", "runa"]
 const MEN := ["tomas", "ivo", "august", "nobody", "radek"]
 
 ## What it takes to win a fighter over: `need` times the deed `deed` over all battles (Campaign.deeds), or the stage
@@ -40,6 +41,7 @@ const CARDS := {
 	"august": August.CARD,
 	"halina": Halina.CARD,
 	"nobody": Nobody.CARD,
+	"runa": Runa.CARD,
 }
 
 ## How far past the camera each of them stands turned in the fighter select.
@@ -56,6 +58,8 @@ static func data(id: String) -> Script:
 			return Halina
 		"nobody":
 			return Nobody
+		"runa":
+			return Runa
 	return null
 
 

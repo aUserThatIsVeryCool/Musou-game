@@ -1356,6 +1356,7 @@ class Tailor:
             for b, w in ((1, k0 * (1 - k1)), (2, k0 * k1 * (1 - k2)), (3, k0 * k1 * k2)):
                 W[..., n.idx(f"cape_{'abcd'[k]}{b}")] += sh[None] * w
         rr = len(R) - 2
+        self.cape_weights = W                   # for whatever is sewn onto it
         self.grid(R, color, inner=lining, W=W, out=(0, 1.1, 0.0), thick=thick, edge=edge, rim=0.3,
                   colors=colors or ((lambda i, j: hem if i >= rr or j in (0, cols - 2) else color) if hem else None))
         self._swings("cape", R, W)

@@ -397,6 +397,17 @@ func slow_motion(scale: float, duration: float) -> void:
 	_slow_k = clampf((1.0 - scale) / 0.8, 0.0, 1.0)
 
 
+## The same for as long as this is called every frame (Game.hold_slow).
+func slow_hold(scale: float) -> void:
+	var now := Game.clock()
+	if _slow_amount(now) <= 0.0:
+		_slow_t0 = now
+	elif now - _slow_t0 > 0.1:
+		_slow_t0 = now - 0.1
+	_slow_len = 0.4
+	_slow_k = clampf((1.0 - scale) / 0.8, 0.0, 1.0)
+
+
 func _slow_amount(now: float) -> float:
 	var t := now - _slow_t0
 	if t < 0.0 or t > _slow_len + 0.4:

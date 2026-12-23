@@ -37,7 +37,8 @@ var records: Dictionary = {}   # "stage_id:fighter" -> {rank, score, time, ko, c
 var xp: Dictionary = {}        # fighter -> total experience (see Progression)
 ## What has been done over all battles, by whoever was playing: blows stopped with the guard, soldiers knocked
 ## out, snipers brought down.
-var deeds := {"blocks": 0, "kos": 0, "snipers": 0}
+var deeds := {"blocks": 0, "kos": 0, "snipers": 0,
+	"notches": 0}              # (the officers the Owl has brought down: her own count, it wins nobody over)
 var won_over: Array = []       # the fighters who had to be earned and have been (they stay)
 var unseen: Array = []         # ... and have not been looked at in the fighter select yet
 var _dirty := false

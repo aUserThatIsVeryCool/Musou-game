@@ -1529,6 +1529,8 @@ func _on_death(h: Dictionary) -> void:
 		spread_fear(global_position, (10.0 if src == Game.player else 4.0) * (2.0 if kind == Kind.OFFICER else 1.0))
 	if src == Game.player and kind == Kind.SNIPER:
 		Campaign.deed("snipers")
+	if src == Game.player and src is Player:
+		(src as Player).kit.felled(self)
 	if src == Game.player or kind in [Kind.OFFICER, Kind.BOSS, Kind.DUELIST]:
 		Game.add_ko(Progression.ko_xp(kind))
 	elif src is Unit and src.team == Game.TEAM_REBEL:

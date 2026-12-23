@@ -59,6 +59,8 @@ var _tokens: Dictionary = {}
 var _models: Dictionary = {}
 var _hitstop_serial := 0
 var _slowmo_until := 0.0
+var _held_until := -1.0          # time is held slow until then (hold_slow) ...
+var _held := 1.0                 # ... at this pace
 
 
 func _ready() -> void:
@@ -94,6 +96,9 @@ func clock() -> float:
 func _process(_delta: float) -> void:
 	if _movie:
 		_movie_clock += movie_step
+	if _held_until >= 0.0 and clock() > _held_until:      # nobody holds it any more
+		_held_until = -1.0
+		slowmo(_held, 0.25)
 
 
 func reset() -> void:
@@ -117,6 +122,7 @@ func reset() -> void:
 	allies_lost = 0
 	cinematic = false
 	film = false
+	_held_until = -1.0
 	Engine.time_scale = 1.0
 
 
@@ -369,6 +375,20 @@ func slowmo(scale: float, duration: float) -> void:
 		await get_tree().create_timer(duration * 0.3 / steps, true, false, true).timeout
 	if serial == _hitstop_serial:
 		Engine.time_scale = 1.0
+
+
+## Holds time at `scale` as long as this is called every frame. It runs on by itself a moment after the last call, whatever
+## it was that ended it.
+func hold_slow(scale: float) -> void:
+	if film:
+		_held_until = -1.0
+		return
+	_hitstop_serial += 1
+	_held = scale
+	_held_until = clock() + 0.12
+	_slowmo_until = _held_until
+	Engine.time_scale = scale
+	Sfx.slow_hold(scale)
 
 
 ## Briefly slows time to sell heavy impacts.

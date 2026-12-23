@@ -37,6 +37,7 @@ const AIR_LIFTS := 2         # blows that can keep a hero in the air before they
 const _AUGUST := preload("res://scripts/data/fighters/august.gd")
 const _HALINA := preload("res://scripts/data/fighters/halina.gd")
 const _NOBODY := preload("res://scripts/data/fighters/nobody.gd")
+const _RUNA := preload("res://scripts/data/fighters/runa.gd")
 
 ## Character sheets (see Game.character).
 const CHARS := {
@@ -63,6 +64,7 @@ const CHARS := {
 	"august": _AUGUST.SHEET,
 	"halina": _HALINA.SHEET,
 	"nobody": _NOBODY.SHEET,
+	"runa": _RUNA.SHEET,
 }
 
 ## Sub-weapons: thrown with E / RB, chosen with 1-4, the mouse wheel or the D-pad.
@@ -1038,6 +1040,8 @@ func _on_attack_hit(n: String, i: int) -> void:
 			"lift": 12.0, "force": 15.0, "radial": true, "guard_break": true}
 		if with != "":
 			p["with"] = with
+		if _sheet.musou_final.has("clear"):
+			p["clear"] = true
 	kit.struck(n, i, p, strike(n, p, true, is_final_musou))
 
 

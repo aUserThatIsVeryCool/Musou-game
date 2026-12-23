@@ -54,6 +54,8 @@ func _ready() -> void:
 	_pool("muzzle", 12, _make_muzzle_set)
 	_pool("splash", 14, _make_splash)
 	_pool("steam", 6, _make_steam)
+	_pool("feathers", 6, _make_feathers)
+	_pool("casing", 8, _make_casing)
 	for i in LIGHTS:
 		var l := OmniLight3D.new()
 		l.visible = false
@@ -85,9 +87,12 @@ func clear() -> void:
 		l.visible = false
 	for n in _numbers:
 		n.visible = false
+	for l in _lines:
+		l.visible = false
 
 
 func _process(delta: float) -> void:
+	_fade_lines(delta)
 	for i in LIGHTS:
 		var l := _lights[i]
 		if not l.visible:
@@ -796,6 +801,122 @@ func muzzle_flash(pos: Vector3, dir: Vector3 = Vector3.ZERO) -> void:
 		_fire(sp, pos)
 	if d < 32.0:
 		flash_light(pos + dir * 0.3, Color(1.0, 0.75, 0.4), 3.0, 4.5, 0.07)
+
+
+# --- the Owl's rifle -------------------------------------------------------------------------------
+
+const LINES := 48
+const BULLET := 420.0      # how fast the bullet runs ahead of its line (m/s of real time)
+
+var _lines: Array[MeshInstance3D] = []       # made when the first one is needed
+var _line_age := PackedFloat32Array()
+var _line_len := PackedFloat32Array()
+var _line_far := PackedFloat32Array()
+var _i_line := 0
+
+
+## The way of a bullet: a thin glowing line from `from` to `to` that hangs in the air, curls and falls apart within `time`
+## real seconds (so it fades as fast as ever while time stands nearly still).
+func shot_line(from: Vector3, to: Vector3, color := Color(1.0, 0.66, 0.26), width := 0.075, time := 0.45) -> void:
+	var axis := to - from
+	var far := axis.length()
+	if far < 0.4 or _cam_dist((from + to) * 0.5) > FAR + far * 0.5:
+		return
+	if _lines.is_empty():
+		var q := QuadMesh.new()
+		for i in LINES:
+			var mi := MeshInstance3D.new()
+			mi.mesh = q
+			mi.material_override = FxAssets.mat("shot_line")
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.extra_cull_margin = 1.0
+			mi.layers = CharShading.LAYER
+			mi.visible = false
+			add_child(mi)
+			_lines.append(mi)
+		_line_age.resize(LINES)
+		_line_len.resize(LINES)
+		_line_far.resize(LINES)
+	var l := _lines[_i_line]
+	var side := axis.cross(Vector3.UP if absf(axis.y) < far * 0.95 else Vector3.RIGHT).normalized()
+	l.global_transform = Transform3D(Basis(side * width, axis, side.cross(axis / far)), (from + to) * 0.5)
+	var m := l.material_override as ShaderMaterial
+	m.set_shader_parameter("tint", Vector3(color.r, color.g, color.b))
+	m.set_shader_parameter("metres", far)
+	m.set_shader_parameter("age", 0.0)
+	m.set_shader_parameter("front", minf(5.0 / far, 1.0))
+	l.visible = true
+	_line_age[_i_line] = 0.0
+	_line_len[_i_line] = maxf(time, 0.05)
+	_line_far[_i_line] = far
+	_i_line = (_i_line + 1) % LINES
+
+
+func _fade_lines(delta: float) -> void:
+	var real := delta / maxf(Engine.time_scale, 0.02)
+	for i in _lines.size():
+		if not _lines[i].visible:
+			continue
+		_line_age[i] += real
+		var k := _line_age[i] / _line_len[i]
+		if k >= 1.0:
+			_lines[i].visible = false
+			continue
+		var m := _lines[i].material_override as ShaderMaterial
+		m.set_shader_parameter("age", k)
+		m.set_shader_parameter("front", minf((5.0 + _line_age[i] * BULLET) / _line_far[i], 1.0))
+
+
+func _make_feathers() -> Array:
+	var p := _ps(FxAssets.quad("feather", 0.055, 0.19), 8, 2.2)
+	p.lifetime_randomness = 0.45
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.45
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 0.9
+	p.initial_velocity_max = 2.6
+	p.damping_min = 1.6
+	p.damping_max = 2.4
+	p.gravity = Vector3(0, -1.15, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.25
+	p.color_ramp = FxAssets.grad([0.0, 0.75, 1.0], [Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+	return [p]
+
+
+## A few feathers come loose and float to the ground.
+func feathers(pos: Vector3) -> void:
+	if _cam_dist(pos) < DETAIL:
+		_fire(_next("feathers")[0], pos)
+
+
+func _make_casing() -> Array:
+	var key := "casing"
+	if not FxAssets._meshes.has(key):
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0085
+		c.bottom_radius = 0.011
+		c.height = 0.075
+		c.radial_segments = 7
+		c.rings = 1
+		c.material = FxAssets.mat("brass")
+		FxAssets._meshes[key] = c
+	var p := _ps(FxAssets._meshes[key], 1, 0.75)
+	p.particle_flag_align_y = true
+	p.spread = 14.0
+	p.initial_velocity_min = 2.6
+	p.initial_velocity_max = 3.4
+	p.gravity = Vector3(0, -9.8, 0)
+	return [p]
+
+
+## An empty cartridge flies out of the bolt.
+func casing(pos: Vector3, dir: Vector3) -> void:
+	if _cam_dist(pos) < DETAIL * 0.5:
+		var p: CPUParticles3D = _next("casing")[0]
+		p.direction = (dir + Vector3(0, 0.9, 0)).normalized()
+		_fire(p, pos)
 
 
 # --- danger warnings -------------------------------------------------------------------------------

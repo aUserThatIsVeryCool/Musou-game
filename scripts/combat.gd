@@ -18,6 +18,7 @@ static var last_hit_player := false
 ##    targets inside this front arc; the rest are just staggered),
 ##    center (Vector3) and dir: a blow struck away from the attacker (a thrown shield, a jet of water),
 ##    skip (Dictionary of instance ids): those it has struck already; whoever is struck now joins them
+##    clear: walls protect whoever stands behind one (a shot, not a blow that shakes the ground)
 ## The player's blows can be critical hits (Player.crit_chance) and show damage
 ## numbers; everybody else's damage is scaled by battle morale.
 ## Returns the number of targets that took damage.
@@ -33,6 +34,7 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 	var launch_half: float = deg_to_rad(float(p.get("launch_arc", 360.0))) * 0.5
 	var spark: Color = p.get("spark", Color(1.0, 0.65, 0.3))
 	var water: bool = p.get("water", false)     # it soaks them instead of making them bleed
+	var walls: bool = p.get("clear", false)
 	var landed := 0
 	last_crits = 0
 	last_kos = 0
@@ -57,6 +59,9 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 				continue
 		# soldiers perched on watchtowers can be knocked down by striking the tower
 		if absf(u.global_position.y - origin.y) > height and not u.ground_y > 1.0:
+			continue
+		if walls and u.ground_y < 1.0 and not FighterKit.clear(origin + Vector3(0, 1.3, 0),
+				u.global_position + Vector3(0, 1.1, 0)):
 			continue
 		if skip != null:
 			skip[u.get_instance_id()] = true

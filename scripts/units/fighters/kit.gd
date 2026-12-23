@@ -89,6 +89,27 @@ func died() -> void:
 	pass
 
 
+## The hero has brought `u` down.
+func felled(_u: Unit) -> void:
+	pass
+
+
+## What a shot at `u` is worth (1: as much as the data file says).
+func worth(_u: Unit) -> float:
+	return 1.0
+
+
+## A shot has gone from `from` to `to`: what there is to see of it.
+func streak(from: Vector3, to: Vector3, _hit: Dictionary) -> void:
+	var dir := (to - from).normalized()
+	var tr := Projectile.new()
+	tr.team = p.team
+	tr.harmless = true
+	tr.life = from.distance_to(to) / 170.0
+	p.get_parent().add_child(tr)
+	tr.launch(from, dir * 170.0)
+
+
 ## A line for the HUD under the sub-weapons: {"icon", "text", "fill" (0..1), "on"}, or empty.
 func badge() -> Dictionary:
 	return {}
@@ -118,7 +139,7 @@ func strike_all(n: String, units: Array, hit: Dictionary, dir := Vector3.ZERO) -
 		q["offset"] = 0.0
 		q["radial"] = false
 		q["skip"] = skip
-		q["damage"] = float(hit.get("damage", 30.0)) * p._power * p.atk_mult
+		q["damage"] = float(hit.get("damage", 30.0)) * p._power * p.atk_mult * worth(u)
 		q["dir"] = dir if dir != Vector3.ZERO else (p.flat_to(u.global_position).normalized() \
 				if p.flat_to(u.global_position).length() > 0.3 else p.forward())
 		if not q.has("spark"):
@@ -178,12 +199,7 @@ func shoot_at(n: String, hit: Dictionary, from: Vector3, aim: Unit) -> int:
 	var end := from + dir * far
 	Fx.muzzle_flash(from, dir)
 	Sfx.event(String(hit.get("sound", "rifle_shot")), from, 0.0, randf_range(0.97, 1.03), true)
-	var tr := Projectile.new()
-	tr.team = p.team
-	tr.harmless = true
-	tr.life = from.distance_to(end) / 170.0
-	p.get_parent().add_child(tr)
-	tr.launch(from, dir * 170.0)
+	streak(from, end, hit)
 	var landed := strike_all(n, row.map(func(r): return r[1]), hit, Vector3(dir.x, 0.0, dir.z).normalized())
 	if landed > 0:
 		Sfx.event(String(p._fs.hit), row[0][1].global_position + Vector3(0, 1, 0), -5.0, 1.1, true)

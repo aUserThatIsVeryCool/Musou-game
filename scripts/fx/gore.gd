@@ -634,9 +634,11 @@ func _death(u: Unit, h: Dictionary, dir: Vector3, w: String) -> void:
 	if heavy == 2 or w == "blast":
 		_burst(at, (dir + Vector3.UP * 0.4).normalized(), 1.0)
 	if src == Game.player:
-		hero.x = minf(1.0, hero.x + 0.03)
-		hero.y = minf(1.0, hero.y + 0.06)
-		hero.w = 1.0
+		# (whoever is shot from far away splashes nobody)
+		var near := 1.0 - smoothstep(3.0, 7.0, u.global_position.distance_to((src as Unit).global_position))
+		hero.x = minf(1.0, hero.x + 0.03 * near)
+		hero.y = minf(1.0, hero.y + 0.06 * near)
+		hero.w = maxf(hero.w, near)
 		_trail = minf(1.0, _trail + 0.16)
 	# blood on the lens: a heavy kill right in front of the camera
 	var c := _cam()

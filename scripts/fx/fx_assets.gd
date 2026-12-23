@@ -22,6 +22,8 @@ extends RefCounted
 ##   blood_drop   velocity-aligned droplet of blood (round head, thin tail), alpha  (Gore sets its `tint`)
 ##   blood_mist   the smoke puffs as a fine red mist, alpha     blood_blob   soft round blob, alpha
 ##   water        a ribbon of water (Water.Jet, Water.Geyser), lit     water_drop   a drop in flight, lit
+##   shot_line    the way of a bullet that hangs in the air (Fx.shot_line), and a wire; feather   a feather floating down
+##   owl_eyes     the sign over somebody the Owl has marked        brass         an empty cartridge
 ##   mist         spray hanging in the air: the smoke puffs, white     puddle       wet ground, flat
 ## Unshaded alpha-blended materials are listed in `tinted`: Fx dims them at night so they do not glow (the smoke
 ## shader is lit by the scene, so it darkens at night by itself).
@@ -407,6 +409,146 @@ void fragment() {
 }
 "
 
+## The way of a bullet (Fx.shot_line): a ribbon from one end of the mesh's Y axis to the other that faces the camera and is
+## never thinner than a pixel or so. The bullet runs ahead (front), the line hangs in the air behind it, curls and falls
+## apart (age). steady: a wire instead - it stays, and now and then a glint runs along it.
+const SHOT_LINE_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, skip_vertex_transform, fog_disabled, shadows_disabled;
+uniform vec3 tint = vec3(1.0, 0.66, 0.26);
+uniform float energy = 2.2;
+uniform float age = 0.0;
+uniform float front = 1.0;
+uniform float metres = 10.0;
+uniform float steady = 0.0;
+varying float along;
+%s
+void vertex() {
+	vec3 axis = MODEL_MATRIX[1].xyz;
+	vec3 at = MODEL_MATRIX[3].xyz + axis * VERTEX.y;
+	vec3 view = INV_VIEW_MATRIX[3].xyz - at;
+	vec3 side = cross(normalize(axis), view);
+	side /= max(length(side), 0.0001);
+	float w = max(length(MODEL_MATRIX[0].xyz), length(view) * 0.0042) * (1.0 + 1.6 * age);
+	at += side * VERTEX.x * w;
+	along = VERTEX.y + 0.5;
+	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
+}
+
+void fragment() {
+	float m = along * metres;
+	float n = fx_fbm(vec2(m * 1.3, age * 2.0 + 3.0));
+	float curl = (fx_noise(vec2(m * 0.9 + 9.0, age * 1.5)) - 0.5) * 1.5 * age * (1.0 - steady);
+	float a = abs(UV.x * 2.0 - 1.0 + curl);
+	float core = smoothstep(0.34, 0.05, a);
+	float glow = pow(max(0.0, 1.0 - a), 2.2);
+	float torn = mix(smoothstep(age * 1.15 - 0.3, age * 1.15 + 0.12, n + 0.12), 1.0, steady);
+	float ahead = (front - along) * metres;
+	float bullet = exp(-abs(ahead) * 0.8) * step(front, 0.999);
+	float glint = steady * exp(-abs(fract(along - TIME * 0.45) - 0.5) * 34.0);
+	float fade = mix(pow(1.0 - age, 1.6), 0.55, steady) + glint;
+	float lit = step(0.0, ahead) * fade * torn;
+	ALBEDO = mix(tint, vec3(1.0, 0.94, 0.82), core * (1.0 - 0.8 * age) * (1.0 - 0.6 * steady)) * energy * (1.0 + 2.0 * bullet);
+	ALPHA = clamp((core * 0.9 + glow * 0.4) * (lit + bullet), 0.0, 1.0);
+}
+"
+
+## A feather on its way down (Fx.feathers): a quad per particle that turns and rocks from side to side, cut and barred like
+## an owl's feather, lit by the scene.
+const FEATHER_SHADER := "
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
+varying float seed;
+void vertex() {
+	float id = float(INSTANCE_ID);
+	seed = fract(id * 0.6180339 + 0.21);
+	float s2 = fract(id * 0.3819660 + 0.57);
+	float t = INSTANCE_CUSTOM.y * 2.2;
+	float a = 6.2832 * s2 + t * mix(-1.8, 1.8, seed);
+	float b = 1.1 * sin(t * mix(2.6, 4.2, s2) + 6.2832 * seed) + 0.5;
+	mat3 turn = mat3(vec3(cos(a), 0.0, -sin(a)), vec3(0.0, 1.0, 0.0), vec3(sin(a), 0.0, cos(a)));
+	mat3 rock = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, cos(b), sin(b)), vec3(0.0, -sin(b), cos(b)));
+	VERTEX.z += 0.9 * VERTEX.y * VERTEX.y;
+	VERTEX = turn * (rock * VERTEX);
+	NORMAL = turn * (rock * NORMAL);
+}
+
+void fragment() {
+	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y);
+	float blade = smoothstep(0.10, 0.42, q.y) * sqrt(max(0.0, 1.0 - pow(q.y, 5.0))) * 0.92;
+	float quill = step(abs(q.x), 0.09) * step(q.y, 0.92);
+	if (abs(q.x) > blade && quill < 0.5) { discard; }
+	float bars = smoothstep(-0.25, 0.25, sin((q.y + abs(q.x) * 0.16) * 22.0 + seed * 6.0));
+	vec3 c = mix(vec3(0.20, 0.145, 0.095), vec3(0.50, 0.405, 0.285), bars) * mix(0.8, 1.2, seed);
+	ALBEDO = mix(c, vec3(0.62, 0.55, 0.44), quill * 0.7) * COLOR.rgb;
+	BACKLIGHT = c * 0.5;
+	ROUGHNESS = 1.0;
+	if (COLOR.a < fract(seed * 7.0 + q.y * 3.7 + q.x * 1.9) * 0.98 + 0.01) { discard; }
+}
+"
+
+## The light on the ground under a tripwire: a soft amber strip that breathes, with hatching along it.
+const TRIP_STRIP_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	float ends = smoothstep(1.0, 0.86, abs(q.y));
+	float soft = pow(max(0.0, 1.0 - abs(q.x)), 1.6);
+	vec3 at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float hatch = 0.55 + 0.45 * smoothstep(-0.2, 0.2, sin((at.x + at.z + (at.x - at.z) * 0.4) * 17.0));
+	float beat = 0.8 + 0.2 * sin(TIME * 3.4);
+	ALBEDO = vec3(1.0, 0.42, 0.13) * 1.15;
+	ALPHA = clamp(soft * ends * hatch * beat * 0.5, 0.0, 1.0);
+}
+"
+
+## The sign over somebody the Owl has marked: two round owl's eyes under a frown, in amber. shut: how far they are closed.
+const OWL_EYES_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, depth_test_disabled, fog_disabled, shadows_disabled;
+uniform vec3 tint = vec3(1.0, 0.62, 0.16);
+uniform float shut = 0.0;
+uniform float strength = 1.0;
+uniform float left = 1.0;            // how much of its time is left (the brow burns down)
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	float d = length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+	VERTEX *= length(MODEL_MATRIX[0].xyz) * max(1.0, d / 11.0);        // no smaller on the screen than 11 m away
+}
+
+void fragment() {
+	vec2 q = (UV * 2.0 - 1.0) * vec2(1.0, -0.62);
+	float px = fwidth(q.x) * 1.4;
+	vec2 e = vec2(abs(q.x) - 0.42, q.y + 0.08);
+	e.y /= max(1.0 - shut, 0.06);
+	float r = length(e);
+	// the lid comes down from the outside: an owl that means it
+	float lid = smoothstep(-px, px, 0.20 - 0.30 * (0.42 - abs(q.x)) - (q.y + 0.08) - 0.05);
+	float disc = smoothstep(0.31 + px, 0.31 - px, r);
+	float iris = smoothstep(0.255 + px, 0.255 - px, r);
+	float pupil = smoothstep(0.115 + px, 0.115 - px, r);
+	float light = smoothstep(0.045 + px, 0.045 - px, length(e - vec2(0.05, 0.07)));
+	float brow_y = q.y - (0.17 + 0.46 * (abs(q.x) - 0.10));
+	float brow = smoothstep(0.052 + px, 0.052 - px, abs(brow_y)) * step(abs(q.x), 0.93) * step(0.06, abs(q.x));
+	float beak = smoothstep(px, -px, abs(q.x) - 0.075 * clamp((q.y + 0.46) / 0.26, 0.0, 1.0)) * step(q.y, -0.20) * step(-0.46, q.y);
+	float burnt = step(left, abs(q.x) / 0.93);
+	vec3 col = vec3(0.03, 0.022, 0.018);
+	col = mix(col, tint * mix(1.7, 1.05, smoothstep(0.08, 0.26, r)), iris);
+	col = mix(col, vec3(0.012), pupil);
+	col = mix(col, vec3(1.0, 0.97, 0.9) * 1.4, light * iris);
+	float a = disc * lid;
+	col = mix(col, mix(tint * 1.5, vec3(0.2, 0.13, 0.08), burnt), brow);
+	a = max(a, brow);
+	col = mix(col, tint * 1.2, beak);
+	a = max(a, beak);
+	// a dark edge round it all, so that it reads against a bright sky too
+	float halo = max(smoothstep(0.40, 0.29, r) * lid, smoothstep(0.12, 0.04, abs(brow_y)) * step(abs(q.x), 0.98) * step(0.02, abs(q.x)));
+	ALBEDO = mix(vec3(0.0), col, clamp(a, 0.0, 1.0));
+	ALPHA = clamp(max(a, halo * 0.5) * strength, 0.0, 1.0);
+}
+"
+
 ## Searchlight beam: a cone of lit air. The mesh is a unit cylinder (lamp at local y = +0.5) that the vertex
 ## stage tapers to the lens (top_r: the radius at the lamp as a share of the far end). Soft at the silhouette,
 ## brightest near the lamp, with drifting dust (world-space noise, so the beam sweeps through still air),
@@ -496,6 +638,7 @@ static func shader(shader_name: String) -> Shader:
 		var s := Shader.new()
 		s.code = {"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
 			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER,
+			"shot_line": SHOT_LINE_SHADER % NOISE_GLSL, "feather": FEATHER_SHADER, "trip_strip": TRIP_STRIP_SHADER, "owl_eyes": OWL_EYES_SHADER,
 			"water": WATER_SHADER % NOISE_GLSL, "water_drop": WATER_DROP_SHADER, "puddle": PUDDLE_SHADER % NOISE_GLSL,
 			"smoke": SMOKE_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD],
 			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD]}[shader_name]
@@ -518,6 +661,21 @@ static func mat(mat_name: String) -> Material:
 			m = _shader_mat("trail", {"energy": 2.0})
 		"trail_blood":   # one per trail (its own `blood`): not cached
 			return _shader_mat("trail_blood", {"energy": 2.0})
+		"shot_line":     # one per line (its own age): not cached
+			return _shader_mat("shot_line", {})
+		"owl_eyes":      # one per mark
+			return _shader_mat("owl_eyes", {})
+		"feather":
+			m = _shader_mat("feather", {})
+		"trip_strip":
+			m = _shader_mat("trip_strip", {})
+		"brass":
+			m = StandardMaterial3D.new()
+			(m as StandardMaterial3D).albedo_color = Color(0.86, 0.62, 0.24)
+			(m as StandardMaterial3D).metallic = 0.85
+			(m as StandardMaterial3D).roughness = 0.32
+			(m as StandardMaterial3D).emission_enabled = true
+			(m as StandardMaterial3D).emission = Color(0.32, 0.2, 0.06)
 		"blood_drop":
 			m = _shader_mat("blood_drop", {"age_shrink": 0.35})
 		"blood_mist":

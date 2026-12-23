@@ -10,6 +10,7 @@ on them; thighs, shins, hips and the back push them out. The result is baked: th
     skel.solids  {bone: (radius at its start, radius at its end)} of the dressed body (people.People._measure)
     skel.limbs   the legs as they really are: [(bone, start in its frame, end, x axis, z axis, (half width, half depth) at
                  the start, at the end)]
+    skel.loose   {kind: {what differs from KINDS}} for one figure (a heavy cloak, say)
     skel.cloth   {kind: (bone names, points of the cloth at rest, their weights)}: used to check that the finished cloth
                  does not cut into the legs in any frame
 """
@@ -286,11 +287,10 @@ def _between(rest, o):
     return np.array(I), np.array(F), np.array(S), np.array(D)
 
 
-def _simulate(kind, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, loop, floor, gust, k):
+def _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, loop, floor, gust, k):
     """Positions (frames, chains, links, 3). A: anchors, T: where the points would be if the cloth were stiff, O:
     outward directions, B: axes of the cones, C0/C1/R0/R1: capsules, L: link lengths, near: distances to the next chain,
     mids: what lies between the chains (_between, the directions per frame)."""
-    q = KINDS[kind]
     F, nc, m = T.shape[:3]
     shape = np.array(q["shape"][:m])[None, :, None]
     h = dt / SUB
@@ -422,7 +422,7 @@ def apply(skel, frames, an, speed=None):
     sp = float(speed or 0.0) if an.loop else float(an.meta.get("wind", 0.0))
     out = [(dict(l), o) for l, o in frames]
     for kind, rows in sorted(cs.items(), key=lambda c: c[0] == "cape"):             # the cape last: it hangs over the coat
-        q = KINDS[kind]
+        q = {**KINDS[kind], **(getattr(skel, "loose", None) or {}).get(kind, {})}
         m = max(len(c) for c in rows)
         nc = len(rows)
         rest = np.zeros((nc, m + 1, 3))
@@ -474,7 +474,7 @@ def apply(skel, frames, an, speed=None):
         def gust(t):
             a, b = 2 * math.pi * f1 * t + ph, 2 * math.pi * f2 * t + ph * 0.6 + 1.0
             return amp * np.stack([0.9 * np.sin(b), 0.8 * np.sin(a), 0.6 * np.sin(a + 1.3)], 2)
-        X = _simulate(kind, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, an.loop, 0.014 * k, gust, k)
+        X = _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, an.loop, 0.014 * k, gust, k)
         over = _drawn(skel, "coat", [_pose(skel, *f) for f in out]) if kind == "cape" and "coat" in cs else None
         X = _clear(skel, kind, rows, rest, X, A, poses, o, q.get("clear", 0.004) * k, over)
         for f in range(F):
