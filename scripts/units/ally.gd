@@ -57,6 +57,8 @@ func _tick(delta: float) -> void:
 	cooldown -= delta
 	_shove_cd -= delta
 	_think -= delta
+	if _awed(delta):
+		return
 	var holding := _holding()
 	damage_scale = HOLD_DAMAGE if holding and _in_ring(global_position) else 1.0
 	if _think <= 0.0:

@@ -331,14 +331,16 @@ func _on_boss_died(_u: Unit) -> void:
 	won = true
 	phase = Phase.WON
 	_set_objective()
-	Engine.time_scale = 0.3
+	var filmed := finisher.just_shown()   # the last blow was a film: the moment has been seen
+	if not filmed:
+		Engine.time_scale = 0.3
 	Game.say("Grand Marshal Vorn has fallen!", Game.COL_GOLD)
 	Sfx.stop_music(2.0)
 	hud.letterbox(true, 0.4)
-	if is_instance_valid(cam):
+	if is_instance_valid(cam) and not filmed:
 		cam.punch(18.0, 2.5, 1.4)
-	Game.rumble(0.8, 1.0, 0.8)
-	await get_tree().create_timer(1.6, true, false, true).timeout
+		Game.rumble(0.8, 1.0, 0.8)
+	await get_tree().create_timer(0.5 if filmed else 1.6, true, false, true).timeout
 	Engine.time_scale = 1.0
 	for u in Game.units.duplicate():
 		if u is Enemy or u is ArmoredCar:
@@ -765,7 +767,8 @@ func _river_tick(delta: float) -> void:
 		Sfx.play("hit_heavy", p, -2.0, 0.5)
 		if u is Enemy and u.kind != Enemy.Kind.BOSS:
 			drowned += 1
-			u.take_hit({"damage": u.hp + u.max_hp, "kind": "knockdown", "dir": Vector3.DOWN, "source": player})
+			u.take_hit({"damage": u.hp + u.max_hp, "kind": "knockdown", "dir": Vector3.DOWN, "source": player,
+				"no_finisher": true})
 			u.sinking = true   # goes under
 			u.create_tween().tween_property(u, "position:y", -2.6, 1.4).set_ease(Tween.EASE_IN)
 		else:

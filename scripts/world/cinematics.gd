@@ -51,6 +51,8 @@ func _process(delta: float) -> void:
 # --- helpers ---------------------------------------------------------------------------------------------
 
 func _begin(n: String, lock: float) -> void:
+	if battle.finisher:
+		battle.finisher.cut_short()   # the screen is needed
 	playing = n
 	elapsed = 0.0
 	_skipped = false

@@ -201,6 +201,8 @@ func _draw() -> void:
 		_text(_stick_base + Vector2(0, STICK_R + 30), "MOVE", 20, Color(1, 1, 1, 0.45))
 	# buttons
 	var fury_ready := false
+	var fin := Finisher.current()
+	var last_blow := fin != null and fin.at_hand()   # the attack button gives the last blow (Finisher)
 	var pl = Game.player
 	if is_instance_valid(pl) and pl.get("fury") != null:
 		fury_ready = float(pl.fury) >= Player.FURY_MAX
@@ -221,6 +223,11 @@ func _draw() -> void:
 				if is_instance_valid(pl) and pl.get("fury") != null:
 					var f := clampf(float(pl.fury) / Player.FURY_MAX, 0.0, 1.0)
 					draw_arc(p, r - 5.0, -PI * 0.5, -PI * 0.5 + TAU * f, 40, Color(C_FURY, 0.8), 6.0, true)
+		if b.id == "attack" and last_blow:
+			var k := 0.5 + 0.5 * sin(_pulse * 8.0)
+			fill = Color(UiKit.GOLD, 0.35 + 0.35 * k) if not down else C_PRESS
+			edge = UiKit.GOLD.lerp(Color.WHITE, k)
+			draw_arc(p, r + 10.0 + 8.0 * k, 0.0, TAU, 48, Color(UiKit.GOLD, 0.7 * (1.0 - k)), 5.0, true)
 		if b.id == "lock" and is_instance_valid(pl) and pl.get("lock_target") != null:
 			edge = Color(1.0, 0.85, 0.3, 0.9)
 		if b.id == "sub" and is_instance_valid(pl) and pl.get("subs") != null:
@@ -229,7 +236,7 @@ func _draw() -> void:
 					Color(1, 0.85, 0.6, 0.85))
 		draw_circle(p, r, fill)
 		draw_arc(p, r, 0.0, TAU, 48, edge, 3.0 if b.id != "attack" else 4.0, true)
-		_text(p, b.label, 30 if b.id == "attack" else (26 if b.id == "pause" else 21),
+		_text(p, "FINISH" if b.id == "attack" and last_blow else b.label, 30 if b.id == "attack" else (26 if b.id == "pause" else 21),
 				Color(1, 1, 1, 0.9 if b.id != "musou" or fury_ready else 0.5))
 
 

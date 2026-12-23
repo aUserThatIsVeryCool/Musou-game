@@ -129,7 +129,7 @@ func _give_way(dir: Vector3) -> void:
 		else:
 			u.ground_y = 0.0
 			u.take_hit({"damage": u.hp + u.max_hp, "kind": "launch", "dir": dir, "force": 6.0, "lift": 4.0,
-				"source": Game.player, "guard_break": true})
+				"source": Game.player, "guard_break": true, "no_finisher": true})
 
 
 func _physics_process(delta: float) -> void:
@@ -226,7 +226,7 @@ func _impact() -> void:
 		var tough: bool = u.get("named") == true or u.get("super_armor") == true
 		var dmg: float = 240.0 if tough else maxf(240.0, u.hp + 1.0)
 		if u.take_hit({"damage": dmg, "kind": "knockdown", "dir": (side + _fall_dir * 0.5).normalized(),
-				"force": 7.0, "lift": 6.0, "source": Game.player, "guard_break": true}) > 0:
+				"force": 7.0, "lift": 6.0, "source": Game.player, "guard_break": true, "no_finisher": not u is Boss}) > 0:
 			hits += 1
 			if u.team != Game.TEAM_NEUTRAL:
 				Fx.damage_number(u.global_position + Vector3(0, 1.1, 0), dmg)

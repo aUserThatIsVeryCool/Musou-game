@@ -47,6 +47,8 @@ var allies_total := 0
 var allies_lost := 0
 ## True while a cut-scene runs: the player has no control, the AI and the mission clock pause.
 var cinematic := false
+## True while a finisher's film sets the pace of time itself (Finisher): slow motion from elsewhere waits.
+var film := false
 var skip_cutscenes := false   # automated tests
 ## Level of detail for big crowds (Crowd), created with the first unit of a battle.
 var crowd: Crowd = null
@@ -114,6 +116,7 @@ func reset() -> void:
 	allies_total = 0
 	allies_lost = 0
 	cinematic = false
+	film = false
 	Engine.time_scale = 1.0
 
 
@@ -271,6 +274,14 @@ func talk(speaker: String, text: String, mode: String = "") -> void:
 	dialogue.emit(speaker, text, mode)
 
 
+## Hands the pace of time to a finisher's film, or takes it back.
+func set_film(on: bool) -> void:
+	film = on
+	_hitstop_serial += 1   # whatever slow motion was on its way back lets go
+	_slowmo_until = 0.0
+	Engine.time_scale = 1.0
+
+
 func set_cinematic(on: bool) -> void:
 	if cinematic == on:
 		return
@@ -338,6 +349,8 @@ func shake(amount: float) -> void:
 
 ## Slow motion for a moment (real seconds), easing back to full speed at the end.
 func slowmo(scale: float, duration: float) -> void:
+	if film:
+		return
 	_hitstop_serial += 1
 	var serial := _hitstop_serial
 	_slowmo_until = clock() + duration
@@ -356,7 +369,7 @@ func slowmo(scale: float, duration: float) -> void:
 
 ## Briefly slows time to sell heavy impacts.
 func hitstop(duration: float = 0.06, scale: float = 0.05) -> void:
-	if clock() < _slowmo_until:
+	if film or clock() < _slowmo_until:
 		return  # a slow-motion moment is already playing
 	_hitstop_serial += 1
 	var serial := _hitstop_serial

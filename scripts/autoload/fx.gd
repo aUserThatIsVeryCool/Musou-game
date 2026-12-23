@@ -153,6 +153,7 @@ func _ps(mesh: Mesh, amount: int, life: float) -> CPUParticles3D:
 	p.mesh = mesh
 	p.local_coords = false
 	p.gravity = Vector3.ZERO
+	p.layers = CharShading.LAYER   # blood and cracks on the ground must not be painted onto the dust above them
 	add_child(p)
 	return p
 
@@ -1214,7 +1215,7 @@ var _recent_numbers: Array = []  # [position, msec] of numbers shown recently
 
 
 func damage_number(pos: Vector3, amount: float, crit: bool = false) -> void:
-	if not Settings.damage_numbers or amount < 1.0:
+	if not Settings.damage_numbers or amount < 1.0 or Game.film:
 		return
 	var l := _numbers[_i_num]
 	_i_num = (_i_num + 1) % _numbers.size()

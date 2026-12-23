@@ -10,6 +10,7 @@ enum State { IDLE, MOVE, ATTACK, HIT, AIR, DOWN, GETUP, DEAD, GUARD }
 
 const GRAVITY := 26.0
 const FOLEY_RANGE := 13.0       # footsteps are only played for units this close to the hero
+const AWE_DIST := 5.4           # metres everybody keeps from a broken boss
 
 static var _flash_mat: StandardMaterial3D
 static var _loops_done: Dictionary = {}
@@ -28,6 +29,11 @@ var named := false              # show a health bar when engaged
 var damage_scale := 1.0         # multiplies the damage this unit takes (sturdy story allies)
 var invuln := false
 var dead := false
+var broken := false             # out of health, on their knees, waiting for the last blow: nothing hurts them (Finisher)
+var puppet := false             # moved by a finisher's film alone: no AI, no physics
+var rest_time := 3.0            # seconds the body lies there before it sinks
+var awe_t := 0.0                # > 0: steps back and stares at a broken boss (awe_at) instead of fighting
+var awe_at := Vector3.ZERO
 var state := State.IDLE
 var state_time := 0.0
 var vy := 0.0
@@ -213,6 +219,8 @@ func flat_to(p: Vector3) -> Vector3:
 # --- main loop -----------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if puppet:
+		return
 	_tick_from = global_position
 	_tick_yaw = rotation.y
 	if sinking:
@@ -231,6 +239,8 @@ func _physics_process(delta: float) -> void:
 	if not dead:
 		if Game.cinematic and not scripted:
 			_hold_still()   # everyone freezes while a cut-scene plays
+		elif broken:
+			move_dir = Vector3.ZERO
 		elif not dormant:
 			_tick(delta)
 		_update_state(delta)
@@ -367,7 +377,7 @@ func _move(delta: float) -> void:
 	hv += extra_vel + knock
 	var grounded := (position.y <= ground_y + 0.001 or is_on_floor()) and vy <= 0.0
 	knock = knock.move_toward(Vector3.ZERO, (16.0 if grounded else 3.0) * delta)
-	if not dead and not dormant:
+	if not dead and not dormant and not broken:
 		hv += _separation()
 	if ground_y > 1.0 and not dead:  # perched on a watchtower platform: nothing pushes it off sideways
 		hv = Vector3.ZERO
@@ -528,7 +538,7 @@ func _on_attack_end(_n: String) -> void:
 ## dir (knockback direction), force, lift, source, guard_break
 ## Returns 1 if damage was dealt, 0 if ignored, -1 if blocked.
 func take_hit(h: Dictionary) -> int:
-	if dead or invuln:
+	if dead or invuln or broken or puppet:
 		return 0
 	wake()
 	hurt_t = Game.battle_time
@@ -547,7 +557,8 @@ func take_hit(h: Dictionary) -> int:
 	Gore.on_hit(self, h, dir)
 	if hp <= 0.0:
 		hp = 0.0
-		_die(h, dir)
+		if not Finisher.claim(self, h, dir):
+			_die(h, dir)
 		return 1
 	_react(String(h.get("kind", "light")), dir, h)
 	return 1
@@ -661,9 +672,10 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	state = State.DEAD
 	state_time = 0.0
 	_on_death(h)
-	Gore.on_death(self, h, dir)
-	if Gore.level() >= 2:
-		Dismember.on_death(self, h, dir)
+	if not h.get("finisher", false):   # a finisher has shown it all already
+		Gore.on_death(self, h, dir)
+		if Gore.level() >= 2:
+			Dismember.on_death(self, h, dir)
 	died.emit(self)
 	_fade_out()
 
@@ -672,8 +684,37 @@ func _on_death(_h: Dictionary) -> void:
 	pass
 
 
+## Out of health, but the last blow is still to come (Finisher): called as they break. Override to call off
+## whatever the unit was doing.
+func _on_broken() -> void:
+	pass
+
+
+## A boss lies beaten close by: backs away to a few metres and stares. Returns true while that lasts.
+func _awed(delta: float) -> bool:
+	if awe_t <= 0.0:
+		return false
+	awe_t -= delta
+	if not state in [State.IDLE, State.MOVE, State.GUARD]:
+		return false
+	var to := flat_to(awe_at)
+	face(to, 6.0, delta)
+	if to.length() < AWE_DIST:
+		move_dir = -to.normalized() * 0.5
+		state = State.MOVE
+		if has_anim("backstep"):
+			play("backstep", 0.15, clampf(0.5 * move_speed / 1.62, 0.6, 2.0))
+		else:
+			play_run(0.2, 0.5)
+	else:
+		move_dir = Vector3.ZERO
+		state = State.IDLE
+		play("idle", 0.25)
+	return true
+
+
 func _fade_out() -> void:
-	await get_tree().create_timer(3.0, false).timeout
+	await get_tree().create_timer(rest_time, false).timeout
 	if not is_instance_valid(self):
 		return
 	if position.y > ground_y + 0.01:
@@ -743,6 +784,8 @@ func block_event() -> String:
 # --- hit flash --------------------------------------------------------------------------------
 
 func _flash_hit() -> void:
+	if Game.film:
+		return   # white figures in slow motion
 	if _flash_mat == null:
 		_flash_mat = StandardMaterial3D.new()
 		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

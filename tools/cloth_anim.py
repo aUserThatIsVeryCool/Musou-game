@@ -120,8 +120,47 @@ def _arcs(a, b):
     return np.eye(3) + K + K @ K / (1 + c)[..., None, None]
 
 
-def _clear(skel, kind, rows, rest, X, A, poses, o, margin):
-    """The cloth as it will be drawn must not cut into the legs: moves the links of the chains until it does not."""
+def _drawn(skel, kind, poses):
+    """The cloth of this kind as the game will draw it: (frames, points, 3), or None."""
+    stuff = (getattr(skel, "cloth", None) or {}).get(kind)
+    if stuff is None:
+        return None
+    names, R, W = stuff
+    p = np.zeros((len(poses), len(R), 3))
+    for i, b in enumerate(names):
+        if W[:, i].max() > 1e-4:
+            G, P = np.array([q[0][b] for q in poses]), np.array([q[1][b] for q in poses])
+            p += W[:, i][None, :, None] * (P[:, None] + np.einsum("fij,nj->fni", G, R - skel.gpos[b]))
+    return p
+
+
+def _behind(p, over, out, k, floor):
+    """How far a cape must move back to hang over the coat under it. p: its points, over: those of the coat (frames,
+    points, 3), out: the way back (frames, 3)."""
+    e = np.zeros_like(p)
+    for f in range(len(p)):
+        n = out[f]
+        x = np.cross((0.0, 1.0, 0.0) if abs(n[1]) < 0.9 else (1.0, 0.0, 0.0), n)
+        x /= np.linalg.norm(x)
+        y = np.cross(n, x)
+        q = over[f]
+        d = q @ n
+        back = d > np.median(d)                                                  # the half that hangs behind
+        q, d = q[back], d[back]
+        pd = p[f] @ n
+        r = np.hypot((p[f] @ x)[:, None] - (q @ x)[None], (p[f] @ y)[:, None] - (q @ y)[None])
+        lim = np.where(r < 0.10 * k, d[None] - 1.2 * np.maximum(r - 0.030 * k, 0), -1e9).max(1)
+        need = lim + 0.016 * k - pd
+        need = np.where((need > 0) & (need < 0.32 * k), need, 0.0)
+        if n[1] < -0.05:                                                         # not into the ground they lie on
+            need = np.minimum(need, np.maximum(p[f][:, 1] - floor, 0) / -n[1])
+        e[f] = n * need[:, None]
+    return e
+
+
+def _clear(skel, kind, rows, rest, X, A, poses, o, margin, over=None):
+    """The cloth as it will be drawn must not cut into the legs (or, a cape, into the coat: over): moves the links of the
+    chains until it does not."""
     stuff = (getattr(skel, "cloth", None) or {}).get(kind)
     limbs = getattr(skel, "limbs", None)
     if stuff is None or not limbs:
@@ -191,8 +230,12 @@ def _clear(skel, kind, rows, rest, X, A, poses, o, margin):
 
     L = np.linalg.norm(rest[:, 1:] - rest[:, :-1], axis=2)
     X0 = X
-    for it in range(9):
-        e = out_of_legs(drawn(X))
+    size = float(g["head"][1]) / 1.57
+    for it in range(9 if over is None else 14):
+        p = drawn(X)
+        e = out_of_legs(p)
+        if over is not None:
+            e += _behind(p + e, over, out[:, 0], size, 0.014 * size)
         q = np.linalg.norm(e, axis=2)
         if q.max() < 0.0015:
             break
@@ -378,7 +421,7 @@ def apply(skel, frames, an, speed=None):
     tips = getattr(skel, "tips", None) or {}
     sp = float(speed or 0.0) if an.loop else float(an.meta.get("wind", 0.0))
     out = [(dict(l), o) for l, o in frames]
-    for kind, rows in cs.items():
+    for kind, rows in sorted(cs.items(), key=lambda c: c[0] == "cape"):             # the cape last: it hangs over the coat
         q = KINDS[kind]
         m = max(len(c) for c in rows)
         nc = len(rows)
@@ -432,7 +475,8 @@ def apply(skel, frames, an, speed=None):
             a, b = 2 * math.pi * f1 * t + ph, 2 * math.pi * f2 * t + ph * 0.6 + 1.0
             return amp * np.stack([0.9 * np.sin(b), 0.8 * np.sin(a), 0.6 * np.sin(a + 1.3)], 2)
         X = _simulate(kind, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, an.loop, 0.014 * k, gust, k)
-        X = _clear(skel, kind, rows, rest, X, A, poses, o, q.get("clear", 0.004) * k)
+        over = _drawn(skel, "coat", [_pose(skel, *f) for f in out]) if kind == "cape" and "coat" in cs else None
+        X = _clear(skel, kind, rows, rest, X, A, poses, o, q.get("clear", 0.004) * k, over)
         for f in range(F):
             G, P = poses[f]
             local = out[f][0]

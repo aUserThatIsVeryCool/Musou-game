@@ -615,7 +615,7 @@ func _liberate() -> void:
 	for e in garrison.duplicate():
 		if is_instance_valid(e) and not e.dead:
 			e.take_hit({"damage": e.hp + 1.0, "kind": "knockdown", "dir": (e.global_position - global_position),
-				"force": 3.0, "source": Game.player})
+				"force": 3.0, "source": Game.player, "no_finisher": true})
 	garrison.clear()
 	# freed prisoners / defectors join the uprising: some follow the hero, the rest man the sandbags
 	for i in 2:

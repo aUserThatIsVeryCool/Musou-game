@@ -433,6 +433,7 @@ var _wish := Vector3.ZERO
 var _last_hp_emit := -1.0
 var _stun_meter := 0.0       # see BREAK_AT
 var steady_t := 0.0          # > 0: blows don't stagger the hero (after breaking free)
+var safe_t := 0.0            # > 0: nothing hurts the hero (around a finisher)
 var _dodge_out_cd := 0.0
 var _air_lifts := 0
 var breakouts := 0           # times the hero broke free this stage (tests)
@@ -604,7 +605,8 @@ func _tick(delta: float) -> void:
 	_recover(delta)
 	_update_lock()
 	_counter_t = maxf(_counter_t - delta, 0.0)
-	if _stun_guard(delta):
+	safe_t = maxf(safe_t - delta, 0.0)
+	if _stun_guard(delta) or _last_blow():
 		return
 
 	if state == State.GUARD:
@@ -645,6 +647,19 @@ func _tick(delta: float) -> void:
 		_locomotion(delta)
 	elif state == State.ATTACK:
 		_attack_control(delta)
+
+
+## Somebody big lies beaten at the hero's feet: any attack is the last blow (Finisher), no Fury is wasted on it.
+func _last_blow() -> bool:
+	if not (Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("charge")
+			or Input.is_action_just_pressed("musou")):
+		return false
+	var f := Finisher.current()
+	if f == null or not f.at_hand():
+		return false
+	queued = ""
+	f.strike()
+	return true
 
 
 # --- guard ------------------------------------------------------------------------------------
@@ -718,6 +733,8 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 
 ## Dodging through a blow that flashed red: time slows and the next Attack is a counter.
 func take_hit(h: Dictionary) -> int:
+	if safe_t > 0.0:
+		return 0
 	if invuln and not dead and h.get("unblockable", false) and state == State.ATTACK and attack_name == "dodge":
 		_evaded()
 	return super.take_hit(h)

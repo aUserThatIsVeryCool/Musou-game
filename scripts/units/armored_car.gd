@@ -258,6 +258,20 @@ func _on_damaged(_h: Dictionary) -> void:
 	_smoke2.emitting = f < 0.3
 
 
+## The engine dies, smoke pours out of both ends: it stands and waits for somebody to open it (Finisher).
+func _on_broken() -> void:
+	_burst = 0
+	_ram_t = 0.0
+	extra_vel = Vector3.ZERO
+	velocity = Vector3.ZERO
+	if _engine:
+		_engine.stop()
+	_smoke.emitting = true
+	_smoke2.emitting = true
+	Fx.explosion(global_position + Vector3(0, 1.8, 0) + forward() * 2.2, 0.45)
+	Sfx.play("clang", global_position + Vector3(0, 1.5, 0), 0.0, 0.55, 0.05)
+
+
 func _on_death(_h: Dictionary) -> void:
 	_burst = 0
 	extra_vel = Vector3.ZERO

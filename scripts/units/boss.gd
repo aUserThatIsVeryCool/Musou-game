@@ -71,6 +71,8 @@ func _ready() -> void:
 	super._ready()
 	if model_name != "general":
 		model.scale = Vector3.ONE
+	if not Game.skip_cutscenes:
+		Finisher.library(model_name)   # read now, not in the middle of the fight
 	_aura = CPUParticles3D.new()
 	_aura.amount = 36
 	_aura.lifetime = 0.9
@@ -96,6 +98,20 @@ func _ready() -> void:
 
 func entrance_info() -> Dictionary:
 	return {"title": display_name.to_upper(), "subtitle": subtitle, "line": _info.line, "speaker": _info.speaker}
+
+
+func _on_broken() -> void:
+	super._on_broken()
+	_aura.emitting = false
+	_rush_t = 0.0
+	_blitz_n = 0
+	_parry_t = 0.0
+	_hidden_t = 0.0
+	visible = true
+	collision_layer = 2
+	if has_shield() or (boss_id == "brask" and skeleton and skeleton.find_bone("shield") >= 0
+			and skeleton.get_bone_pose_scale(skeleton.find_bone("shield")).x > 0.5):
+		_drop_shield()   # struck down in one blow: he never came to throw it away
 
 
 func has_shield() -> bool:

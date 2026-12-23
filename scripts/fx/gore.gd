@@ -119,6 +119,12 @@ static func stain(u: Node, amount: float) -> void:
 	_mgr()._stain(u, amount, 0.0)
 
 
+## The hero wipes off the worst of it: no more than `most` is left on them (their face is shown in close-up now).
+static func wipe(most: float) -> void:
+	if level() > 0:
+		_mgr().hero.x = minf(_mgr().hero.x, most)
+
+
 ## Which weapon a blow was struck with, for its blood: "blade", "blunt", "bullet", "blast" or "" (no blood:
 ## flames, gas, a drowning).
 static func weapon_of(h: Dictionary) -> String:
@@ -757,9 +763,9 @@ func _settle() -> void:
 		return
 	var keep: Array = []
 	for w in _waiting:
-		var u: Unit = w[0]
-		if not is_instance_valid(u):
+		if not is_instance_valid(w[0]):
 			continue
+		var u: Unit = w[0]
 		var since := _now - float(w[1])
 		if u.sinking and u.position.y < u.ground_y - 0.3:
 			continue   # gone under (the river)
