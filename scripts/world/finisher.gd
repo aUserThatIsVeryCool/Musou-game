@@ -1036,7 +1036,8 @@ func _event(e: Array) -> void:
 			Sfx.footstep(_a, false, true, 1.0)
 		"swing_a":
 			Sfx.event(String(fs.swing) + ("_heavy" if k >= 0.95 else ""), at, 1.0, 1.0, true)
-			_a._set_trail(true, Color(1.0, 0.62, 0.3), 0.3, 0.6)   # a hint of it: this camera is close
+			# only a thin line behind the tip: this close to the camera a wide ribbon stands there like a pale sheet
+			_a._set_trail(true, Color(1.0, 0.62, 0.3), 0.4, 0.9, 0.1)
 			_trail_until = clock + 0.3
 		"swing_b":
 			Sfx.event(String(SoundEvents.WEAPONS.get(_b.weapon if _b is Enemy else "", {"swing": "swing_blade"}).swing) + "_heavy", at, 1.0, 0.9, true)
