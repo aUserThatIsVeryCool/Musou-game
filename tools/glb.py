@@ -148,6 +148,30 @@ PALETTE.update({"stucco_cream": (198, 184, 152), "stucco_rose": (170, 130, 114),
                 # car paint (tools/gen_street.py): dusty, but not chipped like the steel of the works
                 "lacquer_black": (24, 24, 28), "lacquer_green": (36, 60, 48), "lacquer_red": (98, 24, 28), "lacquer_army": (66, 74, 56), "lacquer_grey": (96, 100, 106),
                 "brick_raw": (150, 78, 52), "brick_burnt": (84, 52, 44)})     # single bricks (no mortar joints in the scan)
+# the five fighters who joined later (tools/gen_halina.py, gen_nobody.py, gen_august.py, gen_runa.py, gen_radek.py)
+PALETTE.update({
+    "navy": (40, 50, 78), "navy_fold": (29, 36, 57), "navy_dark": (25, 31, 50), "navy_dark_fold": (18, 22, 36),
+    "suede_sheep": (112, 78, 52), "suede_sheep_fold": (82, 57, 38), "suede_sheep_dark": (76, 52, 36),
+    "fur_fleece": (206, 190, 160), "fur_fleece_dark": (168, 148, 116), "canvas_jute": (176, 148, 98), "canvas_jute_dark": (120, 98, 62),
+    "canvas_owl": (128, 116, 96), "canvas_owl_fold": (94, 85, 70), "canvas_owl_dark": (80, 73, 62), "canvas_owl_light": (190, 178, 152),
+    "brass_helmet": (196, 150, 66), "brass_helmet_dark": (132, 96, 42), "canvas_hose": (188, 176, 146), "canvas_hose_dark": (140, 128, 104),
+    "paint_cream": (222, 212, 184), "soldier_mark": (196, 192, 180), "lens_shard": (120, 136, 138), "lens_blue": (52, 66, 82),
+    "hair_blonde": (164, 126, 78), "hair_blonde_hi": (204, 168, 112), "hair_blonde_lo": (120, 88, 52),
+    "hair_fair": (196, 178, 146), "hair_fair_hi": (224, 210, 182), "hair_fair_lo": (150, 132, 102)})
+
+
+def _join(fid, slots):
+    """Outfit slots of a fighter who joined later: like OUTFITS above, in cells at the end of the palette."""
+    OUTFITS[fid] = slots
+    for slot, (base, shades) in slots.items():
+        for name, src in [(f"{fid}_{slot}", base)] + [(f"{fid}_{slot}_{suf}", src) for suf, src in shades]:
+            OUTFIT_SRC[name] = src
+            PALETTE[name] = PALETTE[src]
+
+
+_RED = ("red", (("fold", "red_fold"), ("dark", "red_dark"), ("dark_fold", "red_dark_fold")))
+_join("halina", {"main": ("navy", (("fold", "navy_fold"), ("dark", "navy_dark"), ("dark_fold", "navy_dark_fold"))),
+                 "second": ("charcoal", (("fold", "charcoal_fold"), ("edge", "gunmetal"))), "accent": _RED})
 
 
 def _palette_index():
@@ -1354,8 +1378,11 @@ def align(a, b):
     return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * (K @ K)
 
 
-SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim", "openL", "openR")
+SPECIAL_TRACKS = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim", "openL", "openR", "shield@aim", "shield@at", "shield@pole")
 # "scale:<bone>" tracks (value (s, -, -)) key a uniform scale on that bone, e.g. to show an item in a hand.
+# "shield@at" / "shield@aim": a shield (bone "shield_L", child of the left hand, modelled standing upright with its face
+# to +Z and its upright grip through the bone) is held at a place measured from the left shoulder, x to the left, y up,
+# z forward as the hips face, in metres of the mannequin; the aim (yaw, pitch, roll) turns its face like weapon@aim.
 
 
 HAND_BEND = math.radians(42.0)    # how far a hand leans over towards what it holds
@@ -1444,9 +1471,10 @@ def _bring(skel, local, G, P, move):
     local["weapon"] = Gh.T @ Gw
 
 
-def _reach(skel, local, G, S, target, shaft, w, pole, hips_aim, probe=False):
+def _reach(skel, local, G, S, target, shaft, w, pole, hips_aim, probe=False, ways=(1.0, -1.0)):
     """The left hand takes hold of a shaft at `target`: the arm is solved for the wrist, the hand closes
-    round the shaft. probe: only say how the wrist would have to move to be in reach (None: it is)."""
+    round the shaft. probe: only say how the wrist would have to move to be in reach (None: it is).
+    ways: which way round it may hold on (1: the thumb towards the shaft's end)."""
     ua, fa, hd = "upperarm_L", "forearm_L", "hand_L"
     l1 = float(np.linalg.norm(skel.gpos[fa] - skel.gpos[ua]))
     l2 = float(np.linalg.norm(skel.gpos[hd] - skel.gpos[fa]))
@@ -1461,7 +1489,7 @@ def _reach(skel, local, G, S, target, shaft, w, pole, hips_aim, probe=False):
     for _ in range(5):
         base = Gfa
         best = None
-        for sg in (1.0, -1.0):
+        for sg in ways:
             R, tw = _hand_on(f, shaft * sg, base)
             if best is None or abs(tw) < abs(best[1]) - 0.35:
                 best = (R, tw)
@@ -1589,6 +1617,16 @@ def evaluate_pose(skel, tracks, overlays, t, times=None):
     if real and "weapon_L" in skel.parent and "weaponL@aim" in eul:
         _hold(skel, local, G, "L", G["weapon_L"], "weapon_L")
         G, P = globals_()
+    if "shield@at" in eul and "shield_L" in skel.parent:
+        y, x, z = eul["shield@aim"] if "shield@aim" in eul else (0.0, 0.0, 0.0)
+        Gs = hips_aim @ euler_deg(x, y, z)
+        S = P["upperarm_L"]
+        size = float(skel.gpos["foot_L"][1]) / 0.10
+        pole = eul.get("shield@pole", None)
+        _reach(skel, local, G, S, S + hips_aim @ (eul["shield@at"] * size), Gs[:, 1], 1.0,
+               v3(1.0, -0.9, -0.1) if pole is None or not np.any(pole) else pole, hips_aim, ways=(1.0,))   # thumb up
+        G, P = globals_()
+        local["shield_L"] = G["hand_L"].T @ Gs
     if "ikL" in eul and eul["ikL"][0] > 0.01 and "hand_L" in skel.parent:
         w, dist, out = eul["ikL"]
         w = min(1.0, w)
@@ -1645,7 +1683,7 @@ HUMAN_PHASE = {
     "hips": 0.0, "thigh_L": 0.0, "shin_L": 0.0, "foot_L": 0.0, "thigh_R": 0.0, "shin_R": 0.0, "foot_R": 0.0,
     "spine": 0.25, "chest": 0.45, "neck": 0.55, "head": 0.7,
     "upperarm_L": 0.55, "forearm_L": 0.78, "hand_L": 1.0, "upperarm_R": 0.55, "forearm_R": 0.78, "hand_R": 1.0,
-    "weapon": 1.0, "weapon_L": 1.0, "scarf_1": 0.75, "scarf_2": 1.0,
+    "weapon": 1.0, "weapon_L": 1.0, "shield_L": 1.0, "scarf_1": 0.75, "scarf_2": 1.0,
 }
 DOG_PHASE = {"neck": 0.35, "head": 0.6, "jaw": 0.8, "tail_1": 0.4, "tail_2": 0.75,
              "horse_neck": 0.3, "horse_head": 0.55}
@@ -1973,7 +2011,104 @@ def soft_skin(skel, pos, jnt, max_share=0.75):
     w[w < 0.02] = 0.0
     w /= w.sum(axis=1, keepdims=True)
     order = np.where(w > 0.0, order, 0)
+    if order.shape[1] < 4:   # fewer than four bones in all (a thrown shield)
+        more = ((0, 0), (0, 4 - order.shape[1]))
+        order, w = np.pad(order, more), np.pad(w, more)
     return order.astype(np.uint8), w.astype(np.float32)
+
+
+def _spread(bad, n, loop, wide):
+    """The stretches of frames (a, b) over which sudden turns at the steps `bad` are spread, `wide` frames more on
+    either side; stretches that touch become one."""
+    out = []
+    for f in bad:
+        a, b = f - wide, f + 1 + wide
+        if not loop:
+            a, b = max(a, 0), min(b, n - 1)
+        if out and a < out[-1][1]:
+            out[-1][1] = b
+        else:
+            out.append([a, b])
+    if loop and len(out) > 1 and out[-1][1] - n > out[0][0]:
+        out[-1][1] = max(out[-1][1], out.pop(0)[1] + n)
+    return [(a, min(b, a + n)) for a, b in out]
+
+
+def steady_arms(skel, frames, loop, most=70.0):
+    """Between two frames every bone is turned the straight way on its own. An arm that rolls over or a fist that turns
+    round on its grip from one frame to the next is therefore drawn wrongly in between: its bones go by half each, not
+    always the same way round, and for a moment the blade points anywhere. Such turns are spread over a few frames, in one
+    direction. What the hand holds stays exactly where it was in every frame."""
+    if len(frames) < 4:
+        return frames
+    out = [(dict(l), o) for l, o in frames]
+    n = len(frames) - 1 if loop else len(frames)         # a loop's last frame repeats the first
+    Gs = [_globals(skel, l) for l, _ in out[:n]]
+    steps = range(n if loop else n - 1)
+    touched = False
+    for s in "LR":
+        ua, fa, hd = f"upperarm_{s}", f"forearm_{s}", f"hand_{s}"
+        if hd not in skel.parent:
+            continue
+        things = [c for c in skel.names if skel.parent[c] == hd and c.startswith(("weapon", "shield"))]
+        # the roll of the upper and the lower arm about their own length
+        for b, e in ((ua, fa), (fa, hd)):
+            rest = normalize(skel.gpos[e] - skel.gpos[b])
+            ax = [normalize(G[b] @ rest) for G in Gs]
+            roll = np.zeros(n + 1)
+            for f in steps:
+                g = (f + 1) % n
+                R = (align(ax[f], ax[g]) @ Gs[f][b]).T @ Gs[g][b]
+                q = mat_to_quat(R)
+                d = 2 * math.degrees(math.atan2(float(np.dot(q[:3], rest)), float(q[3])))
+                roll[f + 1] = roll[f] + (d + 180.0) % 360.0 - 180.0
+            at = lambda i: roll[i % n] + (roll[n] * (i // n) if loop else 0.0)
+            new = [at(i) for i in range(n)]
+            for wide in (1, 2, 3, 4):
+                bad = [f for f in steps if abs((new[(f + 1) % n] + (roll[n] if f + 1 == n else 0.0)) - new[f]) > most]
+                if not bad:
+                    break
+                new = [at(i) for i in range(n)]
+                for x, y in _spread(bad if wide == 1 else [f for f in steps if abs(roll[f + 1] - roll[f]) > most], n, loop, wide):
+                    for i in range(x + 1, y):
+                        new[i % n] = at(x) + (at(y) - at(x)) * (i - x) / (y - x) - (roll[n] * (i // n) if loop else 0.0)
+            for f in range(n):
+                d = new[f] - roll[f]
+                if abs(d) > 0.01:
+                    Gs[f][b] = Gs[f][b] @ _rot(rest, math.radians(d))
+                    touched = True
+        # the hand on its grip
+        t = things[0] if things else None
+        base = (lambda G: G[t]) if t else (lambda G: G[fa])
+        Q0 = [mat_to_quat(base(G).T @ G[hd]) for G in Gs]
+        Q = list(Q0)
+        gap = lambda a, b: 2 * math.degrees(math.acos(min(1.0, abs(float(np.dot(a, b))))))
+        worst = [f for f in steps if gap(Q0[f], Q0[(f + 1) % n]) > most]
+        for wide in (1, 2, 3):
+            if not [f for f in steps if gap(Q[f], Q[(f + 1) % n]) > most]:
+                break
+            Q = list(Q0)
+            for x, y in _spread(worst, n, loop, wide):
+                for i in range(x + 1, y):
+                    Q[i % n] = slerp(Q0[x % n], Q0[y % n], (i - x) / (y - x))
+        for f in range(n):
+            if Q[f] is not Q0[f]:
+                Gs[f][hd] = base(Gs[f]) @ quat_to_mat(Q[f])
+                touched = True
+    if not touched:
+        return frames
+    for f in range(n):
+        local, G = out[f][0], Gs[f]
+        for s in "LR":
+            for b in (f"upperarm_{s}", f"forearm_{s}", f"hand_{s}"):
+                if b in local:
+                    local[b] = G[skel.parent[b]].T @ G[b]
+        for c in skel.names:
+            if c.startswith(("weapon", "shield")) and skel.parent[c] in ("hand_L", "hand_R"):
+                local[c] = G[skel.parent[c]].T @ G[c]
+    if loop:
+        out[-1] = (dict(out[0][0]), frames[-1][1])
+    return out
 
 
 def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30, soft=True, shade=True):
@@ -2064,6 +2199,7 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
         if getattr(skel, "real_hands", False):
             frames = clearance.apply(skel, frames, an, solid, {k[6:]: [v[0] for v in scales[k]] for k in scaled})
             frames = cloth_anim.apply(skel, frames, an, ground_speed)
+            frames = steady_arms(skel, frames, an.loop)
         for local, off in frames:
             for b in skel.names:
                 q = mat_to_quat(local[b])

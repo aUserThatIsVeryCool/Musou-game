@@ -13,7 +13,8 @@ const HP_PER_LEVEL := 0.035      # +3.5 % health per level (level 30: about doub
 const ATK_PER_LEVEL := 0.03      # +3 % attack per level
 
 ## What each level unlocks: [level, "light", lights in the combo] or [level, "charge", charge attacks
-## usable], counting from the start of the fighter's combo / charge list (Player.CHARS).
+## usable], counting from the start of the fighter's combo / charge list (Player.CHARS). The later fighters
+## have theirs, and their moves' names, in their own data files (see unlock_table and move_names).
 const UNLOCKS := {
 	"mara": [[1, "light", 4], [1, "charge", 3], [3, "charge", 4], [5, "light", 5], [7, "charge", 5],
 		[9, "light", 6], [11, "charge", 6], [14, "light", 7], [20, "charge", 7]],
@@ -38,6 +39,14 @@ const MOVE_NAMES := {
 		"charge5": "Lancer's Charge", "charge6": "Execution", "charge7": "Iron Rain", "atk5": "Point Blank",
 		"atk7": "Deserter's Verdict"},
 }
+
+
+static func unlock_table(fighter: String) -> Array:
+	return UNLOCKS[fighter] if UNLOCKS.has(fighter) else Fighters.own(fighter, "UNLOCKS", [])
+
+
+static func move_names(fighter: String) -> Dictionary:
+	return MOVE_NAMES[fighter] if MOVE_NAMES.has(fighter) else Fighters.own(fighter, "MOVE_NAMES", {})
 
 
 ## XP needed to go from `level` to the next one.
@@ -88,7 +97,7 @@ static func charges(fighter: String, level: int) -> int:
 
 static func _unlocked(fighter: String, level: int, what: String, fallback: int) -> int:
 	var n := -1
-	for u in UNLOCKS.get(fighter, []):
+	for u in unlock_table(fighter):
 		if u[1] == what and level >= int(u[0]):
 			n = maxi(n, int(u[2]))
 	return n if n > 0 else fallback
@@ -97,7 +106,7 @@ static func _unlocked(fighter: String, level: int, what: String, fallback: int) 
 ## Human-readable unlocks gained by reaching levels (from, to]: ["5-hit combo", "Charge 4: Red Whirlwind"].
 static func unlocks_between(fighter: String, from: int, to: int) -> Array:
 	var out := []
-	for u in UNLOCKS.get(fighter, []):
+	for u in unlock_table(fighter):
 		if int(u[0]) > from and int(u[0]) <= to:
 			out.append(describe(fighter, u))
 	for i in range(1, mini(Outfits.count(fighter), Outfits.LEVELS.size())):
@@ -109,7 +118,7 @@ static func unlocks_between(fighter: String, from: int, to: int) -> Array:
 ## The next thing to unlock above `level`: [level, text], or [] when everything is unlocked.
 static func next_unlock(fighter: String, level: int) -> Array:
 	var out := []
-	for u in UNLOCKS.get(fighter, []):
+	for u in unlock_table(fighter):
 		if int(u[0]) > level:
 			out = [int(u[0]), describe(fighter, u)]
 			break
@@ -123,7 +132,7 @@ static func next_unlock(fighter: String, level: int) -> Array:
 
 static func describe(fighter: String, u: Array) -> String:
 	var sheet: Dictionary = Player.CHARS.get(fighter, {})
-	var names: Dictionary = MOVE_NAMES.get(fighter, {})
+	var names := move_names(fighter)
 	var n := int(u[2])
 	if u[1] == "light":
 		var combo: Array = sheet.get("combo", [])

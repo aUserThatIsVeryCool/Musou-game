@@ -1,7 +1,8 @@
 class_name MoveList
 ## What the move list shows: every fighter's combo, charge attacks (with the buttons to press, a name, what
 ## it does and the level that unlocks it) and the moves everyone has. Names come from Progression.MOVE_NAMES,
-## the order and unlock levels from Player.CHARS and Progression.UNLOCKS.
+## the order and unlock levels from Player.CHARS and Progression.UNLOCKS. The later fighters bring their own
+## DESC and COMBO, and what only they can do (OWN), in their data files (scripts/data/fighters).
 
 ## What each charge attack and named combo finisher does, in a line.
 const DESC := {
@@ -59,7 +60,7 @@ static func level_for(fighter: String, what: String, n: int) -> int:
 	if n <= 0:
 		return 1
 	var best := 99
-	for u in Progression.UNLOCKS.get(fighter, []):
+	for u in Progression.unlock_table(fighter):
 		if u[1] == what and int(u[2]) >= n:
 			best = mini(best, int(u[0]))
 	return best
@@ -68,13 +69,14 @@ static func level_for(fighter: String, what: String, n: int) -> int:
 ## The rows of the move list: {inputs: [actions], name, desc, level (to unlock), group}.
 static func rows(fighter: String) -> Array:
 	var sheet: Dictionary = Player.CHARS.get(fighter, {})
-	var names: Dictionary = Progression.MOVE_NAMES.get(fighter, {})
-	var desc: Dictionary = DESC.get(fighter, {})
+	var names := Progression.move_names(fighter)
+	var desc: Dictionary = DESC[fighter] if DESC.has(fighter) else Fighters.own(fighter, "DESC", {})
+	var combo_text := String(COMBO[fighter] if COMBO.has(fighter) else Fighters.own(fighter, "COMBO", ""))
 	var out: Array = []
 	var combo: Array = sheet.get("combo", [])
 	var first_lights := Progression.lights(fighter, 1)
 	out.append({"group": "COMBO", "inputs": ["attack", "attack", "attack", "..."], "name": "Attack combo",
-		"desc": "%s  Starts as %d hits; up to %d." % [String(COMBO.get(fighter, "")), first_lights, combo.size()],
+		"desc": "%s  Starts as %d hits; up to %d." % [combo_text, first_lights, combo.size()],
 		"level": 1})
 	for i in combo.size():
 		var mv := String(combo[i])
@@ -100,9 +102,14 @@ static func rows(fighter: String) -> Array:
 		out.append({"group": "CHARGE ATTACKS", "inputs": _short(ins),
 			"name": "C%d  %s%s" % [i + 1, String(names.get(c, c.capitalize())), "+" if repeat else ""],
 			"desc": d, "level": lvl})
+	var own: Array = Fighters.own(fighter, "OWN", [])
+	for o in own:
+		out.append({"group": "ONLY %s" % String(Fighters.card(fighter).name).get_slice(" ", 0), "inputs": o[0],
+			"name": o[1], "desc": o[2], "level": 1})
 	var fury := String(sheet.get("musou_name", "FURY!")).trim_suffix("!").capitalize()
 	out.append({"group": "EVERYONE", "inputs": ["musou"], "name": "Fury: " + fury,
-		"desc": "When the fuse has burnt down to the dynamite. You can't be hurt, and it ends in a huge blast.",
+		"desc": String(Fighters.own(fighter, "FURY",
+			"When the fuse has burnt down to the dynamite. You can't be hurt, and it ends in a huge blast.")),
 		"level": 1})
 	out.append({"group": "EVERYONE", "inputs": ["dodge"], "name": "Dodge",
 		"desc": "A dodge through a red-flash blow at the last moment slows time; the next attack is a counter.",

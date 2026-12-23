@@ -14,14 +14,17 @@ static var last_hit_player := false
 ## p: radius, arc (degrees), offset (center pushed forward), damage, kind,
 ##    force, lift, height, guard_break, radial (knock away from the attacker
 ##    instead of along its facing), spark (Color), launch_arc (degrees: a launcher only lifts the
-##    targets inside this front arc; the rest are just staggered)
+##    targets inside this front arc; the rest are just staggered),
+##    center (Vector3) and dir: a blow struck away from the attacker (a thrown shield, a jet of water),
+##    skip (Dictionary of instance ids): those it has struck already; whoever is struck now joins them
 ## The player's blows can be critical hits (Player.crit_chance) and show damage
 ## numbers; everybody else's damage is scaled by battle morale.
 ## Returns the number of targets that took damage.
 static func melee(attacker: Unit, p: Dictionary) -> int:
-	var fwd := attacker.forward()
-	var origin := attacker.global_position
+	var fwd: Vector3 = p.get("dir", attacker.forward())
+	var origin: Vector3 = p.get("center", attacker.global_position)
 	var center: Vector3 = origin + fwd * float(p.get("offset", 0.0))
+	var skip = p.get("skip")
 	var r: float = p.get("radius", 2.5)
 	var half_arc: float = deg_to_rad(float(p.get("arc", 360.0))) * 0.5
 	var height: float = p.get("height", 2.6)
@@ -38,6 +41,8 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 	var mult := 1.0 if is_player else Game.morale_mult(attacker.team)
 	var targets := Game.units_near(center, r + 1.0, -1, attacker.team)
 	for u in targets:
+		if skip != null and skip.has(u.get_instance_id()):
+			continue
 		var to: Vector3 = u.global_position - origin
 		to.y = 0.0
 		var dc: Vector3 = u.global_position - center
@@ -50,6 +55,8 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		# soldiers perched on watchtowers can be knocked down by striking the tower
 		if absf(u.global_position.y - origin.y) > height and not u.ground_y > 1.0:
 			continue
+		if skip != null:
+			skip[u.get_instance_id()] = true
 		var dir := to.normalized() if to.length() > 0.2 else fwd
 		if not radial:
 			dir = (dir + fwd * 1.5).normalized()
@@ -93,7 +100,7 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 		var dmg: float = float(p.get("damage", 20.0))
 		var heavy: bool = p.get("kind", "light") != "light"
 		for w in Game.level.breakables():
-			if not w.standing():
+			if not w.standing() or skip != null and skip.has(w.get_instance_id()):
 				continue
 			var to: Vector3 = w.global_position - origin
 			to.y = 0.0
@@ -103,6 +110,8 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 				continue
 			if half_arc < PI - 0.01 and to.length() > 0.6 and fwd.angle_to(to.normalized()) > half_arc + 0.3:
 				continue
+			if skip != null:
+				skip[w.get_instance_id()] = true
 			var dir := (to.normalized() + fwd).normalized() if to.length() > 0.2 else fwd
 			if w.damage(dmg, dir, heavy):
 				landed += 1

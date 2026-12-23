@@ -333,6 +333,7 @@ HAIR_SHADES = {"hair": ("hair_hi", "hair_lo"), "hair_red": ("hair_red_hi", "hair
 WORN = {"denim": "denim_worn", "khaki": "khaki_worn", "leather": "leather_worn", "brown": "leather_worn"}
 FOLD["greatcoat"] = "greatcoat_fold"
 FOLD["breeches"] = "breeches_fold"
+FOLD.update({c: c + "_fold" for c in ("navy", "navy_dark", "suede_sheep", "canvas_owl")})
 # the fighters' outfit colours (glb.OUTFITS) fold, seam and wear like the colours they start as
 for _fid in glb.OUTFITS:
     _oc = glb.outfit_colors(_fid)

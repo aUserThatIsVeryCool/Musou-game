@@ -5,11 +5,8 @@ extends PanelContainer
 ## RADIO tag); "broadcast" (the regime's loudspeakers: a red-tinted portrait and a MINISTRY BROADCAST tag).
 ## Lines arrive through Game.talk(); they queue up and are shown one after another.
 
+## Everybody who speaks and is not a fighter (those: Fighters.CARDS).
 const SPEAKERS := {
-	"mara": {"name": "Mara Kade", "portrait": "mara", "side": "rebel"},
-	"tomas": {"name": "Tomas Varga", "portrait": "tomas", "side": "rebel"},
-	"vesna": {"name": "Vesna Dray", "portrait": "vesna", "side": "rebel"},
-	"ivo": {"name": "Ivo Raszek", "portrait": "ivo", "side": "rebel"},
 	"brask": {"name": "Overseer Brask", "portrait": "brask", "side": "regime"},
 	"marr": {"name": "Warden Ilse Marr", "portrait": "marr", "side": "regime"},
 	"kreutz": {"name": "Colonel Anton Kreutz", "portrait": "kreutz", "side": "regime"},
@@ -148,6 +145,8 @@ func _speaker_info(key: String) -> Dictionary:
 	if key == "player":
 		key = Game.character
 	var info: Dictionary = SPEAKERS.get(key, {"name": key.capitalize(), "portrait": key, "side": "people"}).duplicate()
+	if Fighters.exists(key):
+		info = {"name": String(Player.CHARS[key].name), "portrait": key, "side": "rebel"}
 	if override_name != "":
 		info.name = override_name
 	return info

@@ -557,6 +557,8 @@ func take_hit(h: Dictionary) -> int:
 		return 0
 	wake()
 	hurt_t = Game.battle_time
+	if not is_instance_valid(h.get("source")):
+		h["source"] = null   # whoever fired this has left the battle since
 	var dir: Vector3 = h.get("dir", -forward())
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.01 else -forward()

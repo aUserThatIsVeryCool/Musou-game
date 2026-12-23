@@ -656,11 +656,12 @@ WORKER_FACES = ({"head/head-rectangular": 0.3, "nose/nose-volume-incr": 0.3, "no
                  "head/head-age-incr": 0.4, "chin/chin-width-incr": 0.4})
 
 
-def build_worker(variant=0, armed=False):
+def build_worker(variant=0, armed=False, extra=()):
     """0: foundry hand in a blue boiler suit and flat cap, sleeves rolled up, sooty face;
     1: furnace man in a heavy leather apron with welding goggles pushed up and a scarf.
-    armed: the same man as district militia, with what came to hand (a pipe wrench / a furnace bar)."""
-    sk = make_skeleton()
+    armed: the same man as district militia, with what came to hand (a pipe wrench / a furnace bar), or a
+    function that draws it on the body. extra: further bones it needs (see make_skeleton)."""
+    sk = make_skeleton(extra=extra)
     b = Body(sk)
     if variant == 0:
         SUIT = "denim"
@@ -713,7 +714,7 @@ def build_worker(variant=0, armed=False):
         h.moustache(0.044, count=52, width=0.0115, h=0.010)
         C.goggles(b, h, line, lens="dark_green")
     if armed:
-        (pipe_wrench if variant == 0 else furnace_bar)(b)
+        (armed if callable(armed) else pipe_wrench if variant == 0 else furnace_bar)(b)
     return sk, b.g
 
 

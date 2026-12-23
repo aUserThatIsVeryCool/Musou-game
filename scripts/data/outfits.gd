@@ -7,7 +7,8 @@ class_name Outfits
 
 const LEVELS := [1, 10, 20, 30]
 
-## Per fighter: [name, {slot: colour (sRGB)}] for the default and the three unlockable outfits.
+## Per fighter: [name, {slot: colour (sRGB)}] for the default and the three unlockable outfits (the later
+## fighters' are in their data files, see sets()).
 const SETS := {
 	"mara": [
 		["Red Banner", {}],
@@ -50,13 +51,17 @@ const SETS := {
 static var _palettes: Dictionary = {}   # "fighter/outfit/source texture id" -> repainted ImageTexture
 
 
+static func sets(fighter: String) -> Array:
+	return SETS[fighter] if SETS.has(fighter) else Fighters.own(fighter, "OUTFITS", [])
+
+
 static func count(fighter: String) -> int:
-	return (SETS.get(fighter, []) as Array).size()
+	return sets(fighter).size()
 
 
 static func outfit_name(fighter: String, i: int) -> String:
-	var sets: Array = SETS.get(fighter, [])
-	return String(sets[i][0]) if i >= 0 and i < sets.size() else ""
+	var all := sets(fighter)
+	return String(all[i][0]) if i >= 0 and i < all.size() else ""
 
 
 static func unlocked(fighter: String, i: int) -> bool:
@@ -125,7 +130,7 @@ static func _palette(src: Texture2D, fighter: String, i: int, slots: Dictionary,
 	var cell: int = meta.get("PALETTE_CELL", 8)
 	var cols: int = meta.get("PALETTE_COLS", 16)
 	var shades: Dictionary = meta.get("OUTFIT_SHADES", {}).get(fighter, {})
-	var colours: Dictionary = SETS[fighter][i][1]
+	var colours: Dictionary = sets(fighter)[i][1]
 	for slot in colours:
 		if not slots.has(slot):
 			continue

@@ -1,6 +1,9 @@
 extends Node
 ## The campaign: four stages played in order, which stages are unlocked, the best results per
-## stage and fighter, and each fighter's experience (saved to user://progress.cfg).
+## stage and fighter, each fighter's experience, and the deeds that win further fighters over
+## (Fighters.LOCKS). Saved to user://progress.cfg.
+
+signal fighter_unlocked(id: String)
 
 const PATH := "user://progress.cfg"
 const RANK_POINTS := {"S": 4, "A": 3, "B": 2, "C": 1}
@@ -32,6 +35,11 @@ var current := 0          # index of the stage being played
 var unlocked := 1         # stages 0 .. unlocked-1 can be played
 var records: Dictionary = {}   # "stage_id:fighter" -> {rank, score, time, ko, combo}
 var xp: Dictionary = {}        # fighter -> total experience (see Progression)
+## What has been done over all battles, by whoever was playing: blows stopped with the guard, soldiers knocked
+## out, snipers brought down.
+var deeds := {"blocks": 0, "kos": 0, "snipers": 0}
+var won_over: Array = []       # the fighters who had to be earned and have been (they stay)
+var unseen: Array = []         # ... and have not been looked at in the fighter select yet
 var _dirty := false
 
 
@@ -43,6 +51,37 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		if _dirty:
 			save_progress()
+
+
+# --- deeds: winning fighters over --------------------------------------------------------------------
+
+## Counts something towards the fighters who have to be earned. The training yard doesn't count.
+func deed(what: String, n := 1) -> void:
+	if training or n <= 0:
+		return
+	deeds[what] = int(deeds.get(what, 0)) + n
+	_dirty = true
+	check_fighters()
+
+
+## Whoever has been earned by now joins. Returns the new ones.
+func check_fighters() -> Array:
+	var got := []
+	for id in Fighters.LOCKS:
+		if not won_over.has(id) and Fighters.progress(id) >= int(Fighters.LOCKS[id].need):
+			won_over.append(id)
+			unseen.append(id)
+			got.append(id)
+			_dirty = true
+			fighter_unlocked.emit(id)
+	return got
+
+
+## The player has had a look at a new fighter: no "NEW" on their card any more.
+func seen(id: String) -> void:
+	if unseen.has(id):
+		unseen.erase(id)
+		save_progress()
 
 
 # --- experience -----------------------------------------------------------------------------------
@@ -119,9 +158,9 @@ func best_rank(id: String) -> String:
 
 
 ## A stage was won: unlocks the next one and keeps the best result. Returns the flags
-## {"new_best": bool, "unlocked": String (title of a newly unlocked stage or "")}.
+## {"new_best": bool, "unlocked": String (title of a newly unlocked stage or ""), "fighters": who joined for it}.
 func complete(result: Dictionary) -> Dictionary:
-	var out := {"new_best": false, "unlocked": ""}
+	var out := {"new_best": false, "unlocked": "", "fighters": []}
 	var id := stage_id()
 	var key := "%s:%s" % [id, Game.character]
 	var old: Dictionary = records.get(key, {})
@@ -140,6 +179,7 @@ func complete(result: Dictionary) -> Dictionary:
 	if current + 1 < STAGES.size() and unlocked < current + 2:
 		unlocked = current + 2
 		out.unlocked = String(STAGES[current + 1].title)
+	out.fighters = check_fighters()
 	save_progress()
 	return out
 
@@ -175,6 +215,17 @@ func load_progress() -> void:
 	xp = cf.get_value("fighters", "xp", {})
 	if not cf.has_section_key("fighters", "xp"):
 		_veteran_xp()
+	won_over = cf.get_value("deeds", "won_over", [])
+	unseen = cf.get_value("deeds", "unseen", [])
+	for k in deeds:
+		deeds[k] = int(cf.get_value("deeds", k, 0))
+	if not cf.has_section("deeds"):
+		# a save from before anybody had to be earned: at least the knock-outs of the recorded battles count
+		for k in records:
+			deeds.kos += int(records[k].get("ko", 0))
+	check_fighters()
+	if Fighters.locked(Game.character):
+		Game.character = "mara"
 
 
 ## Saves from before fighter levels existed: every stage a fighter already cleared counts as experience.
@@ -196,5 +247,9 @@ func save_progress() -> void:
 	cf.set_value("campaign", "current", current)
 	cf.set_value("campaign", "records", records)
 	cf.set_value("fighters", "xp", xp)
+	for k in deeds:
+		cf.set_value("deeds", k, deeds[k])
+	cf.set_value("deeds", "won_over", won_over)
+	cf.set_value("deeds", "unseen", unseen)
 	cf.save(PATH)
 	_dirty = false

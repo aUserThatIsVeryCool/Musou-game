@@ -431,6 +431,12 @@ func _on_attack_hit(n: String, _i: int) -> void:
 			Sfx.event("hit_armor", at, -6.0)
 
 
+## Behind Halina's raised shield nothing from the front gets through to a comrade (see FighterKit.shelters).
+func _try_block(_h: Dictionary, dir: Vector3) -> bool:
+	var p := Game.player as Player
+	return p != null and is_instance_valid(p) and not p.dead and p.kit.shelters(self, dir)
+
+
 func _on_death(_h: Dictionary) -> void:
 	vips.erase(self)
 	if not boss_aid:

@@ -35,7 +35,7 @@ var in_battle := false
 var difficulty := 1.0
 var mouse_sensitivity := 1.0
 var invert_y := false
-var character := "mara"     # playable fighter: "mara", "tomas", "vesna" or "ivo"
+var character := "mara"     # the fighter being played (Fighters.ORDER)
 ## Battle morale, -100 (the Directorate dominates) .. +100 (the uprising is winning).
 ## Rebels hit harder and the regime's soldiers weaker the higher it is.
 var morale := 0.0
@@ -203,6 +203,8 @@ func units_near(pos: Vector3, r: float, team: int = -1, exclude_team: int = -1) 
 			if cell == null:
 				continue
 			for u in cell:
+				if not is_instance_valid(u):
+					continue         # freed since the grid was built
 				if team != -1 and u.team != team:
 					continue
 				if exclude_team != -1 and u.team == exclude_team:
@@ -309,6 +311,7 @@ func add_hit() -> void:
 ## experience (more for officers, armoured cars and bosses, see Progression.ko_xp).
 func add_ko(xp: int = 2) -> void:
 	ko_count += 1
+	Campaign.deed("kos")
 	ko_changed.emit(ko_count)
 	if player != null and is_instance_valid(player) and player.has_method("gain_xp"):
 		player.gain_xp(xp)

@@ -49,6 +49,10 @@ const ALIAS := {"male_hurt": "player_hurt"}
 ## What plays while a group has no recordings: [group, pitch multiplier, volume offset dB].
 ## Groups without an entry (and without files) are silent.
 const FALLBACK := {
+	"shield_bash": ["hit_shield", 0.8, 3.0], "shield_ring": ["parry", 0.8, 0.0], "shield_whirl": ["whoosh_super", 1.1, -4.0],
+	"shield_beat": ["hit_shield", 0.9, 3.0], "shield_plant": ["ground_slam", 1.1, 0.0], "ricochet": ["clang", 1.5, -4.0],
+	"fem2_attack": ["fem_attack", 0.9, 0.0], "fem2_hurt": ["fem_hurt", 0.9, 0.0], "fem2_cry": ["fem_cry", 0.92, 0.0],
+	"fem2_ko": ["fem_ko", 0.92, 0.0],
 	"swing_polearm": ["swing", 0.86, 0.0], "swing_heavy_blunt": ["swing_heavy", 1.0, 0.0],
 	"swing_blade": ["swing", 1.12, -1.0], "hit_blade": ["hit", 1.06, 0.0], "hit_blunt": ["hit", 0.84, 0.0],
 	"hit_armor": ["clang", 0.78, -9.0], "hit_shield": ["clang", 0.68, -3.0], "hit_finisher": ["hit_heavy", 0.72, -2.0],
@@ -99,6 +103,27 @@ const EVENTS := {
 		{"g": "hit_blunt", "v": 8.5, "p": [0.95, 1.06]}]},
 	"hit_blunt_heavy": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
 		{"g": "hit_blunt", "v": 11.0, "p": [0.82, 0.92]}]},
+	# Halina's shield: driven into people, planted, thrown, beaten with the baton
+	"swing_shield": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
+		{"g": "swing_heavy_blunt", "v": -8.0, "p": [0.84, 0.92]}]},
+	"swing_shield_heavy": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
+		{"g": "swing_heavy_blunt", "v": -5.0, "p": [0.74, 0.82]}, {"g": "cloth", "v": -11.0, "p": [0.85, 0.95], "c": 0.6}]},
+	"hit_bash": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
+		{"g": "shield_bash", "v": 4.0, "p": [0.98, 1.08]}]},
+	"hit_bash_heavy": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
+		{"g": "shield_bash", "v": 6.0, "p": [0.88, 0.97]}, {"g": "hit_blunt", "v": 3.0, "p": [0.78, 0.86]}]},
+	"shield_plant": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [{"g": "shield_plant", "v": 2.0, "p": [0.95, 1.05]}]},
+	"shield_beat": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [
+		{"g": "shield_beat", "v": 2.0, "p": [0.97, 1.03]}, {"g": "shield_ring", "v": -10.0, "p": [0.8, 0.86]}]},
+	"shield_throw": {"cat": "swing", "max": 1, "cd": 0.2, "layers": [
+		{"g": "shield_whirl", "v": 0.0, "p": [0.98, 1.04]}, {"g": "swing_heavy_blunt", "v": -5.0, "p": [0.9, 1.0]}]},
+	"shield_catch": {"cat": "block", "max": 1, "cd": 0.2, "layers": [
+		{"g": "shield_ring", "v": 0.0, "p": [0.92, 1.0]}, {"g": "cloth", "v": -8.0, "p": [0.9, 1.0]}]},
+	"shield_ricochet": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [
+		{"g": "ricochet", "v": 0.0, "p": [0.9, 1.05]}, {"g": "shield_ring", "v": 0.0, "p": [0.95, 1.05]}]},
+	"perfect_block": {"cat": "impact", "max": 2, "cd": 0.06, "duck": [-4.0, 0.25, 0.5], "layers": [
+		{"g": "shield_ring", "v": 5.0, "p": [0.97, 1.03]}, {"g": "shield_bash", "v": 3.0, "p": [0.82, 0.9]},
+		{"g": "hit_finisher", "v": -3.0, "p": [1.0, 1.08]}]},
 	"hit_bite": {"cat": "hit", "max": 2, "cd": 0.05, "layers": [
 		{"g": "hit_blade", "v": 2.0, "p": [1.2, 1.35]}]},
 	"hit_armor": {"cat": "hit", "max": 3, "cd": 0.04, "layers": [
@@ -144,6 +169,11 @@ const EVENTS := {
 	"hurt_male": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "male_hurt", "v": -3.5, "p": [0.97, 1.03]}]},
 	"ko_fem": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "fem_ko", "v": -2.0}]},
 	"ko_male": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male_ko", "v": 1.0}]},
+	"effort_fem2": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "fem2_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"hurt_fem2": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "fem2_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"ko_fem2": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "fem2_ko", "v": -1.0}]},
+	"fury_fem2": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
+		{"g": "fury_start", "v": 2.0}, {"g": "fem2_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
 	"fury_fem": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "fem_cry", "v": -2.5, "p": [0.99, 1.01], "d": 0.05}]},
 	"fury_male": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
@@ -214,12 +244,15 @@ const EVENTS := {
 }
 
 ## The fighters: swing / hit events for light and heavy blows, and their voices (pitch sets Mara and
-## Vesna apart when they share recordings; Ivo has his own recordings, male2_*).
+## Vesna apart when they share recordings; Ivo has his own recordings, male2_*). with: the events of blows
+## struck with something else than the main weapon (an attack's hit entry names it in "with").
 const FIGHTERS := {
 	"mara": {"swing": "swing_polearm", "hit": "hit_blade", "voice": "fem", "pitch": 0.97},
 	"tomas": {"swing": "swing_blunt", "hit": "hit_blunt", "voice": "male", "pitch": 1.0, "slam": true},
 	"vesna": {"swing": "swing_blade", "hit": "hit_blade", "voice": "fem", "pitch": 1.07, "quick": true},
 	"ivo": {"swing": "swing_blade", "hit": "hit_blade", "voice": "male2", "pitch": 1.0},
+	"halina": {"swing": "swing_blunt", "hit": "hit_blunt", "voice": "fem2", "pitch": 1.0, "slam": true,
+		"with": {"shield": ["swing_shield", "hit_bash"]}},
 }
 
 ## The soldiers' and bosses' weapons: swing and hit event bases ("" = none). hit may be a list (one is picked).

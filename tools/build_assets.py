@@ -29,6 +29,7 @@ import gen_cavalry as H  # noqa: E402
 import gen_characters as C  # noqa: E402
 import gen_characters_extra as X  # noqa: E402
 import gen_recruits as N  # noqa: E402
+import gen_halina as W  # noqa: E402
 import gen_roster as V  # noqa: E402
 import gen_textures as T  # noqa: E402
 import glb  # noqa: E402
@@ -79,6 +80,11 @@ def characters():
         "ivo": (N.build_ivo, N.ivo_anims),
         "grenadier": (N.build_grenadier, N.grenadier_anims),
         "mg_gunner": (N.build_mg_gunner, N.mg_gunner_anims),
+        # Halina "the Wall", her shield in flight and the comrades of her Shield Wall (tools/gen_halina.py)
+        "halina": (W.build_halina, W.halina_anims),
+        "thrown_shield": (W.build_thrown_shield, W.thrown_shield_anims),
+        "rebel_shield_a": (lambda: W.build_shield_rebel(0), W.shield_rebel_anims),
+        "rebel_shield_b": (lambda: W.build_shield_rebel(1), W.shield_rebel_anims),
         # the police horse, and the mounted policeman on it as one model (tools/gen_cavalry.py)
         "horse": (H.build_horse, H.horse_anims),
         "mounted_police": (H.build_mounted_police, H.mounted_anims),
@@ -117,7 +123,7 @@ def main():
         print("textures ->", TEXTURES)
 
     import gen_gore as GG
-    names = [n for n in characters() if only in n or only == "people"]
+    names = [n for n in characters() if any(o in n for o in only.split(",")) or only == "people"]   # "halina,vesna": both
     if names:  # the material classes follow the palette (tools/gen_character_shading.py)
         import gen_character_shading as CS
         CS.write_classes(TEXTURES)

@@ -22,13 +22,6 @@ const TIPS := [
 	"Open the full map to plan your route: the battle goes on while you look.",
 ]
 
-const FIGHTERS := {
-	"mara": ["MARA KADE", "the Red Banner"],
-	"tomas": ["TOMAS VARGA", "the Anvil"],
-	"vesna": ["VESNA DRAY", "the Wildcat"],
-	"ivo": ["IVO RASZEK", "the Deserter"],
-}
-
 var stage: Dictionary = {}
 var fighter := "mara"
 var tip := ""
@@ -47,7 +40,7 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(st: Dictionary, who: String, tip_i := -1) -> void:
 	stage = st
-	fighter = who if FIGHTERS.has(who) else "mara"
+	fighter = who if Fighters.exists(who) else "mara"
 	var path := "res://assets/portraits/%s.png" % fighter
 	_portrait = load(path) if ResourceLoader.exists(path) else null
 	tip = TIPS[tip_i if tip_i >= 0 else randi() % TIPS.size()]
@@ -137,7 +130,8 @@ func _draw() -> void:
 	if _portrait:
 		draw_texture_rect(_portrait, Rect2(-185, -185, 370, 370), false)
 	draw_set_transform(Vector2.ZERO)
-	var nm: Array = FIGHTERS[fighter]
+	var card := Fighters.card(fighter)
+	var nm: Array = [card.name, card.title]
 	UiKit.text(self, Vector2(x0 + 200, 700), String(nm[0]), 50, UiKit.CREAM, 5)
 	UiKit.text(self, Vector2(x0 + 204, 744), String(nm[1]), UiKit.M + 2, UiKit.CREAM_DIM, 4, UiKit.italic_font())
 	var lv := Campaign.fighter_level(fighter)

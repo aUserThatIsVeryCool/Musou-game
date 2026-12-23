@@ -1,13 +1,11 @@
 class_name Player
 extends Unit
-## The playable fighters: Mara Kade "the Red Banner" (fast glaive, up to a
-## seven-hit combo), Tomas Varga "the Anvil" (heavy sledgehammer, up to six) or
-## Vesna Dray "the Wildcat" (twin machetes, up to eight, fragile but quick).
-## Light combo, charge attacks that branch off any point of the combo, the
-## Fury (musou) super attack, dodge, guard and counter, a lock-on for officers
-## and thrown sub-weapons (Molotov, smoke grenade, dynamite, signal flare).
-## The fighter's level (Progression) sets health, attack and how much of the
-## combo and charge list is unlocked.
+## The hero, whoever is playing them: light combo, charge attacks that branch off any point of the combo,
+## the Fury (musou) super attack, dodge, guard and counter, a lock-on for officers and thrown sub-weapons
+## (Molotov, smoke grenade, dynamite, signal flare). The fighter's level (Progression) sets health, attack
+## and how much of the combo and charge list is unlocked.
+## The first four fighters (Mara, Tomas, Vesna, Ivo) have their tables here; the others bring a data file and
+## a kit with what only they can do (see Fighters and FighterKit).
 
 signal fury_changed(value: float, max_value: float)
 signal hp_changed(value: float, max_value: float)
@@ -36,6 +34,8 @@ const DODGE_OUT_CD := 1.2    # ...once in this many seconds
 const QUICK_RISE_AT := 0.3   # this long after hitting the ground, Dodge or Attack gets the hero up at once
 const AIR_LIFTS := 2         # blows that can keep a hero in the air before they just fall
 
+const _HALINA := preload("res://scripts/data/fighters/halina.gd")
+
 ## Character sheets (see Game.character).
 const CHARS := {
 	"mara": {"model": "hero", "name": "Mara Kade", "title": "the Red Banner", "hp": 1400.0, "speed": 7.6,
@@ -58,6 +58,7 @@ const CHARS := {
 		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge7"],
 		"power_from": 99, "steer": ["musou", "charge4", "charge2", "charge7", "atk7"], "trail": [0.12, 0.95],
 		"musou_name": "DESERTER'S FURY!", "musou_final": {"radius": 9.5, "damage": 280.0}},
+	"halina": _HALINA.SHEET,
 }
 
 ## Sub-weapons: thrown with E / RB, chosen with 1-4, the mouse wheel or the D-pad.
@@ -394,6 +395,7 @@ const ATK_IVO := {
 
 var cam: CameraRig
 var char_id := "mara"
+var kit: FighterKit          # what only this fighter can do
 var title := ""
 var combo_list: Array = []
 var charge_for: Array = []
@@ -451,9 +453,11 @@ func _init() -> void:
 	crit_chance = _sheet.crit
 	combo_list = _sheet.combo
 	charge_for = _sheet.charge_for
-	atk = {"mara": ATK_MARA, "tomas": ATK_TOMAS, "vesna": ATK_VESNA, "ivo": ATK_IVO}[char_id]
+	atk = attacks(char_id)
 	_fs = SoundEvents.FIGHTERS[char_id]
-	radius = 0.5 if char_id == "tomas" else 0.45
+	radius = float(_sheet.get("radius", 0.5 if char_id == "tomas" else 0.45))
+	kit = FighterKit.make(char_id)
+	kit.p = self
 	getup_invuln = true
 	subs = SUB_START.duplicate()
 	if not ResourceLoader.exists("res://assets/models/%s.glb" % model_name):
@@ -461,6 +465,24 @@ func _init() -> void:
 	level = Campaign.fighter_level(char_id)
 	start_level = level
 	_apply_level()
+
+
+## The attack table of a fighter. An entry in their data file may stand for several blows alike ("times").
+static func attacks(id: String) -> Dictionary:
+	var own := {"mara": ATK_MARA, "tomas": ATK_TOMAS, "vesna": ATK_VESNA, "ivo": ATK_IVO}
+	if own.has(id):
+		return own[id]
+	var out := {}
+	var table: Dictionary = Fighters.data(id).ATK
+	for n in table:
+		var a: Dictionary = table[n].duplicate()
+		var list := []
+		for h in a.hits:
+			for k in int(h.get("times", 1)):
+				list.append(h)
+		a.hits = list
+		out[n] = a
+	return out
 
 
 ## Health, attack and the moves the fighter's level allows (see Progression).
@@ -519,30 +541,36 @@ func _ready() -> void:
 	sub_changed.emit(SUBS[sub_sel], subs)
 	var p := Progression.progress(Campaign.fighter_xp(char_id))
 	xp_changed.emit(level, p.x, p.y)
+	kit.ready()
 
 
 ## "him" / "her" for radio lines about the hero.
 func pronoun() -> String:
-	return "him" if char_id in ["tomas", "ivo"] else "her"
+	return Fighters.pronoun(char_id)
 
 
 func _setup_trail() -> void:
 	if skeleton == null:
 		return
-	trail = _make_trail("weapon")
+	var from := Vector3(0, 0, _sheet.trail[0])
+	var to := Vector3(0, 0, _sheet.trail[1])
+	trail = _make_trail("weapon", from, to)
 	if _sheet.get("trail_l", false) and skeleton.find_bone("weapon_L") >= 0:
-		trail_l = _make_trail("weapon_L")
+		trail_l = _make_trail("weapon_L", from, to)
+	elif _sheet.has("edge") and skeleton.find_bone(_sheet.edge.bone) >= 0:
+		trail_l = _make_trail(_sheet.edge.bone, _sheet.edge.from, _sheet.edge.to)   # a shield's rim
 
 
-func _make_trail(bone: String) -> WeaponTrail:
+## A ribbon between two points that a bone carries.
+func _make_trail(bone: String, from: Vector3, to: Vector3) -> WeaponTrail:
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = bone
 	skeleton.add_child(ba)
 	var base := Node3D.new()
-	base.position = Vector3(0, 0, _sheet.trail[0])
+	base.position = from
 	ba.add_child(base)
 	var tip := Node3D.new()
-	tip.position = Vector3(0, 0, _sheet.trail[1])
+	tip.position = to
 	ba.add_child(tip)
 	var t := WeaponTrail.new()
 	t.base_node = base
@@ -560,6 +588,18 @@ func _set_trail(on: bool, col := Color.WHITE, strength := 1.0, inner := 0.0, lif
 				t.strength = strength
 				t.inner = inner
 				t.lifetime = lifetime
+
+
+## Only what strikes the next blow leaves a ribbon: the shield, or the weapon in the right hand ("with").
+func _lead(n: String, i: int) -> void:
+	if not _sheet.has("edge") or trail_l == null or not (trail.emitting or trail_l.emitting):
+		return
+	var list: Array = atk.get(n, {}).get("hits", [])
+	if i >= list.size():
+		return
+	var edge: bool = list[i].has("with")
+	trail_l.emitting = edge
+	trail.emitting = not edge
 
 
 ## Faint red ring on the ground so the hero is easy to find in a crowd.
@@ -609,6 +649,7 @@ func _tick(delta: float) -> void:
 	_update_lock()
 	_counter_t = maxf(_counter_t - delta, 0.0)
 	safe_t = maxf(safe_t - delta, 0.0)
+	kit.tick(delta)
 	if _stun_guard(delta) or _last_blow():
 		return
 
@@ -676,6 +717,7 @@ func _start_guard() -> void:
 	move_dir = Vector3.ZERO
 	_guard_hit_t = 0.0
 	play("guard" if has_anim("guard") else "idle", 0.08)
+	kit.guard_up()
 
 
 func _guarding(delta: float) -> void:
@@ -701,7 +743,9 @@ func _guarding(delta: float) -> void:
 	if lock_target and is_instance_valid(lock_target) and not lock_target.dead \
 			and flat_to(lock_target.global_position).length() < 14.0:
 		face(flat_to(lock_target.global_position), 10.0, delta)
-	extra_vel = _wish * move_speed * 0.32   # a guarded shuffle; the hero keeps facing the foe
+	if kit.guarding(delta):
+		return
+	extra_vel = _wish * move_speed * kit.guard_walk   # a guarded shuffle; the hero keeps facing the foe
 	if _guard_hit_t > 0.0:
 		_guard_hit_t -= delta
 		if _guard_hit_t <= 0.0:
@@ -709,6 +753,8 @@ func _guarding(delta: float) -> void:
 
 
 func _try_block(h: Dictionary, dir: Vector3) -> bool:
+	if kit.block(h, dir) > 0:
+		return true
 	if state != State.GUARD or h.get("unblockable", false):
 		return false
 	var k := String(h.get("kind", "light"))
@@ -717,10 +763,21 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 	if forward().dot(-dir) < 0.17:   # only blows from the front
 		return false
 	var heavy: bool = h.get("guard_break", false)
-	var chip := 0.3 if heavy else (0.1 if k != "light" and k != "bullet" else 0.0)
-	if chip > 0.0:
-		hp = maxf(1.0, hp - float(h.get("damage", 10.0)) * chip)
+	var share := 0.3 if heavy else (0.1 if k != "light" and k != "bullet" else 0.0)
+	chip(float(h.get("damage", 10.0)) * share * kit.chip_scale)
+	guard_shock(dir, heavy)
+	return true
+
+
+## A blow the guard has stopped still costs a little health (never the last of it).
+func chip(amount: float) -> void:
+	if amount > 0.0:
+		hp = maxf(1.0, hp - amount)
 		hp_changed.emit(hp, max_hp)
+
+
+## A blow meets the guard: the arms give, and for a moment the next Attack is a counter.
+func guard_shock(dir: Vector3, heavy: bool) -> void:
 	if heavy:
 		knock += dir * 3.0 / weight
 		Game.shake(0.15)
@@ -730,13 +787,13 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 	_counter_t = COUNTER_WINDOW
 	calm_t = 0.0
 	Game.blocks += 1
+	Campaign.deed("blocks")
 	Game.rumble(0.12, 0.35 if heavy else 0.15, 0.08)
-	return true
 
 
 ## Dodging through a blow that flashed red: time slows and the next Attack is a counter.
 func take_hit(h: Dictionary) -> int:
-	if safe_t > 0.0:
+	if safe_t > 0.0 or not dead and not kit.hurt(h):
 		return 0
 	if invuln and not dead and h.get("unblockable", false) and state == State.ATTACK and attack_name == "dodge":
 		_evaded()
@@ -794,6 +851,8 @@ func _attack_control(_delta: float) -> void:
 	# lunge forward during the first part of the swing
 	if attack_name == "musou" and char_id == "vesna":
 		_vesna_musou_move(t)
+	elif kit.control(attack_name, t, _delta):
+		pass   # the kit moves them
 	elif t < float(data.get("lunge_t", 0.0)):
 		var lunge: float = data.get("lunge", 0.0)
 		if data.get("dash", false):
@@ -860,6 +919,8 @@ func _charge() -> void:
 
 
 func _begin(n: String, power: float) -> void:
+	if state == State.ATTACK:
+		kit.ended(attack_name)   # this one cuts the last one short
 	_auto_face()
 	_power = power
 	queued = ""
@@ -868,6 +929,8 @@ func _begin(n: String, power: float) -> void:
 	_effort(n)
 	_set_trail(n != "dodge" and n != "throw" and not (char_id == "vesna" and n == "charge6"),
 			Color(1.0, 0.25, 0.12) if n == "musou" or n.begins_with("charge") else Color(1.0, 0.62, 0.3))
+	_lead(n, 0)
+	kit.begin(n)
 
 
 ## A wordless effort as the blow starts: on about a third of the light blows, always on charges and on
@@ -903,12 +966,15 @@ func threat_radius() -> float:
 
 
 func _dodge() -> void:
+	if state == State.ATTACK:
+		kit.ended(attack_name)
 	_dodge_dir = _wish.normalized() if _wish.length() > 0.2 else -forward()
 	face_now(_dodge_dir if _wish.length() > 0.2 else forward())
 	combo_step = 0
 	super_armor = false
 	start_attack("dodge", 1.0, 0.05)
 	_set_trail(false)
+	kit.begin("dodge")
 	Sfx.event("dodge", global_position + Vector3(0, 0.6, 0), 0.0, 1.0, true)
 
 
@@ -942,9 +1008,12 @@ func _on_attack_hit(n: String, i: int) -> void:
 	if list.is_empty():
 		return
 	var p: Dictionary = list[mini(i, list.size() - 1)].duplicate()
+	_lead(n, i + 1)
 	if i == 0:
 		_shot_at.clear()
 		_shot_fwd = forward()
+	if p.has("special") and not (n == "musou" and i == attack_hits.size() - 1) and kit.special(n, i, p):
+		return
 	if p.get("special", "") == "shot" and not (n == "musou" and i == attack_hits.size() - 1):
 		_revolver_shot(n, p)
 		return
@@ -956,17 +1025,30 @@ func _on_attack_hit(n: String, i: int) -> void:
 		return
 	var is_final_musou := n == "musou" and i == attack_hits.size() - 1
 	if is_final_musou:
+		var with := String(p.get("with", ""))
 		p = {"radius": _sheet.musou_final.radius, "arc": 360, "damage": _sheet.musou_final.damage, "kind": "blast",
 			"lift": 12.0, "force": 15.0, "radial": true, "guard_break": true}
+		if with != "":
+			p["with"] = with
+	kit.struck(n, i, p, strike(n, p, true, is_final_musou))
+
+
+## A blow of the attack `n`, struck now: hurts whoever `hit` reaches (see Combat.melee) and gives all the
+## feedback. Returns how many it hurt. swing = false: something already flying strikes (a thrown shield), so
+## there is no weapon to hear until it lands.
+func strike(n: String, hit: Dictionary, swing := true, is_final_musou := false) -> int:
+	var p := hit.duplicate()
 	p["damage"] = float(p.get("damage", 20)) * _power * atk_mult
 	if _power > 1.0:
 		p["radius"] = float(p.get("radius", 3.0)) * 1.15
-	p["spark"] = Color(1.0, 0.3, 0.15) if n == "musou" else Color(1.0, 0.65, 0.3)
+	if not p.has("spark"):
+		p["spark"] = Color(1.0, 0.3, 0.15) if n == "musou" else Color(1.0, 0.65, 0.3)
 	var landed := Combat.melee(self, p)
 	# feedback
 	var heavy := String(p.get("kind", "light")) != "light"
 	var fx := String(p.get("fx", ""))
-	_strike_sfx(n, p, heavy, landed, is_final_musou)
+	if swing or landed > 0:
+		_strike_sfx(n, p, heavy, landed, is_final_musou, swing)
 	if landed > 0:
 		for k in landed:
 			Game.add_hit()
@@ -1012,6 +1094,22 @@ func _on_attack_hit(n: String, i: int) -> void:
 			Game.hitstop(0.09, 0.06)
 	if p.get("stop", false) and landed > 0 and fx != "wave":
 		Game.hitstop(0.05, 0.1)
+	return landed
+
+
+## One blow at one soldier, outside any swing (thrown back by a perfect block, bitten by a dog ...). h as in
+## Unit.take_hit, its damage already scaled by atk_mult. Returns what take_hit did.
+func hit_one(u: Unit, h: Dictionary, spark := Color(1.0, 0.75, 0.4)) -> int:
+	h["source"] = self
+	var at := u.global_position + Vector3(0, 1.1, 0)
+	var res := u.take_hit(h)
+	if res > 0:
+		Fx.hit_spark(at, spark, String(h.get("kind", "light")) != "light", h.get("dir", forward()))
+		Fx.damage_number(at, float(h.get("damage", 0.0)), false)
+		Game.add_hit()
+		if attack_name != "musou" or state != State.ATTACK:
+			add_fury(0.6)
+	return res
 
 
 ## Ivo's revolver: turns to the best soldier for the shot (see ATK_IVO), fires from the muzzle with a flash
@@ -1104,14 +1202,20 @@ func _muzzle() -> Vector3:
 ## The sound of a blow: the weapon's swing and hit (per fighter: SoundEvents.FIGHTERS), plate ringing if
 ## armour was struck, a heavy thump under finishers and charge attacks, a crowd tumbling when one blow
 ## fells many, the ground cracking under slams. Long combos rise slightly in pitch and weight.
-func _strike_sfx(n: String, p: Dictionary, heavy: bool, landed: int, final_musou: bool) -> void:
+func _strike_sfx(n: String, p: Dictionary, heavy: bool, landed: int, final_musou: bool, swing := true) -> void:
 	var fx := String(p.get("fx", ""))
+	# what struck: the weapon, or the shield, the hose, the chain ... ("with", see SoundEvents.FIGHTERS)
+	var own: Array = _fs.get("with", {}).get(p.get("with", ""), [_fs.swing, _fs.hit])
 	var hand := global_position + Vector3(0, 1.2, 0)
 	var at := global_position + forward() * 1.5 + Vector3(0, 1.0, 0)
 	var esc := clampf(float(Game.combo) / 80.0, 0.0, 1.0)
-	Sfx.event(String(_fs.swing) + ("_heavy" if heavy else ""), hand, 0.0, 1.0, true)
+	if p.has("center"):
+		at = p.center + Vector3(0, 1.0, 0)
+	if swing and own[0] != "":
+		Sfx.event(String(own[0]) + ("_heavy" if heavy else ""), hand, 0.0, 1.0, true)
 	if landed > 0:
-		Sfx.event(String(_fs.hit) + ("_heavy" if heavy else ""), at, 1.5 * esc, 1.0 + 0.035 * esc, true)
+		if own[1] != "":
+			Sfx.event(String(own[1]) + ("_heavy" if heavy else ""), at, 1.5 * esc, 1.0 + 0.035 * esc, true)
 		if Combat.last_armored > 0:
 			Sfx.event("hit_armor", at, 0.0, 1.0, true)
 		if final_musou or p.get("stop", false) or (n.begins_with("charge") and heavy):
@@ -1141,6 +1245,7 @@ func _on_attack_end(n: String) -> void:
 		invuln = false
 	super_armor = false
 	_set_trail(false)
+	kit.ended(n)
 	if data_dash(n):
 		invuln = false
 	if not n in combo_list or combo_step >= combo_list.size():
@@ -1164,6 +1269,8 @@ func data_dash(n: String) -> bool:
 
 func _interrupt() -> void:
 	super._interrupt()
+	if state == State.ATTACK:
+		kit.ended(attack_name)
 	_set_trail(false)
 	combo_step = 0
 	queued = ""
@@ -1376,6 +1483,7 @@ func _on_death(_h: Dictionary) -> void:
 	_set_trail(false)
 	aura.emitting = false
 	_aura_sparks.emitting = false
+	kit.died()
 
 
 func _fade_out() -> void:
