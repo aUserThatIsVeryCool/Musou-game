@@ -16,13 +16,17 @@ const ORDER := ["mara", "tomas", "vesna", "ivo", "august", "halina", "nobody", "
 const MEN := ["tomas", "ivo", "august", "nobody", "radek"]
 
 ## What it takes to win a fighter over: `need` times the deed `deed` over all battles (Campaign.deeds), or the stage
-## `stage` cleared once with anybody. `how` says it on their locked card. Change the numbers here to make it easier or
-## harder; everybody who is not in this list can be played from the start.
+## `stage` cleared once with anybody. `how` says it in the fighter select, `done` when it has been done (%s: the number).
+## Change `need` to make it easier or harder; everybody who is not in this list can be played from the start.
 const LOCKS := {
-	"halina": {"deed": "blocks", "need": 60, "how": "Stop 60 blows with Guard", "unit": "blows stopped"},
-	"nobody": {"deed": "kos", "need": 1000, "how": "Knock out 1,000 soldiers in all", "unit": "soldiers"},
-	"radek": {"stage": "prison", "need": 1, "how": "Clear stage 2, Blackwater Prison", "unit": ""},
-	"runa": {"deed": "snipers", "need": 10, "how": "Bring down 10 snipers yourself", "unit": "snipers"},
+	"halina": {"deed": "blocks", "need": 50, "how": "Stop %s blows with Guard", "done": "%s blows stopped with Guard",
+		"unit": "blows stopped"},
+	"nobody": {"deed": "kos", "need": 1000, "how": "Knock out %s soldiers, all battles together",
+		"done": "%s soldiers knocked out", "unit": "soldiers"},
+	"radek": {"stage": "prison", "need": 1, "how": "Clear stage 2, Blackwater Prison", "done": "Blackwater Prison is open",
+		"unit": ""},
+	"runa": {"deed": "snipers", "need": 10, "how": "Bring down %s snipers yourself", "done": "%s snipers brought down",
+		"unit": "snipers"},
 }
 
 ## Their cards: name, title, a few lines about them, and stats out of five (speed, power, reach, toughness).
@@ -107,12 +111,35 @@ static func progress(id: String) -> int:
 	return int(Campaign.deeds.get(l.get("deed", ""), 0))
 
 
+## What it takes, and the same as something that has been done.
+static func how(id: String) -> String:
+	return _filled(id, "how")
+
+
+static func done(id: String) -> String:
+	return _filled(id, "done")
+
+
+static func _filled(id: String, what: String) -> String:
+	var l: Dictionary = LOCKS.get(id, {})
+	var t := String(l.get(what, ""))
+	return t % _num(int(l.need)) if t.contains("%s") else t
+
+
 ## "23 / 60 blows stopped", or "" if there is nothing to count.
 static func progress_text(id: String) -> String:
 	var l: Dictionary = LOCKS.get(id, {})
 	if l.is_empty() or int(l.need) <= 1:
 		return ""
 	return "%s / %s %s" % [_num(mini(progress(id), int(l.need))), _num(int(l.need)), l.unit]
+
+
+## The same, short enough for their card: "23 / 60", or the stage that has to be cleared.
+static func progress_short(id: String) -> String:
+	var l: Dictionary = LOCKS.get(id, {})
+	if l.has("stage"):
+		return "STAGE %d" % (Campaign.index_of(String(l.stage)) + 1)
+	return "%s / %s" % [_num(mini(progress(id), int(l.get("need", 1)))), _num(int(l.get("need", 1)))]
 
 
 static func _num(n: int) -> String:

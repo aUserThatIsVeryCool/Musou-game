@@ -74,6 +74,7 @@ func _ready() -> void:
 	var si := Campaign.index_of(stage_key())
 	if si >= 0:
 		Campaign.current = si
+	Campaign.joined.clear()
 	Fx.clear()
 	_environment()
 	level = _make_level()

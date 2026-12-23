@@ -2,14 +2,16 @@ class_name WoodcutBanner
 extends Control
 ## A printed ribbon banner in the woodcut manner: a red band with folded, hatch-shaded tails, the heading cut out
 ## in cream, and a strip of paper under it for the details. It unrolls from the middle, holds, and lifts away.
-## Used for LEVEL UP (with the moves it unlocked).
+## Used for LEVEL UP (with the moves it unlocked) and when a new fighter joins (with their portrait).
 
 const BAND_W := 760.0
 const BAND_H := 96.0
 const TAIL := 70.0
+const PICTURE := 158.0
 
 var heading := ""
 var details: PackedStringArray = []
+var picture: Texture2D         # pinned to the left end of the band on a scrap of paper
 var _unroll := 0.0
 var _text_a := 0.0
 
@@ -25,6 +27,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	custom_minimum_size = Vector2(BAND_W + TAIL * 2.0, BAND_H + 30.0 + details.size() * 30.0 + 30.0)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	size = custom_minimum_size
 
 
@@ -89,9 +92,10 @@ func _draw() -> void:
 		return
 	var f := UiKit.display_font()
 	var hs := UiKit.HEADLINE
-	draw_string_outline(f, Vector2(0, y0 + BAND_H * 0.5 + hs * 0.36 + 3), heading, HORIZONTAL_ALIGNMENT_CENTER, size.x,
-			hs, 8, Color(UiKit.INK, _text_a))
-	draw_string(f, Vector2(0, y0 + BAND_H * 0.5 + hs * 0.36), heading, HORIZONTAL_ALIGNMENT_CENTER, size.x, hs,
+	var hx := PICTURE if picture else 0.0      # the heading stands in the middle of what the portrait leaves free
+	draw_string_outline(f, Vector2(hx, y0 + BAND_H * 0.5 + hs * 0.36 + 3), heading, HORIZONTAL_ALIGNMENT_CENTER,
+			size.x - hx, hs, 8, Color(UiKit.INK, _text_a))
+	draw_string(f, Vector2(hx, y0 + BAND_H * 0.5 + hs * 0.36), heading, HORIZONTAL_ALIGNMENT_CENTER, size.x - hx, hs,
 			Color(UiKit.CREAM, _text_a))
 	if details.is_empty():
 		return
@@ -105,3 +109,9 @@ func _draw() -> void:
 		var col := UiKit.RED_DEEP if details[i].begins_with("NEW") else UiKit.INK
 		draw_string(UiKit.bold_font(), Vector2(pr.position.x, pr.position.y + 33 + i * 32.0), details[i],
 				HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, UiKit.M, Color(col, _text_a))
+	if picture:
+		draw_set_transform(Vector2(cx - half + PICTURE * 0.5 + 6.0, y0 + BAND_H * 0.5 + 6.0), deg_to_rad(-4.0))
+		var q := Rect2(-PICTURE * 0.5, -PICTURE * 0.5, PICTURE, PICTURE)
+		UiKit.draw_paper(self, UiKit.torn(q, 14, 3.0, 10.0), Color(UiKit.PAPER, _text_a), 0.4 * _text_a)
+		draw_texture_rect(picture, q.grow(-7.0), false, Color(1, 1, 1, _text_a))
+		draw_set_transform(Vector2.ZERO)

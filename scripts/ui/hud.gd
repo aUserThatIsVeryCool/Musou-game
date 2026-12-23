@@ -37,6 +37,7 @@ var pause_layer: Control
 var end_layer: Control
 var touch: TouchControls          # on-screen controls (phones / tablets)
 var status: HudStatus
+var _badge: KitBadge
 var sub_bar: SubBar
 var minimap: Minimap
 var overlay: HudOverlay
@@ -45,6 +46,8 @@ var _root: Control
 var _layer_min: Control           # shown in the Full and Minimal modes
 var _layer_full: Control          # shown in the Full mode only
 var _calm_items: Array[Control] = []   # fade out of a fight
+var _banners: Array = []        # [banner, seconds] still to be shown
+var _banner: WoodcutBanner
 var _vignette: ColorRect
 var _vig_mat: ShaderMaterial
 var _vig := 0.0
@@ -327,6 +330,9 @@ func _ready() -> void:
 	subh.add_child(sub_bar)
 	sub_bar.picked_up.connect(_on_pickup)
 	_calm_items.append(subh)
+	_badge = KitBadge.new()
+	_badge.visible = false
+	_holder(_layer_min, Control.PRESET_TOP_LEFT, Vector2(UiKit.MARGIN + 2, 226)).add_child(_badge)
 
 	# --- the top stack (centre)
 	_stack_holder = _holder(_layer_min, Control.PRESET_CENTER_TOP, Vector2(0, 22))
@@ -520,6 +526,7 @@ func bind(b: Node) -> void:
 		overlay.lock = u)
 	p.xp_changed.connect(_on_xp)
 	p.leveled_up.connect(_on_level_up)
+	Campaign.fighter_unlocked.connect(_on_fighter)
 	p.floored.connect(func(): _tip("rise", "dodge", "KNOCKED DOWN  -  DODGE TO GET UP AT ONCE", 3))
 	sub_bar.bind(p)
 	status.display_name = p.display_name
@@ -695,10 +702,34 @@ func _on_level_up(level: int, unlocks: Array) -> void:
 	for u in unlocks:
 		lines.append("NEW MOVE:  %s" % String(u).to_upper())
 	var b := WoodcutBanner.create("LEVEL %d" % level, lines)
-	_fx.add_child(b)
-	b.position = Vector2(-b.size.x * 0.5, -330)
-	b.play(2.2 + 0.8 * unlocks.size())
-	_wake(3.0)
+	_banners.append([b, 2.2 + 0.8 * unlocks.size()])
+
+
+## Somebody who had to be earned joins the uprising: a banner with their portrait.
+func _on_fighter(id: String) -> void:
+	if end_layer != null or _ending:
+		return   # the results page lists it
+	var f: Dictionary = Fighters.card(id)
+	var b := WoodcutBanner.create(f.name, PackedStringArray(["NEW FIGHTER  -  %s" % String(f.title).to_upper(),
+		"%s.  Choose %s for your next battle." % [Fighters.done(id), Fighters.pronoun(id)]]))
+	var p := "res://assets/portraits/%s.png" % id
+	b.picture = load(p) if ResourceLoader.exists(p) else UiKit.emblem(true)
+	_banners.append([b, 5.0])
+
+
+## The banners one after another, never over a cut-scene.
+func _next_banner() -> void:
+	if _banners.is_empty() or is_instance_valid(_banner) or Game.cinematic or end_layer != null:
+		return
+	var e: Array = _banners.pop_front()
+	_banner = e[0]
+	_fx.add_child(_banner)
+	_banner.position = Vector2(-_banner.size.x * 0.5, -330)
+	_banner.play(e[1])
+	if _banner.picture:
+		Sfx.play("capture", null, 0.0, 1.0, 0.0)
+		Sfx.event("ui_stamp")
+	_wake(e[1] + 0.8)
 
 
 func _on_morale(v: float) -> void:
@@ -942,6 +973,11 @@ func _process(delta: float) -> void:
 		_legend.queue_redraw()
 	_update_focus(real)
 	_update_vignette()
+	_next_banner()
+	var pl := Game.player as Player
+	if is_instance_valid(pl):
+		_badge.put(pl.kit.badge() if not pl.dead else {})
+		_badge.modulate.a = 1.0 if _badge.on else 1.0 - _calm   # what works for the player stays to be seen
 	# timers
 	_morale_t = maxf(0.0, _morale_t - real)
 	_toast_t = maxf(0.0, _toast_t - real)

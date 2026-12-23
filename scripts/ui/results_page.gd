@@ -294,6 +294,8 @@ func _other_news(victory: bool, res: Dictionary, info: Dictionary) -> VBoxContai
 		c.add_child(row)
 	if String(info.get("unlocked", "")) != "":
 		c.add_child(_text("Now open: %s" % info.unlocked, UiKit.RED_DEEP, UiKit.bold_font()))
+	for id in Campaign.joined:
+		c.add_child(_newcomer(id))
 	if not victory:
 		c.add_child(_text(String(res.get("end_text", "")), UiKit.RED_DEEP, UiKit.italic_font(), UiKit.S + 3, 350.0))
 	c.add_child(_space())
@@ -328,6 +330,30 @@ func _other_news(victory: bool, res: Dictionary, info: Dictionary) -> VBoxContai
 		elif not rec.is_empty():
 			c.add_child(_text("Best: %s  (%d)" % [rec.get("rank", "-"), int(rec.get("score", 0))]))
 	return c
+
+
+## Somebody who joined the uprising in this battle: their photograph and a line about it.
+func _newcomer(id: String) -> Control:
+	var f: Dictionary = Fighters.card(id)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var photo := TextureRect.new()
+	var p := "res://assets/portraits/%s.png" % id
+	photo.texture = load(p) if ResourceLoader.exists(p) else UiKit.emblem(true)
+	photo.custom_minimum_size = Vector2(92, 92)
+	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	photo.texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.draw.connect(func(): photo.draw_rect(Rect2(Vector2.ZERO, photo.size), UiKit.INK, false, 2.0))
+	row.add_child(photo)
+	var t := VBoxContainer.new()
+	t.add_theme_constant_override("separation", 0)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.add_child(UiKit.label("%s JOINS US" % f.name, UiKit.M + 2, UiKit.RED, 0, UiKit.display_font()))
+	t.add_child(_text("%s, new in the fighter select." % (String(f.title).substr(0, 1).to_upper() + String(f.title).substr(1)),
+			UiKit.INK, UiKit.bold_font(), UiKit.S, 252.0))
+	row.add_child(t)
+	return row
 
 
 func _space() -> Control:

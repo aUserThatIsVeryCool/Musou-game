@@ -9,6 +9,8 @@ var yard: TrainingYard
 var _status: Label
 var _first: Control
 var _moves: MoveListPanel
+var _choice: ColorRect         # the list of all fighters while it is open
+var _choice_back: Callable
 
 
 static func open(parent: Node, y: TrainingYard) -> TrainingPanel:
@@ -169,12 +171,51 @@ func _say(t: String) -> void:
 	_status.text = t
 
 
+## Everybody's card: here even those can be tried who have not been won over yet.
 func _switch_fighter() -> void:
-	var ids: Array = Player.CHARS.keys()
-	Game.character = String(ids[(ids.find(Game.character) + 1) % ids.size()])
-	Settings.save_settings()
-	closed.emit()
-	Campaign.restart()
+	if is_instance_valid(_choice):
+		return
+	var back := get_viewport().gui_get_focus_owner()
+	_choice = ColorRect.new()
+	_choice.color = UiKit.INK
+	_choice.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_choice.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_choice)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	v.grow_vertical = Control.GROW_DIRECTION_BOTH
+	v.add_theme_constant_override("separation", 18)
+	_choice.add_child(v)
+	var h := _heading("SWITCH FIGHTER")
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(h)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(grid)
+	for id in Fighters.ORDER:
+		var c := FighterCard.create(id, true)
+		c.focus_entered.connect(func():
+			for o in grid.get_children():
+				(o as FighterCard).chosen = o == c)
+		c.pressed.connect(func():
+			Sfx.event("ui_confirm")
+			Game.character = id
+			Settings.save_settings()
+			closed.emit()
+			Campaign.restart())
+		grid.add_child(c)
+		if id == Game.character:
+			c.grab_focus.call_deferred()
+	_choice_back = func():
+		_choice.queue_free()
+		if is_instance_valid(back):
+			back.grab_focus()
+	var b := _button("Back", _choice_back)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(b)
 
 
 func _open_moves() -> void:
@@ -205,4 +246,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		close()
+		if is_instance_valid(_choice) and not _choice.is_queued_for_deletion():
+			_choice_back.call()
+		else:
+			close()

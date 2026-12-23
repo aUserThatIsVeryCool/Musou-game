@@ -5,7 +5,7 @@ const STORY := """Kaldor, the fourteenth year of the Directorate.
 
 The Supreme Director's statue watches over a city of curfews, informants and labor camps. Grand Marshal Vorn's Iron Guard rules the streets; dissent ends in the camps or on the gallows.
 
-The uprising begins with three fighters: Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7; Tomas Varga - the Anvil - the blacksmith who forged the uprising's weapons in secret; and Vesna Dray - the Wildcat - a railway saboteur the Iron Guard has hunted for years.
+The uprising begins with a handful of people: Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7; Tomas Varga - the Anvil - the blacksmith who forged the uprising's weapons in secret; Vesna Dray - the Wildcat - a railway saboteur the Iron Guard has hunted for years; Ivo Raszek - the Deserter - a lieutenant who would not fire on strikers; and August Brand - the Fire Chief - who was told to let the workers' quarter burn. Others are still on the wrong side of the barricades. Fight well enough, and they will come over.
 
 Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call the city to rise. Then bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
 
@@ -55,29 +55,29 @@ CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 All characters, places and organizations are fictional."""
 
 const DIFFS := [["Easy", 0.7], ["Normal", 1.0], ["Hard", 1.4]]
-const FIGHTERS := {
-	"mara": {"name": "MARA KADE", "title": "the Red Banner",
-		"text": "A foundry worker whose brother vanished into Labor Camp 7. Her glaive is fast and far-reaching: a combo of up to seven hits, whirling spins and dashing charge attacks that clear whole streets.",
-		"stats": [5, 3, 4, 3]},
-	"tomas": {"name": "TOMAS VARGA", "title": "the Anvil",
-		"text": "The blacksmith who forged the uprising's weapons in secret. His sledgehammer is slow but crushing: a combo of up to six hits, ground pounds, an earthquake leap and the Forge Breaker. Tougher than anyone, but slower.",
-		"stats": [3, 5, 4, 5]},
-	"vesna": {"name": "VESNA DRAY", "title": "the Wildcat",
-		"text": "A railway saboteur the Iron Guard has hunted for years. Her twin machetes strike fast and often: a combo of up to eight hits, an untouchable dash slash, a satchel of dynamite and the Wildcat Frenzy. Hits often critically, but can take the least.",
-		"stats": [5, 3, 3, 2]},
-	"ivo": {"name": "IVO RASZEK", "title": "the Deserter",
-		"text": "An Iron Guard lieutenant who would not fire on a crowd of strikers and went over to them. His cavalry sabre reaches far and his revolver finishes what it starts: a combo of up to seven hits with shots worked in, the Six Shooter, the Lancer's Charge and the Deserter's Fury.",
-		"stats": [4, 4, 5, 3]},
-}
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
+const BEST_SHOWN := 4         # so many of the best results stand under a stage's briefing
 # the fighter select: the chosen fighter runs forward to this spot, where a light waits, and the camera comes close
 const FRONT := Vector3(4.6, 0.0, 2.6)
 const CLOSE_YAW := 12.0       # degrees to the right of the street: their wanted poster stays in view
 const CLOSE_DIST := 4.5
 const CLOSE_FOV := 30.0
 const RUN_UP := 5.6           # m/s
+const COLUMN := 640.0
 const PANEL_EDGE := 750.0     # right edge of the menu column; the fighter stands in the middle of the rest
-const STANCE := {"mara": -0.05, "tomas": 0.2, "vesna": 0.3, "ivo": 0.3}   # turned so far past the camera
+## Where they stand by the fire (position, turned by so many degrees). Mara, Tomas, Vesna and Ivo have always been
+## there; the others come walking up once their models are loaded, if they have been won over.
+const HOMES := {
+	"mara": [Vector3(3.0, 0, 0), 20.0], "tomas": [Vector3(4.9, 0, -1.3), -12.0],
+	"vesna": [Vector3(1.2, 0, 0.3), 32.0], "ivo": [Vector3(6.6, 0, 0.9), -32.0],
+	"august": [Vector3(3.95, 0, -2.6), 8.0], "halina": [Vector3(-0.35, 0, -0.9), 30.0],
+	"nobody": [Vector3(8.7, 0, -1.7), -40.0], "radek": [Vector3(6.35, 0, -1.9), -20.0],
+	"runa": [Vector3(1.9, 0, -1.75), 14.0],
+}
+const OLD_HANDS := ["mara", "tomas", "vesna", "ivo"]
+const ENTRY := Vector3(12.5, 0.0, 3.4)     # where newcomers come from (outside the picture)
+const NINE_AT := Vector3(0.66, 0.0, 0.12)  # Radek's dog sits at his left hand (as RadekKit.celebrate has it)
+const TAP := 160      # ms: a card has to have been shown for so long before pressing it starts the battle
 
 var cam: Camera3D
 var _t := 0.0
@@ -89,8 +89,11 @@ var _diff_button: Button
 var _diff_i := 1
 var _col: VBoxContainer
 var _select: Control
-var _sel_buttons: Dictionary = {}
+var _cards: Dictionary = {}    # fighter -> their FighterCard
+var _sel_name: Label
+var _sel_title: Label
 var _sel_level: Label
+var _sel_hint: Label
 var _sel_outfit: Button
 var _sel_desc: Label
 var _sel_stats: Array = []
@@ -100,12 +103,20 @@ var _heroes: Dictionary = {}
 var _homes: Dictionary = {}    # fighter -> their place by the fire (position, turn)
 var _doing: Dictionary = {}    # fighter -> the animation they play
 var _shown := ""               # the fighter whose sheet is shown
+var _shown_at := 0             # since when (ms)
+var _ready_press := false      # the card being pressed was already shown before
+var _free := "mara"            # the last fighter looked at who can be played
+var _coming: Array = []        # models being loaded in the background
+var _nine: Node3D              # Radek's dog
+var _nine_doing := ""
+var _lit := 1.0                # 0..1: the light on the chosen one (somebody not won over yet stays in the dark)
 var _close := 0.0              # 0..1: the camera at the chosen fighter
 var _flare := 0.0              # 0..1: their light flares up as the stage starts
 var _spot: SpotLight3D
 var _back: SpotLight3D
 var _blur: CameraAttributesPractical
 var _settings_button: Button
+var _news: PrintStamp          # "NEW FIGHTER" beside the Campaign button
 var _photos_button: Button
 var _stages: Control
 var _stage_buttons: Array = []
@@ -134,6 +145,8 @@ func _ready() -> void:
 	if Campaign.open_select:
 		Campaign.open_select = false
 		_show_stages()
+	for id in Fighters.ready_to_play():   # those who joined later come walking up to the fire
+		_call_up(id)
 
 
 func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0) -> Node3D:
@@ -217,17 +230,8 @@ func _scene() -> void:
 	add_child(ground)
 
 	# Mara, Tomas and their comrades around the fire, the regime's city behind them
-	_heroes["mara"] = _model("hero", Vector3(3.0, 0, 0), 20.0, "idle")
-	_heroes["tomas"] = _model("tomas", Vector3(4.9, 0, -1.3), -12.0, "idle")
-	_heroes["vesna"] = _model("vesna" if ResourceLoader.exists("res://assets/models/vesna.glb") else "hero",
-			Vector3(1.2, 0, 0.3), 32.0, "idle")
-	_heroes["ivo"] = _model("ivo" if ResourceLoader.exists("res://assets/models/ivo.glb") else "hero",
-			Vector3(6.6, 0, 0.9), -32.0, "idle")
-	for id in _heroes:
-		_homes[id] = [(_heroes[id] as Node3D).position, (_heroes[id] as Node3D).rotation.y]
-		_doing[id] = "idle"
-		if id == "mara" or ResourceLoader.exists("res://assets/models/%s.glb" % id):
-			Outfits.apply(_heroes[id], id, Outfits.chosen(id))
+	for id in OLD_HANDS:
+		_join(id, HOMES[id][0])
 	_model("flag_rebel", Vector3(6.4, 0, -3.4), 0.0, "wave")
 	_model("rebel_a", Vector3(0.6, 0, -2.0), 15.0, "idle", 0.9)
 	_model("rebel_b", Vector3(7.8, 0, -3.2), -25.0, "cheer")
@@ -361,7 +365,7 @@ func _wanted_level() -> void:
 	if _wanted == null:
 		_wanted = WantedPoster.current
 	if is_instance_valid(_wanted):
-		_wanted.set_fighter(Game.character if FIGHTERS.has(Game.character) else "mara")
+		_wanted.set_fighter(Game.character if Fighters.exists(Game.character) else "mara")
 		_wanted.set_reward(WantedPoster.BASE_REWARD + 1000 * Campaign.fighter_level(_wanted.fighter))
 
 
@@ -416,13 +420,64 @@ func _process(delta: float) -> void:
 	_t += delta
 	_close = move_toward(_close, 1.0 if _select.visible else 0.0, delta / 0.9)
 	var c := smoothstep(0.0, 1.0, _close)
-	_spot.light_energy = c * (5.0 + 3.5 * _flare)
-	_back.light_energy = c * 6.0
+	_lit = move_toward(_lit, 0.06 if _kept_away(_shown) else 1.0, delta * 2.5)
+	_spot.light_energy = c * (5.0 + 3.5 * _flare) * _lit
+	_back.light_energy = c * lerpf(9.0, 6.0, _lit)
+	_fetch()
 	_blur.dof_blur_far_enabled = c > 0.02 and Settings.quality >= 1
 	_blur.dof_blur_amount = 0.07 * c
 	for id in _heroes:
 		_move_hero(id, delta)
+	_move_nine(delta)
 	_update_cam()
+
+
+## Whoever is looked at in the fighter select but has not been won over (and this is not for the training yard).
+func _kept_away(id: String) -> bool:
+	return id != "" and not _training_pick and Fighters.locked(id)
+
+
+# --- the fighters by the fire --------------------------------------------------------------------------
+
+## Puts a fighter into the scene; whoever does not start by the fire walks there.
+func _join(id: String, at: Vector3) -> void:
+	var h := _model(String(Player.CHARS[id].model), at, float(HOMES[id][1]), "idle")
+	_heroes[id] = h
+	_homes[id] = [HOMES[id][0], h.rotation.y]
+	_doing[id] = "idle"
+	Outfits.apply(h, id, Outfits.chosen(id))
+	if id == "radek":
+		_nine = _model("nine", at + Vector3(0.8, 0, -0.6), 0.0, "idle")
+		_nine_doing = "idle"
+
+
+func _model_path(n: String) -> String:
+	return "res://assets/models/%s.glb" % n
+
+
+## Asks for a fighter's model in the background (nothing happens if they are here or on their way).
+func _call_up(id: String) -> void:
+	if _heroes.has(id) or _coming.has(id):
+		return
+	_coming.append(id)
+	ResourceLoader.load_threaded_request(_model_path(String(Player.CHARS[id].model)))
+	if id == "radek":
+		ResourceLoader.load_threaded_request(_model_path("nine"))
+
+
+## Those whose models are loaded by now come in from the side, one per frame.
+func _fetch() -> void:
+	for id in _coming:
+		var names := [String(Player.CHARS[id].model)] + (["nine"] if id == "radek" else [])
+		if names.any(func(n): return ResourceLoader.load_threaded_get_status(_model_path(n)) == ResourceLoader.THREAD_LOAD_IN_PROGRESS):
+			continue
+		for n in names:
+			if ResourceLoader.load_threaded_get_status(_model_path(n)) == ResourceLoader.THREAD_LOAD_LOADED:
+				ResourceLoader.load_threaded_get(_model_path(n))   # Game.model finds it in the cache now
+		_coming.erase(id)
+		# the chosen one comes straight into the light; the others walk to their place by the fire
+		_join(id, FRONT + Vector3(3.4, 0, 0.4) if id == _shown else ENTRY)
+		return
 
 
 ## The chosen fighter runs forward into the light, faces the camera and raises their weapon once; the others go
@@ -439,14 +494,47 @@ func _move_hero(id: String, delta: float) -> void:
 			var run: Dictionary = AssetMeta.ANIMS[Player.CHARS[id].model].run
 			_hero_anim(id, "run", 0.12, RUN_UP / float(run.ground_speed))   # the feet do not slide
 			return
-	var turn: float = atan2(cam.position.x - FRONT.x, cam.position.z - FRONT.z) + float(STANCE[id]) if chosen else _homes[id][1]
+	var turn: float = atan2(cam.position.x - FRONT.x, cam.position.z - FRONT.z) + float(Fighters.STANCE[id]) if chosen else _homes[id][1]
 	h.rotation.y = lerp_angle(h.rotation.y, turn, 1.0 - exp(-9.0 * delta))
 	if _doing[id] == "run":
 		_hero_anim(id, "victory" if chosen else "idle")
 	elif _doing[id] == "victory":
 		var ap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if ap == null or ap.current_animation_position > ap.current_animation_length - 0.3 or not chosen:
-			_hero_anim(id, "idle", 0.35)
+			_hero_anim(id, "pose" if chosen and ap and ap.has_animation("pose") else "idle", 0.45)
+	elif _doing[id] == "pose" and not chosen:
+		_hero_anim(id, "idle", 0.35)
+
+
+## Nine runs with Radek and sits down at his left hand.
+func _move_nine(delta: float) -> void:
+	if _nine == null:
+		return
+	var h: Node3D = _heroes["radek"]
+	var seat := h.global_transform * NINE_AT
+	var to := seat - _nine.position
+	to.y = 0.0
+	var left := to.length()
+	if left > 0.06:
+		var v := minf(RUN_UP * 1.15, maxf(1.6, left * 5.0))
+		_nine.position += to * minf(1.0, v * delta / left)
+		if left > 0.3:
+			_nine.rotation.y = lerp_angle(_nine.rotation.y, atan2(to.x, to.z), 1.0 - exp(-12.0 * delta))
+			_nine_anim("run", 0.14, clampf(v / 7.2, 0.6, 1.3))
+			return
+	_nine.rotation.y = lerp_angle(_nine.rotation.y, h.rotation.y, 1.0 - exp(-7.0 * delta))
+	if _doing["radek"] != "run":
+		_nine_anim("sit", 0.35)
+
+
+func _nine_anim(an: String, blend: float, speed := 1.0) -> void:
+	if _nine_doing == an:
+		return
+	_nine_doing = an
+	var ap := _nine.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.has_animation(an):
+		ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+		ap.play(an, blend, speed)
 
 
 # --- UI ----------------------------------------------------------------------------------------------
@@ -514,6 +602,9 @@ func _ui() -> void:
 		_training_pick = false
 		_show_stages())
 	_menu.add_child(start)
+	_news = PrintStamp.create("NEW FIGHTER", "", UiKit.GOLD, 20)
+	_news.tilt = -5.0
+	start.add_child(_news)
 	_menu.add_child(Hud.make_button("Training Yard", func():
 		_training_pick = true
 		_show_select()))
@@ -532,6 +623,7 @@ func _ui() -> void:
 	for b in _menu.get_children():
 		(b as Button).custom_minimum_size = Vector2(380, 47)
 	start.grab_focus()
+	_update_news()
 
 	var ver := Hud.make_label("Godot 4.8  -  fictional setting", 13, Color(1, 1, 1, 0.5), 3)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -579,53 +671,70 @@ func _build_select(root: Control) -> void:
 	root.add_child(_select)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	v.position = Vector2(90, -380)
-	v.custom_minimum_size = Vector2(600, 660)
-	v.add_theme_constant_override("separation", 14)
+	v.position = Vector2(76, -478)
+	v.custom_minimum_size = Vector2(COLUMN, 0)
+	v.add_theme_constant_override("separation", 9)
 	_select.add_child(v)
-	var h := Hud.make_label("CHOOSE YOUR FIGHTER", 52, UiKit.RED_BRIGHT, 5)
+	var h := Hud.make_label("CHOOSE YOUR FIGHTER", 50, UiKit.RED_BRIGHT, 5)
 	h.label_settings.font = Hud.heading_font()
 	v.add_child(h)
-	for id in FIGHTERS:
-		var f: Dictionary = FIGHTERS[id]
-		var b := Hud.make_button("%s  -  %s      Lv %d" % [f.name, f.title, Campaign.fighter_level(id)], _start)
-		b.custom_minimum_size = Vector2(560, 52)
-		b.focus_entered.connect(_pick.bind(id))
-		b.mouse_entered.connect(_pick.bind(id))
-		v.add_child(b)
-		_sel_buttons[id] = b
-	_sel_level = Hud.make_label("", 19, Hud.C_GOLD, 4)
+	# their cards, three in a row
+	var cards := GridContainer.new()
+	cards.columns = 3
+	cards.add_theme_constant_override("h_separation", 8)
+	cards.add_theme_constant_override("v_separation", 6)
+	v.add_child(cards)
+	for id in Fighters.ORDER:
+		var c := FighterCard.create(id)
+		c.focus_entered.connect(_pick.bind(id))
+		c.button_down.connect(func(): _ready_press = _shown == id and Time.get_ticks_msec() - _shown_at > TAP)
+		c.pressed.connect(func():
+			if _ready_press:   # on a touch screen the first tap only shows them
+				_try_start())
+		cards.add_child(c)
+		_cards[id] = c
+	# the one in the light
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 14)
+	v.add_child(row1)
+	_sel_name = UiKit.label("", 40, UiKit.CREAM, 5, UiKit.display_font())
+	row1.add_child(_sel_name)
+	_sel_title = UiKit.label("", 24, UiKit.GOLD, 4, UiKit.italic_font())
+	_sel_title.size_flags_vertical = Control.SIZE_SHRINK_END
+	row1.add_child(_sel_title)
+	_sel_level = Hud.make_label("", 18, Hud.C_GOLD, 4)
 	_sel_level.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sel_level.custom_minimum_size = Vector2(560, 0)
+	_sel_level.custom_minimum_size = Vector2(COLUMN, 76)
 	v.add_child(_sel_level)
-	_sel_desc = Hud.make_label("", 19, Color(0.95, 0.9, 0.85), 4)
+	_sel_desc = Hud.make_label("", 18, Color(0.95, 0.9, 0.85), 4)
 	_sel_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sel_desc.custom_minimum_size = Vector2(560, 110)
+	_sel_desc.custom_minimum_size = Vector2(COLUMN, 126)
 	v.add_child(_sel_desc)
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 4)
 	v.add_child(grid)
 	for n in STAT_NAMES:
-		var l := Hud.make_label(n, 18, Color(0.9, 0.85, 0.8), 4)
-		l.custom_minimum_size = Vector2(130, 0)
+		var l := Hud.make_label(n, 17, Color(0.9, 0.85, 0.8), 4)
+		l.custom_minimum_size = Vector2(92, 0)
 		grid.add_child(l)
-		var bar := Hud.make_bar(Color(0.85, 0.2, 0.12), Color(0.05, 0.04, 0.04, 0.85), 14)
-		bar.custom_minimum_size = Vector2(300, 14)
+		var bar := Hud.make_bar(Color(0.85, 0.2, 0.12), Color(0.05, 0.04, 0.04, 0.85), 13)
+		bar.custom_minimum_size = Vector2(200, 13)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		grid.add_child(bar)
 		_sel_stats.append(bar)
-	var hint := Hud.make_label("Select a fighter to raise the banner.", 16, Color(0.8, 0.75, 0.7, 0.8), 3)
-	v.add_child(hint)
+	_sel_hint = Hud.make_label("", 16, Color(0.8, 0.75, 0.7, 0.9), 3)
+	v.add_child(_sel_hint)
 	_sel_outfit = Hud.make_button("Outfit", _next_outfit)
-	_sel_outfit.custom_minimum_size = Vector2(560, 46)
+	_sel_outfit.custom_minimum_size = Vector2(COLUMN - 12, 44)
 	v.add_child(_sel_outfit)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	row.add_child(Hud.make_button("Move List", _open_moves))
-	row.add_child(Hud.make_button("Back", _back_to_stages))
+	for b in [Hud.make_button("Move List", _open_moves), Hud.make_button("Back", _back_to_stages)]:
+		b.custom_minimum_size = Vector2((COLUMN - 26) * 0.5, 48)
+		row.add_child(b)
 
 
 func _show_select() -> void:
@@ -633,9 +742,14 @@ func _show_select() -> void:
 	_col.visible = false
 	_stages.visible = false
 	_select.visible = true
-	var id := Game.character if FIGHTERS.has(Game.character) else "mara"
+	var id := Game.character if Fighters.exists(Game.character) else "mara"
+	if _kept_away(id):   # last tried in the training yard
+		id = _free
+	for c in _cards:
+		(_cards[c] as FighterCard).open_to_all = _training_pick
+		(_cards[c] as FighterCard).queue_redraw()
 	_shown = ""
-	(_sel_buttons[id] as Button).grab_focus()
+	(_cards[id] as FighterCard).grab_focus()
 	_pick(id)
 
 
@@ -648,9 +762,13 @@ func _back_to_stages() -> void:
 
 
 func _hide_select() -> void:
+	if _select.visible and Fighters.locked(Game.character):   # looked at, but not won over
+		Game.character = _free
+		_wanted_level()
 	_select.visible = false
 	_stages.visible = false
 	_col.visible = true
+	_update_news()
 	_menu.get_child(0).grab_focus()
 
 
@@ -658,22 +776,49 @@ func _pick(id: String) -> void:
 	if _shown == id or _leaving:
 		return
 	_shown = id
+	_shown_at = Time.get_ticks_msec()
+	_call_up(id)
 	Game.character = id
-	var f: Dictionary = FIGHTERS[id]
+	if not Fighters.locked(id):
+		_free = id
+	for c in _cards:
+		(_cards[c] as FighterCard).chosen = c == id
+	Campaign.seen(id)
+	var f: Dictionary = Fighters.card(id)
+	_sel_name.text = f.name
+	_sel_title.text = f.title
 	_sel_desc.text = f.text
 	var lv := Campaign.fighter_level(id)
-	var prog := Progression.progress(Campaign.fighter_xp(id))
-	var nxt := Progression.next_unlock(id, lv)
-	_sel_level.text = "Level %d   %s\nHealth +%d%%   Attack +%d%%   %d-hit combo, %d charge attacks%s" % [lv,
-		("XP %d / %d" % [prog.x, prog.y]) if prog.y > 0 else "(highest level)",
-		roundi((Progression.hp_mult(lv) - 1.0) * 100.0), roundi((Progression.atk_mult(lv) - 1.0) * 100.0),
-		Progression.lights(id, lv), Progression.charges(id, lv),
-		("\nNext at Lv %d: %s" % nxt) if not nxt.is_empty() else ""]
+	if _kept_away(id):
+		var done := Fighters.progress_text(id)
+		_sel_level.text = "Not with us yet. To win %s over:\n%s%s" % [Fighters.pronoun(id), Fighters.how(id),
+				("\nSo far: %s" % done) if done != "" else ""]
+		_sel_hint.text = "You can try %s in the Training Yard already." % Fighters.pronoun(id)
+	else:
+		var prog := Progression.progress(Campaign.fighter_xp(id))
+		var nxt := Progression.next_unlock(id, lv)
+		_sel_level.text = "Level %d   %s\nHealth +%d%%   Attack +%d%%   %d-hit combo, %d charge attacks%s" % [lv,
+			("XP %d / %d" % [prog.x, prog.y]) if prog.y > 0 else "(highest level)",
+			roundi((Progression.hp_mult(lv) - 1.0) * 100.0), roundi((Progression.atk_mult(lv) - 1.0) * 100.0),
+			Progression.lights(id, lv), Progression.charges(id, lv),
+			("\nNext at Lv %d: %s" % nxt) if not nxt.is_empty() else ""]
+		_sel_hint.text = "Select a fighter to %s." % ("start training" if _training_pick else "raise the banner")
 	for i in _sel_stats.size():
 		var bar: ProgressBar = _sel_stats[i]
 		bar.create_tween().tween_property(bar, "value", f.stats[i] / 5.0, 0.25)
 	_outfit_text(id)
 	_wanted_level()
+
+
+## A card was pressed: off to the stage, or the card shakes its head (somebody not won over yet).
+func _try_start() -> void:
+	if _leaving:
+		return
+	if _kept_away(_shown):
+		(_cards[_shown] as FighterCard).refuse()
+		return
+	Sfx.event("ui_confirm")
+	_start()
 
 
 func _open_moves() -> void:
@@ -749,13 +894,19 @@ func _stage_pick(i: int) -> void:
 	_stage_i = i
 	var st: Dictionary = Campaign.STAGES[i]
 	_stage_head.text = "%s  -  %s\nBoss: %s" % [st.title, st.place, st.boss]
-	var lines := PackedStringArray()
-	for id in FIGHTERS:
+	var runs := []
+	for id in Fighters.ORDER:
 		var r := Campaign.record(st.id, id)
 		if not r.is_empty():
-			var t := float(r.get("time", 0.0))
-			lines.append("%s:  rank %s,  %d points,  %02d:%02d" % [String(FIGHTERS[id].name).capitalize(),
-					r.get("rank", "-"), int(r.get("score", 0)), int(t) / 60, int(t) % 60])
+			runs.append([int(r.get("score", 0)), id, r])
+	runs.sort_custom(func(a, b): return a[0] > b[0])
+	var lines := PackedStringArray()
+	for e in runs.slice(0, BEST_SHOWN):
+		var t := float(e[2].get("time", 0.0))
+		lines.append("%s:  rank %s,  %d points,  %02d:%02d" % [Player.CHARS[e[1]].name, e[2].get("rank", "-"), e[0],
+				int(t) / 60, int(t) % 60])
+	if runs.size() > BEST_SHOWN:
+		lines.append("... and won with %d more" % (runs.size() - BEST_SHOWN))
 	var best := "\n\nBest results\n" + "\n".join(lines) if not lines.is_empty() else ""
 	_stage_info.text = String(st.briefing) + best
 
@@ -772,7 +923,7 @@ func _next_outfit() -> void:
 			i = (i + k) % n
 			break
 	Outfits.choose(id, i)
-	if id == "mara" or ResourceLoader.exists("res://assets/models/%s.glb" % id):
+	if _heroes.has(id):
 		Outfits.apply(_heroes[id], id, i)
 	_outfit_text(id)
 
@@ -821,6 +972,14 @@ func _open_photos() -> void:
 	g.closed.connect(func():
 		_update_photos_button()
 		_photos_button.grab_focus())
+
+
+## A stamp on the Campaign button while somebody new has not been looked at.
+func _update_news() -> void:
+	_news.visible = not Campaign.unseen.is_empty()
+	_news.heading = "NEW FIGHTER" if Campaign.unseen.size() < 2 else "%d NEW FIGHTERS" % Campaign.unseen.size()
+	_news._measure()
+	_news.position = Vector2(430, 23) - Vector2(0, _news.size.y * 0.5)
 
 
 func _update_photos_button() -> void:

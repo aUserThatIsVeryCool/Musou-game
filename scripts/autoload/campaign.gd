@@ -41,6 +41,7 @@ var deeds := {"blocks": 0, "kos": 0, "snipers": 0,
 	"notches": 0}              # (the officers the Owl has brought down: her own count, it wins nobody over)
 var won_over: Array = []       # the fighters who had to be earned and have been (they stay)
 var unseen: Array = []         # ... and have not been looked at in the fighter select yet
+var joined: Array = []         # who joined since this battle began (the results page tells it)
 var _dirty := false
 
 
@@ -65,17 +66,15 @@ func deed(what: String, n := 1) -> void:
 	check_fighters()
 
 
-## Whoever has been earned by now joins. Returns the new ones.
-func check_fighters() -> Array:
-	var got := []
+## Whoever has been earned by now joins.
+func check_fighters() -> void:
 	for id in Fighters.LOCKS:
 		if not won_over.has(id) and Fighters.progress(id) >= int(Fighters.LOCKS[id].need):
 			won_over.append(id)
 			unseen.append(id)
-			got.append(id)
+			joined.append(id)
 			_dirty = true
 			fighter_unlocked.emit(id)
-	return got
 
 
 ## The player has had a look at a new fighter: no "NEW" on their card any more.
@@ -159,9 +158,9 @@ func best_rank(id: String) -> String:
 
 
 ## A stage was won: unlocks the next one and keeps the best result. Returns the flags
-## {"new_best": bool, "unlocked": String (title of a newly unlocked stage or ""), "fighters": who joined for it}.
+## {"new_best": bool, "unlocked": String (title of a newly unlocked stage or "")}.
 func complete(result: Dictionary) -> Dictionary:
-	var out := {"new_best": false, "unlocked": "", "fighters": []}
+	var out := {"new_best": false, "unlocked": ""}
 	var id := stage_id()
 	var key := "%s:%s" % [id, Game.character]
 	var old: Dictionary = records.get(key, {})
@@ -180,7 +179,7 @@ func complete(result: Dictionary) -> Dictionary:
 	if current + 1 < STAGES.size() and unlocked < current + 2:
 		unlocked = current + 2
 		out.unlocked = String(STAGES[current + 1].title)
-	out.fighters = check_fighters()
+	check_fighters()
 	save_progress()
 	return out
 
