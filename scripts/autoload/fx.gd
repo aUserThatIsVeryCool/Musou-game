@@ -153,6 +153,7 @@ func _ps(mesh: Mesh, amount: int, life: float) -> CPUParticles3D:
 	p.mesh = mesh
 	p.local_coords = false
 	p.gravity = Vector3.ZERO
+	p.layers = CharShading.LAYER   # blood and cracks on the ground must not be painted onto the dust above them
 	add_child(p)
 	return p
 
