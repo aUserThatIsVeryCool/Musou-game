@@ -17,6 +17,8 @@ const AUTO_AFTER := 2.5         # seconds beside them until it comes by itself
 const WAIT_MINE := 8.0          # seconds the beaten one waits for the hero who beat them ...
 const WAIT_OTHERS := 3.5        # ... or if somebody else did
 const COMMON_GAP := 60.0        # seconds of battle between two finishers of ordinary officers and riders
+const FALL_MOST := 2.4           # seconds they may take to come down from wherever the blow caught them
+const WAIT_MOST := 20.0          # ... and seconds from the blow until they are dead, whatever happens
 const AWE_RADIUS := 9.5         # how far away the soldiers stop fighting and stare
 const SKIP_LOCK := 0.7          # seconds before a film can be skipped
 const HEROES := ["hero", "tomas", "vesna", "ivo"]
@@ -239,7 +241,7 @@ func _break(u: Unit, h: Dictionary, dir: Vector3, rank: int, mine: bool, killed:
 	Game.unregister(u)
 	u._on_broken()
 	var e := {"unit": u, "h": h, "dir": dir, "rank": rank, "mine": mine, "killed": killed, "t": 0.0, "near": 0.0,
-			"asked": false, "awe": 0.0, "phase": "break", "pose_t": 0.0}
+			"asked": false, "awe": 0.0, "phase": "break", "pose_t": 0.0, "age": 0.0, "off": Vector3.INF, "off_t": 0.0}
 	waiting.append(e)
 	if u is MountedPolice:
 		u.play("rear" if u.has_anim("rear") else "idle", 0.1, 1.0, true)
@@ -247,6 +249,8 @@ func _break(u: Unit, h: Dictionary, dir: Vector3, rank: int, mine: bool, killed:
 	elif not u is ArmoredCar:
 		if u.position.y > u.ground_y + 0.25:
 			e.phase = "fall"
+			if not u.cur_anim in ["air", "knockdown", "down"]:
+				u.play("air" if u.has_anim("air") else "knockdown", 0.12, 1.0, true)
 		else:
 			u.face_now(u.flat_to(p.global_position))
 			var down: bool = u.cur_anim in ["knockdown", "down", "getup"]
@@ -272,8 +276,14 @@ func _physics_process(delta: float) -> void:
 	for e in waiting.duplicate():
 		if not is_instance_valid(e.unit) or (e.unit as Unit).dead:
 			waiting.erase(e)
-		else:
-			_wait(e, real, delta)
+			continue
+		e.age += real
+		if e.age > WAIT_MOST:                  # nobody stays on their knees for good: the stage waits for their death
+			waiting.erase(e)
+			_set_down(e.unit)
+			_lay_down(e)
+			continue
+		_wait(e, real, delta)
 		if playing:
 			return
 
@@ -284,7 +294,13 @@ func _wait(e: Dictionary, real: float, delta: float) -> void:
 	e.pose_t += delta
 	match String(e.phase):
 		"fall":
-			if u.position.y <= u.ground_y + 0.02 and e.pose_t > 0.15:
+			var low := u.position.y <= u.ground_y + 0.02
+			if not low and e.pose_t > FALL_MOST:   # wedged in between two things
+				_set_down(u)
+				low = true
+			elif not low and is_zero_approx(u.vy):
+				_slide_off(e, delta)
+			if low and e.pose_t > 0.15:
 				e.phase = "break"
 				e.pose_t = 0.5
 				u.state = Unit.State.HIT
@@ -321,14 +337,61 @@ func _wait(e: Dictionary, real: float, delta: float) -> void:
 	if gap <= 0.8 and e.mine:
 		e.near += real
 		p.safe_t = 0.25                        # nobody can take the moment from them
-	var ready: bool = e.t >= 0.85 and p.position.y < p.ground_y + 0.3 \
+	var ready: bool = e.t >= 0.85 and (p.position.y < p.ground_y + 0.3 or is_zero_approx(p.vy)) \
 			and p.state in [Unit.State.IDLE, Unit.State.MOVE, Unit.State.ATTACK, Unit.State.GUARD]
 	if ready and gap <= 0.8 and (e.asked or e.near >= AUTO_AFTER):
 		if not _start(e):
 			_go_down(e)
 		return
-	if e.t > (WAIT_MINE if e.mine else WAIT_OTHERS) and not (e.asked and gap <= 0.8 and e.t < 14.0):
+	if e.t > (WAIT_MINE if e.mine else WAIT_OTHERS) and not (e.asked and gap <= 0.8 and e.t < 10.0):
 		_go_down(e)
+
+
+## They came down on something (sandbags, a crate, a cart), where they would never touch the ground: down its nearest side.
+func _slide_off(e: Dictionary, delta: float) -> void:
+	var u: Unit = e.unit
+	e.off_t -= delta
+	if e.off_t <= 0.0:
+		e.off_t = 0.6
+		e.off = _free_ground(u)
+	if e.off != Vector3.INF:
+		u.knock = u.flat_to(e.off).normalized() * 3.4
+
+
+## The nearest free ground round `u`, on the hero's side if it can be; or INF.
+func _free_ground(u: Unit) -> Vector3:
+	var p: Player = battle.player
+	var to := u.flat_to(p.global_position) if is_instance_valid(p) else u.forward()
+	var turn := atan2(to.x, to.z)
+	var cyl := CylinderShape3D.new()
+	cyl.height = 1.2
+	cyl.radius = maxf(u.radius, 0.4)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cyl
+	q.collision_mask = 1
+	q.exclude = [u.get_rid()]
+	var space := get_world_3d().direct_space_state
+	for r in [0.0, 0.7, 1.1, 1.5, 2.0, 2.6, 3.3, 4.2, 5.4, 7.0]:
+		for i in (16 if r > 0.0 else 1):
+			var a := turn + (1.0 if i % 2 else -1.0) * float((i + 1) / 2) * TAU / 16.0
+			var at := Vector3(u.global_position.x + sin(a) * r, u.ground_y, u.global_position.z + cos(a) * r)
+			if not battle.level.is_open(at):
+				continue
+			q.transform.origin = at + Vector3(0, 0.7, 0)
+			if space.intersect_shape(q, 1).is_empty():
+				return at
+	return Vector3.INF
+
+
+## Puts them on free ground at once.
+func _set_down(u: Unit) -> void:
+	if u is ArmoredCar or u is MountedPolice or u.position.y <= u.ground_y + 0.02:
+		return
+	var at := _free_ground(u)
+	u.global_position = at if at != Vector3.INF else Vector3(u.global_position.x, u.ground_y, u.global_position.z)
+	u._tick_from = u.global_position
+	u.vy = 0.0
+	u.knock = Vector3.ZERO
 
 
 ## Nobody came: they fall over by themselves (the car burns out, the rider slips from the saddle).
