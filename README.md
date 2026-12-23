@@ -657,7 +657,8 @@ already had that button, the two swap, so no action is left without one. A star 
 move list and the hints show your own buttons. Saved in `user://settings.cfg` (section `[bindings]`).
 
 **Touch controls (phones and tablets):** they appear automatically on a touchscreen; you can also turn them
-on or off in the settings.
+on or off in the settings. There the game starts with *Low* graphics and a smaller crowd, and both can be raised in
+the settings.
 
 | Action | Touch |
 |---|---|

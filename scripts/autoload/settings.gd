@@ -63,6 +63,9 @@ var _bus_voice := -1
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_buses()
+	if OS.has_feature("mobile"):      # phones and tablets start small; the settings offer more
+		quality = 0
+		crowd_detail = 0
 	load_settings()
 	apply()
 
@@ -275,5 +278,9 @@ func apply_graphics() -> void:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality == 0 \
 				else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = [45.0, 70.0, 90.0][quality]
+		# the Compatibility renderer cuts off whatever stands further than this in front of a shadow map (the others
+		# press it flat): there the shadows of houses across the street would end at a line on the ground
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			sun.directional_shadow_pancake_size = 180.0
 	for p in get_tree().get_nodes_in_group("quality_particles"):
 		(p as CPUParticles3D).amount = maxi(8, int(p.get_meta("base_amount", p.amount) * [0.4, 0.7, 1.0][quality]))

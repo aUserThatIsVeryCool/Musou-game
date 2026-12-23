@@ -105,6 +105,10 @@ void sky() {
 	if (!AT_CUBEMAP_PASS) {   // a breath of grain: smooth night skies would show steps otherwise
 		c *= 1.0 + (fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03;
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// this renderer takes the colours of a sky as sRGB, the others as linear light
+	c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+#endif
 	COLOR = c;
 }
 """

@@ -99,6 +99,7 @@ var weather: Weather
 var night := 0.8              # the title screen's mist (0 none .. 1 the dead of night)
 var floor_y := 0.0
 var mist_scale := 1.0
+var _can := false              # only the Forward+ renderer has fog volumes
 var _on := false
 var _mist: FogVolume
 var _mist_mat: ShaderMaterial
@@ -154,6 +155,15 @@ func setup(e: Environment, dc: DayCycle = null, w: Weather = null) -> void:
 	weather = w
 	_me = self
 	add_to_group("atmosphere")
+	_can = RenderingServer.get_current_rendering_method() == "forward_plus" and DisplayServer.get_name() != "headless"
+	if _can:
+		_make_volumes()
+	if not Game.ko_changed.is_connected(_on_ko):
+		Game.ko_changed.connect(_on_ko)
+	apply_quality()
+
+
+func _make_volumes() -> void:
 	_mist = FogVolume.new()
 	_mist.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
 	_mist.size = MIST_SIZE
@@ -176,9 +186,6 @@ func setup(e: Environment, dc: DayCycle = null, w: Weather = null) -> void:
 		_puff_cell.append(null)
 	_puff_dens.resize(SMOKE_MAX)
 	_puff_want.resize(SMOKE_MAX)
-	if not Game.ko_changed.is_connected(_on_ko):
-		Game.ko_changed.connect(_on_ko)
-	apply_quality()
 
 
 func _exit_tree() -> void:
@@ -188,9 +195,7 @@ func _exit_tree() -> void:
 
 ## Settings.apply_graphics calls this (group "atmosphere") when the quality changes.
 func apply_quality() -> void:
-	_on = Settings.quality >= 2 and Settings.fog > 0 \
-			and RenderingServer.get_current_rendering_method() == "forward_plus" \
-			and DisplayServer.get_name() != "headless"
+	_on = _can and Settings.quality >= 2 and Settings.fog > 0
 	if env == null:
 		return
 	env.volumetric_fog_enabled = _on
@@ -204,7 +209,8 @@ func apply_quality() -> void:
 		env.volumetric_fog_gi_inject = 0.0
 		env.volumetric_fog_temporal_reprojection_enabled = true
 		env.volumetric_fog_temporal_reprojection_amount = 0.85
-	_mist.visible = _on
+	if _mist:
+		_mist.visible = _on
 	for i in _puffs.size():
 		_puffs[i].visible = false
 		_puff_cell[i] = null
