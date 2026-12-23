@@ -23,7 +23,9 @@ from glb import normalize, v3  # noqa: E402
 
 RATE = 10               # camera keys a second (the game draws a curve through them)
 PICTURE = 0.83          # how much of the picture's height the black bars leave (Hud.letterbox)
-CROWN = {"brask": 0.24, "warden": 0.25, "kreutz": 0.25, "general": 0.26, "officer": 0.25, "duelist": 0.23, "riot_police": 0.25}
+# how far above the head bone the picture has to go (else 0.225): helmets, hoods and high hair in full, a cap's crown may be cut
+CROWN = {"brask": 0.24, "warden": 0.25, "kreutz": 0.25, "general": 0.26, "officer": 0.25, "duelist": 0.23, "riot_police": 0.25,
+         "august": 0.40, "nobody": 0.32, "runa": 0.31, "radek": 0.31, "halina": 0.285}
 
 
 def around(yaw, dist, h):
