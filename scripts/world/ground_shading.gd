@@ -59,6 +59,7 @@ uniform float wet = 0.0;
 global uniform float ground_detail;
 global uniform sampler2D ground_grime : filter_linear_mipmap, repeat_disable;
 global uniform vec4 ground_grime_rect;
+const float AROUND = 6.5;           // the mipmap that knows only the wide dips (about 30 cm) of a scan
 
 const mat2 TURN = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
 
@@ -112,6 +113,7 @@ void fragment() {
 	vec4 t = textureGrad(scan, uv, gx, gy);
 	vec3 nm = textureGrad(scan_n, uv, gx, gy).rgb;
 	nm.xy = nm.xy * 2.0 - 1.0;
+	float around = wet > 0.0 ? textureLod(scan, uv, AROUND).a : 0.0;
 	if (turned > 0.5) {
 		// asphalt, earth, gravel, grass: a second, turned sample blended in by world noise (no repeating patches)
 		vec2 uv2 = TURN * uv * 0.81 + vec2(0.31, 0.57);
@@ -121,6 +123,9 @@ void fragment() {
 		float k = smoothstep(-0.12, 0.12, nb.r - 0.5 + (t2.a - t.a) * 0.35);
 		t = mix(t, t2, k);
 		nm = mix(nm, n2, k);
+		if (wet > 0.0) {
+			around = mix(around, textureLod(scan, uv2, AROUND).a, k);
+		}
 	}
 	float h = t.a;
 	vec2 e = min(w - rect.xy, rect.zw - w);
@@ -189,8 +194,13 @@ void fragment() {
 	}
 	alb = mix(alb, alb * vec3(0.45, 0.41, 0.37), grime * 0.7);
 	rough = mix(rough, 1.0, grime * 0.4);
-	// rain: water stands in the joints first, then the whole surface darkens and shines
-	float pool = wet * smoothstep(0.45, 0.1, h - wet * 0.25);
+	// rain: water stands in the joints first, then the whole surface darkens and shines. How low a spot lies is judged by
+	// its surroundings and by slow drifts of its own: the wide dips of the scan would repeat all over a square
+	float pool = 0.0;
+	if (wet > 0.0) {
+		float level = h - 0.85 * (around - textureLod(scan, uv, 12.0).a) + (nb.r - 0.5) * 0.36 + (na.b - 0.5) * 0.2;
+		pool = wet * (1.0 - smoothstep(0.1, 0.45, level - wet * 0.25));
+	}
 	alb *= mix(vec3(1.0), vec3(0.5, 0.52, 0.58), clamp(wet * 1.1, 0.0, 1.0));
 	alb *= 1.0 - pool * 0.25;
 	rough = mix(rough, rough * 0.3 + 0.1, wet);
