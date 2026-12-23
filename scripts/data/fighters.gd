@@ -9,9 +9,10 @@ class_name Fighters
 const August := preload("res://scripts/data/fighters/august.gd")
 const Halina := preload("res://scripts/data/fighters/halina.gd")
 const Nobody := preload("res://scripts/data/fighters/nobody.gd")
+const Radek := preload("res://scripts/data/fighters/radek.gd")
 const Runa := preload("res://scripts/data/fighters/runa.gd")
 
-const ORDER := ["mara", "tomas", "vesna", "ivo", "august", "halina", "nobody", "runa"]
+const ORDER := ["mara", "tomas", "vesna", "ivo", "august", "halina", "nobody", "radek", "runa"]
 const MEN := ["tomas", "ivo", "august", "nobody", "radek"]
 
 ## What it takes to win a fighter over: `need` times the deed `deed` over all battles (Campaign.deeds), or the stage
@@ -41,6 +42,7 @@ const CARDS := {
 	"august": August.CARD,
 	"halina": Halina.CARD,
 	"nobody": Nobody.CARD,
+	"radek": Radek.CARD,
 	"runa": Runa.CARD,
 }
 
@@ -58,6 +60,8 @@ static func data(id: String) -> Script:
 			return Halina
 		"nobody":
 			return Nobody
+		"radek":
+			return Radek
 		"runa":
 			return Runa
 	return null

@@ -133,8 +133,8 @@ class Reach:
                 C, GC = P.copy(), G.copy()
         y, p, _ = self.way(t + getattr(self.an, "lag", 0.045))
         # the fist lies along the chain
-        d = H.T @ direction(y, p)
-        aim = euler_deg(-math.degrees(math.asin(max(-1.0, min(1.0, d[1])))), math.degrees(math.atan2(d[0], d[2])), 0.0)
+        d, u = H.T @ direction(y, p), H.T @ direction(y, p + 90.0)         # (its back stays up, also when the chain goes over his head)
+        aim = np.column_stack([np.cross(u, d), u, d])
         e0 = self._euler("weapon@aim", t)                                  # (yaw, pitch, roll)
         q0, q1 = mat_to_quat(euler_deg(e0[1], e0[0], e0[2])), mat_to_quat(aim)
         e = self._angles(quat_to_mat(slerp(q0, q1, wl)))

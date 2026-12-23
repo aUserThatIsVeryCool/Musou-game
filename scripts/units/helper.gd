@@ -15,6 +15,7 @@ var hits := {"radius": 2.4, "arc": 100.0, "offset": 0.8, "kind": "light", "force
 var sounds := ["swing_blade", "hit_blunt"]
 var red_cloth := false             # a soldier who has changed sides: a red cloth over his uniform ...
 var rifle := false                 # ... and his rifle in his hands: he shoots from a distance
+var companion := false             # belongs to the hero and never leaves (Nine)
 var _volley_dir := Vector3.ZERO
 var _volley_t := -1.0
 var _shoot_cd := 0.0
@@ -47,6 +48,8 @@ static func recruit(model: String, seconds: float) -> Helper:
 
 func _ready() -> void:
 	super._ready()
+	if companion:
+		return
 	all = all.filter(func(h): return is_instance_valid(h) and not h.dead)
 	while all.size() >= MAX:
 		(all.pop_front() as Helper).leave()

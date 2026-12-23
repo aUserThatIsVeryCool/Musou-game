@@ -89,6 +89,11 @@ func died() -> void:
 	pass
 
 
+## The battle is won and they show it.
+func celebrate() -> void:
+	pass
+
+
 ## The hero has brought `u` down.
 func felled(_u: Unit) -> void:
 	pass

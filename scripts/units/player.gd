@@ -37,6 +37,7 @@ const AIR_LIFTS := 2         # blows that can keep a hero in the air before they
 const _AUGUST := preload("res://scripts/data/fighters/august.gd")
 const _HALINA := preload("res://scripts/data/fighters/halina.gd")
 const _NOBODY := preload("res://scripts/data/fighters/nobody.gd")
+const _RADEK := preload("res://scripts/data/fighters/radek.gd")
 const _RUNA := preload("res://scripts/data/fighters/runa.gd")
 
 ## Character sheets (see Game.character).
@@ -64,6 +65,7 @@ const CHARS := {
 	"august": _AUGUST.SHEET,
 	"halina": _HALINA.SHEET,
 	"nobody": _NOBODY.SHEET,
+	"radek": _RADEK.SHEET,
 	"runa": _RUNA.SHEET,
 }
 
@@ -560,21 +562,28 @@ func _setup_trail() -> void:
 		return
 	var from := Vector3(0, 0, _sheet.trail[0])
 	var to := Vector3(0, 0, _sheet.trail[1])
-	trail = _make_trail("weapon", from, to)
+	if _sheet.has("trail_bones"):                # a chain: from one of its links to its end
+		trail = _make_trail(_sheet.trail_bones[0], from, to, _sheet.trail_bones[1])
+	else:
+		trail = _make_trail("weapon", from, to)
 	if _sheet.get("trail_l", false) and skeleton.find_bone("weapon_L") >= 0:
 		trail_l = _make_trail("weapon_L", from, to)
 	elif _sheet.has("edge") and skeleton.find_bone(_sheet.edge.bone) >= 0:
 		trail_l = _make_trail(_sheet.edge.bone, _sheet.edge.from, _sheet.edge.to)   # a shield's rim
 
 
-## A ribbon between two points that a bone carries.
-func _make_trail(bone: String, from: Vector3, to: Vector3) -> WeaponTrail:
+## A ribbon between two points that a bone (or the second one its own) carries.
+func _make_trail(bone: String, from: Vector3, to: Vector3, tip_bone := "") -> WeaponTrail:
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = bone
 	skeleton.add_child(ba)
 	var base := Node3D.new()
 	base.position = from
 	ba.add_child(base)
+	if tip_bone != "":
+		ba = BoneAttachment3D.new()
+		ba.bone_name = tip_bone
+		skeleton.add_child(ba)
 	var tip := Node3D.new()
 	tip.position = to
 	ba.add_child(tip)
@@ -1535,6 +1544,7 @@ func celebrate() -> void:
 	move_dir = Vector3.ZERO
 	_set_trail(false)
 	play("victory", 0.3)
+	kit.celebrate()
 
 
 # --- sub-weapons ------------------------------------------------------------------------------

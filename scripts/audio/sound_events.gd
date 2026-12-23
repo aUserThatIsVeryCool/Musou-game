@@ -344,7 +344,8 @@ const FIGHTERS := {
 		"with": {"water": ["", "water_hit"]}},
 	"runa": {"swing": "swing_blade", "hit": "hit_blade", "voice": "fem3", "pitch": 1.0,
 		"with": {"butt": ["swing_blunt", "hit_blunt"]}},
-	"radek": {"swing": "swing_chain", "hit": "hit_chain", "voice": "male4", "pitch": 1.0},
+	"radek": {"swing": "swing_chain", "hit": "hit_chain", "voice": "male4", "pitch": 1.0, "slam": true,
+		"with": {"sleeve": ["swing_blunt", "hit_blunt"]}},
 }
 
 ## The soldiers' and bosses' weapons: swing and hit event bases ("" = none). hit may be a list (one is picked).

@@ -8,7 +8,7 @@ extends Node
 const LIST := [
 	# portrait id, model, the way the body faces and the way the head looks (degrees off the camera),
 	# and as needed: "wide" (how much more than head and shoulders), "hat" (room for it above the head, metres),
-	# "look" (its expression), "hide" (its weapon)
+	# "look" (its expression), "hide" (its weapon and shield)
 	["mara", "hero", 34.0, 14.0, {}],
 	["tomas", "tomas", 30.0, 14.0, {"wide": 1.06, "hide": true}],
 	["ilya", "rebel_a", 30.0, 16.0, {"hat": 0.02}],
@@ -20,6 +20,11 @@ const LIST := [
 	["citizen", "civilian_a", 28.0, 14.0, {"hat": 0.02}],
 	["vesna", "vesna", 32.0, 14.0, {}],
 	["ivo", "ivo", 32.0, 16.0, {}],
+	["august", "august", 30.0, 14.0, {"wide": 1.17, "hat": 0.095, "hide": true}],
+	["halina", "halina", 32.0, 14.0, {"wide": 1.04, "hide": true}],
+	["nobody", "nobody", 30.0, 14.0, {"wide": 1.06, "hat": 0.03, "hide": true}],
+	["radek", "radek", 30.0, 14.0, {"wide": 1.10, "hat": 0.05, "hide": true}],
+	["runa", "runa", 32.0, 14.0, {"wide": 1.13, "hat": 0.06, "hide": true}],
 	["brask", "brask", 26.0, 12.0, {"wide": 1.12, "hat": 0.05}],
 	["marr", "warden", 30.0, 14.0, {"wide": 1.10, "hat": 0.07}],
 	["kreutz", "kreutz", 34.0, 16.0, {"wide": 1.10, "hat": 0.07}],
@@ -79,7 +84,7 @@ func _render(id: String, model: String, body: float, turn: float, opt: Dictionar
 	var sk := inst.find_child("Skeleton3D", true, false) as Skeleton3D
 	if opt.get("hide", false):   # held across the face, or cut off by the edge
 		for i in sk.get_bone_count():
-			if sk.get_bone_name(i).begins_with("weapon"):
+			if sk.get_bone_name(i).begins_with("weapon") or sk.get_bone_name(i).begins_with("shield"):
 				sk.set_bone_pose_scale(i, Vector3.ONE * 0.001)
 	_face_to(sk, "neck", turn, 0.5)
 	_face_to(sk, "head", turn, 1.0)
