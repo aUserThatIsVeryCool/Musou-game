@@ -35,6 +35,7 @@ const QUICK_RISE_AT := 0.3   # this long after hitting the ground, Dodge or Atta
 const AIR_LIFTS := 2         # blows that can keep a hero in the air before they just fall
 
 const _HALINA := preload("res://scripts/data/fighters/halina.gd")
+const _NOBODY := preload("res://scripts/data/fighters/nobody.gd")
 
 ## Character sheets (see Game.character).
 const CHARS := {
@@ -59,6 +60,7 @@ const CHARS := {
 		"power_from": 99, "steer": ["musou", "charge4", "charge2", "charge7", "atk7"], "trail": [0.12, 0.95],
 		"musou_name": "DESERTER'S FURY!", "musou_final": {"radius": 9.5, "damage": 280.0}},
 	"halina": _HALINA.SHEET,
+	"nobody": _NOBODY.SHEET,
 }
 
 ## Sub-weapons: thrown with E / RB, chosen with 1-4, the mouse wheel or the D-pad.
@@ -740,7 +742,7 @@ func _guarding(delta: float) -> void:
 	if not Input.is_action_pressed("guard"):
 		_to_idle()
 		return
-	if lock_target and is_instance_valid(lock_target) and not lock_target.dead \
+	if lock_target and is_instance_valid(lock_target) and not lock_target.dead and not kit.hidden() \
 			and flat_to(lock_target.global_position).length() < 14.0:
 		face(flat_to(lock_target.global_position), 10.0, delta)
 	if kit.guarding(delta):
@@ -791,6 +793,10 @@ func guard_shock(dir: Vector3, heavy: bool) -> void:
 	Game.rumble(0.12, 0.35 if heavy else 0.15, 0.08)
 
 
+func unseen() -> bool:
+	return kit.hidden()
+
+
 ## Dodging through a blow that flashed red: time slows and the next Attack is a counter.
 func take_hit(h: Dictionary) -> int:
 	if safe_t > 0.0 or not dead and not kit.hurt(h):
@@ -836,7 +842,7 @@ func _locomotion(delta: float) -> void:
 		if state == State.MOVE:
 			state = State.IDLE
 		move_dir = Vector3.ZERO
-		play("idle", 0.2)
+		play(kit.rest, 0.2)
 
 
 func _attack_control(_delta: float) -> void:
@@ -1127,7 +1133,7 @@ func _revolver_shot(n: String, p: Dictionary) -> void:
 	var muzzle := _muzzle()
 	var aim: Vector3 = tgt.global_position + Vector3(0, 1.15, 0) if tgt else muzzle + forward() * rng
 	Fx.muzzle_flash(muzzle, (aim - muzzle).normalized())
-	Sfx.event("revolver", muzzle, 0.0, randf_range(0.96, 1.04), true)
+	Sfx.event(String(p.get("sound", "revolver")), muzzle, 0.0, randf_range(0.96, 1.04), true)
 	var tr := Projectile.new()
 	tr.team = team
 	tr.harmless = true

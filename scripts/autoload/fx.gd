@@ -476,7 +476,7 @@ func _make_ground_ring() -> Array:
 
 
 ## Expanding ring on the ground (soft glowing ring with a faint shock disc inside), plus kicked-up dust.
-func shockwave(pos: Vector3, radius: float, color: Color = Color(1.0, 0.5, 0.2), time: float = 0.45) -> void:
+func shockwave(pos: Vector3, radius: float, color: Color = Color(1.0, 0.5, 0.2), time: float = 0.45, dusty := true) -> void:
 	if _cam_dist(pos) > FAR + radius:
 		return
 	var p: CPUParticles3D = _next("ring")[0]
@@ -485,7 +485,8 @@ func shockwave(pos: Vector3, radius: float, color: Color = Color(1.0, 0.5, 0.2),
 	p.scale_amount_max = radius
 	p.color = FxAssets.hdr(color, 1.3 if color.s > 0.35 else 0.85)   # dusty colours glow less
 	_fire(p, pos + Vector3(0, 0.07, 0))
-	dust(pos, radius * 0.4)
+	if dusty:
+		dust(pos, radius * 0.4)
 
 
 # --- lights ----------------------------------------------------------------------------------------

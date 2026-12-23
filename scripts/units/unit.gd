@@ -701,6 +701,11 @@ func _on_death(_h: Dictionary) -> void:
 	pass
 
 
+## Whether the regime has lost sight of this one (the Nobody among his old comrades).
+func unseen() -> bool:
+	return false
+
+
 ## Out of health, but the last blow is still to come (Finisher): called as they break. Override to call off
 ## whatever the unit was doing.
 func _on_broken() -> void:

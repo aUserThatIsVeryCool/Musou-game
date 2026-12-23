@@ -7,8 +7,9 @@ class_name Fighters
 ## (FighterKit).
 
 const Halina := preload("res://scripts/data/fighters/halina.gd")
+const Nobody := preload("res://scripts/data/fighters/nobody.gd")
 
-const ORDER := ["mara", "tomas", "vesna", "ivo", "halina"]
+const ORDER := ["mara", "tomas", "vesna", "ivo", "halina", "nobody"]
 const MEN := ["tomas", "ivo", "august", "nobody", "radek"]
 
 ## What it takes to win a fighter over: `need` times the deed `deed` over all battles (Campaign.deeds), or the stage
@@ -36,6 +37,7 @@ const CARDS := {
 		"text": "An Iron Guard lieutenant who would not fire on a crowd of strikers and went over to them. His cavalry sabre reaches far and his revolver finishes what it starts: a combo of up to seven hits with shots worked in, the Six Shooter, the Lancer's Charge and the Deserter's Fury.",
 		"stats": [4, 4, 5, 3]},
 	"halina": Halina.CARD,
+	"nobody": Nobody.CARD,
 }
 
 ## How far past the camera each of them stands turned in the fighter select.
@@ -48,6 +50,8 @@ static func data(id: String) -> Script:
 	match id:
 		"halina":
 			return Halina
+		"nobody":
+			return Nobody
 	return null
 
 

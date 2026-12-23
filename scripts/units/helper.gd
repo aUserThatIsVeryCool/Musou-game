@@ -13,6 +13,11 @@ var line: Player                   # holds a place in a line beside this hero (S
 var line_at := Vector2.ZERO        # ... metres to the right of and in front of them
 var hits := {"radius": 2.4, "arc": 100.0, "offset": 0.8, "kind": "light", "force": 2.5}
 var sounds := ["swing_blade", "hit_blunt"]
+var red_cloth := false             # a soldier who has changed sides: a red cloth over his uniform ...
+var rifle := false                 # ... and his rifle in his hands: he shoots from a distance
+var _volley_dir := Vector3.ZERO
+var _volley_t := -1.0
+var _shoot_cd := 0.0
 var _going := false
 var _gone_t := 0.0
 
@@ -46,6 +51,49 @@ func _ready() -> void:
 	while all.size() >= MAX:
 		(all.pop_front() as Helper).leave()
 	all.append(self)
+	if red_cloth:
+		_tie_cloth()
+
+
+## The red cloths of the mutiny: a skin of their own on the soldier's bones.
+func _tie_cloth() -> void:
+	if skeleton == null or not ResourceLoader.exists("res://assets/models/red_cloth.glb"):
+		return
+	var root: Node3D = Game.model("red_cloth").instantiate()
+	CharShading.apply(root)
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		m.owner = null
+		m.get_parent().remove_child(m)
+		skeleton.add_child(m)
+		m.skeleton = NodePath("..")
+		m.visibility_range_end = 90.0
+		meshes.append(m)
+	root.queue_free()
+
+
+## Everybody together: he turns the way the Nobody points and fires `wait` seconds from now.
+func salute_volley(dir: Vector3, wait: float) -> void:
+	if dead:
+		return
+	_volley_dir = dir
+	_volley_t = wait
+	if not state in [State.IDLE, State.MOVE, State.ATTACK]:
+		_volley_t = -1.0
+		return
+	face_now(dir)
+	start_attack("shoot", 2.6, 0.04)
+	attack_hits = []
+
+
+func _fire_volley() -> void:
+	var muzzle := global_position + Vector3(0, 1.5, 0) + _volley_dir * 1.05
+	Fx.muzzle_flash(muzzle, _volley_dir)
+	var b := Projectile.new()
+	b.team = team
+	b.harmless = true
+	b.life = 0.16
+	get_parent().add_child(b)
+	b.launch(muzzle, _volley_dir.rotated(Vector3.UP, randf_range(-0.09, 0.09)) * 110.0)
 
 
 func _exit_tree() -> void:
@@ -61,12 +109,26 @@ func _tick(delta: float) -> void:
 	if line != null:
 		_in_line(delta)
 		return
+	if _volley_t >= 0.0:
+		_volley_t -= delta
+		if _volley_t < 0.0:
+			_fire_volley()
 	stay -= delta
 	if stay <= 0.0 and not _going:
 		leave()
 	if _going and state in [State.IDLE, State.MOVE]:
 		_run_off(delta)
 		return
+	_shoot_cd -= delta
+	if rifle and _shoot_cd <= 0.0 and state in [State.IDLE, State.MOVE] and target and is_instance_valid(target) \
+			and not target.dead:
+		var to := flat_to(target.global_position)
+		if to.length() > 4.0 and to.length() < 17.0 and not Effects.in_smoke(target.global_position) \
+				and (Game.level == null or Game.level.line_clear(global_position, target.global_position)):
+			face_now(to)
+			start_attack("shoot", 1.25)
+			_shoot_cd = randf_range(1.6, 2.8)
+			return
 	super._tick(delta)
 
 

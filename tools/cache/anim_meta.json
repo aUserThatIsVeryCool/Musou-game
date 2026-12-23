@@ -1568,6 +1568,206 @@
    "loop": true
   }
  },
+ "nobody": {
+  "atk1": {
+   "hits": [
+    0.16
+   ],
+   "length": 0.5,
+   "loop": false
+  },
+  "atk2": {
+   "hits": [
+    0.18
+   ],
+   "length": 0.52,
+   "loop": false
+  },
+  "atk3": {
+   "hits": [
+    0.19
+   ],
+   "length": 0.54,
+   "loop": false
+  },
+  "atk4": {
+   "hits": [
+    0.24
+   ],
+   "length": 0.62,
+   "loop": false
+  },
+  "atk5": {
+   "hits": [
+    0.15,
+    0.39
+   ],
+   "length": 0.8,
+   "loop": false
+  },
+  "atk6": {
+   "hits": [
+    0.24,
+    0.38,
+    0.52
+   ],
+   "length": 0.92,
+   "loop": false
+  },
+  "atk7": {
+   "hits": [
+    0.19,
+    0.53
+   ],
+   "length": 1.16,
+   "loop": false
+  },
+  "charge1": {
+   "hits": [
+    0.29
+   ],
+   "length": 0.86,
+   "loop": false
+  },
+  "charge2": {
+   "hits": [
+    0.17,
+    0.305,
+    0.44,
+    0.575,
+    0.71,
+    0.845,
+    1.085
+   ],
+   "length": 1.46,
+   "loop": false
+  },
+  "charge3": {
+   "hits": [
+    0.49
+   ],
+   "length": 1.12,
+   "loop": false
+  },
+  "charge4": {
+   "hits": [
+    0.28,
+    0.46,
+    0.64,
+    0.82,
+    1.13
+   ],
+   "length": 1.44,
+   "loop": false
+  },
+  "charge5": {
+   "hits": [
+    0.3,
+    0.54,
+    0.78,
+    1.02,
+    1.26
+   ],
+   "length": 1.62,
+   "loop": false
+  },
+  "charge6": {
+   "hits": [
+    0.24,
+    0.75
+   ],
+   "length": 1.1,
+   "loop": false
+  },
+  "charge7": {
+   "hits": [
+    0.85
+   ],
+   "length": 1.6,
+   "loop": false
+  },
+  "death": {
+   "hits": [],
+   "length": 2.3,
+   "loop": false
+  },
+  "dodge": {
+   "hits": [],
+   "length": 0.5,
+   "loop": false
+  },
+  "getup": {
+   "hits": [],
+   "length": 0.9,
+   "loop": false
+  },
+  "guard": {
+   "hits": [],
+   "length": 0.6,
+   "loop": true
+  },
+  "guard_hit": {
+   "hits": [],
+   "length": 0.35,
+   "loop": false
+  },
+  "hide": {
+   "hits": [],
+   "length": 2.6,
+   "loop": true
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.45,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.2,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.7,
+   "loop": false
+  },
+  "march": {
+   "ground_speed": 2.458,
+   "hits": [],
+   "length": 0.96,
+   "loop": true
+  },
+  "musou": {
+   "hits": [
+    0.28,
+    0.58,
+    0.88,
+    1.4,
+    1.82,
+    2.27
+   ],
+   "length": 2.7,
+   "loop": false
+  },
+  "run": {
+   "ground_speed": 7.512,
+   "hits": [],
+   "length": 0.54,
+   "loop": true
+  },
+  "throw": {
+   "hits": [
+    0.44
+   ],
+   "length": 0.9,
+   "loop": false
+  },
+  "victory": {
+   "hits": [],
+   "length": 3.0,
+   "loop": true
+  }
+ },
  "officer": {
   "air": {
    "hits": [],
@@ -2015,6 +2215,13 @@
    "ground_speed": 6.494,
    "hits": [],
    "length": 0.58,
+   "loop": true
+  }
+ },
+ "red_cloth": {
+  "idle": {
+   "hits": [],
+   "length": 1.0,
    "loop": true
   }
  },

@@ -172,6 +172,14 @@ def _join(fid, slots):
 _RED = ("red", (("fold", "red_fold"), ("dark", "red_dark"), ("dark_fold", "red_dark_fold")))
 _join("halina", {"main": ("navy", (("fold", "navy_fold"), ("dark", "navy_dark"), ("dark_fold", "navy_dark_fold"))),
                  "second": ("charcoal", (("fold", "charcoal_fold"), ("edge", "gunmetal"))), "accent": _RED})
+_join("nobody", {"main": ("uniform", (("fold", "uniform_fold"), ("dark", "uniform_dark"), ("dark_fold", "uniform_dark_fold"))),
+                 "second": ("trousers", (("hood", "hood_dark"),)), "accent": _RED})
+_join("august", {"main": ("navy_dark", (("fold", "navy_dark_fold"),)), "second": ("charcoal", (("fold", "charcoal_fold"),)),
+                 "accent": ("red_dark", (("fold", "red_dark_fold"), ("bright", "red"), ("bright_fold", "red_fold")))})
+_join("runa", {"main": ("canvas_owl", (("fold", "canvas_owl_fold"), ("dark", "canvas_owl_dark"), ("light", "canvas_owl_light"))),
+               "second": ("brown_dark", (("fold", "brown_dark_fold"),)), "accent": _RED})
+_join("radek", {"main": ("suede_sheep", (("fold", "suede_sheep_fold"), ("dark", "suede_sheep_dark"))),
+                "second": ("olive_dark", (("fold", "olive_dark_fold"),)), "accent": _RED})
 
 
 def _palette_index():
@@ -2211,12 +2219,20 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
         for b in skel.names:
             if b in skel.static:
                 continue
-            out = g.accessor(np.array(quats[b], np.float32), FLOAT, "VEC4")
+            Q = np.array(quats[b], np.float32)
+            if np.abs(np.abs(Q[:, 3]) - 1.0).max() < 1e-6:
+                # a bone that stays at rest all through: Godot drops such a track on import, and the bone would keep the
+                # pose of whatever was played before. A hair's breadth (0.06 degrees) keeps it.
+                Q[0] = (0.0005, 0.0, 0.0, 1.0)
+            out = g.accessor(Q, FLOAT, "VEC4")
             samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1,
                              "target": {"node": joint_nodes[b], "path": "rotation"}})
         for k in scaled:
-            out = g.accessor(np.array(scales[k], np.float32), FLOAT, "VEC3")
+            K = np.array(scales[k], np.float32)
+            if np.abs(K - 1.0).max() < 1e-6:
+                K[0] = 1.0005
+            out = g.accessor(K, FLOAT, "VEC3")
             samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1,
                              "target": {"node": joint_nodes[k[6:]], "path": "scale"}})

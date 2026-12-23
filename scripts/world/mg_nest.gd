@@ -208,7 +208,7 @@ func _pick_target() -> Unit:
 	var best: Unit = null
 	var best_d := INF
 	for u in Game.units_near(global_position, RANGE, Game.TEAM_REBEL):
-		if u.dead or not u is Unit:
+		if u.dead or not u is Unit or u.unseen():
 			continue
 		var to: Vector3 = u.global_position - global_position
 		to.y = 0.0

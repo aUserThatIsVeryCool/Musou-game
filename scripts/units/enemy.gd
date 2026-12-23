@@ -34,6 +34,7 @@ var poise := 0.0
 var poise_max := 650.0
 var _think := 0.0
 var _ring_angle := 0.0
+var _search_t := 0.0          # looking for a hero who has vanished among them
 var _ring_r := 4.0
 var _strafe := 1.0
 var _guard_t := 0.0
@@ -493,7 +494,11 @@ func _choose_target() -> void:
 		return
 	var best: Unit = null
 	var bd := INF
-	if p and not p.dead:
+	var lost := p != null and p.unseen() and not _knows(p)
+	if lost and target == p:
+		_search_t = randf_range(3.5, 6.5)
+		_flee_dir = Vector3.ZERO
+	if p and not p.dead and not lost:
 		best = p
 		bd = global_position.distance_to(p.global_position) * 0.85
 	for u in Game.units_near(global_position, 14.0, Game.TEAM_REBEL):
@@ -519,6 +524,49 @@ func _choose_target() -> void:
 			_ring_angle = atan2(off.z, off.x)
 	if target != null and target.crowd and not crowd:
 		target.wake()   # a fully simulated foe is coming for it
+
+
+## Tells the Nobody from the other coats and masks: a boss always, a dog by the smell, officers from close up.
+func _knows(p: Unit) -> bool:
+	var d := global_position.distance_to(p.global_position)
+	match kind:
+		Kind.BOSS:
+			return true
+		Kind.DOG:
+			return d < 5.0
+		Kind.OFFICER, Kind.DUELIST, Kind.MOUNTED:
+			return d < 2.6
+	return false
+
+
+## The hero stood here a moment ago: look round, take a few steps this way and that.
+func _search(delta: float) -> void:
+	_search_t -= delta
+	if _flee_dir == Vector3.ZERO or randf() < delta * 0.8:
+		_flee_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+	face(_flee_dir, 3.5, delta)
+	if forward().dot(_flee_dir) > 0.9 and get_instance_id() % 3 > 0:
+		move_dir = _flee_dir * 0.3
+	if randf() < delta * 0.25 and kind != Kind.DOG:
+		bark(["Where did he go?", "He was right here!", "Check their papers!", "Is that one of ours?"].pick_random())
+
+
+## Throws in with the uprising (the Nobody's mutiny): gone from the regime's ranks like one who fell, only without the
+## fall. A Helper in his shape steps into his place (NobodyKit).
+func change_sides() -> void:
+	if dead:
+		return
+	_release()
+	officers.erase(self)
+	if crowd:
+		Game.crowd.drop(self)
+	dead = true
+	state = State.DEAD
+	Game.unregister(self)
+	collision_layer = 0
+	Game.add_ko(Progression.ko_xp(kind))
+	died.emit(self)
+	queue_free()
 
 
 ## Wake up this soldier and its comrades nearby.
@@ -743,6 +791,9 @@ func _locomotion_anim() -> void:
 
 func _decide(delta: float) -> void:
 	if target == null or target.dead:
+		if _search_t > 0.0:
+			_search(delta)
+			return
 		var to_home := flat_to(home)
 		if to_home.length() > 4.0:
 			nav_move(home, 0.6, delta)

@@ -224,6 +224,22 @@ def grounded(A, but=("idle", "run")):
     return A
 
 
+def lunge(front=78, knee=84, back=36, kback=26, turn=0.0, spread=9, lead="L", heel=0.0):
+    """Legs of a step: `lead` in front, the other behind, for hips turned by `turn` (so that the step still goes straight
+    ahead). heel: how far the rear heel comes off the ground (degrees)."""
+    o = "R" if lead == "L" else "L"
+    a = 1 if lead == "L" else -1
+    return {f"thigh_{lead}": (-front, -turn, a * spread), f"shin_{lead}": (knee, 0, 0), f"foot_{lead}": (front - knee, 0, 0),
+            f"thigh_{o}": (back, -turn * 0.55, -a * spread), f"shin_{o}": (kback, 0, 0), f"foot_{o}": (-(back + kback) + heel, 0, 0)}
+
+
+def torso(turn=0.0, lean=0.0, twist=0.0, root=(0, 0, 0), look=0.0, nod=0.0):
+    """Hips turned by `turn`, the chest by `twist` more, leaning forward by `lean`; the head looks to `look` (0: straight ahead)."""
+    y = turn + twist - look
+    return {"root": root, "hips": (0, turn, 0), "spine": (lean * 0.75, twist * 0.45, 0), "chest": (lean * 0.25, twist * 0.55, 0),
+            "neck": (0, -y * 0.42, 0), "head": (-lean * 0.62 + nod, -y * 0.5, 0)}
+
+
 def scaled_roots(A, k):
     """The root offsets grow with a figure built at scale k."""
     for a in A:

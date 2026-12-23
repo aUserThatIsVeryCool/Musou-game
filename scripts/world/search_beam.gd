@@ -147,7 +147,8 @@ func _physics_process(delta: float) -> void:
 	var pl := Game.player as Unit
 	var target := aim
 	_cool -= delta
-	var locked := _lock > 0.0 and pl and not pl.dead
+	var hidden: bool = pl != null and pl.unseen()     # just another soldier in the light
+	var locked := _lock > 0.0 and pl and not pl.dead and not hidden
 	if locked:
 		_lock -= delta
 		target = pl.global_position
@@ -165,7 +166,7 @@ func _physics_process(delta: float) -> void:
 	aim += _vel * delta
 	aim.y = 0.0
 	# detection
-	if pl and not pl.dead and not Game.cinematic:
+	if pl and not pl.dead and not hidden and not Game.cinematic:
 		var d := Vector2(pl.global_position.x - aim.x, pl.global_position.z - aim.z).length()
 		if d < POOL_R * 0.9 and not Effects.in_smoke(pl.global_position):
 			_seen += delta

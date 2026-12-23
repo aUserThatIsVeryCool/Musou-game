@@ -8,6 +8,7 @@ const GRAVITY := 22.0
 
 var kind := "molotov"
 var power := 40.0            # a grenade's blast damage (at the centre)
+var reach := 3.5             # ... and how far it goes (the Nobody's own)
 var dead := false            # (read by the danger mark that follows a live grenade)
 var source: Node
 var team := Game.TEAM_REBEL
@@ -99,7 +100,11 @@ func _ready() -> void:
 			l.light_energy = 2.0
 			l.omni_range = 6.0
 			add_child(l)
-		"grenade":   # a stick grenade: wooden handle, sheet-metal head, a wisp from the fuse
+		"grenade", "stick", "bundle":   # a stick grenade: wooden handle, sheet-metal head, a wisp from the fuse
+			if kind == "bundle":        # six more heads tied round it
+				for k in 6:
+					var a := TAU * k / 6.0
+					_part(_cyl(0.050, 0.050, 0.105, Color(0.3, 0.32, 0.3), 0.6), Vector3(cos(a) * 0.092, 0.05, sin(a) * 0.092))
 			_part(_cyl(0.022, 0.022, 0.28, Color(0.45, 0.32, 0.2), 0.0), Vector3(0, -0.12, 0))
 			_part(_cyl(0.052, 0.052, 0.11, Color(0.3, 0.32, 0.3), 0.6), Vector3(0, 0.06, 0))
 			_trail = _flame_trail(Color(0.82, 0.8, 0.76), 0.08, false)
@@ -238,6 +243,8 @@ func _physics_process(delta: float) -> void:
 			if _fuse <= 0.0:
 				if kind == "grenade":
 					_explode_grenade()
+				elif kind in ["stick", "bundle"]:
+					_explode_stick()
 				else:
 					_explode_dynamite()
 		return
@@ -301,6 +308,11 @@ func _land() -> void:
 			_mesh.rotation = Vector3(PI * 0.5, randf() * TAU, 0)
 			Thrown._sound("grenade_bounce", "footstep", p, -4.0)
 			Fx.danger_flash(self, _fuse, 0.55, GRENADE_RADIUS, 0.0)
+		"stick", "bundle":     # the Nobody counts before he throws: hardly time to see it lie there
+			_fuse = 0.16
+			vel = Vector3.ZERO
+			_mesh.rotation = Vector3(PI * 0.5, randf() * TAU, 0)
+			Thrown._sound("grenade_bounce", "footstep", p, -4.0)
 		"stone":
 			Sfx.play("footstep", p, -12.0, 1.6)
 			Fx.dust(p, 0.35)
@@ -333,6 +345,19 @@ func _explode_grenade() -> void:
 		Game.shake(0.45)
 		Game.rumble(0.35, 0.6, 0.25)
 	Combat.blast(null, p, GRENADE_RADIUS, power, "blast", 7.0, 8.0)
+	_finish()
+
+
+## The Nobody's grenades: `power` and `reach` come from his move, and they do nothing to his own side.
+func _explode_stick() -> void:
+	var p := Vector3(global_position.x, 0.0, global_position.z)
+	var big := kind == "bundle"
+	_stop_glow()
+	Fx.explosion(p, 1.45 if big else 0.95)
+	Game.shake(0.8 if big else 0.45)
+	Game.rumble(0.5, 0.8, 0.35 if big else 0.2)
+	Combat.blast(source if is_instance_valid(source) else null, p, reach, power, "blast", 9.5 if big else 8.0,
+			11.0 if big else 8.0, Game.TEAM_REGIME if team == Game.TEAM_REBEL else Game.TEAM_REBEL)
 	_finish()
 
 

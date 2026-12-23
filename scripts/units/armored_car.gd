@@ -200,7 +200,7 @@ func _ramming(delta: float) -> void:
 func _choose_target() -> void:
 	var p := Game.player as Unit
 	target = null
-	if p and not p.dead and global_position.distance_to(p.global_position) < 70.0:
+	if p and not p.dead and not p.unseen() and global_position.distance_to(p.global_position) < 70.0:
 		target = p
 	else:
 		target = Game.nearest_unit(global_position, 30.0, Game.TEAM_REBEL) as Unit

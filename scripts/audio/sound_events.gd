@@ -53,6 +53,19 @@ const FALLBACK := {
 	"shield_beat": ["hit_shield", 0.9, 3.0], "shield_plant": ["ground_slam", 1.1, 0.0], "ricochet": ["clang", 1.5, -4.0],
 	"fem2_attack": ["fem_attack", 0.9, 0.0], "fem2_hurt": ["fem_hurt", 0.9, 0.0], "fem2_cry": ["fem_cry", 0.92, 0.0],
 	"fem2_ko": ["fem_ko", 0.92, 0.0],
+	"fem3_attack": ["fem_attack", 1.03, 0.0], "fem3_hurt": ["fem_hurt", 1.04, 0.0], "fem3_cry": ["fem_cry", 1.03, 0.0],
+	"fem3_ko": ["fem_ko", 1.04, 0.0],
+	"male3_attack": ["male_attack", 0.9, 0.0], "male3_hurt": ["male_hurt", 0.9, 0.0], "male3_cry": ["battle_cry", 0.92, 0.0],
+	"male3_ko": ["male_ko", 0.92, 0.0],
+	"male4_attack": ["male2_attack", 0.94, 0.0], "male4_hurt": ["male2_hurt", 0.94, 0.0],
+	"male4_cry": ["male2_cry", 0.95, 0.0], "male4_ko": ["male2_ko", 0.95, 0.0],
+	"mask_attack": ["male2_attack", 0.86, -2.0], "mask_hurt": ["male2_hurt", 0.88, -2.0], "mask_cry": ["male2_cry", 0.9, -2.0],
+	"mask_ko": ["male2_ko", 0.9, -2.0],
+	"owl_shot": ["sniper_shot", 1.0, 0.0], "bolt_cycle": ["revolver_cock", 0.8, 0.0], "wire_snap": ["parry", 1.4, -6.0],
+	"swing_chain": ["swing_polearm", 1.1, 0.0], "hit_chain": ["hit_blunt", 1.1, 0.0], "chain_handle": ["gear_rattle", 1.0, 0.0],
+	"nine_bark": ["dog_bark", 0.95, 0.0], "nine_growl": ["dog_growl", 1.0, 0.0], "nine_whine": ["dog_yelp", 1.1, -6.0],
+	"pack_bark": ["dog_bark", 0.9, 2.0], "axe_chop": ["hit_blade", 0.8, 2.0], "metal_split": ["clang", 0.7, 0.0],
+	"water_hit": ["blood_splat", 0.8, 0.0], "water_burst": ["explosion", 1.3, -8.0], "steam_hiss": ["gas_hiss", 1.2, -4.0],
 	"swing_polearm": ["swing", 0.86, 0.0], "swing_heavy_blunt": ["swing_heavy", 1.0, 0.0],
 	"swing_blade": ["swing", 1.12, -1.0], "hit_blade": ["hit", 1.06, 0.0], "hit_blunt": ["hit", 0.84, 0.0],
 	"hit_armor": ["clang", 0.78, -9.0], "hit_shield": ["clang", 0.68, -3.0], "hit_finisher": ["hit_heavy", 0.72, -2.0],
@@ -124,6 +137,55 @@ const EVENTS := {
 	"perfect_block": {"cat": "impact", "max": 2, "cd": 0.06, "duck": [-4.0, 0.25, 0.5], "layers": [
 		{"g": "shield_ring", "v": 5.0, "p": [0.97, 1.03]}, {"g": "shield_bash", "v": 3.0, "p": [0.82, 0.9]},
 		{"g": "hit_finisher", "v": -3.0, "p": [1.0, 1.08]}]},
+	# No. 307 behind his mask
+	"mask_breath": {"cat": "effort", "max": 1, "cd": 3.0, "layers": [{"g": "mask_breath", "v": -4.0, "p": [0.96, 1.03]}]},
+	"mutiny_call": {"cat": "effort", "max": 2, "cd": 0.1, "layers": [
+		{"g": "mask_cry", "v": -3.0, "p": [0.97, 1.05]}, {"g": "enemy_charge", "v": -4.0, "p": [0.95, 1.05], "d": 0.16}]},
+	"rifle_shot": {"cat": "gun", "max": 4, "cd": 0.03, "far": ["gun_far", 48.0], "layers": [
+		{"g": "gunshot", "v": 1.0, "p": [0.9, 0.98]}]},
+	"volley": {"cat": "gun", "max": 2, "cd": 0.2, "layers": [
+		{"g": "gunshot", "v": 0.0, "p": [0.94, 1.02], "d": 0.03}, {"g": "gunshot", "v": -1.0, "p": [0.88, 0.96], "d": 0.075},
+		{"g": "gunshot", "v": -2.0, "p": [0.98, 1.06], "d": 0.12}, {"g": "gun_distant", "v": 2.0, "p": [0.95, 1.05], "d": 0.1}]},
+	"bolt_cycle": {"cat": "foley", "max": 2, "cd": 0.08, "layers": [{"g": "bolt_cycle", "v": 0.0, "p": [0.97, 1.04]}]},
+	# Runa's long rifle, her wire and her owl
+	"owl_shot": {"cat": "gun", "max": 3, "cd": 0.04, "far": ["gun_far", 60.0], "layers": [
+		{"g": "owl_shot", "v": 1.0, "p": [0.97, 1.03]}]},
+	"owl_shot_heavy": {"cat": "gun", "max": 2, "cd": 0.1, "duck": [-4.0, 0.3, 0.6], "layers": [
+		{"g": "owl_shot", "v": 4.0, "p": [0.84, 0.9]}, {"g": "gun_distant", "v": 0.0, "p": [0.8, 0.9], "d": 0.06}]},
+	"casing": {"cat": "foley", "max": 3, "cd": 0.05, "layers": [{"g": "casing", "v": -6.0, "p": [0.95, 1.06], "c": 0.8}]},
+	"wire_set": {"cat": "foley", "max": 1, "cd": 0.1, "layers": [{"g": "wire_set", "v": 0.0, "p": [0.97, 1.03]}]},
+	"wire_snap": {"cat": "impact", "max": 2, "cd": 0.05, "layers": [
+		{"g": "wire_snap", "v": 3.0, "p": [0.95, 1.05]}, {"g": "swing_blade", "v": -4.0, "p": [1.1, 1.2]}]},
+	"owl_call": {"cat": "shout", "max": 1, "cd": 1.0, "layers": [{"g": "owl_call", "v": 0.0, "p": [0.98, 1.02]}]},
+	# Radek's chain, Nine and the pack
+	"swing_chain": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [{"g": "swing_chain", "v": -5.0, "p": [0.97, 1.06]}]},
+	"swing_chain_heavy": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
+		{"g": "swing_chain", "v": -2.0, "p": [0.84, 0.93]}, {"g": "swing_polearm", "v": -8.0, "p": [0.84, 0.92]}]},
+	"hit_chain": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [{"g": "hit_chain", "v": 4.0, "p": [0.96, 1.07]}]},
+	"hit_chain_heavy": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
+		{"g": "hit_chain", "v": 6.0, "p": [0.85, 0.94]}, {"g": "hit_blunt", "v": 4.0, "p": [0.8, 0.9]}]},
+	"chain_handle": {"cat": "foley", "max": 2, "cd": 0.15, "layers": [{"g": "chain_handle", "v": -4.0, "p": [0.95, 1.05]}]},
+	"dog_command": {"cat": "effort", "max": 1, "cd": 0.3, "layers": [
+		{"g": "dog_command", "v": -1.0, "p": [0.98, 1.02], "fb": "male2_attack", "fbp": 1.1, "fbv": -4.0}]},
+	"nine_bark": {"cat": "shout", "max": 2, "cd": 0.15, "layers": [{"g": "nine_bark", "v": -2.0, "p": [0.95, 1.05]}]},
+	"nine_growl": {"cat": "pain", "max": 1, "cd": 0.8, "layers": [{"g": "nine_growl", "v": 1.0, "p": [0.96, 1.04]}]},
+	"nine_whine": {"cat": "pain", "max": 1, "cd": 0.8, "layers": [{"g": "nine_whine", "v": 0.0, "p": [0.97, 1.04]}]},
+	"pack_howl": {"cat": "shout", "max": 1, "cd": 1.0, "duck": [-6.0, 1.2, 1.2], "layers": [
+		{"g": "pack_howl", "v": 3.0}, {"g": "pack_bark", "v": -2.0, "d": 0.8}]},
+	# August's axe and water
+	"swing_axe": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [{"g": "swing_heavy_blunt", "v": -7.0, "p": [0.92, 1.0]}]},
+	"swing_axe_heavy": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
+		{"g": "swing_heavy_blunt", "v": -4.0, "p": [0.78, 0.86]}, {"g": "cloth", "v": -11.0, "p": [0.85, 0.95], "c": 0.6}]},
+	"hit_axe": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [{"g": "axe_chop", "v": 4.0, "p": [0.97, 1.07]}]},
+	"hit_axe_heavy": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
+		{"g": "axe_chop", "v": 6.0, "p": [0.86, 0.95]}, {"g": "hit_blunt", "v": 3.0, "p": [0.78, 0.86]}]},
+	"metal_split": {"cat": "impact", "max": 2, "cd": 0.15, "layers": [{"g": "metal_split", "v": 4.0, "p": [0.95, 1.05]}]},
+	"water_start": {"cat": "misc", "max": 2, "cd": 0.1, "layers": [{"g": "water_jet_start", "v": 1.0, "p": [0.96, 1.05]}]},
+	"water_end": {"cat": "misc", "max": 2, "cd": 0.1, "layers": [{"g": "water_jet_end", "v": -1.0, "p": [0.96, 1.05]}]},
+	"water_hit": {"cat": "hit", "max": 3, "cd": 0.07, "layers": [{"g": "water_hit", "v": 1.0, "p": [0.92, 1.1]}]},
+	"water_burst": {"cat": "blast", "max": 3, "cd": 0.08, "layers": [
+		{"g": "water_burst", "v": 2.0, "p": [0.92, 1.06]}, {"g": "ground_slam", "v": -2.0, "p": [0.95, 1.05]}]},
+	"steam": {"cat": "misc", "max": 3, "cd": 0.12, "layers": [{"g": "steam_hiss", "v": -1.0, "p": [0.94, 1.08]}]},
 	"hit_bite": {"cat": "hit", "max": 2, "cd": 0.05, "layers": [
 		{"g": "hit_blade", "v": 2.0, "p": [1.2, 1.35]}]},
 	"hit_armor": {"cat": "hit", "max": 3, "cd": 0.04, "layers": [
@@ -174,6 +236,26 @@ const EVENTS := {
 	"ko_fem2": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "fem2_ko", "v": -1.0}]},
 	"fury_fem2": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "fem2_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
+	"effort_fem3": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "fem3_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"hurt_fem3": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "fem3_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"ko_fem3": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "fem3_ko", "v": -1.0}]},
+	"fury_fem3": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
+		{"g": "fury_start", "v": 2.0}, {"g": "fem3_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
+	"effort_male3": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "male3_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"hurt_male3": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "male3_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"ko_male3": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male3_ko", "v": -1.0}]},
+	"fury_male3": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
+		{"g": "fury_start", "v": 2.0}, {"g": "male3_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
+	"effort_male4": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "male4_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"hurt_male4": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "male4_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"ko_male4": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male4_ko", "v": -1.0}]},
+	"fury_male4": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
+		{"g": "fury_start", "v": 2.0}, {"g": "male4_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
+	"effort_mask": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "mask_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"hurt_mask": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "mask_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"ko_mask": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "mask_ko", "v": -1.0}]},
+	"fury_mask": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
+		{"g": "fury_start", "v": 2.0}, {"g": "mask_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
 	"fury_fem": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "fem_cry", "v": -2.5, "p": [0.99, 1.01], "d": 0.05}]},
 	"fury_male": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
@@ -253,6 +335,13 @@ const FIGHTERS := {
 	"ivo": {"swing": "swing_blade", "hit": "hit_blade", "voice": "male2", "pitch": 1.0},
 	"halina": {"swing": "swing_blunt", "hit": "hit_blunt", "voice": "fem2", "pitch": 1.0, "slam": true,
 		"with": {"shield": ["swing_shield", "hit_bash"]}},
+	"nobody": {"swing": "swing_blade", "hit": "hit_blade", "voice": "mask", "pitch": 1.0,
+		"with": {"butt": ["swing_blunt", "hit_blunt"]}},
+	"august": {"swing": "swing_axe", "hit": "hit_axe", "voice": "male3", "pitch": 1.0, "slam": true,
+		"with": {"water": ["", "water_hit"]}},
+	"runa": {"swing": "swing_blade", "hit": "hit_blade", "voice": "fem3", "pitch": 1.0,
+		"with": {"butt": ["swing_blunt", "hit_blunt"]}},
+	"radek": {"swing": "swing_chain", "hit": "hit_chain", "voice": "male4", "pitch": 1.0},
 }
 
 ## The soldiers' and bosses' weapons: swing and hit event bases ("" = none). hit may be a list (one is picked).
