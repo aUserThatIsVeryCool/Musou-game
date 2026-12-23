@@ -4,7 +4,7 @@ extends Control
 ## with a big headline for the stage ("KALDOR RISES", "BLACKWATER FALLS"); the grades, KOs, experience and bonus
 ## objectives are its articles, the fighter's portrait is printed in halftone and the rank is stamped on in red
 ## ink. After a defeat it is the Directorate's grey HERALD gloating over the uprising, with the rebels' answer
-## scrawled across it in red.
+## stamped on it in red.
 
 const PAGE := Vector2(1340, 1000)
 const HEADLINES := {
@@ -22,6 +22,7 @@ var _page: PaperPanel
 var _reveal: Array = []
 var _rank_stamp: PrintStamp
 var _best_stamp: PrintStamp
+var _answer: PrintStamp
 var _backdrop: ColorRect
 static var _halftone: Shader
 
@@ -104,14 +105,6 @@ func build(victory: bool, res: Dictionary, info: Dictionary, bonus_xp: Dictionar
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
 	v.add_child(buttons)
-	if not victory:
-		# the uprising's answer, scrawled across the Herald in red
-		var scrawl := PrintStamp.create(sub_text.to_upper() if sub_text.length() < 44 else "THE RED BANNER WILL RISE AGAIN",
-				"", UiKit.RED, UiKit.L)
-		scrawl.tilt = -5.0
-		holder.add_child(scrawl)
-		scrawl.position = Vector2(-scrawl.custom_minimum_size.x * 0.5 - 90, 250)
-		scrawl.slam(1.6, -1.0)
 
 
 ## Fades the backdrop in, slides the page up, reveals the grades one after another, then stamps the rank.
@@ -143,6 +136,8 @@ func play() -> void:
 		_rank_stamp.slam(delay + 0.3, -1.0)
 	if _best_stamp:
 		_best_stamp.slam(delay + 1.1, -1.0)
+	if _answer:
+		_answer.slam(1.6, -1.0)
 
 
 # --- building blocks ------------------------------------------------------------------------------------------
@@ -221,6 +216,16 @@ func _tally(victory: bool, res: Dictionary) -> VBoxContainer:
 		grid.add_child(_cell(String(e[0]), UiKit.bold_font()))
 		grid.add_child(_cell(String(e[1])))
 		grid.add_child(Control.new())
+	if not victory:   # the uprising's answer, stamped on the Herald in red
+		c.add_child(_space())
+		var box := Control.new()
+		box.custom_minimum_size = Vector2(400, 176)
+		c.add_child(box)
+		_answer = PrintStamp.create("THE RED BANNER", "WILL RISE AGAIN", UiKit.RED, 48, false, 34)
+		_answer.tilt = -5.0
+		box.add_child(_answer)
+		_answer.position = Vector2(200, 88) - _answer.custom_minimum_size * 0.5
+		_answer.modulate.a = 0.0
 	return c
 
 
@@ -289,10 +294,9 @@ func _other_news(victory: bool, res: Dictionary, info: Dictionary) -> VBoxContai
 		c.add_child(row)
 	if String(info.get("unlocked", "")) != "":
 		c.add_child(_text("Now open: %s" % info.unlocked, UiKit.RED_DEEP, UiKit.bold_font()))
-	var space := Control.new()
-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	space.custom_minimum_size = Vector2(0, 8)
-	c.add_child(space)
+	if not victory:
+		c.add_child(_text(String(res.get("end_text", "")), UiKit.RED_DEEP, UiKit.italic_font(), UiKit.S + 3, 350.0))
+	c.add_child(_space())
 	# the rank, stamped on in red ink
 	var rank := String(res.get("rank", ""))
 	var stamp_box := Control.new()
@@ -324,6 +328,13 @@ func _other_news(victory: bool, res: Dictionary, info: Dictionary) -> VBoxContai
 		elif not rec.is_empty():
 			c.add_child(_text("Best: %s  (%d)" % [rec.get("rank", "-"), int(rec.get("score", 0))]))
 	return c
+
+
+func _space() -> Control:
+	var s := Control.new()
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s.custom_minimum_size = Vector2(0, 8)
+	return s
 
 
 func _check(done: bool) -> Control:

@@ -16,24 +16,31 @@ var _h := 0.0
 static var _sh: Shader
 
 
-static func create(h: String, l := "", col := UiKit.RED, head_size := UiKit.L, filled := false) -> PrintStamp:
+static func create(h: String, l := "", col := UiKit.RED, head_size := UiKit.L, filled := false,
+		line_size := UiKit.S) -> PrintStamp:
 	var s := PrintStamp.new()
 	s.heading = h
 	s.line = l
 	s.ink = col
 	s.size_head = head_size
+	s.size_line = line_size
 	s.solid = filled
+	s._measure()   # known at once, so that it can be centred before it is on screen
 	return s
 
 
-func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+func _measure() -> void:
 	var f := UiKit.display_font()
 	_w = maxf(f.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, size_head).x,
 			f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size_line).x) + size_head * 0.9
 	_h = size_head * 1.25 + (size_line * 1.4 if line != "" else 0.0) + size_head * 0.3
 	custom_minimum_size = Vector2(_w, _h)
 	size = custom_minimum_size
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_measure()
 	pivot_offset = size * 0.5
 	rotation_degrees = tilt
 	var sm := ShaderMaterial.new()
