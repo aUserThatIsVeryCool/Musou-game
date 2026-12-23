@@ -12,7 +12,23 @@ const GRAVITY := 26.0
 const FOLEY_RANGE := 13.0       # footsteps are only played for units this close to the hero
 const AWE_DIST := 5.4           # metres everybody keeps from a broken boss
 
-static var _flash_mat: StandardMaterial3D
+## Light on a body that leaves it its shape: the outline flares, the rest only brightens (a flat coat of colour made paper
+## cut-outs of people at night). char_fill tells what counts as bright on this stage (CharShading).
+const GLOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+global uniform vec4 char_fill;
+uniform vec3 tint : source_color = vec3(1.0, 0.9, 0.72);
+uniform float fill = 0.08;
+uniform float edge = 1.4;
+void fragment() {
+	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO = tint * ((fill + edge * rim * rim) * max(dot(char_fill.rgb, vec3(0.333)), 0.35));
+}
+"""
+
+static var _glow_shader: Shader
+static var _flash_mat: ShaderMaterial
 static var _loops_done: Dictionary = {}
 
 var team: int = 1  # Game.TEAM_REGIME
@@ -59,7 +75,7 @@ var unblockable := false         # the current attack can't be guarded and break
 var _warn_at := -1.0             # attack time at which the red warning flashes
 var _warn_ring := Vector2.ZERO   # (reach, offset) of a slam's red ground ring
 var _danger := 0.0
-var _danger_mat: StandardMaterial3D
+var _danger_mat: ShaderMaterial
 var _stun := 0.0
 var _hit_alt := false
 var _lod_t := 0.0
@@ -463,10 +479,7 @@ func warn_danger(lead: float) -> void:
 	else:
 		Sfx.play("clang", global_position + Vector3(0, h, 0), 1.0, 1.9, 0.03, 0.0)
 	if _danger_mat == null:
-		_danger_mat = StandardMaterial3D.new()
-		_danger_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_danger_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_danger_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_danger_mat = _glow_material()
 	_danger = maxf(lead, 0.25)
 	_danger_glow(0.0)
 	_set_overlay(_danger_mat)
@@ -481,7 +494,9 @@ func _danger_glow(delta: float) -> void:
 			_set_overlay(null)
 		return
 	var pulse := 0.5 + 0.5 * sin(state_time * 28.0)
-	_danger_mat.albedo_color = Color(Settings.danger_color(), 0.22 + 0.26 * pulse)
+	_danger_mat.set_shader_parameter(&"tint", Settings.danger_color())
+	_danger_mat.set_shader_parameter(&"fill", 0.12 + 0.12 * pulse)
+	_danger_mat.set_shader_parameter(&"edge", 1.2 + 1.2 * pulse)
 
 
 ## A dodge through, or just out of, a red-flash blow counts as an evade (time slows, counter).
@@ -787,12 +802,18 @@ func _flash_hit() -> void:
 	if Game.film:
 		return   # white figures in slow motion
 	if _flash_mat == null:
-		_flash_mat = StandardMaterial3D.new()
-		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_flash_mat.albedo_color = Color(1.0, 0.95, 0.85, 0.38)
+		_flash_mat = _glow_material()
 	_flash = 0.08
 	_set_overlay(_flash_mat)
+
+
+static func _glow_material() -> ShaderMaterial:
+	if _glow_shader == null:
+		_glow_shader = Shader.new()
+		_glow_shader.code = GLOW_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _glow_shader
+	return m
 
 
 func _set_overlay(mat: Material) -> void:

@@ -55,6 +55,7 @@ func leave() -> void:
 	if _leaving:
 		return
 	_leaving = true
+	Campaign.flush()
 	set_process(false)
 	get_tree().paused = true
 	AudioServer.set_bus_mute(0, true)
