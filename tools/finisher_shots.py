@@ -180,6 +180,9 @@ class Film:
                     pts.append((p[0], p[2], r * k))
                 del last
                 last = t
+        for x, y, z, yaw in ((self.a.pet["way"] if getattr(self.a, "pet", None) else [])[::3]):
+            r = math.radians(yaw)                                     # the dog: her shoulders and her haunches
+            pts += [(x + math.sin(r) * q, z + math.cos(r) * q, 0.26) for q in (0.30, -0.35)] if y < 0.6 else []
         # a few discs instead of hundreds
         out = []
         for x, z, r in sorted(pts, key=lambda q: -q[2]):
@@ -515,7 +518,11 @@ def film(acts, marks, fn):
     """The Film of a solved take (acts: finisher_rig.Act or gen_finishers.Solved)."""
     a, b = acts[0], acts[1] if len(acts) > 1 else None
     f = Film(a, b, marks)
-    TAKES[fn](f, b.rig.k if b else 1.0)
+    if ":" in fn:
+        import gen_finishers
+        gen_finishers.function(fn, True)(f, b.rig.k if b else 1.0)
+    else:
+        TAKES[fn](f, b.rig.k if b else 1.0)
     f.keep_heads()
     f.events.sort(key=lambda e: e[0])
     f.faces.sort(key=lambda e: e[0])
@@ -553,6 +560,11 @@ def describe(f):
          "from": spot(f.a, 0.0), "to": spot(f.a, f.T)}
     if f.b is not None:
         d["lies"] = spot(f.b, f.T)[:2]
+    pet = getattr(f.a, "pet", None)
+    if pet:
+        if not isinstance(pet, dict):
+            pet = pet.bake(f.T)
+        d["dog"] = {"way": [x for p in pet["way"] for x in p], "clips": [x for c in pet["clips"] for x in c]}
     d["marks"] = {k: v for k, v in f.m.items()}
     d["events"] = [[round(e[0], 3)] + e[1:] for e in f.events]
     d["faces"] = f.faces

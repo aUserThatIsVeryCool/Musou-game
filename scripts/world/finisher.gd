@@ -21,7 +21,8 @@ const FALL_MOST := 2.4           # seconds they may take to come down from where
 const WAIT_MOST := 20.0          # ... and seconds from the blow until they are dead, whatever happens
 const AWE_RADIUS := 9.5         # how far away the soldiers stop fighting and stare
 const SKIP_LOCK := 0.7          # seconds before a film can be skipped
-const HEROES := ["hero", "tomas", "vesna", "ivo"]
+const HEROES := ["hero", "tomas", "vesna", "ivo", "halina", "nobody", "august", "runa", "radek"]
+const GUNS := {"nobody": "rifle_shot", "runa": "owl_shot_heavy"}      # what their gun sounds like (default: Ivo's revolver)
 const HATCH := Vector3(-0.5, 2.39, -1.4)      # the armoured car's rear hatch, in the car's space
 const HATCH_R := 0.31
 const CAR_BOX := Vector3(1.6, 2.6, 3.2)       # half its width, its height, half its length
@@ -69,6 +70,12 @@ var _lid_v := Vector3.ZERO
 var _charge: Node3D
 var _charge_v := Vector3.ZERO
 var _blown := false
+var _jet: WaterJet                            # the Fire Chief's hose ...
+var _jet_until := -1.0                        # ... and when it is shut
+var _nine: Hound                              # the Houndmaster's dog waits out of the picture ...
+var _dog: Node3D                              # ... while a stand-in plays her part
+var _dog_anim: AnimationPlayer
+var _dog_clip := -1
 var cam: Camera3D
 var _dof: CameraAttributesPractical
 var _key: OmniLight3D
@@ -153,7 +160,8 @@ static func library(model: String) -> AnimationLibrary:
 				var an := lib.get_animation(n)
 				an.loop_mode = Animation.LOOP_LINEAR if n == &"broken" else Animation.LOOP_NONE
 				for i in an.get_track_count():   # a curve through the keys: slow motion shows every corner
-					an.track_set_interpolation_type(i, Animation.INTERPOLATION_CUBIC)
+					if an.track_get_type(i) != Animation.TYPE_SCALE_3D:
+						an.track_set_interpolation_type(i, Animation.INTERPOLATION_CUBIC)
 		root.free()
 	_libs[model] = lib
 	return lib
@@ -210,9 +218,9 @@ func _claim(u: Unit, h: Dictionary, dir: Vector3, killed: bool) -> bool:
 	var src = h.get("source")
 	if not is_instance_valid(p) or p.dead or not (src is Unit and (src as Unit).team == Game.TEAM_REBEL):
 		return false
-	if not p.model_name in HEROES or u.has_meta(&"no_finisher"):
+	if not p.model_name in HEROES or library(p.model_name) == null or u.has_meta(&"no_finisher"):
 		return false
-	var mine: bool = src == p
+	var mine: bool = src == p or (src is Hound and (src as Hound).master == p)
 	var gap := _gap(u)
 	if rank == 1 and (not mine or gap > 4.0 or Game.battle_time - _common_at < COMMON_GAP or not waiting.is_empty()):
 		return false
@@ -794,6 +802,8 @@ func _start(e: Dictionary) -> bool:
 		p.marker.visible = false
 	if what == "rider":
 		_saddle(u)
+	if _meta.has("dog"):
+		_call_dog()
 	_clear_set()
 	Gore.wipe(0.2)
 	_put(p, "fin/f_%s%s" % [what, n])
@@ -834,6 +844,8 @@ func _put(u: Unit, clip: String) -> void:
 	u.model.transform = Transform3D(Basis.IDENTITY, Vector3(0, _lift, 0))   # everybody at the size the take was made for
 	u.anim.active = true
 	u.cur_anim = clip
+	if u == _a and u.skeleton:
+		u.skeleton.reset_bone_poses()          # whatever a take leaves alone is at rest in it (a hose, a hand grenade)
 	u.anim.play(clip, 0.0)
 	u.anim.speed_scale = 0.0
 	u.anim.seek(0.0, true)
@@ -861,6 +873,64 @@ func _saddle(u: Unit) -> void:
 		ap.play("idle")
 
 
+## The Houndmaster's Nine has a part of her own: a stand-in plays it.
+func _call_dog() -> void:
+	var real = _a.kit.get("dog") if _a.kit else null
+	_nine = real as Hound if is_instance_valid(real) else null
+	if _nine:
+		_nine.step_out()
+	_dog = Game.model("nine").instantiate()
+	CharShading.apply(_dog)
+	add_child(_dog)
+	_dog_clip = -1
+	_dog_anim = _dog.find_child("AnimationPlayer", true, false)
+	if _dog_anim:
+		_dog_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		for n in _dog_anim.get_animation_list():
+			if Game.anim_meta("nine", n).get("loop", false):
+				_dog_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_dog_moves(0.0)
+
+
+## Where she is (many times a second, in the stage's space) and which of her own clips she plays: [from, clip, its second,
+## how fast, seconds of blending].
+func _dog_moves(step: float) -> void:
+	if not is_instance_valid(_dog):
+		return
+	var way: Array = _meta.dog.way
+	var n := way.size() / 4
+	var x := clampf(clock / float(_meta.length), 0.0, 1.0) * (n - 1)
+	var i := mini(int(x), n - 2)
+	var a := Vector3(way[i * 4], way[i * 4 + 1], way[i * 4 + 2])
+	var b := Vector3(way[i * 4 + 4], way[i * 4 + 5], way[i * 4 + 6])
+	var yaw := lerp_angle(deg_to_rad(way[i * 4 + 3]), deg_to_rad(way[i * 4 + 7]), x - i)
+	_dog.global_transform = _xf * Transform3D(Basis(Vector3.UP, yaw), a.lerp(b, x - i))
+	if _dog_anim == null:
+		return
+	_dog_anim.advance(step)
+	var clips: Array = _meta.dog.clips
+	while (_dog_clip + 1) * 5 < clips.size() and float(clips[(_dog_clip + 1) * 5]) <= clock:
+		_dog_clip += 1
+		var c := _dog_clip * 5
+		var rate := float(clips[c + 3])
+		_dog_anim.play(String(clips[c + 1]), float(clips[c + 4]) if _dog_clip > 0 else 0.0, rate)
+		_dog_anim.seek(float(clips[c + 2]) + (clock - float(clips[c])) * rate, true)
+
+
+## The film is over: Nine stands where it leaves her.
+func _dismiss_dog() -> void:
+	if not is_instance_valid(_dog):
+		return
+	_dog.queue_free()
+	_dog = null
+	_dog_anim = null
+	if is_instance_valid(_nine):
+		var way: Array = _meta.dog.way
+		var n := way.size()
+		_nine.step_in(_xf * Vector3(way[n - 4], 0.0, way[n - 2]), _xf.basis.get_euler().y + deg_to_rad(way[n - 1]))
+	_nine = null
+
+
 func _bolt() -> void:
 	if not is_instance_valid(_horse):
 		return
@@ -875,7 +945,7 @@ func _clear_set() -> void:
 	var level: Level = battle.level
 	_clear_items()
 	for o in battle.units_root.get_children():
-		if not o is Unit or o == _a or o == _b or o == _car or o == _e.unit:
+		if not o is Unit or o == _a or o == _b or o == _car or o == _e.unit or o == _nine:
 			continue
 		var pos: Vector3 = o.global_position
 		if absf(pos.x - _xf.origin.x) > 12.0 or absf(pos.z - _xf.origin.z) > 12.0:
@@ -945,6 +1015,7 @@ func _frame(step: float, real: float) -> void:
 	_a.anim.seek(clock, true)
 	if _b:
 		_b.anim.seek(clock, true)
+	_dog_moves(step)
 	var evs: Array = _meta.events
 	while _next_event < evs.size() and float(evs[_next_event][0]) <= clock:
 		_next_event += 1
@@ -953,6 +1024,9 @@ func _frame(step: float, real: float) -> void:
 	if _trail_until >= 0.0 and clock > _trail_until:
 		_trail_until = -1.0
 		_a._set_trail(false)
+	if _jet_until >= 0.0 and clock > _jet_until:
+		_jet_until = -1.0
+		_jet.on = false
 	_props(step)
 	_camera(real)
 
@@ -1200,11 +1274,91 @@ func _event(e: Array) -> void:
 		"open":
 			_open_hatch()
 		"take":
-			_take_charge()
+			_take_charge("hand_R" if float(e[5]) < -0.5 else "hand_L")
 		"throw":
 			_throw_charge(at)
 		"boom":
 			_boom()
+		"swing_s":                                 # what is in the other hand: a shield, a rifle's butt, a padded sleeve
+			var s := String(_other(fs)[0])
+			if s != "":
+				Sfx.event(s + ("_heavy" if k >= 0.95 else ""), at, 1.0, 1.0, true)
+		"shield":                                  # a heavy blow stops at the shield
+			Fx.hit_spark(at, Color(1.0, 0.86, 0.55), false, dir)
+			Fx.flash_light(at, Color(1.0, 0.78, 0.45), 2.6 * k, 4.5, 0.16)
+			Sfx.event("perfect_block", at, 1.0, 0.95, true)
+			_jolt(0.5 * k)
+		"ram":                                     # ... and what the shield does then
+			Fx.hit_spark(at, Color(1.0, 0.92, 0.8), false, dir)
+			Sfx.event("hit_bash_heavy", at, 4.0, 0.95, true)
+			if Gore.level() > 0:
+				Gore.burst(at, dir, 0.4 * k)
+			_jolt(0.6 * k)
+		"gate":
+			_wound(at, dir, 0.9 * k)
+			Sfx.event("hit_bash_heavy", at, 4.0, 0.85, true)
+			Sfx.event("shield_plant", at, 4.0, 0.9, true)
+			Fx.dust(Vector3(at.x, _lift, at.z), 0.6)
+			_jolt(0.85 * k)
+		"chop":
+			_wound(at, dir, k)
+			Sfx.event(String(fs.hit) + "_heavy", at, 3.0, 0.95, true)
+			_jolt(0.5 * k)
+		"hook":                                    # a beard of steel, or a bayonet, catches something
+			Fx.hit_spark(at, Color(1.0, 0.86, 0.55), false, dir)
+			Sfx.event("hit_armor", at, -1.0, 1.15, true)
+			Sfx.event("cloth", at, 2.0, 0.9, true)
+			_jolt(0.25 * k)
+		"shove":
+			Sfx.event("cloth", at, 3.0, 0.9, true)
+			Sfx.event("hit_blunt", at, 0.0, 0.85, true)
+			_jolt(0.3 * k)
+		"rack":                                    # the rifle's bolt: the empty case flies
+			Sfx.event("bolt_cycle", at, 4.0, 1.0, true)
+			Fx.casing(at, dir)
+			Sfx.later(0.5, "casing", Vector3(at.x, _lift + 0.05, at.z), 0.0, 1.0, true)
+		"jet":
+			_open_hose(k)
+		"splash":
+			Fx.splash(at, dir, k)
+			Sfx.event("water_burst", at, 1.0, 1.05, true)
+			_soak()
+			_jolt(0.35 * k)
+		"cord":                                    # a stick grenade: the cord is out
+			Sfx.event("grenade_fuse", at, 5.0, 1.0, true)
+		"drop":
+			Sfx.play("clang", at, -8.0, 0.8, 0.05)
+			Sfx.event("grenade_bounce", at, 3.0, 0.85, true)
+		"wrap":                                    # the chain goes round something
+			Fx.hit_spark(at, Color(1.0, 0.86, 0.6), false, dir)
+			Sfx.event("hit_chain", at, 4.0, 1.0, true)
+			Sfx.event("chain_handle", at, 3.0, 1.1, true)
+			_jolt(0.3 * k)
+		"yank":                                    # ... and is hauled in
+			Sfx.event("chain_handle", at, 6.0, 0.8, true)
+			Sfx.event("swing_chain_heavy", at, 0.0, 0.9, true)
+			_jolt(0.4 * k)
+		"lash":
+			_wound(at, dir, k)
+			Sfx.event("hit_chain_heavy", at, 5.0, 0.95, true)
+			_jolt(0.6 * k)
+		"bark":
+			Sfx.event("nine_bark", at, 4.0, 1.0, true)
+		"growl":
+			Sfx.event("nine_growl", at, 3.0, 1.0, true)
+		"bite":
+			if Gore.level() > 0:
+				Gore.burst(at, dir, 0.45 * k)
+			Sfx.event("hit_bite", at, 2.0, 1.0, true)
+			Sfx.event("nine_growl", at, 3.0, 1.0, true)
+			_jolt(0.3 * k)
+
+
+## The sounds of the thing they strike with besides their main weapon: [swing, hit].
+static func _other(fs: Dictionary) -> Array:
+	for v in (fs.get("with", {}) as Dictionary).values():
+		return v
+	return [fs.swing, fs.hit]
 
 
 func _jolt(a: float) -> void:
@@ -1278,7 +1432,9 @@ func _slam(at: Vector3, k: float) -> void:
 func _shot_fired(at: Vector3, dir: Vector3, k: float) -> void:
 	var muzzle := _a._muzzle()
 	Fx.muzzle_flash(muzzle, (at - muzzle).normalized())
-	Sfx.event("revolver", muzzle, 4.0, 1.0, true)
+	Sfx.event(GUNS.get(_a.model_name, "revolver"), muzzle, 4.0, 1.0, true)
+	if muzzle.distance_to(at) > 3.0:
+		Fx.shot_line(muzzle, at)
 	if k > 0.05:
 		_wound(at, dir, k)
 	else:                                          # the lock of the hatch
@@ -1288,6 +1444,45 @@ func _shot_fired(at: Vector3, dir: Vector3, k: float) -> void:
 
 
 # --- things ------------------------------------------------------------------------------------------------------------------------
+
+## Water from the nozzle in his hand for `secs` seconds of the take, wherever it points; it breaks on the victim.
+func _open_hose(secs: float) -> void:
+	if not is_instance_valid(_jet):
+		_jet = WaterJet.create(self, _nozzle)
+		_jet.against = _in_the_way
+	_jet.on = true
+	_jet_until = clock + secs
+
+
+func _nozzle() -> Array:
+	var sk := _a.skeleton if is_instance_valid(_a) else null
+	var m := sk.find_bone("muzzle") if sk else -1
+	var w := sk.find_bone("weapon_L") if sk else -1
+	if m < 0 or w < 0:
+		return [_xf * Vector3(0, 1.2, -1.0), _xf.basis.z]
+	var at := (sk.global_transform * sk.get_bone_global_pose(m)).origin
+	return [at, (at - (sk.global_transform * sk.get_bone_global_pose(w)).origin).normalized()]
+
+
+## Where water on its way from `a` to `b` meets the victim's body, or INF.
+func _in_the_way(a: Vector3, b: Vector3) -> Vector3:
+	if not is_instance_valid(_b) or _b.skeleton == null:
+		return Vector3.INF
+	var sk := _b.skeleton
+	var q := Geometry3D.get_closest_points_between_segments(a, b,
+			(sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hips"))).origin,
+			(sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head"))).origin)
+	if q[0].distance_to(q[1]) > 0.25:
+		return Vector3.INF
+	_soak()
+	return q[0]
+
+
+func _soak() -> void:
+	if _b and not _b.has_meta(&"soaked"):
+		_b.set_meta(&"soaked", true)
+		CharShading.set_soaked(_b.meshes, 1.0)
+
 
 ## The hatch's lid flies off; below it is dark.
 func _open_hatch() -> void:
@@ -1326,10 +1521,10 @@ func _open_hatch() -> void:
 	_lid_v = _xf.basis * Vector3(-2.6, 6.2, 1.9)
 
 
-func _take_charge() -> void:
+func _take_charge(from: String) -> void:
 	if _a.skeleton == null:
 		return
-	var b := _a.skeleton.find_bone("hand_L")
+	var b := _a.skeleton.find_bone(from)
 	if b < 0:
 		return
 	var hand := BoneAttachment3D.new()
@@ -1541,6 +1736,12 @@ func _end(skipped: bool) -> void:
 	if is_instance_valid(_charge):
 		_charge.queue_free()
 		_charge = null
+	if is_instance_valid(_jet):                # what is in the air comes down, then it is gone
+		_jet.on = false
+		_jet_until = -1.0
+		_jet.create_tween().tween_callback(_jet.queue_free).set_delay(1.2)
+		_jet = null
+	_dismiss_dog()
 	if _car and not _blown and is_instance_valid(_car):
 		_boom()
 	if is_instance_valid(_b) and not _b.dead:

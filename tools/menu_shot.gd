@@ -23,15 +23,10 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	await _shot(out + "/stages_2.png")
 	menu._stage_chosen(0)
-	menu._pick("mara")
-	await get_tree().create_timer(0.8).timeout
-	await _shot(out + "/select_mara.png")
-	(menu._sel_buttons["tomas"] as Button).grab_focus()
-	await get_tree().create_timer(0.8).timeout
-	await _shot(out + "/select_tomas.png")
-	(menu._sel_buttons["vesna"] as Button).grab_focus()
-	await get_tree().create_timer(0.8).timeout
-	await _shot(out + "/select_vesna.png")
+	for id in Fighters.ORDER:   # the first look at a fighter waits for the model
+		(menu._cards[id] as Button).grab_focus()
+		await get_tree().create_timer(4.0).timeout
+		await _shot(out + "/select_%s.png" % id)
 	menu._hide_select()
 	menu._open_settings()
 	await get_tree().create_timer(0.5).timeout

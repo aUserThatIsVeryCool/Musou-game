@@ -82,6 +82,8 @@ class Body:
             if (name == t).sum() > 40:
                 slices(name == t, 0.08 * k, 0.11 * k, t)
         self.bone, self.cen, self.semi = bone, np.array(cen), np.array(semi)
+        if "cape" in (getattr(skel, "cloth", None) or {}):
+            self._back(skel, geo)
         # what the hands carry: balls along the thing's own z axis
         self.held = {}
         for w in ("weapon", "weapon_L"):
@@ -114,6 +116,32 @@ class Body:
         n = n or len(self.bone)
         return (np.array([P[b] + G[b] @ c for b, c in zip(self.bone[:n], self.cen[:n])]),
                 np.array([G[b] for b in self.bone[:n]]), self.semi[:n])
+
+    def _back(self, skel, geo):
+        """What a cape hangs over: the outermost point of the back and shoulders in every square of 2.5 cm, with its weights
+        (cloth_anim keeps the cape clear of them)."""
+        P, J, W = [], [], []
+        for mat in geo.chunks:
+            for c in geo.chunks[mat]:
+                P.append(c["pos"])
+                J.append(c["joints"])
+                W.append(c["weights"])
+        if not P:
+            return
+        P, J, W = np.concatenate(P).astype(np.float64), np.concatenate(J), np.concatenate(W).astype(np.float64)
+        g, k = skel.gpos, self.k
+        name = np.array(skel.names)[J[np.arange(len(J)), W.argmax(1)]]
+        on = np.isin(name, ("hips", "spine", "chest", "upperarm_L", "upperarm_R", "shoulder_L", "shoulder_R"))
+        on &= (P[:, 2] < g["chest"][2] - 0.03 * k) & (P[:, 1] < g["neck"][1] - 0.01 * k)
+        at = np.nonzero(on)[0]
+        at = at[np.argsort(P[at, 2])]                                            # the furthest behind first
+        _, first = np.unique(np.floor(P[at][:, :2] / (0.025 * k)).astype(int), axis=0, return_index=True)
+        at = at[first]
+        w = np.zeros((len(at), len(skel.names)))
+        for c in range(J.shape[1]):
+            np.add.at(w, (np.arange(len(at)), J[at, c]), W[at, c])
+        skel.cloth["back"] = (list(skel.names), P[at], w / np.maximum(w.sum(1, keepdims=True), 1e-9))
+
 
 
 def _pose(skel, local, off):

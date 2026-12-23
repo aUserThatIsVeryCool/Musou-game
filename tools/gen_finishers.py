@@ -4,17 +4,21 @@
     python3 tools/gen_finishers.py hero brask   # only these
 
 Each take is one choreography for two (tools/finisher_rig.py), solved for the bodies that play it: a boss is a head
-taller than another, so every pair gets clips of its own in which the blade arrives where the shoulder is.
+taller than another, so every pair gets clips of its own in which the blade arrives where the shoulder is. The first four
+fighters are in this file, each of the others has a module: tools/fin_<fighter>.py (see OWN).
 
 Outputs:
     assets/models/fin_<fighter>.glb   only animations; the game adds them to the fighter's own (scripts/world/finisher.gd)
     scripts/data/finisher_meta.gd     lengths, the moments of the blows and the ground a take needs
 """
+import importlib
 import json
 import math
 import os
 import pickle
+import re
 import sys
+from types import SimpleNamespace
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -31,7 +35,7 @@ MODELS = os.path.join(ROOT, "assets", "models")
 
 # which side of the weapon cuts (0: no edge), and whether half a turn of it is as good (a hammer has two faces)
 EDGES = {"hero": (1, 360.0), "tomas": (1, 180.0), "vesna": (-1, 360.0), "ivo": (-1, 360.0), "kreutz": (-1, 360.0), "officer": (-1, 360.0),
-         "duelist": (-1, 360.0)}
+         "duelist": (-1, 360.0), "august": (-1, 360.0)}
 _RIGS = {}
 
 
@@ -1424,16 +1428,14 @@ def ivo_mini2(victim):
 SEAT_Y, SEAT_Z = 1.785, 0.02        # the rider's hips in the saddle of tools/gen_cavalry.py
 
 
-def rider(hero):
-    """Pulled off to the left of the horse and finished on the ground."""
-    T = 3.0
+def thrown(hero, zg=-1.42, T=3.0):
+    """The rider's part: he is pulled off to the left of the horse and lies there on his back. Returns the acts, the marks
+    (hook, thud, blow: when he is caught, on the ground, finished) and where his chest is."""
     a, b = Act(rig(hero), T), Act(rig("riot_police"), T, breath=1.6)
     b.other = a
     th = fr(0.60)                                   # got him
     tg = fr(1.20)                                   # on the ground
     ti = fr(1.87)                                   # the end of it
-    zg = -1.08 if hero == "tomas" else -1.42        # (Tomas stands closer: he hauls him down by the belt)
-    # -- the rider --------------------------------------------------------------------------------------------------------
     seat = dict(legL=1, legR=1, thL=(-46, 0, 33), shL=(62, 0, -19), foL=(-16, 0, 4), thR=(-46, 0, -33), shR=(62, 0, 19), foR=(-16, 0, -4))
     b.key(0.0, pel=(0.0, SEAT_Y, SEAT_Z), yaw=90, hips=(10, 0, 0), spine=(18, 0, 4), chest=(10, 0, 2), neck=(8, 0, 0), head=(12, 0, 0), armL=0, armR=0, shaft=(0, 0.3),
           LH=(0.14, 0.12, 0.34), RH=(-0.34, 0.10, 0.26), W=(-20, 30, 0), LP=(0.8, -1.0, -0.3), RP=(-0.8, -1.0, -0.3), **seat)
@@ -1456,10 +1458,17 @@ def rider(hero):
     b.key(ti, breath=1.0)
     b.key(ti + 0.1, breath=0.0)
     b.solve()
-    chest = lambda t: b.pt("chest", (0.02, 0.05, 0.13), t)
+    b.look_at(0.05, th, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.15, b=0.08)
+    return a, b, dict(hook=th, bolt=th + 0.20, thud=tg, blow=ti), lambda t: b.pt("chest", (0.02, 0.05, 0.13), t)
+
+
+def rider(hero):
+    """Pulled off to the left of the horse and finished on the ground."""
+    zg = -1.08 if hero == "tomas" else -1.42        # (Tomas stands closer: he hauls him down by the belt)
+    a, b, ev, chest = thrown(hero, zg)
+    th, tg, ti, T = ev["hook"], ev["thud"], ev["blow"], a.length
     side = lambda t: b.pt("chest", (0.12, 0.02, 0.06), t)
     c = chest(ti)
-    ev = dict(hook=th, bolt=th + 0.20, thud=tg, blow=ti)
     if hero == "hero":                              # the blade round his neck, and down with him
         nk = lambda t: b.pt("neck", (0.0, 0.06, -0.09), t)
         x0, z0 = nk(th)[0] - 0.1, -1.50
@@ -1607,7 +1616,6 @@ def rider(hero):
         a.key(tx + 0.56, W=(-16, 40, 0), RH=(-0.46, 0.04, 0.12))
         ev["shot1"] = th
     a.look_at(0.0, ti + 0.3, lambda t: b.pt("chest", (0, 0.1, 0), t), w=0.9)
-    b.look_at(0.05, th, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.15, b=0.08)
     return a, b, ev
 
 
@@ -1619,8 +1627,47 @@ DECK, CAN = 2.32, 1.69                  # the roof, the jerry cans on the tail (
 HATCH = (-0.50, 2.38, -1.40)
 
 
+def _over_the_tail(a, hero, own, calm, x, h0, z1, tt):
+    """Off the car over its tail; behind the back it goes up. Returns when they leap, land, and when it does."""
+    tj, tl = tt + 0.62, tt + 1.16
+    zl = -5.75
+    a.key(tt + 0.12, yaw=0)
+    a.key(tt + 0.40, "smooth", yaw=180)
+    a.key(tt + 0.34, LH=(0.34, 0.10, 0.10), LP=(0.8, -0.8, -0.6), openL=0.3, pel=(x, h0 - 0.05, z1 - 0.10), hips=(8, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0))
+    a.step(tt + 0.10, tt + 0.28, "L", x + 0.02, z1 - 0.26, 120, h=DECK + 0.06)
+    a.step(tt + 0.26, tt + 0.42, "R", x - 0.10, max(z1 - 0.46, -2.34), 180, h=DECK + 0.10)
+    for t, s in ((tt + 0.10, "L"), (tt + 0.28, "L"), (tt + 0.26, "R"), (tt + 0.42, "R")):
+        a.key(t, **{f"lift{s}": (DECK, 0, 0)})
+    a.step(tt + 0.42, tj, "L", x + 0.08, -2.72, 182, h=DECK + 0.36)
+    a.key(tt + 0.42, liftL=(DECK, 0, 0))
+    a.key(tj - 0.04, liftL=(DECK + 0.20, 0, 0), pel=(x, h0 - 0.02, -2.42), hips=(20, 0, 0), spine=(10, 0, 0))
+    a.key(tj, liftL=(DECK + 0.18, 20, 0))
+    a.path(tj, tl, lambda u: (x, h0 + (0.60 - h0) * u + 4 * 0.50 * u * (1 - u), -2.42 + (zl + 2.42) * u))
+    a.key(tj + 0.02, legL=0, legR=0)
+    a.key(tj + 0.12, legL=1, legR=1, thL=(26, 0, 10), shL=(40, 0, 0), foL=(40, 0, 0), thR=(-74, 0, -8), shR=(70, 0, 0), foR=(10, 0, 0), hips=(16, 0, 0), RH=(-0.56, 0.36, 0.0), W=(-110, -10, 0), LH=(0.56, 0.40, 0.06))
+    a.key(tl - 0.16, thL=(-20, 0, 14), shL=(60, 0, 0), foL=(20, 0, 0), thR=(-60, 0, -12), shR=(50, 0, 0), foR=(0, 0, 0))
+    a.key(tl - 0.05, fR=(x - 0.10, zl - 0.22, 176), fL=(x + 0.10, zl + 0.34, 190), liftR=(0, 0, 0), liftL=(0, 26, 0))
+    a.key(tl, legL=0, legR=0, hips=(24, 0, 0), spine=(18, 0, 0))
+    a.key(tl + 0.10, "out", pel=(x, 0.50, zl - 0.02), hips=(34, 0, 0), spine=(30, 0, 0), chest=(10, 0, 0), neck=(-14, 0, 0), head=(-14, 0, 0), liftL=(0, 50, 0), RH=(-0.44, 0.10, 0.02), W=(-130, 16, 0) if hero != "tomas" else (-164, 10, 0), LH=(0.22, -0.26, 0.32))
+    # behind the back it goes up: the wave goes through, then up and away
+    te = fr(tl + 0.26)
+    a.key(te, pel=(x, 0.50, zl - 0.02))
+    a.key(te + 0.12, "out", pel=(x, 0.47, zl - 0.10), hips=(44, 0, 0), spine=(36, 0, 0), neck=(4, 0, 0), head=(10, 0, 0))
+    a.key(te + 0.66, "smooth", pel=(x, 0.90, zl - 0.20), hips=(8, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), LH=(0.30, -0.04, 0.10), liftL=(0, 20, 0),
+          RH=(-0.37, -0.05, 0.05) if hero == "hero" else (-0.36, 0.04, 0.06), W=(-171, 13, 0) if hero == "hero" else calm["W"])
+    a.step(te + 0.62, te + 0.96, "L", x - 0.10, zl - 0.72, 186, h=0.08)
+    walk(a, te + 0.96, zl - 0.72, 180, "R", x=x, sway=0.7)
+    if own and hasattr(own, "away"):
+        own.away(a, SimpleNamespace(x=x, k=a.rig.k, zl=zl, tt=tt, tj=tj, tl=tl, te=te))
+    return tj, tl, te
+
+
 def car(hero):
+    """The run-up, the way off and the blast are the same for all; what a fighter of a module of its own does to the hatch is
+    hatch() there, how they carry their weapon CALM, throw() how the charge gets in, if not from the left hand, and leave() the
+    way off, if it is another."""
     T = 5.9
+    own = module(hero) if hero in OWN else None
     a = Act(rig(hero), T)
     k = a.rig.k
     b = None
@@ -1634,6 +1681,8 @@ def car(hero):
         calm = dict(RH=(-0.34, 0.02, 0.06), W=(-168, 14, 0), shaft=(0, -0.34), armL=0, LH=(0.30, 0.06, 0.18))
     elif hero == "vesna":
         calm = dict(RH=(-0.40, 0.02, 0.02), W=(-140, 14, 0), LH=(0.40, 0.02, 0.02), WL=(140, 14, 0), armL=0)
+    elif own:
+        calm = dict(own.CALM)
     else:
         calm = dict(RH=(-0.40, 0.02, 0.06), W=(-150, 10, 0), LH=(0.30, 0.02, 0.16), WL=(10, 50, 0), armL=0)
     calm.update(RP=(-0.8, -0.8, -0.6), LP=(0.8, -0.8, -0.6))
@@ -1702,6 +1751,8 @@ def car(hero):
         a.key(tb + 0.42, "out", W=(-40, -10, 0), WL=(40, -10, 0), RH=(-0.36, 0.40, 0.26), LH=(0.36, 0.40, 0.26), pel=(x, h0 - 0.08, zb - 0.12), hips=(4, 0, 0), spine=(4, 0, 0), chest=(0, 0, 0))
         a.key(tb + 0.72, RH=(-0.40, 0.06, 0.08), W=(-34, 40, 0), LH=(0.36, 0.06, 0.10), WL=(34, 40, 0), RP=(-0.8, -0.8, -0.6), LP=(0.8, -0.8, -0.6))
         topen = tb + 0.34
+    elif own:
+        topen = own.hatch(a, SimpleNamespace(x=x, zt=zt, zb=zb, h0=h0, k=k, t2=t2, tb=tb, hat=hat))
     else:                                           # two shots in the lock, and the boot
         a.key(t2 + 0.30, pel=(x, h0, zb - 0.16), hips=(0, -26, 0), spine=(2, -8, 0), chest=(0, -6, 0), LH=(0.14, 0.30, 0.44))
         kick = lambda t, t0: 0.34 * math.exp(-((t - t0) / 0.10)) * sstep((t - t0) / 0.04) if t > t0 else 0.0
@@ -1724,42 +1775,20 @@ def car(hero):
         a.step(topen + 0.16, topen + 0.36, "R", x - 0.18, max(z1 - 0.30, -2.30), -20, h=DECK + 0.05)
         a.key(topen + 0.16, liftR=(DECK, 0, 0))
         a.key(topen + 0.36, liftR=(DECK, 0, 0))
-    if a.rig.two:
-        a.item(topen + 0.26, "weapon_L", False) if hero == "ivo" else None
-    a.key(topen + 0.28, LH=(0.24, -0.06, 0.06), hips=(4, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), openL=0.6)
-    a.key(tt - 0.22, "smooth", LH=(0.34, 0.44, 0.06), LP=(0.9, -0.4, -0.2), openL=0.0, pel=(x, h0 - 0.02, z1 - 0.04), hips=(-2, 14, 0), spine=(-2, 6, 0), neck=(6, 0, 0), head=(8, 0, 0))
-    a.key(tt, "in", LH=(0.16, 0.18, 0.58), pel=(x, h0 - 0.10, z1 + 0.04), hips=(14, -10, 0), spine=(16, -8, 0), chest=(6, -4, 0))
-    a.key(tt + 0.08, openL=1.0)
-    a.key(tt + 0.14, "out", LH=(0.14, 0.02, 0.52))
-    # and off, over the tail
-    tj, tl = tt + 0.62, tt + 1.16
-    zl = -5.75
-    a.key(tt + 0.12, yaw=0)
-    a.key(tt + 0.40, "smooth", yaw=180)
-    a.key(tt + 0.34, LH=(0.34, 0.10, 0.10), LP=(0.8, -0.8, -0.6), openL=0.3, pel=(x, h0 - 0.05, z1 - 0.10), hips=(8, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0))
-    a.step(tt + 0.10, tt + 0.28, "L", x + 0.02, z1 - 0.26, 120, h=DECK + 0.06)
-    a.step(tt + 0.26, tt + 0.42, "R", x - 0.10, max(z1 - 0.46, -2.34), 180, h=DECK + 0.10)
-    for t, s in ((tt + 0.10, "L"), (tt + 0.28, "L"), (tt + 0.26, "R"), (tt + 0.42, "R")):
-        a.key(t, **{f"lift{s}": (DECK, 0, 0)})
-    a.step(tt + 0.42, tj, "L", x + 0.08, -2.72, 182, h=DECK + 0.36)
-    a.key(tt + 0.42, liftL=(DECK, 0, 0))
-    a.key(tj - 0.04, liftL=(DECK + 0.20, 0, 0), pel=(x, h0 - 0.02, -2.42), hips=(20, 0, 0), spine=(10, 0, 0))
-    a.key(tj, liftL=(DECK + 0.18, 20, 0))
-    a.path(tj, tl, lambda u: (x, h0 + (0.60 - h0) * u + 4 * 0.50 * u * (1 - u), -2.42 + (zl + 2.42) * u))
-    a.key(tj + 0.02, legL=0, legR=0)
-    a.key(tj + 0.12, legL=1, legR=1, thL=(26, 0, 10), shL=(40, 0, 0), foL=(40, 0, 0), thR=(-74, 0, -8), shR=(70, 0, 0), foR=(10, 0, 0), hips=(16, 0, 0), RH=(-0.56, 0.36, 0.0), W=(-110, -10, 0), LH=(0.56, 0.40, 0.06))
-    a.key(tl - 0.16, thL=(-20, 0, 14), shL=(60, 0, 0), foL=(20, 0, 0), thR=(-60, 0, -12), shR=(50, 0, 0), foR=(0, 0, 0))
-    a.key(tl - 0.05, fR=(x - 0.10, zl - 0.22, 176), fL=(x + 0.10, zl + 0.34, 190), liftR=(0, 0, 0), liftL=(0, 26, 0))
-    a.key(tl, legL=0, legR=0, hips=(24, 0, 0), spine=(18, 0, 0))
-    a.key(tl + 0.10, "out", pel=(x, 0.50, zl - 0.02), hips=(34, 0, 0), spine=(30, 0, 0), chest=(10, 0, 0), neck=(-14, 0, 0), head=(-14, 0, 0), liftL=(0, 50, 0), RH=(-0.44, 0.10, 0.02), W=(-130, 16, 0) if hero != "tomas" else (-164, 10, 0), LH=(0.22, -0.26, 0.32))
-    # behind the back it goes up: the wave goes through, then up and away
-    te = fr(tl + 0.26)
-    a.key(te, pel=(x, 0.50, zl - 0.02))
-    a.key(te + 0.12, "out", pel=(x, 0.47, zl - 0.10), hips=(44, 0, 0), spine=(36, 0, 0), neck=(4, 0, 0), head=(10, 0, 0))
-    a.key(te + 0.66, "smooth", pel=(x, 0.90, zl - 0.20), hips=(8, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), LH=(0.30, -0.04, 0.10), liftL=(0, 20, 0),
-          RH=(-0.37, -0.05, 0.05) if hero == "hero" else (-0.36, 0.04, 0.06), W=(-171, 13, 0) if hero == "hero" else calm["W"])
-    a.step(te + 0.62, te + 0.96, "L", x - 0.10, zl - 0.72, 186, h=0.08)
-    walk(a, te + 0.96, zl - 0.72, 180, "R", x=x, sway=0.7)
+    if hero == "ivo":
+        a.item(topen + 0.26, "weapon_L", False)
+    if own and hasattr(own, "throw"):
+        own.throw(a, SimpleNamespace(x=x, h0=h0, k=k, z1=z1, topen=topen, tt=tt, hat=hat))
+    else:
+        a.key(topen + 0.28, LH=(0.24, -0.06, 0.06), hips=(4, 0, 0), spine=(8, 0, 0), chest=(0, 0, 0), openL=0.6)
+        a.key(tt - 0.22, "smooth", LH=(0.34, 0.44, 0.06), LP=(0.9, -0.4, -0.2), openL=0.0, pel=(x, h0 - 0.02, z1 - 0.04), hips=(-2, 14, 0), spine=(-2, 6, 0), neck=(6, 0, 0), head=(8, 0, 0))
+        a.key(tt, "in", LH=(0.16, 0.18, 0.58), pel=(x, h0 - 0.10, z1 + 0.04), hips=(14, -10, 0), spine=(16, -8, 0), chest=(6, -4, 0))
+        a.key(tt + 0.08, openL=1.0)
+        a.key(tt + 0.14, "out", LH=(0.14, 0.02, 0.52))
+    if own and hasattr(own, "leave"):
+        tj, tl, te = own.leave(a, SimpleNamespace(x=x, h0=h0, k=k, z1=z1, tt=tt))
+    else:
+        tj, tl, te = _over_the_tail(a, hero, own, calm, x, h0, z1, tt)
     a.look_at(t2 - 0.1, tt + 0.1, lambda t: hat, w=0.8, a=0.2, b=0.2)
     return a, b, dict(leap=0.46, cans=t1, roof=t2, hatch=tb, open=topen, charge=tt, off=tj, land=tl, boom=te)
 
@@ -1802,14 +1831,40 @@ def broken(victim):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 HEROES = {"hero": "mara", "tomas": "tomas", "vesna": "vesna", "ivo": "ivo"}
+# Fighters with a module of their own, tools/fin_<name>.py: boss(victim), mini1(victim), mini2(victim), rider() and what car()
+# asks for (CALM, hatch(), perhaps throw(), leave(), away()), and to each its film: film_boss(f, k), film_mini1, film_mini2,
+# film_rider, film_car
+OWN = tuple(n for n in ("halina", "nobody", "august", "runa", "radek") if os.path.exists(os.path.join(ROOT, "tools", f"fin_{n}.py")))
 BOSSES = ("brask", "warden", "kreutz", "general")
 MINIS = ("officer", "duelist")
 WAITS = ("break", "broken", "collapse")
 
 
+def module(hero):
+    return importlib.import_module(f"fin_{hero}")
+
+
+def function(name, film=False):
+    """The function behind the first entry of a take (film: the one that films it, in the modules)."""
+    if ":" not in name:
+        return globals()[name]
+    m, f = name.split(":")
+    if f == "car" and not film:
+        return car
+    return getattr(module(m), ("film_" if film else "") + f)
+
+
 def takes():
     """{take: (function, arguments, (fighter, clip) of the first act, of the second, ...)}"""
     out = {}
+    for h in OWN:
+        for v in BOSSES:
+            out[f"{h}_{v}"] = (f"{h}:boss", (v,), (h, f"f_{v}"), (v, f"f_{h}"))
+        for v in MINIS:
+            for i in (1, 2):
+                out[f"{h}_{v}_{i}"] = (f"{h}:mini{i}", (v,), (h, f"f_{v}_{i}"), (v, f"f_{h}_{i}"))
+        out[f"{h}_rider"] = (f"{h}:rider", (), (h, "f_rider"), ("riot_police", f"f_{h}"))
+        out[f"{h}_apc"] = (f"{h}:car", (h,), (h, "f_apc"))
     for h, n in HEROES.items():
         for v in BOSSES:
             out[f"{h}_{v}"] = (f"{n}_boss", (v,), (h, f"f_{v}"), (v, f"f_{h}"))
@@ -1829,7 +1884,7 @@ class Solved(Act):
     def __init__(self, name, d):
         self.rig, self.length, self.n = rig(name), d["length"], len(d["fr"])
         self.dt = self.length / (self.n - 1)
-        self.fr, self.items, self.log = d["fr"], d["items"], d["log"]
+        self.fr, self.items, self.log, self.pet = d["fr"], d["items"], d["log"], d.get("pet")
         self.gp = [self._place(f) for f in self.fr]
 
 
@@ -1840,7 +1895,7 @@ def solve(name):
     f = os.path.join(cache, f"{name}.pkl") if cache else None
     if f and os.path.exists(f):
         return name, pickle.load(open(f, "rb"))
-    res = globals()[fn](*args)
+    res = function(fn)(*args)
     if fn == "broken":
         acts, marks, rows = list(res), {}, []
         for a in acts:
@@ -1856,7 +1911,8 @@ def solve(name):
         acts, marks = [res[0], res[1]], res[2]
         rows = Duo(*acts).solve(2, True).report()
     d = {"marks": marks, "report": rows,
-         "acts": [{"length": a.length, "fr": a.fr, "items": {k: list(v) for k, v in a.items.items()}, "log": a.log} for a in acts]}
+         "acts": [{"length": a.length, "fr": a.fr, "items": {k: list(v) for k, v in a.items.items()}, "log": a.log,
+                   "pet": a.pet.bake(a.length) if a.pet else None} for a in acts]}
     if f:
         os.makedirs(cache, exist_ok=True)
         pickle.dump(d, open(f + ".tmp", "wb"))
@@ -1864,11 +1920,39 @@ def solve(name):
     return name, d
 
 
+KEEP = [        # how the game has to read these files: every key as it was written, no meshes to work on
+    ("meshes/ensure_tangents", "false"), ("meshes/generate_lods", "false"), ("meshes/create_shadow_meshes", "false"),
+    ("animation/remove_immutable_tracks", "false"),
+    ("_subresources", '{\n"nodes": {\n"PATH:AnimationPlayer": {\n"optimizer/enabled": false\n}\n}\n}')]
+
+
+def import_settings(path):
+    """The game draws a curve through the keys of these clips. By default the editor throws keys away where nothing moves, and the
+    curve would swing far out there (hands by 70 degrees, the links of a chain thirty times their size)."""
+    imp = path + ".import"
+    if os.path.exists(imp):
+        text = open(imp).read()
+    else:
+        text = (f'[remap]\n\nimporter="scene"\nimporter_version=1\ntype="PackedScene"\n\n[deps]\n\n'
+                f'source_file="res://assets/models/{os.path.basename(path)}"\n\n[params]\n\n')
+    new = text
+    for key, value in KEEP:
+        line = f"{key}={value}"
+        if line in new:
+            continue
+        new, n = re.subn(rf"^{re.escape(key)}=.*$", lambda m: line, new, flags=re.M)
+        if n == 0:
+            new = new.rstrip("\n") + f"\n{line}\n"
+    if new != text:
+        with open(imp, "w") as f:
+            f.write(new)
+
+
 def main():
     import multiprocessing as mp
     only = set(sys.argv[1:])
     names = [n for n, t in takes().items() if not only or n in only or any(w[0] in only for w in t[2:])]
-    for n in {w[0] for t in names for w in takes()[t][2:]} | set(HEROES):
+    for n in {w[0] for t in names for w in takes()[t][2:]} | set(HEROES) | set(OWN):
         rig(n)                                                          # built once, shared by the workers
     solved = {}
     with mp.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
@@ -1886,6 +1970,7 @@ def main():
             continue
         path = os.path.join(MODELS, f"fin_{who}.glb")
         R.write_clips(path, rig(who), clips)
+        import_settings(path)
         print(f"  fin_{who}.glb: {len(clips)} clips, {os.path.getsize(path) / 1e6:.2f} MB")
     if not only:
         import finisher_shots

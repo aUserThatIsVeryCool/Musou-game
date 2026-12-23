@@ -13,6 +13,8 @@ and not on the hand, because a fist turns quickly: what lies five metres away mu
     an.lag                                      by how many seconds its end trails the hand
     an.sag                                      how much it hangs through (a share of its length)
     an.coil = [(t, metres), ...]                how much of it hangs down where nothing leads it (default: hang)
+    an.lay = fn(t, hand) -> (points, w)         a line that it lies along instead, from the hand to its end, by the weight w
+                                                (the finishers: round somebody's wrist)
 """
 import math
 
@@ -196,6 +198,13 @@ def _solids(ch, poses, F):
     return C0, C1, np.array([s[3] for s in ch.solids]) + ch.r, np.array([s[4] for s in ch.solids]) + ch.r
 
 
+def along(p, n):
+    """n points evenly along a line of points."""
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    q = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(q, s, p[:, c]) for c in range(3)], 1)
+
+
 def _keep_out(x, c0, c1, r0, r1, floor):
     """Points moved out of the body and up onto the ground."""
     if len(r0):
@@ -240,6 +249,7 @@ def apply(skel, frames, an):
     if led:
         W, wl = way(an)
         lag, sag = getattr(an, "lag", 0.045), getattr(an, "sag", 0.03)
+    lay = getattr(an, "lay", None)
     X = np.zeros((F, POINTS, 3))
     for f in range(F):
         t = f * dt
@@ -257,6 +267,10 @@ def apply(skel, frames, an):
             y[:, 1] -= sag * reach * k * 4 * us * (1 - us)
             y += (A[f] - y[0]) * ((1 - us) ** 2)[:, None]
             x = x * (1 - w) + y * w
+        if lay is not None:
+            y, w = lay(t, A[f])
+            if w > 0.0:
+                x = x * (1 - w) + along(np.asarray(y, float), POINTS) * w
         x = _keep_out(x, C0[f], C1[f], S0, S1, floor)
         for _ in range(2):
             x[1:-1] = (x[:-2] + 2 * x[1:-1] + x[2:]) / 4

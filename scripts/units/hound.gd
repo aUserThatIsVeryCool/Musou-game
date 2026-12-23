@@ -347,6 +347,31 @@ func howl() -> void:
 		play("howl", 0.15, 1.0, true)
 
 
+## A finisher has a stand-in for her: until it is over she is out of the picture ...
+func step_out() -> void:
+	_let_go()
+	_drop()
+	_interrupt()
+	target = null
+	puppet = true
+	visible = false
+
+
+## ... and then she stands where it leaves her, back on her feet even if she lay there hurt before.
+func step_in(at: Vector3, yaw: float) -> void:
+	puppet = false
+	visible = true
+	global_position = Vector3(at.x, ground_y, at.z)
+	rotation.y = yaw
+	_tick_from = global_position
+	_tick_yaw = yaw
+	vy = 0.0
+	knock = Vector3.ZERO
+	state = State.IDLE
+	state_time = 0.0
+	play("idle", 0.0)
+
+
 # --- "Nine, hold!" -----------------------------------------------------------------------------------------------------
 
 func hold_on(u: Unit) -> void:

@@ -3,16 +3,23 @@
 A Musou-style ("one against a thousand") action game for **Godot 4.8**.
 
 The city of Kaldor has lived for fourteen years under **the Directorate**, a fictional fascist regime with
-curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising as one of four
+curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising as one of nine
 fighters through a four-stage campaign: free the ironworks, break open Blackwater Prison, seize Radio Kaldor
 and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 
 | Fighter | Weapon | Style |
 |---|---|---|
 | **Mara Kade, "the Red Banner"** | Glaive | Fast and far-reaching: 6-hit combo, whirling spins, dashing charge attacks |
-| **Tomas Varga, "the Anvil"** | Sledgehammer | Slow but crushing: 5-hit combo, ground pounds, an earthquake leap and the *Forge Breaker*; more health |
-| **Vesna Dray, "the Wildcat"** | Twin machetes | Fastest and most critical: 7-hit combo, an untouchable dash slash, a satchel of dynamite and the *Wildcat Frenzy*; least health |
+| **Tomas Varga, "the Anvil"** | Sledgehammer | Slow but crushing: 5-hit combo, ground pounds, an earthquake leap and the *Forge Breaker*; a lot of health |
+| **Vesna Dray, "the Wildcat"** | Twin machetes | Fastest and most critical: 7-hit combo, an untouchable dash slash, a satchel of dynamite and the *Wildcat Frenzy*; little health |
 | **Ivo Raszek, "the Deserter"** | Cavalry sabre and revolver | An Iron Guard lieutenant who would not fire on the strikers: sabre cuts mixed with revolver shots that pick off soldiers up to 18 m away, the *Six Shooter*, the *Lancer's Charge* and the *Iron Rain* |
+| **August Brand, "the Fire Chief"** | Fire axe and fire hose | Sweeps whole rows off their feet with real water; whoever is soaked cannot fire a shot; the axe splits shields in two |
+| **Halina Mur, "the Wall"** 🔒 | Riot shield and baton | Slow and hardest to bring down: a perfectly timed guard throws blows and bullets back, the *Battering Ram* pushes a whole squad along |
+| **No. 307, "the Nobody"** 🔒 | Rifle, bayonet, stick grenades | One of the thousand soldiers you knock down: the enemy loses him among its own, and his Fury brings his old company over to your side |
+| **Radek Wolny, "the Houndmaster"** 🔒 | Five metres of chain, and his dog Nine | Keeps everybody at a distance while Nine pins officers down and fetches supplies; the regime's own dogs change sides |
+| **Runa Lind, "the Owl"** 🔒 | Scoped rifle | Shoots whole rows from far away, sets tripwires, marks one enemy for everybody; weak up close |
+
+🔒 joins once you have earned it, see [*Winning fighters over*](#winning-fighters-over).
 
 All characters, places and organizations are fictional.
 
@@ -172,13 +179,74 @@ earns the rest on the way:
 | 20 | **Banner Storm** (new charge), second outfit | **Anvil Drop** (new charge), second outfit | **Blade Tornado** (new charge), second outfit | C7 **Iron Rain**, second outfit |
 | 30 | third outfit | third outfit | third outfit | third outfit |
 
+The five newcomers all follow the same plan:
+
+| Level | August, Halina, No. 307, Radek, Runa |
+|---|---|
+| 1 | 4-hit combo, C1 to C3 |
+| 3, 7, 11 | C4, C5, C6 |
+| 5, 9 | 5-hit combo, 6-hit combo |
+| 14 | 7-hit combo with a finishing blow of their own (*Through the Roof*, *Gate Breaker*, *Last Round*, *Come to Heel*, *Held Breath*) |
+| 20 | C7: *Full Pressure*, *The Wall Falls*, *Bundle Charge*, *Full Length*, *Helmet to Helmet* |
+| 10, 20, 30 | the three outfits |
+
 The HUD shows the level next to the name and a thin gold experience line under the Fury fuse whenever
 experience comes in, and a level-up unrolls a printed banner with the moves it unlocked; the results
 screen lists the experience gained (KOs, rank, first clear), the levels reached, new moves and the next
 unlock; the fighter select shows each fighter's level, bonuses and next unlock. Levels are saved with the
 campaign progress. Saves from before levels existed start with experience for every stage already cleared.
 
-### Ivo Raszek, the fourth fighter
+### Winning fighters over
+
+Mara, Tomas, Vesna, Ivo and August are there from the start. The other four join once you have earned it:
+
+| Fighter | What it takes |
+|---|---|
+| **Halina Mur, the Wall** | Stop 50 blows with Guard |
+| **No. 307, the Nobody** | 1,000 soldiers knocked out, all battles together (the KO number on the screen, so your comrades' KOs count too) |
+| **Radek Wolny, the Houndmaster** | Clear stage 2, Blackwater Prison |
+| **Runa Lind, the Owl** | Bring down 10 snipers yourself (with a blow or a shot, or by knocking their watchtower over) |
+
+- It doesn't matter with whom you do it, how hard the difficulty is, or whether the battle is won. Only the training
+  yard doesn't count.
+- The fighter select shows them as dark figures behind a padlock, with what to do and how far you are. **You can already try
+  them in the training yard.**
+- When it is done, a banner with their portrait drops into the battle, the results page reports it, and a red **NEW** stamp
+  in the menus leads you to them.
+- **Old saves count:** the KOs of your recorded battles and a prison you have already cleared are credited at once.
+- The numbers are in one place, `LOCKS` in `scripts/data/fighters.gd`; whoever is not in that list can be played from the
+  start.
+
+### The five newcomers
+
+Each of them has seven charge attacks, a Fury, two traits nobody else has, three outfits, a voice, radio lines on every stage
+and ten finishers of their own.
+
+- **August Brand, the Fire Chief.** Thirty years at the head of the fire brigade, until he was told to let the workers'
+  quarter burn. His hose is real water: it strikes whoever it reaches, stops at walls, wets the street and puts out fires.
+  **Soaked** soldiers cannot fire rifles, machine guns or flamethrowers for about ten seconds. *Water Cannon* sweeps the whole
+  front, *Burst Main* breaks the pipe under the street, *Water Lift* carries him up over the crowd. His slow axe splits
+  shields. Fury: **Hydrant!**
+- **Halina Mur, the Wall.** A sergeant of the riot police who turned her shield around when she was told to clear the bread
+  queue. **Perfect Block:** raise the guard within a quarter of a second before a blow lands, and it goes back to whoever sent
+  it, even a red flash, even a bullet. **Cover:** rebels behind her raised shield are safe. *Battering Ram* carries up to 14
+  soldiers along, *Shield Throw* cuts a lane out and back. Fury: **Shield Wall!**, six comrades with captured shields.
+- **No. 307, the Nobody.** He was told to burn the letters of the dead, and read one. **One of Them:** stand still for a
+  moment and the soldiers lose you among their own (dogs, officers close by and bosses don't); hold Guard to march through
+  their ranks and past the searchlights, and the first blow from hiding does more than double the damage. Bayonet, *Five
+  Rounds* through whole rows, grenades that spare his own side. Fury: **Mutiny!**, up to eight soldiers change sides. You learn
+  his real name only when Kaldor is free.
+- **Radek Wolny, the Houndmaster.** The kennel master who opened the kennels and the cells of Blackwater. His chain is
+  simulated link by link and reaches five metres. **Nine** fights at his side and cannot be killed: *Nine, Hold!* pins the
+  strongest enemy down, *Fetch* brings back what you need most, *Leash* drags somebody in. **They Know His Voice:** the
+  regime's dogs never bite him, and those that come close change sides. Fury: **The Pack!**
+- **Runa Lind, the Owl.** The regime's best tower sniper, until she was told to shoot the woman at the microphone. Her shots go
+  through whole rows, but not through walls, and do a third more harm beyond 14 m and a quarter less up close. *Tripwire*,
+  *Marked* (all comrades nearby go for one enemy), *Helmet to Helmet* (one bullet, up to 16 soldiers). **Forty-One Notches:**
+  every officer she brings down makes her shots a little stronger, for good. Fury: **Forty-One!**, time nearly stands still and
+  every press of Attack is a shot.
+
+### Ivo Raszek, the Deserter
 
 Ivo fights with a cavalry sabre in his right hand and an old service revolver in his left. His sabre combo is
 quick and wide; from the 5-hit combo on, **revolver shots** are part of his strings. A shot picks the best
@@ -205,6 +273,11 @@ says how many you have and at which level the next one comes. The outfits recolo
 | Tomas | The Anvil | Foundry Ash | Rail Yard | Iron Anvil |
 | Vesna | The Wildcat | Street Cat | Green Fields | Wildfire |
 | Ivo | The Deserter | Night Patrol | Winter Coat | Hussar |
+| August | Fire Chief | Harbour Brigade | Night Shift | Chief of the Free City |
+| Halina | The Wall | Night Watch | Bread Queue | Shield of the People |
+| No. 307 | No. 307 | Winter Front | Blackwater Guard | First of the Mutiny |
+| Radek | Radek Wolny | Kennel Master | Deep Winter | The Huntsman |
+| Runa | Tawny Owl | Snowy Owl | Barn Owl | Night of the Eagle Owl |
 
 The recolour is done on the fly: each fighter's model has a small palette texture, and an outfit repaints
 the cells of three clothing slots (main, second, accent) together with their lighter and darker shades.
@@ -514,7 +587,7 @@ breath, nothing hurts them any more, and the soldiers around them step back and 
 your attack key hangs over them. Walk up and press **Attack** (Charge and Fury work too), and your fighter gives
 them the last blow in a short film with its own cameras, slow motion, faces and sounds.
 
-- **Forty films, ten for each fighter.** Every pair moves together: the blade arrives where the shoulder is, the
+- **Ninety films, ten for each fighter.** Every pair moves together: the blade arrives where the shoulder is, the
   hand closes round the wrist, and every boss has their own version, because a tall Vorn falls differently from a
   slight Marr.
 
@@ -524,6 +597,11 @@ them the last blow in a short film with its own cameras, slow motion, faces and 
   | **Tomas** | Catches the arm in mid-swing, headbutts, sends the boss flying with an uppercut of the hammer and leaps after them |
   | **Vesna** | Slides under the blow, cuts the legs in passing, runs up the boss's back and somersaults over their head |
   | **Ivo** | Turns the weapon out of the boss's hand, shoots from the hip, runs them through and fires the last shot over his shoulder without looking |
+  | **August** | Holds the blow on the haft, shoves the boss off like a jammed door, blinds them with the hose, rams the iron cap into their belly and fells them with one chop |
+  | **Halina** | Lets the blow break on her shield, puts the baton into their ribs and the shield's rim under their chin, then rams them off their feet and brings the rim down |
+  | **No. 307** | Rifle drill by numbers: parry, butt under the chin, bayonet, and a shot that takes them off it |
+  | **Radek** | Catches the weapon with the chain and tears it out of their hands; Nine holds the arm while the whole chain comes down |
+  | **Runa** | Is not where the blow lands: a shot into the knee, a blow with the butt, and the last bullet from close by |
 
 - **Mini bosses (3 to 7 seconds):** officers and duelists have two different films per fighter. A mounted
   policeman is pulled from the saddle while the horse bolts. On the armoured car your fighter climbs the roof,
@@ -680,7 +758,7 @@ Rendering > Textures > VRAM Compression); Godot then converts the textures once.
 Attack, Attack, Charge is a launcher (it strikes all round you, but only the soldiers in front of you go
 flying; those behind are just staggered, so turn to face the crowd); four attacks then Charge is a spinning
 whirlwind; and so on (at full
-strength Mara C1 to C7, Tomas C1 to C6, Vesna C1 to C8, Ivo C1 to C7; see *Fighter levels*). You burn down the Fury fuse by landing hits and taking damage. The Fury attack makes you
+strength Tomas has C1 to C6, Vesna C1 to C8 and everybody else C1 to C7; see *Fighter levels*). You burn down the Fury fuse by landing hits and taking damage. The Fury attack makes you
 invulnerable and ends in a huge explosion. Some blows are **critical hits** (gold number, flash and a short
 slow-motion); damage numbers can be turned off in the settings.
 
@@ -815,7 +893,9 @@ scripts/
   audio/          audio_buses.gd (the mixer: Combat / Voice / World / UI buses, reverbs, compressor,
                   limiter), sound_events.gd (the sound design as data: events, layers, voice limits,
                   weapons and voices per fighter, ground surfaces, stage acoustics)
-  units/          unit.gd (base), player.gd (the four fighters, lock-on, sub-weapons, Ivo's revolver shots),
+  units/          unit.gd (base), player.gd (the fighter you play: combos, charges, Fury, lock-on, sub-weapons),
+                  fighters/ (kit.gd and one kit per newcomer: what only they can do), hound.gd (Nine and the
+                  pack), helper.gd (comrades who stay for a while: shield wall, mutiny),
                   enemy.gd (grunt / rifle / shield / officer / flamethrower / sniper / dog / riot police /
                   duelist / grenadier / machine gunner), mounted_police.gd (rider and horse: wheel, rear,
                   charge, trample, unhorsing), loose_horse.gd (the horse bolting), training_dummy.gd,
@@ -847,15 +927,19 @@ scripts/
                   objective_beacon.gd (the red smoke column), sub_bar.gd, minimap.gd, dialogue_box.gd,
                   load_card.gd (the stage's loading card),
                   paper_panel.gd, print_stamp.gd, woodcut_banner.gd, results_page.gd (the newspaper),
-                  touch_controls.gd, main_menu.gd (with stage and fighter select),
+                  touch_controls.gd, main_menu.gd (with stage and fighter select), fighter_card.gd (a
+                  fighter's card with padlock and progress), kit_badge.gd (the sign of a fighter's trait in the HUD),
                   settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots),
                   photo_gallery.gd (the photo album: prints, full view, delete, open folder),
                   bindings.gd + controls_panel.gd (button remapping), move_list_panel.gd,
                   training_panel.gd (the yard's options)
   fx/             fx_assets.gd (shared particle materials and shaders), weapon_trail.gd, projectile.gd,
                   thrown.gd (sub-weapons), effects.gd (fire, smoke, gas), gore.gd (blood sprays,
-                  splatters and pools, blood on characters, lens drops)
-  data/           asset_meta.gd (generated: animation timings, collision boxes), progression.gd (fighter
+                  splatters and pools, blood on characters, lens drops), water_jet.gd + water.gd (the fire hose,
+                  splashes, wet clothes), flying_shield.gd, trip_wire.gd, owl_mark.gd
+  data/           asset_meta.gd (generated: animation timings, collision boxes), fighters.gd (all nine fighters:
+                  order, cards, colours, what unlocks them), fighters/ (one file per newcomer: health, blows,
+                  moves, outfits, radio lines), progression.gd (fighter
                   levels: experience curve, stat growth, move unlocks), move_list.gd (inputs, names and
                   descriptions of every move), outfits.gd (the alternate outfits and the palette recolour),
                   finisher_meta.gd (generated: cameras, slow motion and moments of the finishers)
@@ -868,7 +952,7 @@ assets/
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
 tools/            Python asset generators, preview scenes, an automated play-through test and the
                   trailer director (trailer.tscn); tools/data/ holds the public-domain human base
-tools/concepts/   mockups of ideas for a fifth fighter (not part of the game); the cards are in docs/concepts/
+tools/concepts/   the mockups the five newcomers were chosen from (not part of the game); the cards are in docs/concepts/
 trailer/          the trailer's edit, title cards, music and sounds (see trailer/README.md)
 docs/             screenshots and the trailer
 ```
@@ -906,6 +990,9 @@ not made for this game, all of them public domain (CC0, see *Credits*):
 - `tools/gen_roster.py`: Vesna and the bosses Brask, Marr and Kreutz. `tools/gen_characters_extra.py`: attack
   dogs, riot police, the duelist and the foundry workers (also as militia, with a pipe wrench and a furnace
   bar).
+- `tools/gen_august.py`, `gen_halina.py`, `gen_nobody.py`, `gen_radek.py` (with Nine) and `gen_runa.py`: the five
+  newcomers, on parts they share (`fighter_parts.py`). `rope_anim.py` lets August's hose hang and trail,
+  `chain_anim.py` swings Radek's chain link by link.
 - `tools/gen_recruits.py`: Ivo Raszek (cavalry sabre and revolver), the grenadier and the machine gunner.
   `tools/gen_cavalry.py`: the police horse and the mounted policeman, with the rear, the charge, the stamp,
   the rider thrown from the saddle and the fall of horse and rider. `tools/gen_field.py`: the machine-gun
@@ -946,7 +1033,8 @@ not made for this game, all of them public domain (CC0, see *Credits*):
   that keeps dark uniforms readable at dusk, at night and in rain. The far-off crowd uses the same shading, so nothing pops when a unit moves
   between the two. Low quality keeps only the occlusion and the material values.
 - `tools/gen_finishers.py`: the finishers. Each one is a choreography for two, solved for the bodies that play it, so
-  a blade arrives where the shoulder is and a hand closes round a wrist (`tools/finisher_rig.py`);
+  a blade arrives where the shoulder is and a hand closes round a wrist (`tools/finisher_rig.py`); the five newcomers have
+  a module each, `tools/fin_august.py` and so on, with their moves and their films;
   `tools/finisher_shots.py` sets the cameras, the slow motion, the faces and the moments that are heard and felt.
   `tools/finisher_check.py` holds every film against the real models and lists each weapon that goes through a
   fighter where it should not.
@@ -1114,6 +1202,26 @@ fonts in `assets/fonts/`):
 - "Horse Whinny, Close, A.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org (CC-BY 4.0), https://freesound.org/people/InspectorJ/sounds/419231/
 - "Horse Whinny 1.wav" by GoodListener (CC-BY 4.0), https://freesound.org/people/GoodListener/sounds/322445/
 - "sandbag.wav" by FreqMan (CC-BY 4.0), https://freesound.org/people/FreqMan/sounds/43607/ (in the horse fall)
+- "Voice Pack│Universal Spurts" by Alba_Mac (Alba MacKenna) (CC-BY 4.0), https://opengameart.org/content/voice-pack%E2%94%82universal-spurts (Runa's voice)
+- "NPC/Player - Effort Grunts (Male)" and "NPC/Player - Death Groans (Male)" by SoundBiterSFX (VoiceBosch / SoundBiter) (CC-BY 4.0), https://freesound.org/people/SoundBiterSFX/sounds/731509/ and https://freesound.org/people/SoundBiterSFX/sounds/731506/ (August's voice)
+- "Henchman #1 Fight Vocalizations" by beyercreative (Beyer Creative) (CC-BY 4.0), https://freesound.org/people/beyercreative/sounds/812324/ (Radek's voice)
+- "Breathing through C3 gas msak" by DamTheGreat (CC-BY 4.0), https://freesound.org/people/DamTheGreat/sounds/822390/ (No. 307's mask)
+- "Ropeswoosh 1 to 5.wav", "Anchor Chain 2.wav" and "Bullroarer Flyby.wav" by Benboncan (CC-BY 4.0), https://freesound.org/people/Benboncan/sounds/77936/, 77937, 77938, 78248, 78249, 61688 and 91384 (chain and shield)
+- "Metal chain hits wood 1 to 4.WAV" by Kamix0 (CC-BY 4.0), https://freesound.org/people/Kamix0/sounds/656663/, 656664, 656669 and 656670
+- "Metal chain - suddenly dropped - 221098_AshtiHari_SD100_Term4.wav" by 221098HariPotter (CC-BY 4.0), https://freesound.org/people/221098HariPotter/sounds/655590/
+- "low rumbly short metal impact", "metal impact light metal sheet hit" and "small metal plate hit" by jerry.berumen (CC-BY 4.0), https://freesound.org/people/jerry.berumen/sounds/770776/, 770774 and 770773 (shield)
+- "metal plate striking wall.wav" by DC2014 (Dharmendra Chakrasali) (CC-BY 4.0), https://freesound.org/people/DC2014/sounds/231405/ (shield)
+- "Big Splash.wav" by darcydunes (CC-BY 4.0), https://freesound.org/people/darcydunes/sounds/273834/ (water)
+- "Splashing a cup of soda in someone's face" by pfranzen (CC-BY 4.0), https://freesound.org/people/pfranzen/sounds/704941/ (water)
+- "Steam water on hot plate.aif" by KBarbie (CC-BY 3.0), https://freesound.org/people/KBarbie/sounds/118952/
+- "Rifle-223 cal (take 1)" and "(take 2)" by knufds (CC-BY 4.0), https://freesound.org/people/knufds/sounds/87562/ and https://freesound.org/people/knufds/sounds/78776/ (Runa's rifle)
+- "Bolt Cycle Fast.wav" by Bunny_Clark (CC-BY 4.0), https://freesound.org/people/Bunny_Clark/sounds/377550/
+- "Kivääri, sotilaskivääri, viritys / Rifle (army), a few cocking sounds of a gun nearby, edited, exterior" by YleArkisto (CC-BY 4.0), https://freesound.org/people/YleArkisto/sounds/341223/
+- "Incoming Ricochets 2.wav" by rakurka (CC-BY 3.0), https://freesound.org/people/rakurka/sounds/109957/
+- "Tawny_owl_sound_night_1.aif" by leonseptavaux (CC-BY 4.0), https://freesound.org/people/leonseptavaux/sounds/521162/
+- "Cutting steel wire (SoundAction 225)" by alexarje (CC-BY 4.0), https://freesound.org/people/alexarje/sounds/863203/ (trip wire)
+- "Wire explosions / vibrations" by mlteenie (CC-BY 4.0), https://freesound.org/people/mlteenie/sounds/153110/ (trip wire)
+- "Pounding a metal stake with hammer.wav" by CGEffex (CC-BY 4.0), https://freesound.org/people/CGEffex/sounds/99964/ (trip wire)
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
@@ -1128,7 +1236,12 @@ EricsSoundschmiede, eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays, Jest
 kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick, saturdaysoundguy,
 SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijohnstone, FlaxGod, gmsmith1918, GreatNate98,
 greenlinker, lolamadeus, MaddieCooper, minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow,
-sound_and_fury, Valerie-Vivegnis, Vinni_R and aoristos from https://freesound.org and
+sound_and_fury, Valerie-Vivegnis, Vinni_R, aoristos, 15GPanskaBokstefflova_Nicola, 17nflores2,
+7of9Designs, Alex_hears_things, AugustSandberg, Bandslam33, C-V, CHallSmith, C_Sander, Dredile,
+FocusBay, GryffDavid, Hano_van_Dalen, JackMenhorn, Laughingfish78, Profispiesser, Robo9418,
+Sonic-ranger, Stefan021, Tim_Verberne, Volonda, Walking.With.Microphones, betchkal, birdswkaren, breiti,
+bruno.auzet, elonen, j1987, jdr3productions, jedg, klangfabrik, ldezem, mael46, oscaraudiogeek, pwausc1,
+serøutōnin--deprivəd, sit_walk, tonalt and wolfdoctor from https://freesound.org and
 https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition. The pigeons are
 from the USC Cinema / Sunset Editorial Collection, https://archive.org/details/Red_Library_Animals_Birds.
 

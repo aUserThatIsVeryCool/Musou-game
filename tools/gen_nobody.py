@@ -4,9 +4,9 @@ import math
 
 import numpy as np
 
-from fighter_parts import DIGITS, grounded, lunge, scaled_roots, service_rifle, stencil, stride_keys, torso
-from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, armband, breathe_overlay, buckle, canteen, chin_strap, frame, kerchief, make_skeleton, mask_case,
-                            merge, outfit, pouch, run_overlay, shoulder_boards, soldier_helmet, sweep_arm, torso_strap, trooper)
+from fighter_parts import DIGITS, grounded, lunge, scaled_roots, stencil, stride_keys, torso
+from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, armband, breathe_overlay, buckle, canteen, chin_strap, frame, kerchief, make_skeleton,
+                            mask_case, merge, outfit, pouch, rifle, run_overlay, shoulder_boards, soldier_helmet, sweep_arm, torso_strap, trooper)
 from gen_recruits import HAND_PT, stick_grenade
 from gen_roster import HIDE, fix_getup2
 from glb import Anim, normalize, rot_x, rot_z, v3
@@ -191,7 +191,7 @@ def build_nobody():
         p0, p1 = on_helmet(az - math.degrees(L * math.cos(a) / 0.12) / 2, h - L * math.sin(a) / 2), on_helmet(az + math.degrees(L * math.cos(a) / 0.12) / 2, h + L * math.sin(a) / 2)
         b.seg(p0, p1, 0.0014, 0.0008, "steel_edge", "head", out=tuple(normalize((p0 + p1) / 2 - base)), mat="metal", bevel=0.0)
     chin_strap(b, 1.735, "black", r=0.108)
-    service_rifle(b, cloth=RED)
+    rifle(b, cloth=RED)
     # the grenade in his left hand, shown only while he throws one ("scale:weapon_L")
     o = b.P("weapon_L") / b.s
     stick_grenade(b, o + v3(0, 0, -0.10), (0, 0, 1), "weapon_L")

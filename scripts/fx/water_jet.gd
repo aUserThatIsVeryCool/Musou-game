@@ -10,6 +10,7 @@ const MOST := 80                # packets in the air
 
 var nozzle := Callable()        # () -> [place, direction] of the nozzle now
 var touch := Callable()         # (units, directions): the water has reached these
+var against := Callable()       # (from, to) -> the place on the way where a body stops it, or INF (Finisher)
 var on := false: set = _turn
 var speed := 25.0               # metres per second
 var reach := 14.0               # metres it flies before it is nothing but spray
@@ -119,7 +120,10 @@ func _physics_process(delta: float) -> void:
 		d.vel.y -= GRAVITY * delta
 		d.at += d.vel * delta
 		d.flown += speed * delta
-		if d.at.y <= Level.step_lift(d.at) + 0.03:
+		var body: Vector3 = against.call(d.last, d.at) if against.is_valid() else Vector3.INF
+		if body != Vector3.INF:
+			_lands(d, body, -d.vel.normalized())
+		elif d.at.y <= Level.step_lift(d.at) + 0.03:
 			_lands(d, d.at, Vector3.UP)
 		elif (i + _turns) % 3 == 0:          # walls: every packet looks back over the way it came since it last did
 			_look(d)

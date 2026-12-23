@@ -2127,7 +2127,40 @@ def steady_arms(skel, frames, loop, most=70.0):
     return out
 
 
+def _strays(skel, frames, limit=30.0):
+    """Whether a hand is drawn wrong between two frames. The game turns every joint the short way by itself there, and where
+    several of them turn far at once the hand ends up somewhere else for a moment."""
+    ends = [b for b in ("weapon", "weapon_L", "hand_R", "hand_L") if b in skel.parent]
+    G, H = {}, {}
+    ang = lambda a, b: np.degrees(np.arccos(np.clip((np.einsum("fij,fij->f", a, b) - 1.0) / 2.0, -1.0, 1.0)))
+    for e in ends:
+        chain = []
+        while e is not None and e not in G:
+            chain.append(e)
+            e = skel.parent[e]
+        for b in reversed(chain):
+            R = np.array([f[0].get(b, np.eye(3)) for f in frames], float)
+            U, _, V = np.linalg.svd(R[:-1] + R[1:])                       # half way from one frame to the next
+            U[:, :, 2] *= np.linalg.det(U @ V)[:, None]
+            up = skel.parent[b]
+            G[b], H[b] = (R, U @ V) if up is None else (G[up] @ R, H[up] @ (U @ V))
+    for b in ends:
+        a, e, h = G[b][:-1], G[b][1:], H[b]
+        if (np.maximum(ang(a, h), ang(e, h)) - ang(a, e) / 2.0).max() > limit:
+            return True
+    return False
+
+
 def _anim_frames(skel, an, phases, feet, solid, fps):
+    """_frames_at; twice as many frames where the hands are too quick for `fps`."""
+    own = getattr(an, "fps", None)
+    out = _frames_at(skel, an, phases, feet, solid, own or fps)
+    if own is None and fps <= 30 and getattr(skel, "real_hands", False) and _strays(skel, out[3]):
+        out = _frames_at(skel, an, phases, feet, solid, fps * 2)
+    return out
+
+
+def _frames_at(skel, an, phases, feet, solid, fps):
     """One animation worked out frame by frame: (times, names of the scale tracks, {track: scales}, [(local rotations, root
     offset)], speed over the ground)."""
     tracks = an.resolved(list(skel.names) + [s for s in SPECIAL_TRACKS
@@ -2136,7 +2169,7 @@ def _anim_frames(skel, an, phases, feet, solid, fps):
                      if k.startswith("scale:") and k[6:] in skel.parent})
     if scaled:
         tracks.update(an.resolved(scaled))
-    n = max(2, int(round(an.length * (getattr(an, "fps", None) or fps))) + 1)
+    n = max(2, int(round(an.length * fps)) + 1)
     times = np.linspace(0, an.length, n).astype(np.float32)
     scales = {k: [] for k in scaled}
     warp = chain_times(an, phases)

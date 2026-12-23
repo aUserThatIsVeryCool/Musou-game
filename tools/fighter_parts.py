@@ -8,7 +8,7 @@ import numpy as np
 import faces
 import gen_characters as C
 import glb
-from gen_characters import frame, run_overlay, weapon_origin
+from gen_characters import frame, run_overlay
 from glb import Anim, euler_deg, normalize, rot_z, v3
 
 # something painted on a face on top of the usual look, by the look's seed: fn(face, colour, roughness)
@@ -70,23 +70,6 @@ DIGITS = {
     "7": [[(0.0, 0.96), (0.98, 0.96), (0.42, 0.0)]],
     "9": [[(0.95, 0.72), (0.80, 0.50), (0.45, 0.42), (0.12, 0.56), (0.04, 0.78), (0.24, 0.96), (0.60, 1.0), (0.90, 0.88), (0.97, 0.62), (0.80, 0.24), (0.42, 0.0)]],
 }
-
-
-def service_rifle(b, cloth=None):
-    """The soldiers' rifle, its bolt knob on the bolt."""
-    ball = b.ball
-
-    def fixed(c, *a, **k):
-        o = weapon_origin(b)
-        d = v3(c) - o
-        if abs(d[2] - 0.03) < 1e-6 and abs(d[1] - 0.085) < 1e-6:
-            c = o + v3(-0.050, 0.023, 0.03)
-        ball(c, *a, **k)
-    b.ball = fixed
-    try:
-        C.rifle(b, cloth=cloth)
-    finally:
-        b.ball = ball
 
 
 def stencil(b, text, x, y, h, color, joint, inflate=0.004, side=1, w=None, gap=0.3, wid=0.6, t=0.0016):

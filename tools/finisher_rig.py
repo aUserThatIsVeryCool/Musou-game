@@ -19,10 +19,15 @@ victim round the origin looking along -Z, both scenes put at the same spot by th
     RH       right hand: grip of the weapon from the pelvis (left, up, ahead; for a fighter of 1.85 m), W: the weapon's
              direction (turn, pitch + down, roll) - both in the heading's frame; armR 1: the joint angles instead
     choke    where on the shaft the right hand holds it (metres from its usual place towards the head)
-    LH WL    the left hand likewise (WL for a second weapon); armL 1: joint angles; shaft: (weight, distance along the
-             weapon from the right hand) the left hand holds the weapon too
+    LH WL    the left hand likewise (WL for what it carries: a second weapon, or a shield, which stands upright with its face
+             ahead at 0, 0, 0); armL 1: joint angles; shaft: (weight, distance along the weapon from the right hand) the left
+             hand holds the weapon too
     RP LP    which way the elbows point, in the chest's frame
     openL openR fingers 0 closed .. 1 flat (rigs with real fingers)
+
+A long chain in the right hand (skel.chain) hangs and swings by itself (chain_anim: whip, led, coil as there) or lies along a
+line that the take gives (`lay`): round a wrist, taut to a hatch. A third one without hands, a dog, has a path and the names
+of the clips it plays (`Pet`); its own file holds those.
 """
 import math
 
@@ -30,6 +35,7 @@ import numpy as np
 
 import clearance
 import cloth_anim
+import rope_anim
 from glb import (FLOAT, GLTF, Anim, Track, _hand_on, _rot, _set_hand, align, euler_deg, evaluate_pose, mat_to_quat, normalize, quat_to_mat, rot_x, rot_y,
                  rot_z, slerp, v3)
 
@@ -38,7 +44,7 @@ UP = v3(0, 1, 0)
 FK = {"uaR": "upperarm_R", "faR": "forearm_R", "haR": "hand_R", "uaL": "upperarm_L", "faL": "forearm_L", "haL": "hand_L",
       "thL": "thigh_L", "shL": "shin_L", "foL": "foot_L", "thR": "thigh_R", "shR": "shin_R", "foR": "foot_R",
       "spine": "spine", "chest": "chest", "neck": "neck", "head": "head"}
-SPECIAL = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim")
+SPECIAL = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim", "shield@at", "shield@aim", "shield@pole")
 
 
 def rad(a):
@@ -93,8 +99,14 @@ class Rig:
         self.k = float(sk.gpos["head"][1]) / 1.57
         self.edge = edge        # which side of the weapon cuts: +1 its +Y, -1 its -Y, 0 no edge
         self.flip = flip        # a hammer has two faces: half a turn is as good
-        self.two = "weapon_L" in sk.parent
+        self.second = next((b for b in ("shield_L", "weapon_L") if b in sk.parent), None)      # what the left hand carries ...
+        self.two = self.second is not None
         self.scales = sorted(b for b in self.stance if b.startswith("scale:"))
+        self.blades = ["weapon"] + (["weapon_L"] if self.second == "weapon_L" and not self.scales_of("weapon_L") else [])
+
+    def scales_of(self, bone):
+        """Whether the thing comes and goes (a grenade, a pistol that is put away)."""
+        return f"scale:{bone}" in self.stance
 
     def fk(self, pose):
         names = list(self.sk.names) + [s for s in SPECIAL if s in pose]
@@ -123,6 +135,8 @@ class Act:
         self.auto_edge = True
         self.no_edge = []           # (t0, t1): the roll as keyed
         self.log = []
+        self.lay = None             # fn(t, the hand) -> (points along the chain, weight), see chain_anim
+        self.pet = None             # a Pet
         self.fr = None              # solved frames: (local, off, {bone: translation})
         self.gp = None
         self._drop = None
@@ -192,16 +206,16 @@ class Act:
                 x, yy, z = euler_of(G["weapon"], (a[1] + hy[0], a[0] + hy[1], a[2]))
                 c["RH"] = (P["weapon"] - P["hips"]) / k
                 c["W"] = (yy, x, z)
-            if "weapon_L" in P:
-                a = p.get("weaponL@aim", (0, 0, 0))
-                x, yy, z = euler_of(G["weapon_L"], (a[1] + hy[0], a[0] + hy[1], a[2]))
+            if r.second:
+                a = p.get("shield@aim" if r.second == "shield_L" else "weaponL@aim", (0, 0, 0))
+                x, yy, z = euler_of(G[r.second], (a[1] + hy[0], a[0] + hy[1], a[2]))
                 c["WL"] = (yy, x, z)
             g = r.sk.grip
             c["LH"] = (P["hand_L"] - G["hand_L"][:, 1] * g - P["hips"]) / k
             c["armR"] = 0.0
             ik = p.get("ikL", (0, 0, 0))
             c["shaft"] = (min(1.0, ik[0]), ik[1], 0)
-            c["armL"] = 0.0 if "weaponL@aim" in p else 1.0
+            c["armL"] = 0.0 if "weaponL@aim" in p or "shield@at" in p else 1.0
             for q, n in (("ua", "upperarm"), ("fa", "forearm"), ("ha", "hand")):
                 for s in "LR":
                     c[f"{q}{s}"] = p.get(f"{n}_{s}", (0, 0, 0))
@@ -220,6 +234,11 @@ class Act:
         tr.append((float(t), ((1.0 if on else 0.001), 0.0, 0.0), "lin"))
         tr.sort(key=lambda q: q[0])
         self.items[b] = Track(tr)
+
+    def shown(self, bone, t):
+        """Whether a thing in a hand is there at t."""
+        tr = self.items.get(f"scale:{bone}")
+        return not tr or float(Anim.sample(tr, t)[0]) > 0.5
 
     def step(self, t0, t1, s, x, z, yaw=None, h=0.09, e="smooth", roll=True):
         """The foot goes from where it stands to (x, z)."""
@@ -248,6 +267,14 @@ class Act:
         self.touches.append(dict(t=t, u=v3(0, 0, u) if not hasattr(u, "__len__") else v3(u), fn=target, a=before, b=after, bone=bone, name=name, tol=tol,
                                  hard=hard))
         return self
+
+    def put(self, u, target, pel, yaw=0.0, aim=(0.0, 0.0, 0.0), bone="weapon"):
+        """The channels with which the point u (metres along the weapon, or a point of it) is at target: for a pelvis at pel and a
+        heading of yaw, the thing turned to aim (yaw, pitch, roll). What touch() then has to correct is next to nothing."""
+        H = rot_y(rad(yaw))
+        q = v3(target) - H @ euler_deg(aim[1], aim[0], aim[2]) @ (v3(0, 0, u) if not hasattr(u, "__len__") else v3(u))
+        o = H.T @ (q - v3(pel[0], pel[1] * self.rig.k, pel[2])) / self.rig.k
+        return {"RH" if bone == "weapon" else "LH": tuple(o), "W" if bone == "weapon" else "WL": tuple(aim)}
 
     def pin_weapon(self, t0, t1, fn, a=0.1, b=0.2, bone="weapon"):
         """fn(t) -> (grip or None, direction matrix or None) holds the weapon from t0 to t1."""
@@ -588,8 +615,8 @@ class Act:
         # the left one: its own way, on the shaft, at something
         aL = self.at("armL", t)[0]
         if aL < 0.999:
-            if r.two and "weapon_L" not in free:
-                gl, Gl, _ = self._weapon(t, P0, H, "weapon_L")
+            if r.two and r.second not in free and self.shown(r.second, t):
+                gl, Gl, _ = self._weapon(t, P0, H, r.second)
                 ai = [(window(t, c["t0"] - c["a"], c["t0"], c["t1"], c["t1"] + c["b"]), c) for c in self.aims]
                 for w, c in ai:
                     if w > 0:
@@ -599,11 +626,11 @@ class Act:
                         m = np.column_stack([np.cross(-d, z), -d, z])
                         Gl = quat_to_mat(slerp(mat_to_quat(Gl), mat_to_quat(m), w))
                 aimed = max([w for w, _ in ai] or [0.0])
-                how = ("hand", Gl) if self.rig.name == "ivo" and aimed > 0.5 else ("shaft", Gl[:, 2], False)
+                how = ("hand", Gl) if self.rig.name == "ivo" and aimed > 0.5 else ("shaft", Gl[:, 1 if r.second == "shield_L" else 2], False)
                 e, back = self._arm(L, G, P, "L", gl, how, lp, 1.0 - aL)
                 out["shortL"] = e
                 G, P = self._globals(L, off)
-                L["weapon_L"] = G["hand_L"].T @ Gl
+                L[r.second] = G["hand_L"].T @ Gl
             else:
                 self._arm(L, G, P, "L", P0 + H @ (self.at("LH", t) * k), None, lp, 1.0 - aL)
             G, P = self._globals(L, off)
@@ -654,7 +681,7 @@ class Act:
             if c in self.keys:
                 o = float(self.at(c, t)[0])
             elif S == "L":
-                o = 0.62 * (1.0 - min(1.0, sh[0]))
+                o = 0.0 if r.second and aL < 0.5 and r.second not in free and self.shown(r.second, t) else 0.62 * (1.0 - min(1.0, sh[0]))
             else:
                 o = 0.7 if "weapon" in free else 0.0
             ang = float(np.linalg.norm(v))
@@ -690,9 +717,8 @@ class Act:
         self.info = [o for _, o in res]
         self.fr = [f for f, _ in res]
         if self.rig.edge and self.auto_edge:
-            self._edges("weapon")
-            if self.rig.two and self.rig.name != "ivo":
-                self._edges("weapon_L")
+            for b in self.rig.blades:
+                self._edges(b)
         if final:
             self._finish()
         self.gp = [self._place(f) for f in self.fr]
@@ -742,11 +768,12 @@ class Act:
                 self.fr[i][0][bone] = self.fr[i][0][bone] @ rot_z(rad(x[i]))
 
     def _finish(self):
-        """Weapons and elbows out of the own body, then coats, scarves and hair."""
+        """Weapons and elbows out of the own body, then coats, scarves and hair, a hose or a chain."""
         rig, sk = self.rig, self.rig.sk
         an = Anim("f", self.length, {})
         fr = [(L, off) for L, off, _ in self.fr]
         solid = rig.solid
+        shown = {b[6:]: [float(Anim.sample(tr, i * self.dt)[0]) for i in range(self.n)] for b, tr in self.items.items()}
         if solid is not None:
             loose = {c["bone"] for c in self.frees} | ({"weapon"} if "choke" in self.keys else set())
             if loose:
@@ -754,7 +781,7 @@ class Act:
                 solid = copy.copy(solid)
                 solid.held = {b: h for b, h in solid.held.items() if b not in loose}
             keep = fr
-            fr = clearance.apply(sk, fr, an, solid)
+            fr = clearance.apply(sk, fr, an, solid, shown)
             if any(o["firm"] > 0 for o in self.info):      # contacts stay what they are
                 mix = []
                 for (a, off), (b, _), o in zip(keep, fr, self.info):
@@ -763,10 +790,18 @@ class Act:
                                  for n in a}, off) if w > 0 else (b, off))
                 fr = mix
         fr = cloth_anim.apply(sk, fr, an, None)
+        fr = rope_anim.apply(sk, fr, an, shown)
+        if getattr(sk, "chain", None):
+            import chain_anim
+            for n in ("whip", "led", "coil", "lag", "sag", "damp", "lay"):
+                if getattr(self, n, None) is not None:
+                    setattr(an, n, getattr(self, n))
+            fr = chain_anim.apply(sk, fr, an)
         # a weapon in the air keeps its place although the arm moved a little
         out = []
         for i, ((L, off), old) in enumerate(zip(fr, self.fr)):
             tr = dict(old[2])
+            tr.update({b: L.pop("at:" + b) for b in getattr(sk, "flat", ()) if "at:" + b in L})
             loose = [c["bone"] for c in self.frees if c["t0"] - 1e-6 <= i * self.dt <= c["t1"] + 1e-6]
             if loose:
                 G0, P0 = self._globals(old[0], off)
@@ -812,6 +847,41 @@ class Act:
                 rows.append((f"{label}{n} {i * self.dt:.2f}-{j * self.dt:.2f}", m * self.dt, q[m] * 100, q[m] < 0.06))
                 i = j + 1
         return rows
+
+
+class Pet:
+    """A dog in a take: where it is and which of its own clips it plays."""
+
+    def __init__(self):
+        self.keys, self.clips, self.pins = [], [], []
+
+    def key(self, t, x, z, yaw, y=0.0, e="smooth"):
+        self.keys = Track(sorted([q for q in self.keys if abs(q[0] - t) > 1e-5] + [(float(t), (float(x), float(y), float(z), float(yaw)), e)], key=lambda q: q[0]))
+        return self
+
+    def play(self, t, clip, at=0.0, rate=1.0, blend=0.12):
+        """From t on it plays the clip from its second `at`."""
+        self.clips = sorted([q for q in self.clips if abs(q[0] - t) > 1e-5] + [(float(t), clip, float(at), float(rate), float(blend))])
+        return self
+
+    def pin(self, t0, t1, fn, a=0.1, b=0.15):
+        """fn(t) -> (x, y, z, yaw): it hangs on to something that moves."""
+        self.pins.append((t0, t1, fn, a, b))
+        return self
+
+    def at(self, t):
+        v = np.array(Anim.sample(self.keys, t), float)
+        for t0, t1, fn, a, b in self.pins:
+            w = window(t, t0 - a, t0, t1, t1 + b)
+            if w > 0:
+                q = np.array(fn(min(max(t, t0), t1)), float)
+                q[3] = v[3] + ((q[3] - v[3] + 180.0) % 360.0 - 180.0)
+                v = v * (1 - w) + q * w
+        return v
+
+    def bake(self, length):
+        n = int(round(length * FPS)) + 1
+        return {"way": [[round(float(x), 3) for x in self.at(i * length / (n - 1))] for i in range(n)], "clips": self.clips}
 
 
 class Duo:
@@ -887,6 +957,8 @@ def write_clips(path, rig, clips):
                 x = mat_to_quat(L[b])
                 q.append(-x if q and np.dot(x, q[-1]) < 0 else x)
             track(b, "rotation", q, "VEC4")
+        for b in getattr(sk, "flat", ()):                              # (the links of a chain that are gathered in the hand are tiny)
+            track(b, "scale", [[L.get("size:" + b, 1.0)] * 3 for L, _, _ in frames], "VEC3")
         for b, tr in sorted(scales.items()):
             if b[6:] in nodes:
                 track(b[6:], "scale", [[float(Anim.sample(tr, t)[0])] * 3 for t in times], "VEC3")

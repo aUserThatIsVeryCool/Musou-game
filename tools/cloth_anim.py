@@ -12,7 +12,7 @@ on them; thighs, shins, hips and the back push them out. The result is baked: th
                  the start, at the end)]
     skel.loose   {kind: {what differs from KINDS}} for one figure (a heavy cloak, say)
     skel.cloth   {kind: (bone names, points of the cloth at rest, their weights)}: used to check that the finished cloth
-                 does not cut into the legs in any frame
+                 does not cut into the legs in any frame; "back": the back and shoulders under a cape (clearance.Body)
 """
 import math
 import re
@@ -135,9 +135,9 @@ def _drawn(skel, kind, poses):
     return p
 
 
-def _behind(p, over, out, k, floor):
-    """How far a cape must move back to hang over the coat under it. p: its points, over: those of the coat (frames,
-    points, 3), out: the way back (frames, 3)."""
+def _behind(p, over, out, k, floor, round_=True):
+    """How far a cape must move back to hang over what is under it. p: its points, over: those of the coat (frames,
+    points, 3; round_: it goes all the way round, only its back half counts), out: the way back (frames, 3)."""
     e = np.zeros_like(p)
     for f in range(len(p)):
         n = out[f]
@@ -146,8 +146,9 @@ def _behind(p, over, out, k, floor):
         y = np.cross(n, x)
         q = over[f]
         d = q @ n
-        back = d > np.median(d)                                                  # the half that hangs behind
-        q, d = q[back], d[back]
+        if round_:
+            back = d > np.median(d)                                              # the half that hangs behind
+            q, d = q[back], d[back]
         pd = p[f] @ n
         r = np.hypot((p[f] @ x)[:, None] - (q @ x)[None], (p[f] @ y)[:, None] - (q @ y)[None])
         lim = np.where(r < 0.10 * k, d[None] - 1.2 * np.maximum(r - 0.030 * k, 0), -1e9).max(1)
@@ -159,9 +160,9 @@ def _behind(p, over, out, k, floor):
     return e
 
 
-def _clear(skel, kind, rows, rest, X, A, poses, o, margin, over=None):
-    """The cloth as it will be drawn must not cut into the legs (or, a cape, into the coat: over): moves the links of the
-    chains until it does not."""
+def _clear(skel, kind, rows, rest, X, A, poses, o, margin, over=()):
+    """The cloth as it will be drawn must not cut into the legs (or, a cape, into what is under it, over: [(points, whether
+    they go all the way round)]): moves the links of the chains until it does not."""
     stuff = (getattr(skel, "cloth", None) or {}).get(kind)
     limbs = getattr(skel, "limbs", None)
     if stuff is None or not limbs:
@@ -232,11 +233,11 @@ def _clear(skel, kind, rows, rest, X, A, poses, o, margin, over=None):
     L = np.linalg.norm(rest[:, 1:] - rest[:, :-1], axis=2)
     X0 = X
     size = float(g["head"][1]) / 1.57
-    for it in range(9 if over is None else 14):
+    for it in range(14 if over else 9):
         p = drawn(X)
         e = out_of_legs(p)
-        if over is not None:
-            e += _behind(p + e, over, out[:, 0], size, 0.014 * size)
+        for under, round_ in over:
+            e += _behind(p + e, under, out[:, 0], size, 0.014 * size, round_)
         q = np.linalg.norm(e, axis=2)
         if q.max() < 0.0015:
             break
@@ -475,7 +476,11 @@ def apply(skel, frames, an, speed=None):
             a, b = 2 * math.pi * f1 * t + ph, 2 * math.pi * f2 * t + ph * 0.6 + 1.0
             return amp * np.stack([0.9 * np.sin(b), 0.8 * np.sin(a), 0.6 * np.sin(a + 1.3)], 2)
         X = _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, an.loop, 0.014 * k, gust, k)
-        over = _drawn(skel, "coat", [_pose(skel, *f) for f in out]) if kind == "cape" and "coat" in cs else None
+        over = []
+        if kind == "cape":
+            now = [_pose(skel, *f) for f in out]
+            under = [u for u in ("coat", "back") if u in (getattr(skel, "cloth", None) or {}) and (u == "back" or u in cs)]
+            over = [(_drawn(skel, u, now), u == "coat") for u in under]
         X = _clear(skel, kind, rows, rest, X, A, poses, o, q.get("clear", 0.004) * k, over)
         for f in range(F):
             G, P = poses[f]

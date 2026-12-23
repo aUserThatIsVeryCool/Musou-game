@@ -1127,11 +1127,11 @@ def rifle(b: Body, cloth=None, sling="leather"):
     # upper hand guard over the barrel
     b.lathe(W(0.24, 0, 0.046), Z, [(0.013, 0.0), (0.0185, 0.01), (0.019, 0.13), (0.0185, 0.25), (0.013, 0.262)],
             "wood", "weapon", sides=10, caps=True, crease=60)
-    # receiver, bolt and bolt handle (on the right side = -X)
+    # receiver, bolt and bolt handle (on the right side = -X, ahead of the fist)
     b.lathe(W(-0.06, 0, 0.042), Z, [(0.0, -0.004), (0.011, 0.0), (0.012, 0.006), (0.012, 0.06), (0.016, 0.066),
                                     (0.016, 0.26)], "gunmetal", "weapon", "metal", sides=10, caps=True, crease=60)
-    b.tube(W(0.02, -0.01, 0.046), W(0.03, -0.046, 0.026), 0.0045, 0.0045, "steel", "weapon", "metal", sides=6)
-    b.ball(W(0.03, -0.05, 0.085), 0.011, "steel", "weapon", "metal", rings=4, segs=8)
+    b.tube(W(0.100, -0.010, 0.046), W(0.105, -0.043, 0.023), 0.0045, 0.0045, "steel", "weapon", "metal", sides=6)
+    b.ball(W(0.106, -0.047, 0.019), 0.010, "steel", "weapon", "metal", rings=4, segs=8)
     # barrel, muzzle and sights
     b.lathe(W(0.2, 0, 0.042), Z, [(0.0135, 0.0), (0.012, 0.58), (0.014, 0.585), (0.014, 0.605), (0.007, 0.606)],
             "gunmetal", "weapon", "metal", sides=10, caps=True)
@@ -3921,8 +3921,8 @@ def sniper_rifle(b: Body):
     # receiver, bolt and magazine
     b.lathe(W(-0.07, 0, 0.035), Z, [(0.0, -0.004), (0.014, 0.0), (0.016, 0.01), (0.016, 0.27)], "gunmetal", "weapon",
             "metal", sides=10, caps=True, crease=60)
-    b.tube(W(0.0, -0.012, 0.04), W(0.01, -0.05, 0.022), 0.0045, 0.0045, "steel", "weapon", "metal", sides=6)
-    b.ball(W(0.01, -0.054, 0.02), 0.012, "steel", "weapon", "metal", rings=4, segs=8)
+    b.tube(W(0.105, -0.012, 0.040), W(0.112, -0.047, 0.020), 0.0045, 0.0045, "steel", "weapon", "metal", sides=6)
+    b.ball(W(0.113, -0.051, 0.016), 0.011, "steel", "weapon", "metal", rings=4, segs=8)
     b.rbox(W(0.09, 0, -0.06), (0.034, 0.05, 0.075), "gunmetal", "weapon", "metal", bevel=0.006, taper=(1.0, 0.9))
     b.strap([W(0.03, 0, -0.044), W(0.0, 0, -0.08), W(-0.05, 0, -0.056)], 0.008, 0.004, "gunmetal", "weapon",
             outs=[(0, -1, 0)] * 2, mat="metal")
