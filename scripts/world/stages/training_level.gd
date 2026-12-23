@@ -33,6 +33,17 @@ func build() -> void:
 	_t_stores()
 	_t_outside()
 	_bounds()
+	keep_open.append(RING.grow(3.0))                  # the ring, the hero's way to the dummies and the machine gun's lane
+	keep_open.append(Rect2(-22, -33, 44, 60))
+	keep_open.append(Rect2(12, -9, 18, 12))
+	life = {
+		"pieces": [["lorry_open", Vector3(25, 0, 15), 205.0], ["lorry_army", Vector3(-30, 0, 22), 75.0], ["crate_stack", Vector3(35.4, 0, -15), -90.0], ["crate_stack", Vector3(35.4, 0, -20), -90.0],
+			["coal_sacks", Vector3(24, 0, 24), 180.0], ["handcart", Vector3(-25, 0, 27), 60.0], ["street_pump", Vector3(-35, 0, 10), 90.0], ["bins", Vector3(35.8, 0, -4), -90.0],
+			["coal_sacks", Vector3(-35.6, 0, -16), 90.0], ["stone_blocks", Vector3(32, 0, -27), 60.0], ["planter", Vector3(-11, 0, 35), 0.0], ["planter", Vector3(11, 0, 35), 0.0]],
+		"wires": [[Vector3(-37, 0, -36), Vector3(-37, 0, 36), 18.0], [Vector3(-14, 0, 37), Vector3(-36, 0, 37), 22.0]],
+		"bushes": [[Rect2(-38, -38, 76, 76), 16, ["bush_c", "bush_c", "bush_b"]]],
+		"flocks": [[Rect2(-20, 20, 40, 15), 1]],
+	}
 	backdrop({"seed": 1905, "n": "industry", "w": "houses", "e": "houses", "s": "houses", "far": "industry",
 		"hills": 0.7, "ground": ["dirt", "earth", Color(1.0, 0.88, 0.78)],
 		"clear": [Rect2(-36, -62, 12, 12), Rect2(22, -60, 12, 12)]})
@@ -109,8 +120,8 @@ func _t_camp() -> void:
 	flick.tween_property(fire, "light_energy", 2.5, 0.23)
 	place("bench", Vector3(-25, 0, 5.5), 0.0)
 	place("bench", Vector3(-25, 0, -1.5), 180.0)
-	place("tree", Vector3(-34, 0, 32), 20.0)
-	place("tree", Vector3(-33, 0, -33), 140.0)
+	place("tree_b", Vector3(-33, 0, 31), 20.0)
+	place("tree_yellow", Vector3(-33, 0, -33), 140.0)
 
 
 ## East: the quartermaster's booth, a market stall for an armoury table, stacked crates and coal.

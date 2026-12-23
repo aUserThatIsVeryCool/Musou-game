@@ -77,8 +77,36 @@ func build() -> void:
 	_fill_city()
 	_f_street()
 	_bounds()
+	life = {
+		"pieces": [
+			["pipe_bridge", Vector3(0, 0, 32.4), 0.0, true], ["pipe_bridge", Vector3(-25.5, 0, -78), 0.0, true], ["pipe_bridge", Vector3(25.5, 0, -30), 0.0, true],
+			["pipe_bridge", Vector3(85, 0, -32), 0.0, true], ["portal_crane", Vector3(-38, 0, 9), 90.0, true], ["portal_crane", Vector3(-34, 0, -134), 90.0, true],
+			["lorry_open", Vector3(-15, 0, -47), 5.0], ["lorry_open", Vector3(36, 0, -112), 80.0], ["lorry_army", Vector3(20, 0, -124), 0.0], ["lorry_army", Vector3(112, 0, -84), 90.0],
+			["lorry_open", Vector3(-40, 0, 48), 0.0], ["crate_stack", Vector3(14, 0, -40), 90.0], ["crate_stack", Vector3(-46, 0, -20), 0.0], ["crate_stack", Vector3(100, 0, -46), 90.0],
+			["crate_stack", Vector3(-13, 0, 70), 0.0], ["coal_sacks", Vector3(-12, 0, -58), 90.0], ["coal_sacks", Vector3(-58, 0, 40), 0.0], ["coal_sacks", Vector3(-20, 0, -118), 40.0],
+			["handcart", Vector3(108, 0, 44), 30.0], ["handcart", Vector3(16, 0, 68), 200.0], ["handcart", Vector3(-58, 0, -30), 70.0], ["street_pump", Vector3(112, 0, 30), 0.0],
+			["street_clock", Vector3(11, 0, 58), -90.0], ["ad_column", Vector3(-11, 0, 64), 0.0], ["ad_column", Vector3(108, 0, 50), 0.0], ["bins", Vector3(120, 0, 26), 0.0],
+			["planter", Vector3(114, 0, 34), 0.0], ["planter", Vector3(122, 0, 44), 0.0],
+		],
+		"wires": [[Vector3(91.4, 0, -100), Vector3(91.4, 0, 56), 22.0], [Vector3(28, 0, 71.4), Vector3(140, 0, 71.4), 22.4], [Vector3(-31.6, 0, -92), Vector3(-31.6, 0, 50), 21.0],
+			[Vector3(-76, 0, -96.6), Vector3(76, 0, -96.6), 22.0]],
+		"cars": [[Vector3(29.6, 0, -92), Vector3(29.6, 0, -4), 0.35, ["lorry_open", "lorry_open", "lorry_army"]], [Vector3(-21.4, 0, -90), Vector3(-21.4, 0, -30), 0.3, ["lorry_open", "car_black"]],
+			[Vector3(140, 0, 69.6), Vector3(30, 0, 69.6), 0.35, ["car_black", "car_green", "lorry_open"]], [Vector3(88.6, 0, 56), Vector3(88.6, 0, 20), 0.35, ["car_black", "lorry_open"]]],
+		"walls": [[Rect2(-80, -110, 224, 190), 46, ["coal_sacks", "bins", "crate_stack", "bicycle", "bicycle", "handcart"]]],
+		"cafes": 2, "scaffolds": 2, "laundry": 18,
+		"flocks": [[Rect2(104, 24, 32, 30), 1], [Rect2(-22, 50, 44, 28), 1]],
+		"rows": [[Vector3(28, 0, 63.2), Vector3(140, 0, 63.2), ["poplar"], 7.0, 0.9], [Vector3(-70, 0, 55), Vector3(-30, 0, 55), ["tree_dead", "tree_yellow"], 11.0, 0.9]],
+		"spots": [["tree", Vector3(108, 0, 28)], ["tree_yellow", Vector3(132, 0, 50)], ["tree", Vector3(131, 0, 29)], ["tree_dead", Vector3(-20, 0, 74)],
+			["tree_yellow", Vector3(20, 0, 75)]],
+		"bushes": [[Rect2(-68, 22, 38, 34), 6, ["bush_c"]], [Rect2(-64, -140, 136, 36), 14, ["bush_c", "bush_c", "bush_b"]],
+			[Rect2(92, -88, 32, 52), 7, ["bush_c"]], [Rect2(100, 20, 40, 40), 9, ["bush_a", "bush_b"]], [Rect2(-24, 48, 48, 32), 7, ["bush_b", "bush_c"]],
+			[Rect2(30, -10, 42, 38), 6, ["bush_c"]]],
+	}
 	backdrop({"seed": 1931, "n": "industry", "w": "industry", "e": "houses", "s": "houses", "far": "industry",
-		"hills": 0.6, "ground": ["cobblestone", "setts_dark", Color.WHITE]})
+		"hills": 0.6, "ground": ["cobblestone", "setts_dark", Color.WHITE],
+		"vistas": {"n": ["works_headframe"], "w": ["", "works_gasholder"], "s": ["church_c", "land_townhall"], "e": ["", "works_conveyor"]},
+		"land": [["works_cooling", 238, -62, 0.0], ["works_cooling", 262, -118, 0.0], ["works_cooling", 226, -168, 0.0],
+			["works_furnace", -164, -44, 90.0, 1.1], ["works_furnace", -10, -232, 0.0, 1.2]]})
 
 
 func _f_ground() -> void:

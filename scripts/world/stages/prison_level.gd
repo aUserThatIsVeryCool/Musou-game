@@ -85,8 +85,31 @@ func build() -> void:
 	_fill_city()
 	_p_lamps()
 	_bounds()
-	backdrop({"seed": 1952, "n": "houses", "s": "houses", "w": "open", "e": "open", "far": "town",
-		"hills": 1.6, "ground": ["dirt", "clods", Color(0.9, 0.88, 0.86)]})
+	life = {
+		"pieces": [
+			["quarry_derrick", Vector3(14, 0, -182), 0.0], ["quarry_derrick", Vector3(-46, 0, -131), 0.0], ["stone_blocks", Vector3(-60, 0, -126), 20.0], ["stone_blocks", Vector3(-34, 0, -122), 90.0],
+			["stone_blocks", Vector3(-72, 0, -122), 70.0], ["stone_blocks", Vector3(-46, 0, -119), 0.0], ["stone_blocks", Vector3(24, 0, -176), 15.0], ["stone_blocks", Vector3(-14, 0, -184), 0.0],
+			["stone_blocks", Vector3(41, 0, -176), 100.0], ["stone_blocks", Vector3(-38, 0, -176), 80.0], ["stone_blocks", Vector3(-52, 0, -188), 0.0],
+			["lorry_open", Vector3(-24, 0, -187), 60.0], ["lorry_open", Vector3(-62, 0, -132), 0.0], ["lorry_army", Vector3(37, 0, -119), 90.0], ["lorry_army", Vector3(54, 0, -119), 95.0],
+			["lorry_army", Vector3(38, 0, 70), 90.0], ["lorry_army", Vector3(-54, 0, 70), -90.0], ["crate_stack", Vector3(50, 0, -128), 30.0], ["crate_stack", Vector3(36, 0, -186), 0.0],
+			["crate_stack", Vector3(-43, 0, 52), 90.0], ["coal_sacks", Vector3(-44, 0, 44), 90.0], ["coal_sacks", Vector3(44, 0, 54), 90.0], ["coal_sacks", Vector3(57, 0, -176), 0.0],
+			["handcart", Vector3(26, 0, 44), 40.0], ["handcart", Vector3(-20, 0, 48), 210.0], ["handcart", Vector3(-30, 0, -132), 0.0], ["bins", Vector3(-16.4, 0, 36), 0.0],
+		],
+		"wires": [[Vector3(-86, 0, -142.8), Vector3(86, 0, -142.8), 21.5], [Vector3(-86, 0, 61.4), Vector3(-13, 0, 61.4), 18.4], [Vector3(13, 0, 61.4), Vector3(86, 0, 61.4), 18.4]],
+		"cars": [[Vector3(-84, 0, 70.6), Vector3(-44, 0, 70.6), 0.4, ["car_black"]], [Vector3(84, 0, 70.6), Vector3(48, 0, 70.6), 0.4, ["car_black"]]],
+		"walls": [[Rect2(-90, -178, 180, 78), 22, ["bins", "coal_sacks", "crate_stack", "bicycle", "handcart"]], [Rect2(-90, -80, 180, 146), 26, ["bins", "coal_sacks", "bicycle", "handcart"]]],
+		"scaffolds": 1, "laundry": 14,
+		"flocks": [[Rect2(-40, 36, 80, 20), 1], [Rect2(-40, -108, 80, 36), 1]],
+		"rows": [[Vector3(-86, 0, 73), Vector3(86, 0, 73), ["tree_dead", "tree_yellow", "tree"], 12.0], [Vector3(-86, 0, -151.2), Vector3(86, 0, -151.2), ["tree_yellow", "tree_dead"], 13.0],
+			[Vector3(-9.6, 0, -118), Vector3(-9.6, 0, -140), ["pine_a"], 9.0], [Vector3(9.6, 0, -118), Vector3(9.6, 0, -140), ["pine_a"], 9.0]],
+		"spots": [["pine_b", Vector3(-76, 0, -120)], ["pine_a", Vector3(-75, 0, -135)], ["pine_a", Vector3(-57, 0, -193)], ["pine_b", Vector3(56, 0, -193)],
+			["tree_dead", Vector3(-46, 0, 40)], ["tree_dead", Vector3(47, 0, 38)]],
+		"bushes": [[Rect2(-50, 31, 100, 29), 16, ["bush_c"]], [Rect2(-78, -138, 50, 22), 9, ["bush_c", "bush_b"]], [Rect2(20, -138, 50, 22), 7, ["bush_c"]],
+			[Rect2(-60, -196, 120, 24), 12, ["bush_c", "bush_a"]]],
+	}
+	backdrop({"seed": 1952, "n": "quarry", "s": "houses", "w": "woods", "e": "woods", "far": "none", "far_s": "town",
+		"hills": 1.6, "ground": ["dirt", "clods", Color(0.9, 0.88, 0.86)], "trees": ["pine_a", "pine_b", "pine_b", "pine_a", "tree_dead", "tree_yellow"],
+		"vistas": {"s": ["church_a"]}, "land": [["land_castle", -196, -96, 90.0, 1.25]]})
 
 
 func _p_ground() -> void:
@@ -181,7 +204,7 @@ func _p_blocks() -> void:
 		place("barbed_fence", f[0], f[1])
 	for c in [["crate", Vector3(-40, 0, 18), 10.0], ["crate", Vector3(41, 0, -18), 30.0],
 			["sandbags", Vector3(-6, 0, 20), 0.0], ["sandbags", Vector3(6, 0, 20), 0.0],
-			["truck", Vector3(-38, 0, 6), 90.0], ["barricade", Vector3(0, 0, -30), 0.0],
+			["lorry_army", Vector3(-38, 0, 6), 90.0], ["barricade", Vector3(0, 0, -30), 0.0],
 			["sandbags", Vector3(-8, 0, -34), 0.0], ["sandbags", Vector3(8, 0, -34), 0.0]]:
 		if scene(c[0]) != null:
 			place(c[0], c[1], c[2])

@@ -590,6 +590,7 @@ func _make_scorch() -> Array:
 ## Fireball, flash, smoke column, flying sparks and debris, a shock ring, a scorch mark and a light.
 func explosion(pos: Vector3, size: float = 1.0) -> void:
 	Atmosphere.add_smoke(pos, 0.35 * size)
+	get_tree().call_group("birds", "bang", pos, 18.0 + 12.0 * size)
 	var d := _cam_dist(pos)
 	if d < FAR + 10.0 * size:
 		var s: Array = _next("boom")

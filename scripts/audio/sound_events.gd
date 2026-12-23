@@ -40,6 +40,7 @@ const LEGACY_CAT := {
 	"mortar_whistle": "world", "thunder": "world", "bell_toll_distant": "world", "cheer_distant": "world",
 	"revolver": "gun", "mg_start": "gun", "mg_tail": "gun", "horse_neigh": "shout", "horse_snort": "pain",
 	"horse_fall": "impact", "dummy_hit": "hit", "dummy_wood": "foley", "revolver_cock": "foley",
+	"pigeons_up": "world", "pigeon_coo": "world",
 }
 
 ## Groups that are another name on disk (the male hurt voice keeps the old player_hurt files).

@@ -72,6 +72,7 @@ uniform float metallic = 0.0;
 uniform float roughness = 0.9;
 uniform float specular = 0.5;
 uniform float metal = 0.0;
+uniform float house = 0.0;          // 1: every house has its own shade of plaster, brick and roof tiles
 global uniform float cam_near_fade;
 //COMMON//
 // generic, brick, plaster, concrete, stone, tiles, wood, metal, rust, corrugated, cloth, tar,
@@ -98,6 +99,10 @@ const vec4 CC[19] = vec4[19](
 	vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 1.0), vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0),
 	vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0));
 const int GLASS = 19;
+const vec3 PLASTERS[7] = vec3[7](vec3(1.0), vec3(1.14, 0.98, 0.72), vec3(0.84, 0.97, 0.82), vec3(1.12, 0.88, 0.77), vec3(0.82, 0.92, 1.03),
+	vec3(0.74, 0.72, 0.7), vec3(1.16, 1.12, 1.03));
+const vec3 BRICKS[4] = vec3[4](vec3(1.0), vec3(0.78, 0.76, 0.77), vec3(1.2, 1.06, 0.84), vec3(0.96, 0.82, 0.82));
+const vec3 ROOFS[4] = vec3[4](vec3(1.0), vec3(0.76, 0.72, 0.7), vec3(1.08, 0.92, 0.8), vec3(0.62, 0.62, 0.66));
 
 varying vec3 opos;
 varying vec3 onrm;
@@ -170,13 +175,18 @@ void fragment() {
 		vec3 pert = vec3(0.0);
 		float rough = 0.0;
 		vec3 own = MEAN[int(a.x)];
+		vec3 tone = vec3(1.0);
+		if (house > 0.5) {
+			float h = hash21(place.xz * 0.173 + 3.7);
+			tone = c == 2 ? PLASTERS[int(h * 6.99)] : (c == 1 || c == 12 ? BRICKS[int(h * 3.99)] : (c == 5 ? ROOFS[int(fract(h * 31.0) * 3.99)] : tone));
+		}
 		for (int i = 0; i < 3; i++) {
 			if (ax[i] <= 0.0) continue;
 			vec3 t = i == 0 ? vec3(0.0, 0.0, -sign(n.x)) : (i == 1 ? vec3(1.0, 0.0, 0.0) : vec3(sign(n.z), 0.0, 0.0));
 			vec3 up = i == 1 ? vec3(0.0, 0.0, -sign(n.y)) : vec3(0.0, 1.0, 0.0);
 			if (w.w > 0.5 && i != 1) up.y = 1.0 / max(length(n.xz), 0.2);   // up the slope, not up in the air
 			Scan s = lay(int(a.x), opos, dx, dy, t, up, a.y);
-			vec3 col = mix(vec3(1.0), s.rgb, a.z) * mix(base.rgb, own, b.x);
+			vec3 col = mix(vec3(1.0), s.rgb, a.z) * mix(base.rgb, own, b.x) * tone;
 			if (worn > 0.0) {
 				Scan o = lay(int(w.x), opos, dx, dy, t, up, w.y);
 				vec3 oc = mix(o.rgb * base.rgb, o.rgb, step(0.5, o.a));
@@ -342,6 +352,8 @@ static func apply(inst: Node, prop := "") -> void:
 			if mat:
 				var sm := material(mat, fades)
 				if sm:
+					if prop.begins_with("bld_"):
+						sm.set_shader_parameter("house", 1.0)
 					m.surface_set_material(i, sm)
 
 

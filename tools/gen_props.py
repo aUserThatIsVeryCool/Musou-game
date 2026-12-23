@@ -1392,7 +1392,7 @@ def building_block(name, w, d, h, floors, wall, trim, seed, style, ground_col="c
                                "steel_dark", 0, "metal", sides=4)
                 qbox(g, (W / 2 + 1.35, 2.2, 0.02), (0.28, 0.2, 0.04), "white", "cloth", "ZxXyY")  # house number
                 qbox(g, (W / 2 + 1.35, 2.2, 0.042), (0.14, 0.1, 0.005), "charcoal", "cloth", "Z")
-                g.box((W / 2 - 1.35, 2.25, 0.1), (0.14, 0.2, 0.14), "glow_window" if rng.random() < 0.6 else "grey",
+                g.box((W / 2 - 1.35, 2.25, 0.1), (0.14, 0.2, 0.14), "glow_yellow" if rng.random() < 0.6 else "grey",
                       0, "glow", taper=(0.7, 0.7))
                 qbox(g, (W / 2 - 1.35, 2.39, 0.09), (0.2, 0.06, 0.18), "black", "metal")
                 bays = [b for b in range(max(1, int(W / 3.0)))]
@@ -1647,7 +1647,7 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2, quoin="plaster",
                       trim, "stone", axis=(0, 1, 0))
                 for sx in (-1, 1):
                     console(g, width / 2 + sx * 0.8, 3.04, 0.45, trim, hgt=0.4, wid=0.1)
-                g.box((width / 2 + 0.95, 2.3, 0.1), (0.12, 0.18, 0.12), "glow_window" if rng.random() < 0.5 else "grey",
+                g.box((width / 2 + 0.95, 2.3, 0.1), (0.12, 0.18, 0.12), "glow_yellow" if rng.random() < 0.5 else "grey",
                       0, "glow", taper=(0.7, 0.7))
                 qbox(g, (width / 2 - 0.95, 2.2, 0.02), (0.26, 0.18, 0.04), "white", "cloth", "ZxXyY")
             if fi == 1:  # back door
@@ -1773,7 +1773,7 @@ def shop(name, w, d, h, wall, awning, seed):
         door(g, x, 1.1, 2.2, col="steel_dark", sur=0.1, sur_col="concrete_dark", glass=None, double=False,
              panels=False)
         g.rbox((x, 2.55, 0.3), (1.6, 0.12, 0.6), "concrete_dark", 0, "stone", bevel=0.03)  # door canopy
-        g.box((x, 2.38, 0.1), (0.16, 0.12, 0.14), "glow_window", 0, "glow", taper=(0.7, 0.7))  # door lamp
+        g.box((x, 2.38, 0.1), (0.16, 0.12, 0.14), "glow_yellow", 0, "glow", taper=(0.7, 0.7))  # door lamp
         for px in (0.3, w - 0.3):
             drainpipe(g, px, 0.12, 0, h + 0.2)
         # dumpster with lid and castors
@@ -2043,7 +2043,7 @@ def ministry():
         for sx in (-1, 1):
             sbox(g, (sx * 2.85, 2.8, 0.15), (0.5, 5.6, 0.3), "marble", "stone", "ZxXY")
             g.box((sx * 3.6, 3.4, 0.25), (0.3, 0.5, 0.3), "black", 0, "metal", taper=(1.3, 1.3))  # lanterns
-            g.box((sx * 3.6, 3.75, 0.25), (0.32, 0.25, 0.32), "glow_window", 0, "glow")
+            g.box((sx * 3.6, 3.75, 0.25), (0.32, 0.25, 0.32), "glow_yellow", 0, "glow")
             g.cone((sx * 3.6, 3.88, 0.25), (sx * 3.6, 4.15, 0.25), 0.24, "black", 0, "metal", sides=4)
         sbox(g, (0, 5.75, 0.2), (6.3, 0.5, 0.4), "marble", "stone", "ZyYxX")
         g.box((0, 6.15, 0.25), (6.7, 0.3, 0.5), "marble", 0, "stone", taper=(0.92, 0.5))
@@ -2313,7 +2313,7 @@ def gate():
             door(tw, lx, 1.0, 2.1, col="steel_dark", sur=0.1, sur_col="steel_dark", glass=None,
                  double=False, panels=False, frame_d=0.06)
             qbox(tw, (lx, 2.45, 0.1), (0.3, 0.14, 0.2), "black", "metal", "ZxXyY")
-            qbox(tw, (lx, 2.37, 0.12), (0.22, 0.04, 0.14), "glow_window", "glow", "y")
+            qbox(tw, (lx, 2.37, 0.12), (0.22, 0.04, 0.14), "glow_yellow", "glow", "y")
     # lintel: ashlar front and back, soffit, emblem
     sbox(tw, (0, 9, 0), (10, 2, 2.9), "concrete_dark", "stone", "yY")
     for zs in (1, -1):
@@ -2506,7 +2506,7 @@ def statue():
                 base.box(p + v3(0, 0.05, 0), (0.18, 0.1, 0.18), "gunmetal", 0, "metal")
                 base.lathe(p + v3(0, 0.12, 0), d, [(0.0, -0.05), (0.1, -0.04), (0.13, 0.08), (0.13, 0.14)], "gunmetal", 0,
                            "metal", sides=10, caps=False)
-                base.lathe(p + v3(0, 0.12, 0), d, [(0.12, 0.13), (0.0, 0.12)], "glow_window", 0, "glow", sides=10,
+                base.lathe(p + v3(0, 0.12, 0), d, [(0.12, 0.13), (0.0, 0.12)], "glow_yellow", 0, "glow", sides=10,
                            caps=False)
         wc = v3(1.4, 0.95, 2.62)
         R = euler_deg(-14, 0, 0)
@@ -3117,7 +3117,7 @@ def lamp():
                                        (0.28, -0.01)], C, 0, "metal", sides=12, caps=False, crease=50)
     g.lathe((hx, 5.0, hz), (0, 1, 0), [(0.27, -0.005), (0.22, 0.1), (0.0, 0.14)], "charcoal", 0, "metal", sides=12,
             caps=False)  # inside of the shade
-    g.lathe((hx, 5.0, hz), (0, 1, 0), [(0.0, -0.17), (0.12, -0.15), (0.2, -0.08), (0.22, 0.0)], "glow_window", 0,
+    g.lathe((hx, 5.0, hz), (0, 1, 0), [(0.0, -0.17), (0.12, -0.15), (0.2, -0.08), (0.22, 0.0)], "glow_yellow", 0,
             "glow", sides=12, caps=False)
     g.lathe((hx, 5.38, hz), (0, 1, 0), [(0.03, 0), (0.0, 0.08)], C, 0, "metal", sides=6, caps=False)
     # inspection door in the base with a keyhole, the lamplighter's ladder bar, bills pasted round the shaft
@@ -3408,7 +3408,7 @@ def booth():
             holed_wall(g, 0.05, width - 0.05, 0.2, 2.6, holes, "white")
     g.rbox((0, 2.68, 0), (2.9, 0.16, 2.9), "black", 0, "stone", bevel=0.03)
     sbox(g, (0, 2.79, 0), (2.5, 0.08, 2.5), "charcoal", "stone", "xXzZY")
-    g.lathe((0.9, 2.39, 1.32), (0, 1, 0), [(0.0, 0.0), (0.07, 0.01), (0.1, 0.12)], "glow_window", 0, "glow", sides=10,
+    g.lathe((0.9, 2.39, 1.32), (0, 1, 0), [(0.0, 0.0), (0.07, 0.01), (0.1, 0.12)], "glow_yellow", 0, "glow", sides=10,
             caps=False)
     g.lathe((0.9, 2.5, 1.32), (0, 1, 0), [(0.16, 0.0), (0.15, 0.03), (0.06, 0.08), (0.0, 0.09)], "black", 0, "metal",
             sides=10, caps=False, crease=50)
@@ -3704,168 +3704,6 @@ def apc():
     collide("apc", ((0, 1.4, 0), (3.2, 2.8, 6.2)))
 
 
-def car_ring(z, yb, xs, ysh, xsh, yt, xt):
-    """Saloon body cross-section: sill, bulging side, shoulder (belt line) and the top."""
-    half = [(xs * 0.92, yb), (xs, yb + 0.12), (xs * 1.0, (yb + ysh) * 0.5 + 0.04), (xsh, ysh), (xt, yt)]
-    pts = [(0.0, yb - 0.02)] + half + [(0.0, yt + 0.02)] + [(-x, y) for x, y in reversed(half)]
-    return [v3(x, y, z) for x, y in pts]
-
-
-@tessellation(0.045, 20)
-def car_wreck():
-    """Burnt-out 1950s saloon: pontoon body with rounded wings, a glassless greenhouse with pillars,
-    chrome bumpers and grille, round headlights, a missing wheel (it lists to one side)."""
-    g = Geo()
-    rng = random.Random(23)
-    g.push(euler_deg(1.8, 0, -3.2), (0, 0.0, 0))
-    body = "rust"
-    rings = [
-        car_ring(-2.12, 0.42, 0.78, 0.86, 0.72, 0.92, 0.5),
-        car_ring(-1.95, 0.36, 0.86, 0.9, 0.84, 0.98, 0.62),
-        car_ring(-1.2, 0.33, 0.9, 0.96, 0.87, 1.0, 0.66),
-        car_ring(0.6, 0.33, 0.9, 0.96, 0.87, 1.0, 0.66),
-        car_ring(1.55, 0.33, 0.9, 0.94, 0.86, 0.98, 0.64),
-        car_ring(1.98, 0.38, 0.86, 0.86, 0.82, 0.9, 0.58),
-        car_ring(2.14, 0.45, 0.76, 0.78, 0.7, 0.8, 0.45),
-    ]
-    rad = [0.0, 0.04, 0.05, 0.0, 0.03, 0.09]
-    rings = [fillet_poly(r, rad + [0.0] + rad[:0:-1], 2) for r in rings]
-    loft(g, rings, body, "metal", smooth=True, cap0=True, cap1=True, crease=50,
-         colors=[body, body, "brown_dark", body, body, body])
-    # greenhouse: dark void (the glass is gone), roof panel and pillars in body colour
-    cab = []
-    for z, yb, ytop, wb, wt in ((-1.2, 0.99, 1.0, 0.8, 0.8), (-0.75, 0.99, 1.47, 0.8, 0.64),
-                                (0.3, 0.99, 1.47, 0.8, 0.64), (0.82, 0.99, 1.0, 0.8, 0.8)):
-        cab.append([v3(wb, yb, z), v3(wt, ytop - 0.03, z), v3(0, ytop, z), v3(-wt, ytop - 0.03, z), v3(-wb, yb, z)])
-    loft(g, cab, "black", "metal", smooth=True, close=False, crease=40)
-    roof = []
-    for z, y in ((-0.82, 1.475), (-0.7, 1.5), (0.25, 1.5), (0.38, 1.475)):
-        roof.append([v3(0.67, y - 0.04, z), v3(0.4, y, z), v3(0, y + 0.01, z), v3(-0.4, y, z), v3(-0.67, y - 0.04, z)])
-    loft(g, roof, body, "metal", smooth=True, close=False)
-    for sx in (-1, 1):  # pillars
-        for a, b in (((0.8, 0.99, 0.82), (0.64, 1.45, 0.32)), ((0.8, 0.99, -0.2), (0.65, 1.47, -0.2)),
-                     ((0.8, 0.99, -1.2), (0.64, 1.45, -0.74))):
-            beam(g, (sx * a[0], a[1], a[2]), (sx * b[0], b[1], b[2]), 0.09, 0.06, body, "metal", up=(sx, 0.3, 0),
-                 bevel=0.02)
-    # wheel arches (dark), wheels (front left one missing, hub on the ground)
-    for sx in (-1, 1):
-        for z in (-1.32, 1.3):
-            c = v3(sx * 0.905, 0.42, z)
-            pts = [c + v3(0, 0.0, 0)]
-            for i in range(9):
-                a = math.pi * i / 8
-                pts.append(c + v3(sx * 0.0, math.sin(a) * 0.4 - 0.02, math.cos(a) * 0.42))
-            for i in range(8):
-                g._oriented([pts[0], pts[i + 1], pts[i + 2]], v3(sx, 0, 0), "black", 0, "metal")
-            if sx < 0 and z > 0:
-                continue
-            flat = not (sx > 0 and z > 0)  # three of them flat: the rim sits low, the rubber bulges on the road
-            wheel(g, (sx * 0.78, 0.27 if flat else 0.33, z), sx, r=0.33, w=0.2,
-                  hub="steel" if rng.random() < 0.6 else "rust", rim_r=0.2, sides=10, flat=flat)
-            if flat:
-                g.sphere((sx * 0.78, 0.045, z), (0.13, 0.05, 0.27), "tire", 0, "cloth", rings=2, segs=8)
-    g.lathe((-0.6, 0.02, 1.0), (0.1, 1, 0.2), [(0.22, 0), (0.2, 0.06), (0.0, 0.08)], "rust", 0, "metal", sides=8)
-    # bumpers, grille, headlights, tail lights
-    for zs, y in ((1, 0.48), (-1, 0.5)):
-        z = zs * 2.2
-        g.capsule((-0.82, y, z - zs * 0.05), (0.82, y, z - zs * 0.05), 0.07, 0.07, "steel", 0, "metal", sides=6,
-                  rings=1)
-        for sx in (-0.45, 0.45):
-            g.capsule((sx, y, z - zs * 0.05), (sx, y + 0.12, z), 0.05, 0.035, "steel", 0, "metal", sides=6, rings=1)
-    g.rbox((0, 0.68, 2.12), (0.95, 0.22, 0.08), "black", 0, "metal", bevel=0.02)
-    for k in range(7):
-        qbox(g, (-0.39 + k * 0.13, 0.68, 2.165), (0.025, 0.2, 0.02), "steel", "metal", "ZxX")
-    for sx in (-1, 1):
-        g.lathe((sx * 0.6, 0.74, 2.06), (0, 0, 1), [(0.13, 0), (0.13, 0.05), (0.1, 0.08)], "steel", 0, "metal",
-                sides=10, caps=False)
-        g.lathe((sx * 0.6, 0.74, 2.12), (0, 0, 1), [(0.1, 0.0), (0.0, 0.0)], "black", 0, "metal", sides=10, caps=False)
-        g.rbox((sx * 0.65, 0.72, -2.14), (0.14, 0.2, 0.06), "red_dark", 0, "metal", bevel=0.02)
-    # bonnet sprung open a little
-    g.rbox((0, 1.04, 1.35), (1.2, 0.03, 1.1), "brown_dark", 0, "metal", bevel=0.012, rot=euler_deg(-6, 0, 2))
-    # door shut lines and handles, a burst of bullet holes, shards of glass left in the frames, plates, exhaust
-    for sx in (-1, 1):
-        for z in (0.82, -0.2, -1.18):
-            curve_tube(g, [(sx * 0.906, 0.42, z), (sx * 0.906, 0.69, z), (sx * 0.876, 0.97, z)], 0.007, "black",
-                       sides=3, smooth=False, caps=False)
-        for z in (0.62, -0.4):
-            g.capsule((sx * 0.9, 0.88, z), (sx * 0.9, 0.88, z - 0.12), 0.014, 0.014, "steel", 0, "metal", sides=4,
-                      rings=1)
-    for k in range(11):
-        z = 0.7 - k * 0.17 + rng.uniform(-0.04, 0.04)
-        y = 0.58 + 0.025 * k + rng.uniform(-0.05, 0.05)
-        g.lathe((-0.904, y, z), (-1, 0, 0), [(0.03, 0.0), (0.016, 0.004), (0.0, 0.006)], "steel_dark", 0, "metal",
-                sides=6, caps=False)
-        g.lathe((-0.904, y, z), (-1, 0, 0), [(0.014, 0.0061), (0.0, 0.0062)], "black", 0, "metal", sides=5,
-                caps=False)
-    for sx in (-1, 1):  # glass teeth along the side window sills
-        for k in range(6):
-            z = rng.uniform(-0.7, 0.25)
-            h = rng.uniform(0.06, 0.2)
-            y0 = 0.995
-            x0 = 0.8 - 0.355 * 0.005
-            x1 = 0.8 - 0.355 * h
-            w_ = rng.uniform(0.05, 0.12)
-            g._oriented([v3(sx * (x0 + 0.012), y0, z - w_), v3(sx * (x0 + 0.012), y0, z + w_),
-                         v3(sx * (x1 + 0.012), y0 + h, z + rng.uniform(-w_, w_))], v3(sx, 0.3, 0),
-                        "steel_dark" if k % 2 else "window", 0, "metal")
-    for k in range(5):  # what is left of the windscreen
-        x = -0.7 + k * 0.33 + rng.uniform(-0.05, 0.05)
-        h = rng.uniform(0.05, 0.14)
-        w_ = rng.uniform(0.05, 0.1)
-        p0, p1 = v3(x - w_, 1.0, 0.83), v3(x + w_, 1.0, 0.83)
-        tip = v3(x + rng.uniform(-w_, w_), 1.0 + h, 0.83 - h * 1.05)
-        g._oriented([p0 + v3(0, 0, 0.012), p1 + v3(0, 0, 0.012), tip + v3(0, 0.012, 0.012)], v3(0, 0.7, 0.7),
-                    "steel_dark" if k % 2 else "window", 0, "metal")
-    g.rbox((0, 0.64, -2.17), (0.42, 0.12, 0.02), "grey_light", 0, "metal", bevel=0.005)
-    sign_text(g, rng, 0, 0.64, -2.182, 0.36, 0.08, "black", 5)
-    g.rbox((0.12, 0.38, 2.24), (0.42, 0.12, 0.02), "grey_light", 0, "metal", bevel=0.005, rot=euler_deg(0, 0, 18))
-    curve_tube(g, [(0.45, 0.3, -1.6), (0.47, 0.27, -2.0), (0.5, 0.12, -2.25), (0.52, 0.03, -2.45)], 0.03, "rust_dark",
-               sides=5, smooth=False)
-    for k in range(6):  # leaves and grit on the roof and bonnet
-        x, z = rng.uniform(-0.5, 0.5), rng.choice((rng.uniform(-0.7, 0.2), rng.uniform(1.1, 1.8)))
-        y = 1.517 if z < 0.3 else 1.08
-        a = rng.uniform(0, math.pi)
-        u_, w2 = v3(math.cos(a), 0, math.sin(a)) * 0.07, v3(-math.sin(a), 0, math.cos(a)) * 0.04
-        g._oriented([v3(x, y, z) - u_, v3(x, y, z) - w2, v3(x, y, z) + u_, v3(x, y, z) + w2], v3(0, 1, 0),
-                    rng.choice(["leaf_dark", "bark", "leaf"]), 0, "cloth")
-    g.pop()
-    # on the road: an oil stain, crumbs of glass
-    g._oriented([v3(-0.6, 0.004, 0.4), v3(0.5, 0.004, 0.9), v3(0.7, 0.004, 1.9), v3(-0.3, 0.004, 1.7)], v3(0, 1, 0),
-                "soot", 0, "stone")
-    for k in range(14):
-        p = v3(rng.choice((-1, 1)) * rng.uniform(0.95, 1.4), 0.006, rng.uniform(-1.2, 1.0))
-        a = rng.uniform(0, 6.28)
-        r_ = rng.uniform(0.02, 0.05)
-        g._oriented([p + v3(math.cos(a + j * 2.1) * r_, 0, math.sin(a + j * 2.1) * r_) for j in range(3)],
-                    v3(0, 1, 0), rng.choice(["grey_light", "window", "steel"]), 0, "metal")
-
-    def burn(col, c, n, a):  # small panels: scorched, rusted through
-        if col in ("rust", "brown_dark") and a < 0.006:
-            r_ = rng.random()
-            return "rust_dark" if r_ < 0.25 else ("soot" if r_ < 0.35 and n[1] > 0.3 else None)
-        return None
-    weather(g, burn, mats=("metal",))
-    g.push(euler_deg(1.8, 0, -3.2), (0, 0.0, 0))
-    for c_, n_, r_, col in (((0.05, 1.525, -0.3), (0, 1, 0), 0.38, "soot"), ((-0.2, 1.52, 0.05), (0, 1, 0), 0.2,
-                                                                                  "rust_dark"),
-                            ((0.1, 1.085, 1.4), (0, 1, 0.1), 0.42, "soot"), ((-0.3, 1.09, 1.2), (0, 1, 0.1), 0.18,
-                                                                              "rust_dark"),
-                            ((0.0, 0.9, -1.75), (0, 1, -0.3), 0.4, "soot")):
-        blob(g, c_, n_, r_, col, rng, mat="metal")
-    for sx in (-1, 1):
-        for k in range(4):  # faded remains of the grey paint low on the doors, rust blooms over it
-            z = rng.uniform(-1.6, 1.6)
-            blob(g, (sx * 0.915, rng.uniform(0.5, 0.7), z), (sx, 0, 0), rng.uniform(0.1, 0.2),
-                 "stripe_grey" if k % 2 == 0 else "rust_light", rng, mat="metal")
-    g.pop()
-    write_static(os.path.join(OUT, "car_wreck.glb"), g)
-    collide("car_wreck", ((0, 0.8, 0), (1.9, 1.6, 4.3)))
-
-
-# ---------------------------------------------------------------------------
-# Debris, camp and park
-# ---------------------------------------------------------------------------
-
 def broken_slab(g, c, rot, size, rng, top="concrete", edge="concrete_dark", rebar=2):
     """Broken piece of a reinforced concrete slab: an irregular outline (size = (x, thickness, z)) with a fractured
     edge, extruded and turned by `rot`; bent rebar ends stick out of the broken edge (+x side)."""
@@ -3909,40 +3747,41 @@ def brick_chunk(g, c, rot, rows, cols, rng, col="brick", mortar="plaster_dark"):
 
 
 def rubble():
-    """Pile of collapsed masonry: a dusty mound of crushed plaster and brick, broken slabs of reinforced concrete
-    with bent rebar, a lump of brick wall still mortared together, a charred floor joist, loose and broken bricks,
-    chunks of concrete, roof-tile shards, a twisted steel window frame and a length of cast-iron pipe."""
+    """Pile of collapsed masonry: a dusty heap of crushed mortar under broken bricks and chunks of every size, broken slabs
+    of reinforced concrete with bent rebar, lumps of brick wall still mortared together, a charred floor joist, roof-tile
+    shards, a twisted steel window frame and a length of cast-iron pipe."""
     g = Geo()
     rng = random.Random(5)
-    # mound: a jittered polar grid, every facet a different dust / crushed brick colour
-    def mh(x, z):  # height of the mound at x, z
+
+    def mh(x, z):  # height of the heap at x, z
         rho = math.sqrt((x / 1.5) ** 2 + (z / 1.15) ** 2)
         return 0.6 * max(0.0, 1 - rho ** 1.4) * (1 + 0.15 * math.sin(3 * x + 1.0) * math.cos(2 * z))
-    nr, ns = 6, 16
-    P = []
-    for i in range(nr + 1):
-        ring = []
+    # the heap itself is smooth dust; what lies on it gives it its shape
+    nr, ns = 7, 20
+    rows = []
+    for i in range(nr, -1, -1):
+        row = []
         for j in range(ns):
-            th = 2 * math.pi * (j + 0.5 * (i % 2)) / ns
-            rho = i / nr
-            k = rng.uniform(0.85, 1.12) if 0 < i else 1.0
-            x, z = math.cos(th) * 1.55 * rho * k, math.sin(th) * 1.2 * rho * k
-            ring.append(v3(x, mh(x, z) + (rng.uniform(-0.05, 0.06) if 0 < i < nr else 0.0), z))
-        P.append(ring)
-    P[0] = [v3(0, mh(0, 0), 0)] * ns
-    shades = ["concrete_dark", "plaster_dark", "asbestos_dark", "dirt", "concrete", "brick_dark", "asbestos"]
-    for i in range(nr):
-        for j in range(ns):
-            k = (j + 1) % ns
-            a, b, c, d = P[i][j], P[i][k], P[i + 1][k], P[i + 1][j]
-            for tri in ((a, b, c), (a, c, d)) if i else ((a, c, d),):
-                g._oriented(list(tri), sum(tri, v3(0, 0, 0)) / 3 - v3(0, -1.5, 0), rng.choice(shades), 0, "stone")
-    for _ in range(6):  # dust and crushed brick spread on the ground
-        a, rr = rng.uniform(0, 2 * math.pi), rng.uniform(1.2, 1.6)
-        c = v3(math.cos(a) * rr, 0.012, math.sin(a) * rr * 0.8)
-        pts = [c + v3(math.cos(b) * rng.uniform(0.2, 0.45), 0, math.sin(b) * rng.uniform(0.2, 0.45))
-               for b in (2 * math.pi * k / 6 for k in range(6))]
-        g._oriented(pts, v3(0, 1, 0), rng.choice(["plaster_dark", "brick_dark", "asbestos"]), 0, "stone")
+            th = 2 * math.pi * j / ns
+            k = i / nr * (1 + 0.09 * math.sin(3 * th + 1) + 0.06 * math.sin(5 * th))
+            x, z = math.cos(th) * 1.6 * k, math.sin(th) * 1.25 * k
+            row.append(v3(x, -0.03 if i == nr else mh(x, z) + 0.05 * math.sin(9 * x + z * 4) * math.cos(8 * z), z))
+        rows.append(row)
+    loft(g, rows, "concrete_dark", "stone", smooth=True, crease=80)
+    # crumbs and chunks: many small ones, few big ones, thrown a little way past the foot of the heap
+    for k in range(130):
+        a, u = rng.uniform(0, 2 * math.pi), rng.random()
+        rr = 1.65 * u ** 0.6 * (1.2 if k % 7 == 0 else 1.0)
+        x, z = math.cos(a) * rr, math.sin(a) * rr * 0.8
+        r = 0.032 / (1 - 0.8 * rng.random()) ** 0.8
+        col = rng.choice(["concrete", "concrete_dark", "plaster", "plaster_dark", "dirt", "brick", "brick_dark"])
+        rock(g, (x, mh(x, z) + r * 0.25, z), r, col, rng, flat=rng.uniform(0.45, 0.8), segs=5, rings=3 if r > 0.075 else 2)
+    for _ in range(46):  # broken bricks
+        a, rr = rng.uniform(0, 2 * math.pi), 1.6 * math.sqrt(rng.random())
+        x, z = math.cos(a) * rr, math.sin(a) * rr * 0.8
+        ln = rng.uniform(0.07, 0.2)
+        qbox(g, (x, mh(x, z) + 0.02, z), (ln, 0.065, rng.uniform(0.07, 0.12)), rng.choice(["brick", "brick", "brick_dark"]), "stone",
+             rot=euler_deg(rng.uniform(-50, 50), rng.uniform(0, 180), rng.uniform(-50, 50)))
     # broken slabs with rebar
     for k, (x, y, z, yaw, tilt, roll, sx, sz) in enumerate(((-0.55, 0.42, -0.2, 20, -22, 14, 1.3, 0.85),
                                                              (0.7, 0.36, 0.25, 160, 18, -12, 1.1, 0.7),
@@ -3951,6 +3790,7 @@ def rubble():
         broken_slab(g, v3(x, y, z), euler_deg(tilt, yaw, roll), (sx, 0.14, sz), rng,
                     top=rng.choice(["concrete", "concrete_light"]), rebar=3 if k < 2 else 1)
     brick_chunk(g, v3(0.85, 0.22, -0.55), euler_deg(-14, 35, 62), 6, 4, rng)
+    brick_chunk(g, v3(-0.2, 0.5, 0.42), euler_deg(-52, 200, 20), 4, 3, rng)
     # a charred floor joist sticking out of the heap
     beam(g, (-0.3, 0.12, 0.2), (-1.45, 0.75, -0.35), 0.14, 0.2, "wood_dark", "cloth", up=(0, 1, 0.3))
     beam(g, (-1.2, 0.62, -0.22), (-1.47, 0.76, -0.36), 0.145, 0.205, "soot", "cloth", up=(0, 1, 0.3))
@@ -3960,9 +3800,8 @@ def rubble():
         rr = rng.uniform(0.2, 1.45)
         x, z = math.cos(a) * rr, math.sin(a) * rr * 0.8
         h = mh(x, z)
-        rock(g, (x, h + 0.04, z), rng.uniform(0.1, 0.24), rng.choice(["concrete", "concrete_dark", "asbestos",
-                                                                      "plaster", "concrete_light"]), rng, flat=0.6,
-             segs=5, rings=3)
+        rock_smooth(g, (x, h + 0.04, z), rng.uniform(0.1, 0.22), rng.choice(["concrete", "concrete_dark", "plaster_dark", "plaster",
+                                                                             "concrete_light"]), rng, flat=0.6, segs=5, rings=3, crease=30)
     # loose bricks, whole and broken, some still paired with mortar
     for _ in range(22):
         a = rng.uniform(0, 2 * math.pi)
@@ -4210,91 +4049,6 @@ def campfire():
                0.006, "steel_dark", sides=3, smooth=False)
     write_static(os.path.join(OUT, "campfire.glb"), g)
     collide("campfire", ((0, 0.2, 0), (1.3, 0.4, 1.3)))
-
-
-@tessellation(0.08, 12)
-def tree_dead():
-    """Dead tree, about 6 m: a leaning, buttressed trunk of grey weathered wood with a split scar, forking at
-    2 m; gnarled limbs that taper without a step into each child, each fork a leader and one or two side
-    branches at an angle, twiggy fans at the tips and a few broken-off stubs showing pale wood."""
-    g = Geo()
-    rng = random.Random(8)
-    col, pale = "bark", "bark_light"
-    lean = v3(0.09, 0, -0.05)
-
-    def tc(y):
-        r = 0.2 + 0.2 * math.exp(-max(y, 0.0) / 0.3) - 0.02 * y
-        return v3(0, y, 0) + lean * y * y / 2.0, r
-    rings = []
-    for y in (-0.06, 0.1, 0.3, 0.65, 1.2, 1.75, 2.05):
-        c, r = tc(y)
-        lob = 0.38 * math.exp(-max(y, 0.0) / 0.35)
-        rings.append([c + v3(math.cos(a), 0, math.sin(a)) * r * (1 + lob * max(0.0, math.cos(5 * a + 0.3)) ** 3)
-                      for a in (2 * math.pi * i / 14 for i in range(14))])
-    loft(g, rings, col, "cloth", smooth=True, colors=["brown_dark", col, col, col, col, col])
-    for y0, a in ((0.5, 1.2), (1.1, 1.35)):  # a long split in the bark, pale wood showing
-        pts = []
-        for k in range(5):
-            y = y0 + 0.18 * k
-            c, r = tc(y)
-            pts.append(c + v3(math.cos(a + 0.04 * k), 0, math.sin(a + 0.04 * k)) * (r + 0.01))
-        curve_tube(g, pts, 0.03, "soot", sides=3, smooth=False)
-    for _ in range(5):
-        bark_patch(g, tc, rng.uniform(0.4, 1.8), rng.uniform(0, 2 * math.pi), rng.uniform(0.3, 0.6),
-                   rng.uniform(0.15, 0.35), pale, rng)
-
-    def twig(p, d, L):
-        q = p + normalize(d + v3(rng.uniform(-0.4, 0.4), rng.uniform(0.0, 0.5), rng.uniform(-0.4, 0.4))) * L
-        m = (p + q) / 2 + v3(rng.uniform(-0.05, 0.05), rng.uniform(-0.03, 0.06), rng.uniform(-0.05, 0.05))
-        curve_tube(g, [p, m, q], 0.012, col, sides=3, smooth=False, caps=False)
-
-    def branch(p0, d, L, r0, depth):
-        d = normalize(d)
-        pts = [v3(p0)]
-        p = v3(p0)
-        nseg = 4 if depth < 2 else 3
-        for k in range(nseg):
-            d = normalize(d + v3(rng.uniform(-0.3, 0.3), rng.uniform(-0.08, 0.14), rng.uniform(-0.3, 0.3)))
-            p = p + d * L / nseg
-            pts.append(p)
-        r1 = r0 * (0.55 if depth < 3 else 0.3)
-        curve_tube(g, pts, r0, col, "cloth", sides=6, r_end=r1, max_turn=22.0, caps=depth >= 3)
-        if depth >= 3:
-            for _ in range(2):
-                twig(pts[-1], d, rng.uniform(0.25, 0.45))
-            twig(pts[-2], d, rng.uniform(0.2, 0.35))
-            return
-        # the leader carries on; one or two side branches leave along the way
-        branch(pts[-1], d + v3(0, 0.12, 0), L * rng.uniform(0.6, 0.75), r1 * 0.95, depth + 1)
-        for k in range(2 if depth == 0 else 1):
-            t = rng.uniform(0.45, 0.85)
-            i = min(len(pts) - 2, int(t * (len(pts) - 1)))
-            start = pts[i] + (pts[i + 1] - pts[i]) * 0.5
-            ax = normalize(np.cross(d, v3(0, 1, 0)) if abs(d[1]) < 0.95 else v3(1, 0, 0))
-            yaw = rng.uniform(0, 2 * math.pi)
-            side = ax * math.cos(yaw) + np.cross(d, ax) * math.sin(yaw)
-            nd = normalize(d * 0.45 + side * 0.9 + v3(0, 0.2, 0))
-            rr = r0 + (r1 - r0) * t
-            if depth == 1 and rng.random() < 0.3:  # broken off: a blunt stub with pale wood
-                q = start + nd * rng.uniform(0.25, 0.4)
-                curve_tube(g, [start, q], rr * 0.7, col, sides=6, r_end=rr * 0.6, caps=False)
-                g.lathe(q, nd, [(rr * 0.6, 0.0), (rr * 0.35, 0.03), (0.0, 0.05)], pale, 0, "cloth", sides=6,
-                        smooth=False, caps=False)
-                continue
-            branch(start, nd, L * rng.uniform(0.5, 0.7), rr * 0.75, depth + 1)
-
-    top, rt = tc(2.0)
-    for k, (a, up, L) in enumerate(((0.5, 0.95, 2.4), (2.6, 0.5, 2.3), (4.4, 0.55, 2.2))):
-        d = v3(math.cos(a) * 0.6, up, math.sin(a) * 0.6)
-        branch(top - v3(0, 0.12, 0), d, L, rt * (0.8 if k == 0 else 0.7), 1 if k else 0)
-    # a snapped-off limb lower down
-    c, r = tc(1.35)
-    d = normalize(v3(-0.8, 0.35, 0.5))
-    curve_tube(g, [c + d * r * 0.5, c + d * 0.55], 0.09, col, sides=6, r_end=0.075, caps=False)
-    g.lathe(c + d * 0.55, d, [(0.075, 0.0), (0.05, 0.05), (0.02, 0.04), (0.0, 0.08)], pale, 0, "cloth", sides=6,
-            smooth=False, caps=False)
-    write_static(os.path.join(OUT, "tree_dead.glb"), g)
-    collide("tree_dead", ((0, 1.5, 0), (0.5, 3, 0.5)))
 
 
 @tessellation(0.09, 32)
@@ -4701,7 +4455,7 @@ def wall_lamp(g, x, y, reach=0.55, shade="dark_green", lit=True):
     g.lathe(c, (0, 1, 0), [(0.07, 0.03), (0.13, -0.03), (0.27, -0.13), (0.285, -0.15)], "white", 0, "metal",
             sides=10, caps=False)
     g.lathe(c + v3(0, -0.06, 0), (0, 1, 0), [(0.0, -0.1), (0.06, -0.085), (0.075, -0.02), (0.03, 0.02)],
-            "glow_window" if lit else "grey_light", 0, "glow" if lit else "metal", sides=8, caps=False)
+            "glow_yellow" if lit else "grey_light", 0, "glow" if lit else "metal", sides=8, caps=False)
 
 
 def concertina(g, x0, x1, y, z, r=0.27, loops=None, col="steel"):
@@ -6372,7 +6126,7 @@ def cell_block():
     g.lathe(lc, (0, 1, 0), [(0.06, 0.03), (0.1, -0.02), (0.22, -0.1), (0.235, -0.115)], "white", 0, "metal",
             sides=10, caps=False)
     g.lathe(lc + v3(0, -0.04, 0), (0, 1, 0), [(0.0, -0.09), (0.05, -0.075), (0.06, -0.02), (0.03, 0.01)],
-            "glow_window", 0, "glow", sides=8, caps=False)
+            "glow_yellow", 0, "glow", sides=8, caps=False)
     g.lathe((2.1, 2.9, zf), (0, 0, 1), [(0.16, 0.0), (0.16, 0.04), (0.14, 0.1), (0.08, 0.15), (0.0, 0.16)], "red", 0,
             "metal", sides=10, caps=False)
     g.box((2.1, 3.15, zf + 0.03), (0.08, 0.12, 0.06), "steel_dark", 0, "metal")
@@ -6858,7 +6612,7 @@ def radio_house():
         g.tube(p, p + v3(-sx * 0.35, 0.1, 0), 0.03, 0.03, "bronze_dark", 0, "metal", sides=4)
         c = p + v3(-sx * 0.42, -0.2, 0)
         g.box(c + v3(0, 0.22, 0), (0.34, 0.06, 0.34), "bronze_dark", 0, "metal", taper=(0.4, 0.4))
-        g.box(c, (0.26, 0.4, 0.26), "glow_window", 0, "glow")
+        g.box(c, (0.26, 0.4, 0.26), "glow_yellow", 0, "glow")
         g.box(c - v3(0, 0.23, 0), (0.3, 0.06, 0.3), "bronze_dark", 0, "metal")
     # entablature: station name, relief band
     sbox(g, (0, 8.75, zc + 0.03), (8.6, 1.3, 0.06), "concrete_light", "stone", "ZyYxX")
@@ -7145,7 +6899,7 @@ def billboard():
         ld = normalize(v3(0, -1.0, -0.6))
         b.lathe(c - ld * 0.12, ld, [(0.0, -0.02), (0.08, 0.0), (0.14, 0.08), (0.16, 0.16)], "dark_green", 0, "metal",
                 sides=8, caps=False, crease=50)
-        b.lathe(c - ld * 0.12, ld, [(0.15, 0.15), (0.0, 0.13)], "glow_window", 0, "glow", sides=8, caps=False)
+        b.lathe(c - ld * 0.12, ld, [(0.15, 0.15), (0.0, 0.13)], "glow_yellow", 0, "glow", sides=8, caps=False)
     curve_tube(b, [(2.6, 5.6, -0.25), (2.75, 3.0, -0.3), (2.75, 0.5, -0.3), (3.1, 0.0, -0.3)], 0.02, "black", sides=4)
     # weathering and use: rust runs from the frame, a fuse box, a ladder up the left post, the bill-poster's
     # paste bucket and brush on the walkway, scraps of the old posters left round the edges of the face
@@ -8016,7 +7770,7 @@ def market_stall():
         g.lathe((0.65, 1.86, D / 2 - 0.06), (0, 1, 0), [(0.0, 0.0), (0.07, 0.0), (0.075, 0.02), (0.055, 0.04),
                                                          (0.055, 0.14), (0.04, 0.16), (0.0, 0.19)], "black", 0,
                 "metal", sides=6, caps=False)
-        g.tube((0.65, 1.9, D / 2 - 0.06), (0.65, 1.99, D / 2 - 0.06), 0.05, 0.05, "glow_window", 0, "glow", sides=6)
+        g.tube((0.65, 1.9, D / 2 - 0.06), (0.65, 1.99, D / 2 - 0.06), 0.05, 0.05, "glow_yellow", 0, "glow", sides=6)
         # an open sack of potatoes, a broom, cabbage leaves and squashed fruit on the ground
         g.lathe((-1.45, 0, 1.05), (0, 1, 0), [(0.0, 0.0), (0.2, 0.0), (0.24, 0.15), (0.22, 0.38), (0.25, 0.46),
                                               (0.2, 0.44)], "sandbag", 0, "cloth", sides=8, caps=False)
@@ -8138,125 +7892,6 @@ def tribune():
     write_static(os.path.join(OUT, "tribune.glb"), g)
     collide("tribune", ((0, 1.5, 0.0), (W + 3.0, 3.0, 7.0)), ((0, 5.25, -2.3), (W, 4.5, 2.6)),
             ((0, 1.4, 4.1), (3.6, 2.8, 1.4)))
-
-
-def leaf_clump(g, c, r, rng, shade=0.0, flat=0.78, segs=8, rings=5, cols=("leaf_light", "leaf", "leaf_dark")):
-    """Lumpy clump of foliage: a jittered blob with a few bulges, shaded smooth; every face takes one of three
-    greens from the way it faces (sunlit tops light, flanks mid, undersides dark), shifted darker by `shade`
-    (0 = outer top of the crown, 1 = deep inside / low)."""
-    c = v3(c)
-    lobes = [(normalize(v3(rng.uniform(-1, 1), rng.uniform(-0.4, 0.9), rng.uniform(-1, 1))), rng.uniform(0.15, 0.4))
-             for _ in range(6)]
-    rows = []
-    for i in range(rings + 1):
-        phi = math.pi * i / rings
-        row = []
-        for j in range(segs):
-            th = 2 * math.pi * (j + 0.5 * (i % 2)) / segs + rng.uniform(-0.12, 0.12) * (0 < i < rings)
-            d = v3(math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th))
-            k = 1.0 + sum(a * max(0.0, float(np.dot(d, ln))) ** 2 for ln, a in lobes)
-            k *= rng.uniform(0.86, 1.1) if 0 < i < rings else 1.0
-            row.append(c + v3(d[0] * r * k, d[1] * r * flat * k * (0.8 if i == rings else 1.0), d[2] * r * k))
-        rows.append(row)
-    sq = v3(1.0, flat, 1.0)
-    nrm = lambda p: normalize((p - c) / sq)
-    hi, lo = 0.42 + 0.3 * shade, -0.2 + 0.25 * shade
-    for i in range(rings):
-        for j in range(segs):
-            k = (j + 1) % segs
-            q = [rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j]]
-            if i == 0:
-                q = [q[0], q[2], q[3]]
-            elif i == rings - 1:
-                q = [q[0], q[1], q[2]]
-            fc = sum(q, v3(0, 0, 0)) / len(q)
-            fy = float(nrm(fc)[1]) + rng.uniform(-0.28, 0.28)
-            col = cols[0] if fy > hi else cols[1] if fy > lo else cols[2]
-            g._oriented(q, fc - c, col, 0, "cloth", normals=[nrm(p) for p in q])
-
-
-def bark_patch(g, centre_fn, y, ang, w, h, col, rng):
-    """A flaky patch of lighter bark on a trunk: centre_fn(y) -> (centre, radius); polygon conformed to the
-    trunk at height y, angle ang (radians), w wide (radians) and h high."""
-    pts = []
-    for k in range(7):
-        a = 2 * math.pi * k / 7
-        dy = math.sin(a) * h / 2 * rng.uniform(0.7, 1.1)
-        da = math.cos(a) * w / 2 * rng.uniform(0.7, 1.1)
-        cc, rr = centre_fn(y + dy)
-        pts.append(cc + v3(math.cos(ang + da), 0, math.sin(ang + da)) * (rr + 0.008))
-    cc, rr = centre_fn(y)
-    g._oriented(pts, v3(math.cos(ang), 0, math.sin(ang)), col, 0, "cloth")
-
-
-@tessellation(0.09, 12)
-def tree():
-    """Park lime tree, about 8 m tall: a flared, buttressed trunk with mottled bark, forking at 2.6 m into four
-    scaffold limbs that branch into the crown; the crown is an open dome of lumpy leaf clumps (three greens by
-    the way each face turns to the sky), each fed by a visible twig, with gaps that show the limbs inside.
-    Low-poly: it stands by the dozen along the park's avenues."""
-    g = Geo()
-    rng = random.Random(177)
-    bark = "bark"
-    lean = v3(0.05, 0, 0.03)
-
-    def tc(y):  # trunk centre and radius at height y
-        r = 0.23 + 0.24 * math.exp(-max(y, 0.0) / 0.28) - 0.014 * y
-        return v3(0, y, 0) + lean * y * y / 2.7, r
-    rings = []
-    for y in (-0.06, 0.12, 0.35, 0.7, 1.3, 2.0, 2.55):
-        c, r = tc(y)
-        lob = 0.3 * math.exp(-max(y, 0.0) / 0.32)
-        rings.append([c + v3(math.cos(a), 0, math.sin(a)) * r * (1 + lob * max(0.0, math.cos(5 * a + 0.7)) ** 3)
-                      for a in (2 * math.pi * i / 14 for i in range(14))])
-    loft(g, rings, bark, "cloth", smooth=True, colors=["brown_dark"] + [bark] * 5)
-    for _ in range(9):  # plane-tree mottling
-        bark_patch(g, tc, rng.uniform(0.6, 2.3), rng.uniform(0, 2 * math.pi), rng.uniform(0.35, 0.7),
-                   rng.uniform(0.15, 0.4), rng.choice(["bark_light", "bark_light", "concrete_dark"]), rng)
-    top, _ = tc(2.55)
-    # scaffold limbs
-    limbs = []
-    for k, (a, up, L) in enumerate(((0.4, 1.0, 3.2), (2.0, 0.85, 3.0), (3.6, 0.9, 3.1), (5.1, 1.2, 2.7))):
-        d = normalize(v3(math.cos(a) * 0.62, up, math.sin(a) * 0.62))
-        p0 = top + v3(0, -0.15, 0)
-        pts = [p0]
-        p = p0
-        for s in range(3):
-            d = normalize(d + v3(rng.uniform(-0.15, 0.15), 0.12 - 0.08 * s, rng.uniform(-0.15, 0.15)))
-            p = p + d * L / 3
-            pts.append(p)
-        curve_tube(g, pts, 0.13, bark, "cloth", sides=8, r_end=0.05, max_turn=18.0)
-        limbs.append(pts)
-    # leaf clumps over an open dome, each fed by a twig from the nearest limb
-    cy, rx, ry = 5.4, 3.1, 2.5
-    clumps = []
-    n = 20
-    for i in range(n):
-        t = (i + 0.5) / n
-        yy = 1 - 1.55 * t  # from the top down to below the equator
-        th = i * 2.39996 + rng.uniform(-0.2, 0.2)
-        rr = math.sqrt(max(0.0, 1 - yy * yy))
-        c = v3(math.cos(th) * rr * rx, cy + yy * ry, math.sin(th) * rr * rx) * v3(rng.uniform(0.82, 0.98), 1,
-                                                                                    rng.uniform(0.82, 0.98))
-        clumps.append((c * v3(1.06, 1, 1.06) if i % 3 == 1 else c, rng.uniform(0.7, 1.2) * (1.0 - 0.15 * t)))
-    for k in range(3):  # a few inner clumps fill the dome
-        a = rng.uniform(0, 2 * math.pi)
-        clumps.append((v3(math.cos(a) * 1.1, cy + rng.uniform(-0.2, 0.8), math.sin(a) * 1.1), 0.95))
-    for c, r in clumps:
-        best = None
-        for pts in limbs:
-            for p in pts[1:]:
-                dd = float(np.linalg.norm(p - c))
-                if best is None or dd < best[0]:
-                    best = (dd, p)
-        p = best[1]
-        if best[0] > r * 0.7:
-            mid = p + (c - p) * 0.5 + v3(0, 0.25, 0)
-            curve_tube(g, [p, mid, c - normalize(c - p) * r * 0.35], 0.04, bark, "cloth", sides=4, smooth=False)
-        shade = min(1.0, max(0.0, (cy + ry * 0.6 - c[1]) / (ry * 1.6)))
-        leaf_clump(g, c, r, rng, shade=shade, flat=0.82)
-    write_static(os.path.join(OUT, "tree.glb"), g)
-    collide("tree", ((0, 1.5, 0), (0.6, 3.0, 0.6)))
 
 
 def armored_loco():
@@ -8503,11 +8138,9 @@ def build_all(out_dir):
     watchtower()
     booth()
     apc()
-    car_wreck()
     rubble()
     tent()
     campfire()
-    tree_dead()
     fountain()
     bench()
     # campaign stages
@@ -8538,7 +8171,6 @@ def build_all(out_dir):
     quay_railing()
     market_stall()
     tribune()
-    tree()
     armored_loco()
     # the machine-gun nest and the training yard (tools/gen_field.py)
     import gen_field
@@ -8546,4 +8178,12 @@ def build_all(out_dir):
     # the pickups fallen soldiers drop (tools/gen_pickups.py)
     import gen_pickups
     gen_pickups.build_all()
+    # trees, bushes and hedges (tools/gen_plants.py), and the world past the edge of the maps (tools/gen_backdrop.py)
+    import gen_plants
+    gen_plants.build_all(OUT, collide)
+    # what stands about in the streets, and the set pieces of the stages (tools/gen_street.py)
+    import gen_street
+    gen_street.build_all(OUT, collide)
+    import gen_backdrop
+    gen_backdrop.build_all(OUT)
     print(f"props: {len(META)} written")

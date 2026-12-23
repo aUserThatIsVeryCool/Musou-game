@@ -144,7 +144,9 @@ PALETTE.update({"hair_greying": (82, 71, 62), "hair_greying_hi": (104, 95, 87)})
 # more of the town (tools/gen_backdrop.py and the houses of tools/gen_props.py)
 PALETTE.update({"stucco_cream": (198, 184, 152), "stucco_rose": (170, 130, 114), "stucco_blue": (118, 130, 140),
                 "stucco_umber": (134, 108, 86), "zinc": (120, 126, 130), "ashlar": (150, 142, 128),
-                "masonry": (112, 108, 102), "rock": (118, 110, 100)})
+                "masonry": (112, 108, 102), "rock": (118, 110, 100),
+                # car paint (tools/gen_street.py): dusty, but not chipped like the steel of the works
+                "lacquer_black": (24, 24, 28), "lacquer_green": (36, 60, 48), "lacquer_red": (98, 24, 28), "lacquer_army": (66, 74, 56), "lacquer_grey": (96, 100, 106)})
 
 
 def _palette_index():
@@ -908,6 +910,7 @@ MATERIAL_PRESETS = {
     "glow": dict(metal=0.0, rough=0.6, emissive=True),
     "stone": dict(metal=0.0, rough=0.95),
     "glass": dict(metal=0.0, rough=0.12),   # bottles (tools/gen_pickups.py)
+    "wash": dict(metal=0.0, rough=0.9),     # washing on a line (tools/gen_street.py): moves in the wind
 }
 
 

@@ -116,11 +116,11 @@ func _smoke() -> CPUParticles3D:
 	s.mesh = FxAssets.quad("smoke_far", 4.8)
 	s.local_coords = false
 	s.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	s.emission_sphere_radius = 1.5
+	s.emission_sphere_radius = 1.1
 	s.direction = Vector3(0.15, 1, 0.05)
-	s.spread = 10.0
-	s.initial_velocity_min = 2.6
-	s.initial_velocity_max = 3.6
+	s.spread = 7.0
+	s.initial_velocity_min = 2.9
+	s.initial_velocity_max = 3.3
 	s.gravity = Vector3(0.45, 0.25, 0.12)   # the wind leans the column over the city
 	s.damping_min = 0.05
 	s.damping_max = 0.15
@@ -130,15 +130,15 @@ func _smoke() -> CPUParticles3D:
 	s.angular_velocity_max = 12.0
 	s.anim_offset_max = 1.0
 	var sc := Curve.new()
-	sc.max_value = 2.6
-	sc.add_point(Vector2(0.0, 0.35))
-	sc.add_point(Vector2(1.0, 2.6))
+	sc.max_value = 3.2
+	sc.add_point(Vector2(0.0, 1.05))
+	sc.add_point(Vector2(1.0, 3.2))
 	s.scale_amount_curve = sc
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.1, 0.6, 1.0])
 	# the smoke is lit now (FxAssets "smoke_far"): the fire's own light warms it, so the colours stay grey
-	g.colors = PackedColorArray([Color(0.5, 0.34, 0.24, 0.0), Color(0.3, 0.26, 0.24, 0.82),
-		Color(0.22, 0.21, 0.22, 0.6), Color(0.19, 0.19, 0.21, 0.0)])
+	g.colors = PackedColorArray([Color(0.4, 0.3, 0.23, 0.0), Color(0.25, 0.225, 0.21, 0.62),
+		Color(0.22, 0.21, 0.22, 0.46), Color(0.2, 0.2, 0.22, 0.0)])
 	s.color_ramp = g
 	s.color_initial_ramp = FxAssets.grad([0.0, 1.0], [Color(0.8, 0.8, 0.8), Color(1.15, 1.12, 1.1)])
 	s.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH

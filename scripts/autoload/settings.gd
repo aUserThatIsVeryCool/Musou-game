@@ -262,6 +262,8 @@ func apply_graphics() -> void:
 	GroundShading.apply_quality(quality)
 	for d in get_tree().get_nodes_in_group("street_dressing"):
 		d.apply_quality()
+	for p in get_tree().get_nodes_in_group("plants"):
+		p.apply_quality()
 	for s in get_tree().get_nodes_in_group("sun"):
 		var sun := s as DirectionalLight3D
 		sun.shadow_enabled = true

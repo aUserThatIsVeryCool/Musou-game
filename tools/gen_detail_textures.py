@@ -119,6 +119,7 @@ EXPLICIT = {
     "ashlar": ("ashlar", "ashlar"), "masonry": ("masonry", "masonry"), "rock": ("rock", "rock"), "zinc": ("metal", "metal"),
 }
 RULES = [  # (substring, matt class, metal class)
+    ("lacquer", "generic", "generic"),
     ("glow", None, None), ("skin", None, None), ("hair", None, None), ("gore_", None, None),
     ("brick", "brick", "brick"), ("plaster", "plaster", "plaster"), ("stucco", "plaster", "plaster"),
     ("roof", "tiles", "tiles"), ("asbestos", "corrugated", "corrugated"), ("bark", "bark", "bark"),

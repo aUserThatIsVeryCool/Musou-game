@@ -31,10 +31,8 @@ const SKIES := {
 }
 const RAIN := "overcast"
 
-const SHADER := """
-shader_type sky;
-global uniform float sky_drift;      // seconds of cloud drift
-
+## The photographs, for the sky itself and for whatever takes the colour of the sky behind it (`copy_to`).
+const SAMPLER := """
 uniform sampler2D photo_a : filter_linear_mipmap, repeat_enable, hint_default_black;
 uniform sampler2D photo_b : filter_linear_mipmap, repeat_enable, hint_default_black;
 uniform sampler2D photo_r : filter_linear_mipmap, repeat_enable, hint_default_black;
@@ -47,7 +45,7 @@ uniform vec3 gain_a = vec3(0.0);                 // linear colour x brightness x
 uniform vec3 gain_b = vec3(0.0);
 uniform vec3 gain_r = vec3(0.0);
 uniform vec3 ground = vec3(0.02);
-uniform vec4 haze = vec4(0.0);                   // the air at the horizon (linear) and how much of it
+uniform vec4 haze_air = vec4(0.0);                   // the air at the horizon (linear) and how much of it
 uniform float haze_height = 3.0;                 // degrees
 
 const float RANGE = 14.0;                        // tools/gen_skies.py
@@ -58,6 +56,21 @@ vec3 fetch(sampler2D photo, float u, float e, float lod) {
 	return pow(textureLod(photo, vec2(u, clamp((90.0 - e) / (90.0 - LOW), 0.0005, 0.9995)), lod).rgb, vec3(GAMMA)) * RANGE;
 }
 
+// the sky at an angle round the horizon (0..1) and a height (degrees), without its drift
+vec3 sky_at(float az, float el) {
+	vec3 c = vec3(0.0);
+	float t = 1.0 - clamp(el, 0.0, 90.0) / 90.0;
+	c += fetch(photo_a, az + map_a.x, map_a.y + (90.0 - map_a.y) * (1.0 - pow(t, map_a.z)), 4.0) * gain_a;
+	c += fetch(photo_b, az + map_b.x, map_b.y + (90.0 - map_b.y) * (1.0 - pow(t, map_b.z)), 4.0) * gain_b;
+	c += fetch(photo_r, az + map_r.x, map_r.y + (90.0 - map_r.y) * (1.0 - pow(t, map_r.z)), 4.0) * gain_r;
+	return mix(c, haze_air.rgb, haze_air.a * exp(-max(el, 0.0) / haze_height));
+}
+"""
+
+const SHADER := """
+shader_type sky;
+global uniform float sky_drift;      // seconds of cloud drift
+//SAMPLER//
 vec3 look(sampler2D photo, float az, float el, vec4 m, float sun, float lod, bool moving) {
 	float e = m.y + (90.0 - m.y) * (1.0 - pow(1.0 - clamp(el, 0.0, 90.0) / 90.0, m.z));
 	float u = az + m.x;
@@ -87,7 +100,7 @@ void sky() {
 	if (max(gain_r.r, max(gain_r.g, gain_r.b)) > 0.0) {
 		c += look(photo_r, az, el, map_r, 0.0, lod, moving) * gain_r;
 	}
-	c = mix(c, haze.rgb, haze.a * exp(-max(el, 0.0) / haze_height));
+	c = mix(c, haze_air.rgb, haze_air.a * exp(-max(el, 0.0) / haze_height));
 	c = mix(c, ground, smoothstep(0.0, -7.0, el));
 	if (!AT_CUBEMAP_PASS) {   // a breath of grain: smooth night skies would show steps otherwise
 		c *= 1.0 + (fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03;
@@ -110,7 +123,7 @@ func _init() -> void:
 	if _shader == null:
 		RenderingServer.global_shader_parameter_add(&"sky_drift", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = SHADER.replace("//SAMPLER//", SAMPLER)
 	shader = _shader
 
 
@@ -143,6 +156,14 @@ func put(slot: int, photo: String, light_yaw: float) -> void:
 		set_shader_parameter("sun_" + s, info.sun / 360.0)
 
 
+## Hands the sky as it is now to another material whose shader includes SAMPLER.
+func copy_to(m: ShaderMaterial) -> void:
+	for k in ["photo_a", "photo_b", "photo_r", "map_a", "map_b", "map_r", "gain_a", "gain_b", "gain_r", "haze_air"]:
+		var v: Variant = get_shader_parameter(k)
+		if v != null:
+			m.set_shader_parameter(k, v)
+
+
 ## How bright each slot is (linear colours; black: not drawn), the light from the ground, the air at the horizon.
 func light(a: Color, b: Color, r: Color, ground: Color, haze: Color, haze_amount: float) -> void:
 	var gains := [a, b, r]
@@ -159,7 +180,7 @@ func light(a: Color, b: Color, r: Color, ground: Color, haze: Color, haze_amount
 			top += SKIES[_shown[i]].top * v
 	var hzv := Vector3(haze.r, haze.g, haze.b)
 	set_shader_parameter("ground", Vector3(ground.r, ground.g, ground.b))
-	set_shader_parameter("haze", Vector4(hzv.x, hzv.y, hzv.z, haze_amount))
+	set_shader_parameter("haze_air", Vector4(hzv.x, hzv.y, hzv.z, haze_amount))
 	hz = hz.lerp(hzv, haze_amount * 0.5)
 	sky_horizon_color = Color(hz.x, hz.y, hz.z).linear_to_srgb()
 	sky_top_color = Color(top.x, top.y, top.z).linear_to_srgb()

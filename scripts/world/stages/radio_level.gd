@@ -84,8 +84,41 @@ func build() -> void:
 	_fill_city()
 	_r_lamps()
 	_bounds()
+	keep_open.append(Rect2(-6, -58, 12, 134))        # the middle of the boulevard
+	keep_open.append(Rect2(-124, 8, 248, 4))         # the armoured tram's track
+	life = {
+		"pieces": [
+			["monument_voice", Vector3(0, 0, -20), 0.0, true], ["metro_entrance", Vector3(20, 0, 71), -90.0], ["metro_entrance", Vector3(-20, 0, -4), 90.0],
+			["street_clock", Vector3(-13.6, 0, 44.6), 0.0], ["street_clock", Vector3(14, 0, -36), 0.0], ["ad_column", Vector3(13.4, 0, 48), 0.0], ["ad_column", Vector3(-13.4, 0, 68), 30.0],
+			["ad_column", Vector3(-28, 0, -44), 0.0], ["ad_column", Vector3(28, 0, -54), 40.0], ["ad_column", Vector3(-72, 0, 2.2), 0.0], ["ad_column", Vector3(88, 0, -34.6), 0.0],
+			["planter", Vector3(-13, 0, -45), 0.0], ["planter", Vector3(13, 0, -45), 0.0], ["planter", Vector3(-20, 0, -56), 0.0], ["planter", Vector3(20, 0, -56), 0.0],
+			["planter", Vector3(-7, 0, 66), 0.0], ["planter", Vector3(7, 0, 66), 0.0], ["post_box", Vector3(13, 0, 15.4), -90.0], ["post_box", Vector3(-13, 0, -35), 90.0],
+			["lorry_army", Vector3(-46, 0, -110), 20.0], ["lorry_army", Vector3(30, 0, -100), 90.0], ["lorry_army", Vector3(-26, 0, -62), 0.0], ["lorry_army", Vector3(-88, 0, -58), 0.0],
+			["lorry_open", Vector3(-102, 0, -58), 90.0], ["lorry_open", Vector3(92, 0, 44), 0.0], ["handcart", Vector3(-88, 0, 52), 60.0], ["handcart", Vector3(-104, 0, 46), 200.0],
+			["handcart", Vector3(24, 0, 60), 120.0], ["crate_stack", Vector3(-84, 0, -74), 0.0], ["crate_stack", Vector3(88, 0, 34), 90.0], ["crate_stack", Vector3(44, 0, -106), 30.0],
+			["bins", Vector3(-80, 0, 34.4), 0.0], ["street_pump", Vector3(-92, 0, 44), 0.0],
+		],
+		"tram": [[Vector3(-108, 0, 7), Vector3(108, 0, 7), 0.0, 24.0, true]],
+		"wires": [[Vector3(-120, 0, -79.4), Vector3(120, 0, -79.4), 24.0], [Vector3(83, 0, -72), Vector3(83, 0, -4), 20.0], [Vector3(-34.6, 0, -18), Vector3(-34.6, 0, -2), 16.0],
+			[Vector3(36, 0, 48.6), Vector3(76, 0, 48.6), 20.0]],
+		"cars": [[Vector3(-122, 0, -32.4), Vector3(-38, 0, -32.4), 0.5], [Vector3(122, 0, -25.4), Vector3(86, 0, -25.4), 0.5], [Vector3(-8.2, 0, 72), Vector3(-8.2, 0, 16), 0.42],
+			[Vector3(8.2, 0, -2), Vector3(8.2, 0, 72), 0.36], [Vector3(-122, 0, -81.6), Vector3(-40, 0, -81.6), 0.35], [Vector3(122, 0, -81.6), Vector3(86, 0, -81.6), 0.35],
+			[Vector3(25.6, 0, 18), Vector3(25.6, 0, 50), 0.4]],
+		"walls": [[Rect2(-124, -84, 248, 82), 30, ["bins", "bicycle", "bicycle", "crate_stack", "bins"]], [Rect2(-124, 14, 248, 66), 34, ["bins", "bicycle", "bicycle", "handcart", "coal_sacks", "crate_stack"]]],
+		"cafes": 8, "scaffolds": 3, "laundry": 18,
+		"flocks": [[Rect2(-26, 48, 52, 26), 2], [Rect2(-30, -57, 60, 16), 1], [Rect2(-118, 34, 46, 28), 1], [Rect2(-56, -132, 112, 38), 2]],
+		"rows": [[Vector3(-10.6, 0, 74), Vector3(-10.6, 0, -34), ["tree_c"], 9.0], [Vector3(10.6, 0, 74), Vector3(10.6, 0, -34), ["tree_c"], 9.0],
+			[Vector3(-120, 0, -86.8), Vector3(120, 0, -86.8), ["poplar", "poplar", "tree"], 12.0],
+			[Vector3(-120, 0, -23.4), Vector3(-40, 0, -23.4), ["tree_c", "tree_yellow"], 12.0], [Vector3(40, 0, -23.4), Vector3(120, 0, -23.4), ["tree_c", "tree_yellow"], 12.0]],
+		"spots": [["tree_b", Vector3(-26, 0, 72)], ["tree", Vector3(26, 0, 72)], ["tree_yellow", Vector3(26, 0, 50)], ["tree_b", Vector3(-118, 0, 35)],
+			["tree", Vector3(-74, 0, 61)], ["tree_b", Vector3(-117, 0, 61)]],
+		"bushes": [[MAST_FIELD, 22, ["bush_a", "bush_b", "bush_c"]], [Rect2(-124, 30, 56, 36), 8, ["bush_b"]], [Rect2(-118, -80, 44, 46), 6, ["bush_c"]],
+			[Rect2(78, 14, 46, 40), 7, ["bush_c"]], [Rect2(-30, 46, 60, 30), 6, ["bush_b"]]],
+	}
 	backdrop({"seed": 1967, "n": "houses", "s": "city", "w": "city", "e": "city", "far": "city", "far_n": "town",
-		"hills": 1.2, "ground": ["cobblestone", "setts", Color(0.92, 0.9, 0.88)]})
+		"hills": 1.2, "ground": ["cobblestone", "setts", Color(0.92, 0.9, 0.88)],
+		"vistas": {"s": ["land_dome"], "w": ["church_c", "land_townhall", "tower_b"], "e": ["tower_a", "church_b"]},
+		"land": [["land_cathedral", 214, -96, -90.0], ["land_castle", -60, -300, 0.0, 1.1]]})
 
 
 func _r_ground() -> void:
@@ -100,7 +133,7 @@ func _r_ground() -> void:
 	ground(R_OPEN[10], 0.05, "dirt", "grass", Color(1.05, 1.16, 0.95))          # the mast field's trampled grass
 	ground(R_OPEN[13], 0.05, "cobblestone", "setts_fan", Color(1.0, 0.95, 0.88))
 	# the boulevard's central strip of paving
-	ground(Rect2(-2.5, -40, 5, 86), 0.06, "concrete", "concrete")
+	ground(Rect2(-2.5, -40, 5, 86), 0.06, "concrete", "slabs", Color(0.96, 0.93, 0.88))
 
 
 ## The broadcasting house, its mast and the sandbagged plaza in front of it.
@@ -146,12 +179,12 @@ func _r_relays() -> void:
 		var p: Vector3 = r[0]
 		var sx := -1.0 if p.x < 0 else 1.0
 		_base_decor({"pos": p, "kind": r[1]})
-		place("relay_station", p + Vector3(sx * 5, 0, 3), -90.0 * sx)
+		place("relay_station", p + Vector3(sx * 5, 0, 6 if sx < 0 else 3), -90.0 * sx)   # west: clear of the tram track
 	_base_decor({"pos": PRESS, "kind": "checkpoint"})
 	_base_decor({"pos": DEPOT, "kind": "barracks"})
 	_base_decor({"pos": ARCADES, "kind": "camp"})
 	# a small aerial next to each relay (scaled-down mast)
-	for p in [RELAY_W + Vector3(-15, 0, 0), RELAY_E + Vector3(15, 0, 0)]:
+	for p in [RELAY_W + Vector3(-15, 0, 5), RELAY_E + Vector3(15, 0, 0)]:
 		var m := place("radio_mast", p, 0.0, false)
 		m.scale = Vector3(0.45, 0.45, 0.45)
 		add_box(p, 0.0, Vector3(0, 4, 0), Vector3(1.4, 8, 1.4))

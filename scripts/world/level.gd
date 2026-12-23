@@ -126,7 +126,8 @@ const TOWER_CLEAR := 3.5
 ## The props that may be pushed out of the way (decor and loose cover). Buildings, walls, fences, rails, lamps,
 ## flags and the machine-gun nest stay where the stage put them.
 const MOVABLE := ["crate", "car_wreck", "sandbags", "barricade", "rubble", "hedgehog", "steel_beams", "coal_pile",
-	"bench", "tent", "apc", "booth", "tree_dead", "tree", "barrel", "market_stall", "kennel", "campfire", "truck",
+	"bench", "tent", "apc", "booth", "tree_dead", "tree", "tree_b", "tree_c", "tree_yellow", "poplar", "pine_a", "pine_b", "hedge", "barrel", "market_stall", "kennel", "campfire", "car_black", "car_green", "car_red", "lorry_army", "lorry_open", "handcart", "bins",
+	"coal_sacks", "crate_stack", "planter", "cafe_table",
 	"kiosk"]
 
 ## Ministry steps (Kaldor only): units climb them in Unit._physics_process.
@@ -169,6 +170,10 @@ var barrel_spots: Array[Vector3] = []
 var tower_spots: Array[Vector3] = []   # standing watchtowers (snipers stand on their platforms)
 var towers: Array[Watchtower] = []
 var rails: Array[Node3D] = []   # rail_track pieces (Backdrop lays the lines that leave the map on)
+var life := {}                  # the stage's trees, parked cars, wires, washing lines, ... (StreetLife)
+var keep_clear: Array = []      # [centre, radius] where nothing may be set down: the flags of the outposts ...
+var keep_open: Array = []       # [Rect2] ... and the ways onto bridges, through gates
+var ivy_walls: Array = []       # [foot of the wall, outward normal, height, half the width]: walls ivy grows on (Plants)
 var tram_lines: Array = []      # [Vector3 a, Vector3 b]: tram tracks set into the road (StreetDressing)
 var destructibles: Array = []   # Destructible: loudspeakers, billboards, doors, winches ...
 var gate_open := false
@@ -220,8 +225,55 @@ func build() -> void:
 	tram_lines = [[Vector3(bounds.position.x - 60.0, 0, 114), Vector3(bounds.end.x + 60.0, 0, 114)]]
 	_loudspeakers()
 	_bounds()
+	var limes := ["tree", "tree", "tree_yellow"]
+	var clipped := ["tree_c", "tree_c", "tree_yellow"]
+	for br in BRIDGES:                # nothing in the way onto a bridge
+		var r := br as Rect2
+		keep_open.append(Rect2(r.position.x - 1.5, r.position.y - 14.0, r.size.x + 3.0, r.size.y + 26.0))
+	keep_open.append(Rect2(-7.5, -56, 15, 144))      # the middle of the avenue
+	life = {
+		"pieces": [
+			["triumph_arch", Vector3(0, 0, 64), 0.0, true], ["metro_entrance", Vector3(26, 0, 91), -90.0], ["street_clock", Vector3(-12.6, 0, 26.6), 0.0],
+			["street_clock", Vector3(35, 0, 110.4), 90.0], ["ad_column", Vector3(13, 0, -7.6), 0.0], ["ad_column", Vector3(-24, 0, 82), 60.0],
+			["ad_column", Vector3(-60, 0, 46.2), 0.0], ["ad_column", Vector3(62, 0, 33.4), 0.0], ["ad_column", Vector3(112, 0, 110.4), 0.0],
+			["ad_column", Vector3(-118, 0, 143.6), 0.0], ["post_box", Vector3(-12.6, 0, 29.6), 180.0], ["post_box", Vector3(29, 0, 104.6), 180.0],
+			["planter", Vector3(-13, 0, 6), 0.0], ["planter", Vector3(-13, 0, 14), 0.0], ["planter", Vector3(13, 0, 14), 0.0], ["planter", Vector3(-23, 0, 88), 0.0], ["planter", Vector3(-23, 0, 95), 0.0],
+			["lorry_army", Vector3(-103, 0, -52), 10.0], ["lorry_army", Vector3(-125, 0, -52), 90.0], ["lorry_army", Vector3(56, 0, -66), 180.0], ["lorry_army", Vector3(56, 0, -76), 180.0],
+			["lorry_army", Vector3(-56, 0, -96), 0.0], ["lorry_open", Vector3(-54, 0, 26), 0.0], ["lorry_open", Vector3(122, 0, -24), 90.0], ["lorry_open", Vector3(-20, 0, 141), 80.0],
+			["crate_stack", Vector3(-160, 0, -54), 90.0], ["crate_stack", Vector3(-126, 0, -66), 0.0], ["crate_stack", Vector3(22, 0, 158), 20.0], ["handcart", Vector3(-25, 0, 158), 130.0],
+			["handcart", Vector3(150, 0, 12), 40.0], ["handcart", Vector3(-134, 0, 70), 160.0], ["street_pump", Vector3(-150, 0, 72), 0.0], ["coal_sacks", Vector3(-30, 0, 164), 90.0],
+			["bins", Vector3(-160.6, 0, 80), 90.0],
+		],
+		"tram": [[Vector3(-168, 0, 114), Vector3(168, 0, 114), 3.4, 24.0, false]],
+		"wires": [[Vector3(-122, 0, 74.4), Vector3(-34, 0, 74.4), 22.0], [Vector3(36, 0, 81.6), Vector3(172, 0, 81.6), 22.6], [Vector3(-141.4, 0, -12), Vector3(-141.4, 0, 28), 20.0],
+			[Vector3(-147.6, 0, 52), Vector3(-147.6, 0, 106), 18.0], [Vector3(-95.2, 0, -108), Vector3(-95.2, 0, -46), 20.6], [Vector3(147.6, 0, 50), Vector3(147.6, 0, 106), 18.6],
+			[Vector3(-172, 0, 10.6), Vector3(-114, 0, 10.6), 19.4]],
+		"rows": [
+			[Vector3(-168, 0, 109.6), Vector3(168, 0, 109.6), limes, 13.0], [Vector3(-168, 0, 145.8), Vector3(168, 0, 145.8), ["tree", "tree_b"], 14.0],
+			[Vector3(-168, 0, 32.5), Vector3(-58, 0, 32.5), clipped, 12.0], [Vector3(58, 0, 32.5), Vector3(168, 0, 32.5), clipped, 12.0],
+			[Vector3(-162, 0, 47.5), Vector3(-14, 0, 47.5), clipped, 12.0], [Vector3(14, 0, 47.5), Vector3(164, 0, 47.5), clipped, 12.0],
+			[Vector3(-94, 0, -32.5), Vector3(-14, 0, -32.5), clipped, 13.0], [Vector3(14, 0, -32.5), Vector3(94, 0, -32.5), clipped, 13.0],
+		],
+		"spots": [["tree_b", Vector3(-144, 0, 78)], ["tree_dead", Vector3(-132, 0, 92)], ["tree", Vector3(-24, 0, 168)], ["tree_b", Vector3(26, 0, 166)]],
+		"hedges": [[Vector3(100, 0, -51.6), Vector3(170, 0, -51.6), 2, 5.5], [Vector3(112.8, 0, -104), Vector3(112.8, 0, -56), 2, 6.0],
+			[Vector3(165.2, 0, -104), Vector3(165.2, 0, -56), 2, 6.0]],
+		"cars": [[Vector3(-170, 0, 35.2), Vector3(-14, 0, 35.2), 0.5], [Vector3(170, 0, 44.8), Vector3(14, 0, 44.8), 0.5], [Vector3(-170, 0, -18.2), Vector3(-14, 0, -18.2), 0.45],
+			[Vector3(170, 0, -18.2), Vector3(14, 0, -18.2), 0.4], [Vector3(-53.6, 0, -14), Vector3(-53.6, 0, 29), 0.45], [Vector3(53.6, 0, 29), Vector3(53.6, 0, -14), 0.45],
+			[Vector3(-166, 0, 143.2), Vector3(-40, 0, 143.2), 0.3], [Vector3(166, 0, 143.2), Vector3(48, 0, 143.2), 0.3], [Vector3(-8.4, 0, -14), Vector3(-8.4, 0, -52), 0.3],
+			[Vector3(87.4, 0, -108), Vector3(87.4, 0, -40), 0.35]],
+		"cafes": 7, "scaffolds": 4, "laundry": 26,
+		"walls": [[Rect2(-176, -50, 352, 90), 34, ["bins", "bicycle", "bicycle", "crate_stack", "coal_sacks", "bins"]],
+			[Rect2(-176, 48, 352, 62), 44, ["bins", "bicycle", "bicycle", "coal_sacks", "handcart", "bins", "crate_stack"]],
+			[Rect2(-176, 146, 352, 30), 20, ["bins", "bicycle", "coal_sacks", "handcart"]]],
+		"bushes": [[Rect2(96, -112, 80, 78), 34, ["bush_a", "bush_b"]], [Rect2(-162, 60, 36, 36), 8, ["bush_c", "bush_b"]],
+			[Rect2(-176, -112, 80, 78), 16, ["bush_c"]], [Rect2(-60, 147, 120, 29), 10, ["bush_a", "bush_b"]]],
+		"flocks": [[Rect2(-26, -5, 52, 32), 2], [Rect2(-30, 78, 60, 28), 2], [Rect2(100, -100, 70, 48), 2], [Rect2(-34, 150, 68, 24), 1], [Rect2(124, -6, 40, 32), 1], [Rect2(-56, -108, 112, 46), 2]],
+	}
 	backdrop({"seed": 1917, "n": "city", "w": "city", "e": "city", "s": "houses", "far": "city", "far_s": "town",
-		"hills": 0.8, "ground": ["cobblestone", "setts", Color(0.96, 0.93, 0.9)], "river": RIVER})
+		"hills": 0.8, "ground": ["cobblestone", "setts", Color(0.96, 0.93, 0.9)], "river": RIVER,
+		"vistas": {"n": ["land_townhall", "land_cathedral"], "w": ["land_dome", "tower_a"], "e": ["church_c", "tower_b"],
+			"s": ["church_b"]},
+		"land": [["works_crane", -204, 112, 60.0], ["works_crane", -232, 112, 30.0], ["works_crane", 206, 113, 130.0]]})
 
 
 ## Empty map of the given half size: props root, collision body, navigation grid.
@@ -308,6 +360,7 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 	Loader.pulse()
 	var inst: Node3D = scene(n).instantiate()
 	surface_detail(inst, n)
+	Plants.dress(inst, n)
 	(parent if parent else props_root).add_child(inst)
 	inst.position = pos
 	inst.rotation.y = deg_to_rad(rot_deg)
@@ -622,8 +675,8 @@ func add_lamp(pos: Vector3, rot: float, lit: bool) -> void:
 
 
 ## Marks what the ground in `rect` is made of (footsteps: see SoundEvents.SURFACES), without drawing it.
-func surface(rect: Rect2, kind: String, y: float = 0.1) -> void:
-	_surfaces.append([rect, y, kind])
+func surface(rect: Rect2, kind: String, y: float = 0.1, look := "") -> void:
+	_surfaces.append([rect, y, kind, look])
 
 
 ## The ground at a point: "cobblestone", "gravel", "metal" ... (the top-most patch).
@@ -777,7 +830,7 @@ func is_open(p: Vector3) -> bool:
 
 ## `kind`: what it sounds like underfoot and what lies about on it; `look`: what it looks like (GroundShading.LOOKS).
 func _ground_plane(rect: Rect2, y: float, kind: String, look: String, tint := Color.WHITE) -> void:
-	surface(rect, kind, y)
+	surface(rect, kind, y, look)
 	rect = rect.grow(GroundShading.spill(look))   # earth and gravel run out raggedly over the paving
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -911,6 +964,11 @@ func _railing() -> String:
 
 ## The world past the map's edge (see Backdrop for the style keys).
 func backdrop(style: Dictionary) -> void:
+	if not has_meta("no_life"):      # (tools that compare)
+		var sl := StreetLife.new()
+		sl.name = "StreetLife"
+		add_child(sl)
+		sl.build(self, life)
 	var bd := Backdrop.new()
 	bd.name = "Backdrop"
 	add_child(bd)
@@ -919,6 +977,9 @@ func backdrop(style: Dictionary) -> void:
 	var sd := StreetDressing.new()
 	add_child(sd)
 	sd.build(self)
+	var plants := Plants.new()
+	add_child(plants)
+	plants.build(self, sd)
 
 
 func _bounds() -> void:
@@ -1005,7 +1066,7 @@ func _camp() -> void:
 func _plaza() -> void:
 	place("fountain", Vector3(0, 0, 11))
 	for p in [Vector3(-20, 0, 0), Vector3(20, 0, 0), Vector3(-20, 0, 22), Vector3(20, 0, 22)]:
-		place("tree_dead", p, rng.randf_range(0, 360))
+		place("tree_yellow" if p.x * p.z > 0.0 else "tree_dead", p, rng.randf_range(0, 360))
 	for p in [Vector3(-14, 0, 2), Vector3(14, 0, 2), Vector3(-14, 0, 20), Vector3(14, 0, 20)]:
 		place("bench", p, 0.0 if p.z < 10 else 180.0)
 	for p in [Vector3(-26, 0, -4), Vector3(26, 0, -4), Vector3(-26, 0, 26), Vector3(26, 0, 26)]:
@@ -1018,6 +1079,7 @@ func _plaza() -> void:
 
 func _base_decor(b: Dictionary) -> void:
 	var p: Vector3 = b.pos
+	keep_clear.append([p, 8.0])
 	var sx := -1.0 if p.x < 0 else 1.0   # outer side
 	var kind: String = b.kind
 	add_tower(p + Vector3(sx * 12, 0, -12))
@@ -1110,7 +1172,8 @@ func _park() -> void:
 	for p in spots:
 		if PARADE.grow(2.0).has_point(Vector2(p.x, p.z)):
 			continue
-		var tr := place(tree, p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)), rng.randf_range(0, 360))
+		var kind: String = tree if spots.find(p) % 4 else ["tree_b", "tree_yellow"][spots.find(p) / 4 % 2]
+		var tr := place(kind, p + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)), rng.randf_range(0, 360))
 		tr.scale = Vector3.ONE * rng.randf_range(0.85, 1.2)
 	for b in [[Vector3(112, 0, -47), 0.0], [Vector3(130, 0, -47), 0.0], [Vector3(150, 0, -47), 0.0]]:
 		place("bench", b[0], b[1])

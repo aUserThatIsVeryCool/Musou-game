@@ -111,6 +111,7 @@ uniform float fade_far = 3.0;
 uniform float soft = 0.9;
 uniform float density = 1.0;
 uniform float swirl = 1.0;
+uniform float feather = 0.0;        // 1: the puffs melt into each other (a plume seen from afar), 0: billows
 varying float age;
 varying float cell;
 varying vec2 seed;
@@ -130,6 +131,7 @@ void fragment() {
 	float wisp = fx_fbm(c * 5.5 + seed * 1.3 + drift * 0.7);
 	float erode = 0.3 * age * age;
 	float dens = smoothstep(erode, erode + 0.75, t.a * (0.6 + 0.8 * wisp));
+	dens *= mix(1.0, smoothstep(0.5, 0.05, length(UV - 0.5)), feather);
 	float scene = texture(depth_tex, SCREEN_UV).r;
 	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
 	float z = -VERTEX.z;
@@ -415,7 +417,7 @@ static func mat(mat_name: String) -> Material:
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8})
 		"smoke_far":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 3.0, "fade_far": 14.0, "soft": 2.0,
-				"swirl": 0.7, "density": 1.25})
+				"swirl": 0.7, "feather": 1.0})
 		"droplet":
 			m = _billboard("glow", false)
 		"chip":
@@ -426,15 +428,17 @@ static func mat(mat_name: String) -> Material:
 			m = _billboard("scorch", false)
 			(m as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 	_mats[mat_name] = m
-	if mat_name == "smoke":
+	if mat_name in ["smoke", "smoke_far"]:
 		apply_smoke()
 	return m
 
 
-## How thick the smoke of fires, blasts and guns is (Settings.fog: off, light, full).
+## How thick the smoke of fires, blasts and guns is, and the plumes over burning roofs (Settings.fog: off, light, full).
 static func apply_smoke() -> void:
 	if _mats.has("smoke"):
 		(_mats["smoke"] as ShaderMaterial).set_shader_parameter("density", [0.45, 0.65, 1.0][Settings.fog])
+	if _mats.has("smoke_far"):
+		(_mats["smoke_far"] as ShaderMaterial).set_shader_parameter("density", [0.5, 0.8, 1.25][Settings.fog])
 
 
 ## A quad mesh with one of the materials above (cached per material and size).
