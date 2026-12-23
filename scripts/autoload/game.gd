@@ -182,7 +182,7 @@ func unregister(u: Node) -> void:
 func _rebuild_grid() -> void:
 	_grid.clear()
 	for u in units:
-		if not is_instance_valid(u) or u.dead:
+		if not is_instance_valid(u) or u.dead or not u.is_inside_tree():   # (out of it: the stage is being left)
 			continue
 		var p: Vector3 = u.global_position
 		var k := (floori(p.x / CELL) + 32768) * 65536 + floori(p.z / CELL) + 32768

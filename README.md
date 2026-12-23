@@ -33,7 +33,7 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | | |
 |---|---|
 | ![Mara Kade at the Foundry](docs/screenshots/mara_foundry.jpg) | ![The Directorate's men come in different builds, with different gear](docs/screenshots/directorate_squad.jpg) |
-| ![Choose your fighter: there are nine of them](docs/screenshots/fighter_select.jpg) | ![A fighter still to be won over: the card shows how far you are](docs/screenshots/fighter_locked.jpg) |
+| ![Choose your fighter: there are nine of them](docs/screenshots/fighter_select.jpg) | ![A fighter still to be won over, and how far you are](docs/screenshots/fighter_locked.jpg) |
 | ![August Brand, the Fire Chief: the Water Cannon](docs/screenshots/august_foundry.jpg) | ![Halina Mur, the Wall: her Fury, the Shield Wall](docs/screenshots/halina_kaldor.jpg) |
 | ![No. 307, the Nobody: his old company changes sides](docs/screenshots/nobody_kaldor.jpg) | ![Radek Wolny, the Houndmaster: Chain Sweep, while Nine holds an officer](docs/screenshots/radek_prison.jpg) |
 | ![Runa Lind, the Owl: one shot through a whole row](docs/screenshots/runa_radio.jpg) | ![Finisher: the Wall over Overseer Brask](docs/screenshots/finisher_halina.jpg) |
@@ -42,7 +42,7 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
 | ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
-| ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Main menu: all your fighters at the fire](docs/screenshots/main_menu.jpg) |
+| ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Main menu: the fighter you played last, the others at the fire](docs/screenshots/main_menu.jpg) |
 | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) | ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) |
 | ![Fury attack](docs/screenshots/fury_attack.jpg) | ![A liberated district: the Old Market under the rebels' flag](docs/screenshots/liberated_district.jpg) |
 | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) | ![The prisoner convoy: free it before it reaches the Ministry](docs/screenshots/prisoner_convoy.jpg) |
@@ -67,8 +67,9 @@ at High quality, volumetric fog.*
 
 Four stages, played in order; each cleared stage unlocks the next. Every stage is a big map (about
 180 to 350 m across) with **650 to 1,000 Directorate soldiers** to beat on the way. Progress and the best result
-of every stage and fighter are saved to `user://progress.cfg`. **Campaign** in the main menu opens the stage select
-with each stage's briefing, boss and best ranks.
+of every stage and fighter are saved to `user://progress.cfg`. **Campaign** in the main menu lists the stages with
+your best rank; under them stand the place, the task in one sentence, the boss and your best run, and the
+**difficulty** (Easy / Normal / Hard). The whole briefing is on the loading card.
 
 | Stage | Where and when | Goal | Boss |
 |---|---|---|---|
@@ -197,8 +198,9 @@ The five newcomers all follow the same plan:
 The HUD shows the level next to the name and a thin gold experience line under the Fury fuse whenever
 experience comes in, and a level-up unrolls a printed banner with the moves it unlocked; the results
 screen lists the experience gained (KOs, rank, first clear), the levels reached, new moves and the next
-unlock; the fighter select shows each fighter's level, bonuses and next unlock. Levels are saved with the
-campaign progress. Saves from before levels existed start with experience for every stage already cleared.
+unlock; the fighter select shows each fighter's level, and their move list what it gives them and how much
+experience is missing for the next one. Levels are saved with the campaign progress. Saves from before levels
+existed start with experience for every stage already cleared.
 
 ### Winning fighters over
 
@@ -214,8 +216,8 @@ Mara, Tomas, Vesna, Ivo and August are there from the start. The other four join
 - It doesn't matter with whom you do it, how hard the difficulty is, or whether the battle is won. Only the training
   yard doesn't count.
 - The fighter select shows them as dark figures behind a padlock, with what to do and how far you are. **You can already try
-  them in the training yard.**
-- When it is done, a banner with their portrait drops into the battle, the results page reports it, and a red **NEW** stamp
+  them in the training yard**, straight from there.
+- When it is done, a banner with their portrait drops into the battle, the results page reports it, and a gold **NEW** tag
   in the menus leads you to them.
 - **Old saves count:** the KOs of your recorded battles and a prison you have already cleared are credited at once.
 - The numbers are in one place, `LOCKS` in `scripts/data/fighters.gd`; whoever is not in that list can be played from the
@@ -267,8 +269,8 @@ all round. Health and attack sit between Mara and Tomas; his voice is a set of r
 ### Outfits
 
 Every fighter has **three alternate outfits**, unlocked at **levels 10, 20 and 30** (the level-up banner and
-the results screen announce them). Choose one in the fighter select with the **Outfit** button, which also
-says how many you have and at which level the next one comes. The outfits recolour the fighter's clothes
+the results screen announce them). Choose one in the fighter select on the **Outfit** line (left and right, or
+a click); until the first one comes, the line says at which level. The outfits recolour the fighter's clothes
 (coat, sleeves, trousers, scarf or armband); the weapons, faces and hair stay the same.
 
 | Fighter | Default | Level 10 | Level 20 | Level 30 |
@@ -279,8 +281,8 @@ says how many you have and at which level the next one comes. The outfits recolo
 | Ivo | The Deserter | Night Patrol | Winter Coat | Hussar |
 | August | Fire Chief | Harbour Brigade | Night Shift | Chief of the Free City |
 | Halina | The Wall | Night Watch | Bread Queue | Shield of the People |
-| No. 307 | No. 307 | Winter Front | Blackwater Guard | First of the Mutiny |
-| Radek | Radek Wolny | Kennel Master | Deep Winter | The Huntsman |
+| No. 307 | The Nobody | Winter Front | Blackwater Guard | First of the Mutiny |
+| Radek | The Houndmaster | Kennel Master | Deep Winter | The Huntsman |
 | Runa | Tawny Owl | Snowy Owl | Barn Owl | Night of the Eagle Owl |
 
 The recolour is done on the fly: each fighter's model has a small palette texture, and an outfit repaints
@@ -289,20 +291,21 @@ The choice is saved per fighter in `user://settings.cfg`.
 
 ### Move list
 
-**Move List** in the pause menu (and in the fighter select) lists every move of the fighter: the combo,
-each charge attack with its input (for example *Attack x4, Charge*), its name, what it does and the level
-that unlocks it. Locked moves are greyed out with their level. The inputs are shown for the device you are
-using and follow your remapped buttons.
+**Move List** in the pause menu (and in the fighter select) begins with the fighter's story and what their level
+gives them, then lists every move: the combo, each charge attack with its input (for example *Attack x4,
+Charge*), its name, what it does and the level that unlocks it. Locked moves are greyed out with their level.
+The inputs are shown for the device you are using and follow your remapped buttons.
 
 ### Training yard
 
-**Training Yard** in the main menu opens a small walled drill yard behind the Iron Guard barracks: a row of
-straw dummies with a tally board over each (hits, damage, best combo), a weapon rack and a sparring ring.
-Nothing is at stake: no experience, no deaths, no timer, and the fighter's health refills. **Training
-Options** in the pause menu calls up soldiers to spar with (any kind, one at a time or in squads, up to 16),
-a boss, mounted police or a gunner on the yard's machine-gun nest; switches *fight back* on or off (with it
-off they stand and take the blows), gives an endless Fury gauge, unlocks every move (level 30) to try the
-moves you haven't earned yet, and clears the yard. The pause menu's Move List works here too.
+**Training Yard** in the main menu leads through the fighter select (here everybody can be picked, even those who
+have not joined yet) to a small walled drill yard behind the Iron Guard barracks: a row of straw dummies with a
+tally board over each (hits, damage, best combo), a weapon rack and a sparring ring. Nothing is at stake: no
+experience, no deaths, no timer, and the fighter's health refills. **Training Options** in the pause menu
+calls up soldiers to spar with (any kind, one at a time or in squads, up to 16), a boss, mounted police or a
+gunner on the yard's machine-gun nest; switches *fight back* on or off (with it off they stand and take the
+blows), gives an endless Fury gauge, unlocks every move (level 30) to try the moves you haven't earned yet,
+and clears the yard. The pause menu's Move List works here too.
 
 ### Sub-weapons
 
@@ -734,6 +737,7 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 | Hide / show the HUD (Full, Minimal, Hidden) | H | Back |
 | Photo mode (also in the pause menu) | V | Pause menu |
 | Skip a cut-scene or a finisher | Enter / Space / Esc / click | A / Start |
+| Menus: choose / back | Enter or a click / Esc | A / B |
 
 **Remapping:** Settings > **Controls** lists every action with a keyboard / mouse slot and a gamepad slot.
 Pick a slot and press the new key, mouse button, gamepad button or trigger (Esc cancels). If another action
@@ -863,14 +867,24 @@ is shown at the top).
 
 ### Main menu
 
-The title screen is a night square by the prison wall: the rebels round a campfire, a street lamp glowing in
-the mist, lit windows in the houses, embers rising. On the wall hangs the Directorate's wanted poster of the
-fighter you last chose, with a reward that grows with their level. The title, emblem and buttons sit in one
-column on the left, so all nine buttons fit on a 1080p screen. **Photos** opens the photo album (see *Photo mode*).
+One column of plain words on the left, a picture on the right, and only one thing that stands out: the line you are
+on. The picture is a night square by the prison wall. The fighter you played last stands in the light, the others
+gather round a fire behind them; on the wall hangs the Directorate's wanted poster of that fighter, with a reward
+that grows with their level.
 
-In the **fighter select** the camera glides close: the fighter you point at runs up from the fire into a warm
-light, raises their weapon and stands head to foot beside the menu, in the outfit you chose; the others go back
-to the fire.
+| Line | What is behind it |
+|---|---|
+| **Campaign** | the four stages, the difficulty, then the fighter select. A gold tag says when somebody new has joined |
+| **Training Yard** | the fighter select, then the yard |
+| **Photos** | the photo album (see *Photo mode*), with the number of pictures |
+| **Extras** | The Story, How to Play (your own buttons in one table, and three tips) and the Credits |
+| **Settings**, **Quit** | |
+
+In the **fighter select** all portraits stand in one row. The one you pick runs up from the fire into a warm light,
+raises their weapon and stands head to foot beside the menu, in the outfit you chose; the others go back to the
+fire. Beside them: name, title and level, how they fight in a sentence or two, and four numbers. The longer story is in the
+move list. Enter or (A) on a portrait starts at once; with the mouse or a finger the first tap shows the fighter and
+the second one starts.
 
 ### Settings
 
@@ -931,8 +945,8 @@ scripts/
                   objective_beacon.gd (the red smoke column), sub_bar.gd, minimap.gd, dialogue_box.gd,
                   load_card.gd (the stage's loading card),
                   paper_panel.gd, print_stamp.gd, woodcut_banner.gd, results_page.gd (the newspaper),
-                  touch_controls.gd, main_menu.gd (with stage and fighter select), fighter_card.gd (a
-                  fighter's card with padlock and progress), kit_badge.gd (the sign of a fighter's trait in the HUD),
+                  touch_controls.gd, main_menu.gd (with the campaign page and the fighter select), menu_entry.gd (a
+                  line of the menu), fighter_card.gd (a fighter's portrait in the row), kit_badge.gd (the sign of a fighter's trait in the HUD),
                   settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots),
                   photo_gallery.gd (the photo album: prints, full view, delete, open folder),
                   bindings.gd + controls_panel.gd (button remapping), move_list_panel.gd,
@@ -1126,8 +1140,7 @@ controls), `phototest` (opens photo mode in a fight and saves five photos with d
 (screenshots of the HUD: a fight, a KO milestone and toast, dialogue and radio subtitles, a danger arrow, the
 calm HUD out of a fight, the full map, a LIBERATED stamp, low health, the level-up banner, the pause menu and
 both results pages). The test also exercises lock-on, a flamethrower trooper, a tower sniper, every mission
-event, the liberated districts, a level up, the guard, a red-flash blow and an evade with counter. `tools/menu_shot.tscn` does the same for the main menu, the fighter select
-and the settings. With `--headless` the play-through runs without
+event, the liberated districts, a level up, the guard, a red-flash blow and an evade with counter. `tools/menu_shot.tscn` does the same for every page of the main menu and the settings. With `--headless` the play-through runs without
 screenshots and logs the CPU time per frame instead, plus how many bodies got stuck in the falling pose
 (should be 0) and what was cut off. `fps=30` runs the game clock at a fixed step, for Movie Maker recordings, and `gore=0` / `gore=1` / `gore=2`
 sets blood and gore to Off / Blood / Full.

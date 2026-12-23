@@ -98,7 +98,7 @@ const OWN := [
 const FURY := "One long whistle, and the dogs of Blackwater come: every guard dog around changes sides, six more run in, and they hunt with him for a while. He whirls the chain over his head and brings it down."
 
 const OUTFITS := [
-	["Radek Wolny", {}],
+	["The Houndmaster", {}],
 	["Kennel Master", {"main": Color(0.16, 0.19, 0.23), "second": Color(0.24, 0.23, 0.21),
 		"accent": Color(0.72, 0.55, 0.2)}],
 	["Deep Winter", {"main": Color(0.68, 0.66, 0.6), "second": Color(0.27, 0.31, 0.35),

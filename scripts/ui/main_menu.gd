@@ -91,6 +91,7 @@ const WAKE := 0.9             # s: the picture comes up out of the dark
 static var _free := "mara"    # the last fighter looked at who can be played (kept while a stage or the yard runs)
 var cam: Camera3D
 var _t := 0.0
+var _dark_more: TextureRect    # more darkness behind the words of the pages after the front page
 # the pages, each full screen with one column; only one of them is there at a time
 var _front: Control
 var _stages: Control
@@ -385,7 +386,10 @@ func _update_cam() -> void:
 	var ahead := Vector3(sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, sin(yaw))
 	var view := get_viewport().get_visible_rect().size
-	var half := dist * tan(deg_to_rad(cam.fov * 0.5)) * view.x / maxf(view.y, 1.0)
+	var shape := view.x / maxf(view.y, 1.0)
+	# on a squarer screen (a tablet) nobody grows into the words: there is more of the sky and the ground instead
+	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(cam.fov * 0.5)) * maxf(1.0, 16.0 / 9.0 / shape)))
+	var half := dist * tan(deg_to_rad(cam.fov * 0.5)) * shape
 	var sway := sin(_t * 0.2) * lerpf(0.12, 0.05, c)
 	var foot := FRONT - ahead * dist - right * (half * PANEL_EDGE / maxf(view.x, 1.0) + sway)
 	var pos := foot + Vector3(0, lerpf(WIDE.eye, CLOSE.eye, c), 0)
@@ -407,6 +411,7 @@ func _update_cam() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_close = move_toward(_close, 1.0 if _select.visible else 0.0, delta / 0.9)
+	_dark_more.modulate.a = move_toward(_dark_more.modulate.a, 0.0 if _front.visible else 1.0 - _leave, delta * 4.0)
 	_lit = move_toward(_lit, 0.06 if _kept_away(_shown) else 1.0, delta * 2.5)
 	_spot.light_energy = (5.0 + 3.5 * _flare) * _lit
 	_back.light_energy = lerpf(9.0, 6.0, _lit)
@@ -557,19 +562,11 @@ func _ui() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	# the left side of the picture lies in the dark: the words stand on it without any boxes
-	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	grad.colors = PackedColorArray([Color(0, 0, 0, 0.9), Color(0, 0, 0, 0.66), Color(0, 0, 0, 0.0)])
-	var gt := GradientTexture2D.new()
-	gt.gradient = grad
-	var shade := TextureRect.new()
-	shade.texture = gt
-	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	shade.offset_right = 1100.0
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(shade)
+	# the left side of the picture lies in the dark: the words stand on it without any boxes. Pages with sentences
+	# get a second layer, so that nobody at the fire stands behind them
+	_dark(root, [0.0, 0.45, 1.0], [0.9, 0.66, 0.0])
+	_dark_more = _dark(root, [0.0, 0.62, 1.0], [0.6, 0.6, 0.0])
+	_dark_more.modulate.a = 0.0
 	_build_front(root)
 	_build_stages(root)
 	_build_select(root)
@@ -583,6 +580,23 @@ func _ui() -> void:
 	var tw := dark.create_tween()
 	tw.tween_property(dark, "color:a", 0.0, WAKE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(dark.queue_free)
+
+
+## Darkness over the left of the picture: so strong at these places between the edge (0) and the middle (1).
+func _dark(root: Control, at: Array, strength: Array) -> TextureRect:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array(at)
+	grad.colors = PackedColorArray(strength.map(func(a): return Color(0, 0, 0, a)))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	var r := TextureRect.new()
+	r.texture = gt
+	r.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	r.offset_right = 1100.0
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(r)
+	return r
 
 
 ## A new page; returns its column.

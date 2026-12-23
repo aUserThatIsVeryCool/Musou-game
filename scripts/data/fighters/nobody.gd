@@ -100,7 +100,7 @@ const OWN := [
 const FURY := "Lifts the rifle and calls: up to eight soldiers nearby tie on a red cloth and change sides. They fire two volleys with him, then fight on for a while."
 
 const OUTFITS := [
-	["No. 307", {}],
+	["The Nobody", {}],
 	["Winter Front", {"main": Color(0.62, 0.61, 0.56), "second": Color(0.3, 0.31, 0.3),
 		"accent": Color(0.66, 0.1, 0.09)}],
 	["Blackwater Guard", {"main": Color(0.115, 0.125, 0.15), "second": Color(0.2, 0.19, 0.18),

@@ -39,9 +39,30 @@ class FlameJet extends CPUParticles3D:
 				s.emitting = emitting
 
 
+## The Compatibility renderer does not set its blending again when the last solid thing it has drawn was lit by a lamp
+## with a shadow: a glowing effect drawn right after that comes out as bright squares (the sparks in the main menu did).
+## One see-through thing that is always drawn before all others (nothing of it can be seen) makes it do so.
+func _reset_blending() -> void:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0, 0, 0, 0)
+	m.render_priority = Material.RENDER_PRIORITY_MIN
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * 0.01
+	q.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3.ONE * -5000.0, Vector3.ONE * 10000.0)   # wherever the camera looks
+	add_child(mi)
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_quality = Settings.quality
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		_reset_blending()
 	_pool("spark", 24, _make_spark_set.bind(false))
 	_pool("spark_big", 14, _make_spark_set.bind(true))
 	_pool("crit", 6, _make_crit_set)

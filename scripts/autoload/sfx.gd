@@ -565,7 +565,7 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		_listener = cam.global_position
-	elif Game.player != null and is_instance_valid(Game.player):
+	elif Game.player != null and is_instance_valid(Game.player) and Game.player.is_inside_tree():
 		_listener = Game.player.global_position
 	for i in range(_pending.size() - 1, -1, -1):
 		var e: Array = _pending[i]
