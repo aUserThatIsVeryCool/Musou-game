@@ -129,7 +129,7 @@ const EVENTS := {
 	"shield_beat": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [
 		{"g": "shield_beat", "v": 2.0, "p": [0.97, 1.03]}, {"g": "shield_ring", "v": -10.0, "p": [0.8, 0.86]}]},
 	"shield_throw": {"cat": "swing", "max": 1, "cd": 0.2, "layers": [
-		{"g": "shield_whirl", "v": 0.0, "p": [0.98, 1.04]}, {"g": "swing_heavy_blunt", "v": -5.0, "p": [0.9, 1.0]}]},
+		{"g": "shield_whirl", "v": -3.0, "p": [0.98, 1.04]}, {"g": "swing_heavy_blunt", "v": -5.0, "p": [0.9, 1.0]}]},
 	"shield_catch": {"cat": "block", "max": 1, "cd": 0.2, "layers": [
 		{"g": "shield_ring", "v": 0.0, "p": [0.92, 1.0]}, {"g": "cloth", "v": -8.0, "p": [0.9, 1.0]}]},
 	"shield_ricochet": {"cat": "impact", "max": 2, "cd": 0.1, "layers": [
@@ -152,11 +152,11 @@ const EVENTS := {
 		{"g": "owl_shot", "v": 1.0, "p": [0.97, 1.03]}]},
 	"owl_shot_heavy": {"cat": "gun", "max": 2, "cd": 0.1, "duck": [-4.0, 0.3, 0.6], "layers": [
 		{"g": "owl_shot", "v": 4.0, "p": [0.84, 0.9]}, {"g": "gun_distant", "v": 0.0, "p": [0.8, 0.9], "d": 0.06}]},
-	"casing": {"cat": "foley", "max": 3, "cd": 0.05, "layers": [{"g": "casing", "v": -6.0, "p": [0.95, 1.06], "c": 0.8}]},
+	"casing": {"cat": "foley", "max": 3, "cd": 0.05, "layers": [{"g": "casing", "v": 2.0, "p": [0.95, 1.06], "c": 0.8}]},
 	"wire_set": {"cat": "foley", "max": 1, "cd": 0.1, "layers": [{"g": "wire_set", "v": 0.0, "p": [0.97, 1.03]}]},
 	"wire_snap": {"cat": "impact", "max": 2, "cd": 0.05, "layers": [
 		{"g": "wire_snap", "v": 3.0, "p": [0.95, 1.05]}, {"g": "swing_blade", "v": -4.0, "p": [1.1, 1.2]}]},
-	"owl_call": {"cat": "shout", "max": 1, "cd": 1.0, "layers": [{"g": "owl_call", "v": 0.0, "p": [0.98, 1.02]}]},
+	"owl_call": {"cat": "shout", "max": 1, "cd": 1.0, "layers": [{"g": "owl_call", "v": -5.0, "p": [0.98, 1.02]}]},
 	# Radek's chain, Nine and the pack
 	"swing_chain": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [{"g": "swing_chain", "v": -5.0, "p": [0.97, 1.06]}]},
 	"swing_chain_heavy": {"cat": "swing", "max": 3, "cd": 0.03, "layers": [
@@ -169,7 +169,7 @@ const EVENTS := {
 		{"g": "dog_command", "v": -1.0, "p": [0.98, 1.02], "fb": "male2_attack", "fbp": 1.1, "fbv": -4.0}]},
 	"nine_bark": {"cat": "shout", "max": 2, "cd": 0.15, "layers": [{"g": "nine_bark", "v": -2.0, "p": [0.95, 1.05]}]},
 	"nine_growl": {"cat": "pain", "max": 1, "cd": 0.8, "layers": [{"g": "nine_growl", "v": 1.0, "p": [0.96, 1.04]}]},
-	"nine_whine": {"cat": "pain", "max": 1, "cd": 0.8, "layers": [{"g": "nine_whine", "v": 0.0, "p": [0.97, 1.04]}]},
+	"nine_whine": {"cat": "pain", "max": 1, "cd": 0.8, "layers": [{"g": "nine_whine", "v": -6.0, "p": [0.97, 1.04]}]},
 	"pack_howl": {"cat": "shout", "max": 1, "cd": 1.0, "duck": [-6.0, 1.2, 1.2], "layers": [
 		{"g": "pack_howl", "v": 3.0}, {"g": "pack_bark", "v": -2.0, "d": 0.8}]},
 	# August's axe and water
@@ -186,6 +186,9 @@ const EVENTS := {
 	"water_burst": {"cat": "blast", "max": 3, "cd": 0.08, "layers": [
 		{"g": "water_burst", "v": 2.0, "p": [0.92, 1.06]}, {"g": "ground_slam", "v": -2.0, "p": [0.95, 1.05]}]},
 	"steam": {"cat": "misc", "max": 3, "cd": 0.12, "layers": [{"g": "steam_hiss", "v": -1.0, "p": [0.94, 1.08]}]},
+	"misfire": {"cat": "foley", "max": 2, "cd": 0.08, "layers": [{"g": "revolver_cock", "v": -5.0, "p": [1.2, 1.38]}]},   # wet powder
+	"gear_drop": {"cat": "foley", "max": 3, "cd": 0.06, "layers": [
+		{"g": "clang", "v": -13.0, "p": [0.92, 1.2]}, {"g": "gear_rattle", "v": -5.0, "p": [0.9, 1.05]}]},
 	"hit_bite": {"cat": "hit", "max": 2, "cd": 0.05, "layers": [
 		{"g": "hit_blade", "v": 2.0, "p": [1.2, 1.35]}]},
 	"hit_armor": {"cat": "hit", "max": 3, "cd": 0.04, "layers": [
@@ -237,7 +240,7 @@ const EVENTS := {
 	"fury_fem2": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "fem2_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
 	"effort_fem3": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "fem3_attack", "v": -3.0, "p": [0.97, 1.03]}]},
-	"hurt_fem3": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "fem3_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"hurt_fem3": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "fem3_hurt", "v": -6.0, "p": [0.97, 1.03]}]},
 	"ko_fem3": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "fem3_ko", "v": -1.0}]},
 	"fury_fem3": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "fem3_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
@@ -251,7 +254,7 @@ const EVENTS := {
 	"ko_male4": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male4_ko", "v": -1.0}]},
 	"fury_male4": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "male4_cry", "v": -2.0, "p": [0.99, 1.01], "d": 0.05}]},
-	"effort_mask": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "mask_attack", "v": -3.0, "p": [0.97, 1.03]}]},
+	"effort_mask": {"cat": "effort", "max": 1, "cd": 0.6, "layers": [{"g": "mask_attack", "v": -6.0, "p": [0.97, 1.03]}]},
 	"hurt_mask": {"cat": "effort", "max": 1, "cd": 0.4, "layers": [{"g": "mask_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
 	"ko_mask": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "mask_ko", "v": -1.0}]},
 	"fury_mask": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [

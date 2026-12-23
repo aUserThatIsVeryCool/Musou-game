@@ -31,6 +31,12 @@ SOUND (real recordings from opengameart.org, freesound.org, Wikimedia Commons an
 "Sword Hitting Armor" and "Wooden Shield hitting Armor" by Goten151  -  "Trash Can Hit" by Ev-Dawg  -  "Sledgehammer" by SoundsnapFX  (CC-BY 3.0)
 "Stab, Metal Knife in Lettuce" and "Horse Whinny, Close, A" by InspectorJ (www.jshaw.co.uk)  -  "Smashing head on wall" by pfranzen  -  "Melon Stab" by d.n.audio.uk  (CC-BY 4.0)
 "Male Attack Grunt", "Male Attack Cry" and "Male Death Cry" by F.M.Audio  -  "Horse Whinny 1" by GoodListener  (CC-BY 4.0)
+"Voice Pack: Universal Spurts" by Alba MacKenna  -  "Effort Grunts" and "Death Groans" by VoiceBosch / SoundBiter  -  "Henchman #1 Fight Vocalizations" by Beyer Creative  (CC-BY 4.0)
+"Ropeswoosh", "Anchor Chain 2" and "Bullroarer Flyby" by Benboncan  -  "Metal chain hits wood" by Kamix0  -  "Metal chain - suddenly dropped" by 221098HariPotter  (CC-BY 4.0)
+"Bolt Cycle Fast" by Bunny_Clark  -  "Rifle-223 cal" by knufds  -  "Rifle (army), cocking" by YleArkisto  -  "Tawny owl sound night" by leonseptavaux  (CC-BY 4.0)
+"Cutting steel wire" by alexarje  -  "Wire explosions / vibrations" by mlteenie  -  "Pounding a metal stake with hammer" by CGEffex  -  "Breathing through C3 gas mask" by DamTheGreat  (CC-BY 4.0)
+"Big Splash" by darcydunes  -  "Splashing a cup of soda" by pfranzen  -  "metal plate striking wall" by DC2014  -  "metal impact" sounds by jerry.berumen  (CC-BY 4.0)
+"Steam water on hot plate" by KBarbie  -  "Incoming Ricochets 2" by rakurka  (CC-BY 3.0)
 Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
 CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team, Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth,
 untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove, Sheyvan, unfa, Seidolon,
@@ -40,7 +46,9 @@ Evan Cruder, felix.blume, ShangusBurger, SpaceJoe, BenjaminNelan, bmacphail, bra
 eyesonlegs, florianreichelt, I.fekry, IENBA, iwanPlays, JesterWhoo, jmdh, kermite607, kingsrow, leonelmail, loganzsound, mincedbeats, MTJohnson, Nox_Sound, rsellick,
 saturdaysoundguy, SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijohnstone, FlaxGod, gmsmith1918, GreatNate98, greenlinker, lolamadeus, MaddieCooper,
 minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow, sound_and_fury, Valerie-Vivegnis, Vinni_R, klangfabrik, Dredile, C-V, elonen,
-Alex_hears_things, Stefan021, Tim_Verberne, bruno.auzet, CHallSmith, Laughingfish78, FocusBay and sit_walk (Freesound / OGA).
+Alex_hears_things, Stefan021, Tim_Verberne, bruno.auzet, CHallSmith, Laughingfish78, FocusBay, sit_walk, 15GPanskaBokstefflova_Nicola, 17nflores2, 7of9Designs,
+AugustSandberg, Bandslam33, C_Sander, GryffDavid, Hano_van_Dalen, JackMenhorn, Profispiesser, Robo9418, Sonic-ranger, Volonda, Walking.With.Microphones, betchkal,
+birdswkaren, breiti, j1987, jdr3productions, jedg, ldezem, mael46, oscaraudiogeek, pwausc1, tonalt, wolfdoctor and serøutōnin--deprivəd (Freesound / OGA).
 Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 

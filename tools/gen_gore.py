@@ -9,6 +9,8 @@ For every soldier model (MODELS) the file holds, as separate static meshes in th
     <model>__leg_L/R  the leg from the hip down, boot and all
     <model>__torso    the trunk with the kit on it (explosions tear a soldier apart)
     <model>__weapon   what the right hand holds (it drops when that arm goes)
+    <model>__shield   the shield trooper's shield (it drops when that arm goes) and __shield_a/b, the two halves of it
+                      when it is split (Enemy.split_shield)
     <model>__stump_*  the caps the game puts on a body where a part was cut off
 
 Each part is cut from the model's own triangles (the same occlusion, material classes and rest-pose
@@ -48,6 +50,7 @@ PARTS = {
     "leg_R": ("thigh_R", "thigh_R"),
     "torso": ("hips", None),
     "weapon": ("weapon", None),
+    "shield": ("shield", None),     # only the shield trooper has that bone
 }
 # stump: (the bone the game collapses, the bone the cap rides on)
 STUMPS = {"head": ("neck", "chest"), "arm_L": ("upperarm_L", "chest"), "arm_R": ("upperarm_R", "chest"),
@@ -297,7 +300,7 @@ def _uv(name):
     return glb.pal_uv(name)
 
 
-def _tri(mesh, a, b, c, color, out_dir, normals=None, occ=0.9):
+def _tri(mesh, a, b, c, color, out_dir, normals=None, occ=0.9, mat="cloth"):
     a, b, c = v3(*a), v3(*b), v3(*c)
     fn = np.cross(b - a, c - a)
     if np.linalg.norm(fn) < 1e-12:
@@ -310,7 +313,7 @@ def _tri(mesh, a, b, c, color, out_dir, normals=None, occ=0.9):
     ns = [fn, fn, fn] if normals is None else [normalize(x) for x in normals]
     uv = _uv(color)
     occs = occ if isinstance(occ, (list, tuple)) else (occ, occ, occ)
-    mesh.add("cloth", [a, b, c], ns, [uv, uv, uv], [[o, o, o, 0.0] for o in occs])
+    mesh.add(mat, [a, b, c], ns, [uv, uv, uv], [[o, o, o, 0.0] for o in occs])
 
 
 def wound_cap(centre, n, e1, radii, kind, seed, lift=0.0):
@@ -489,6 +492,36 @@ def collar_floor(mesh, soup, o, nn, e1, e2):
         _tri(mesh, o, ring[k], ring[(k + 1) % SEGS], "gore_dark", -nn, occ=0.45)
 
 
+# where the shield breaks: height over its middle and how far to the side (m), from its foot to its head
+CRACK = ((-0.60, 0.020), (-0.33, 0.034), (-0.21, -0.030), (-0.06, 0.026), (0.07, -0.036), (0.20, 0.018), (0.34, -0.024), (0.60, 0.010))
+
+
+def shield_halves(sk, geo):
+    """The shield torn in two from top to bottom along CRACK: [(name, Mesh)], the bright edge of the tear on both."""
+    c = sk.gpos["shield"]
+    extra = CS.attributes(sk, geo)
+    halves = [Mesh(), Mesh()]
+    for m, (pos, nrm, uv, jnt) in geo.arrays().items():
+        on = np.repeat(jnt[0::3] == sk.idx("shield"), 3)
+        if not on.any():
+            continue
+        e = extra[m]
+        a = np.concatenate([pos, nrm, uv, e["COLOR_0"], e.get("TEXCOORD_3", np.zeros((len(pos), 2))), np.zeros((len(pos), len(LIMBS)))], 1)
+        rest = a[on].astype(np.float64).reshape(-1, 3, WEIGHT + len(LIMBS))
+        for (y0, x0), (y1, x1) in zip(CRACK, CRACK[1:]):       # band by band: within one the crack is straight
+            band, rest, _ = split(rest, rest[:, :, 1] - (c[1] + y1)) if y1 < CRACK[-1][0] else (rest, rest[:0], None)
+            left, right, _ = split(band, (c[0] + x0 + (x1 - x0) * (band[:, :, 1] - c[1] - y0) / (y1 - y0)) - band[:, :, 0])
+            halves[0].put(m, left)
+            halves[1].put(m, right)
+    for h, side in zip(halves, (-1.0, 1.0)):                    # the torn sheet: bare steel between front and back
+        for (y0, x0), (y1, x1) in zip(CRACK, CRACK[1:]):
+            y0, y1 = max(y0, -0.475), min(y1, 0.475)
+            q = [c + v3(x, y, z) for x, y, z in ((x0, y0, -0.002), (x1, y1, -0.002), (x1, y1, 0.036), (x0, y0, 0.036))]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                _tri(h, q[t[0]], q[t[1]], q[t[2]], "steel_edge", v3(side, 0.0, 0.0), occ=1.0, mat="metal")
+    return [("shield_a", halves[0]), ("shield_b", halves[1])]
+
+
 def model_parts(sk, geo, seed=1):
     """{node name: (Mesh in rest space, node origin, node basis, wound (origin, basis) or None)}."""
     soup = _soup(sk, geo)
@@ -532,13 +565,16 @@ def model_parts(sk, geo, seed=1):
             cap = wound_cap(centre, n_out, hint, radii * 0.95, kind, seed + 40 + len(stumps))
         stumps[part] = on_bone
         out["stump_" + part] = (cap, centre, frame_for(n_out, hint), None)
-    for part in ("torso", "weapon"):
+    for part in ("torso", "weapon", "shield"):
         mesh = Mesh()
         for mat, (a, own) in soup.items():
             mesh.put(mat, a[(own == order.index(part)) | ((own < 0) & (part == "torso"))])
         if part == "torso":  # the trunk, with the stumps of everything it lost
             mesh.extend(shut)
         if mesh.m:
+            out[part] = (mesh, mesh.centroid(), np.eye(3), None)
+    if "shield" in sk.names:
+        for part, mesh in shield_halves(sk, geo):
             out[part] = (mesh, mesh.centroid(), np.eye(3), None)
     return out, stumps
 
@@ -595,7 +631,7 @@ def write(built, path=OUT):
                 on_bone = stumps[part[6:]]
                 rel = origin - sk.gpos[on_bone]
             else:
-                rel = origin - sk.gpos[PARTS[part][0]]
+                rel = origin - sk.gpos["shield" if part.startswith("shield_") else PARTS[part][0]]
             node = g.node(name, root, translation=rel, rotation=_quat(basis), mesh=mi)
             if wound is not None:
                 wo, wb = wound

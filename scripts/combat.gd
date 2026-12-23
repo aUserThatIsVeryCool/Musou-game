@@ -7,6 +7,7 @@ static var last_crits := 0
 ## whether the hero was among those hit.
 static var last_kos := 0
 static var last_armored := 0
+static var last_soaked := 0       # how many of them were soaked by it and could still shoot before
 static var last_hit_player := false
 
 
@@ -31,10 +32,12 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 	var radial: bool = p.get("radial", false)
 	var launch_half: float = deg_to_rad(float(p.get("launch_arc", 360.0))) * 0.5
 	var spark: Color = p.get("spark", Color(1.0, 0.65, 0.3))
+	var water: bool = p.get("water", false)     # it soaks them instead of making them bleed
 	var landed := 0
 	last_crits = 0
 	last_kos = 0
 	last_armored = 0
+	last_soaked = 0
 	last_hit_player = false
 	var is_player := attacker == Game.player
 	var crit_chance: float = float(attacker.get("crit_chance")) if is_player else 0.0
@@ -73,6 +76,10 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 			"force": p.get("force", 3.0), "lift": p.get("lift", 7.0), "source": attacker,
 			"guard_break": p.get("guard_break", false), "unblockable": p.get("unblockable", false),
 		}
+		if water:
+			h["water"] = true
+			if u is Enemy and (u as Enemy).soak():
+				last_soaked += 1
 		var res: int = u.take_hit(h)
 		var at: Vector3 = u.global_position + Vector3(0, 1.1, 0)
 		if res > 0:
@@ -83,10 +90,12 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 				last_armored += 1
 			if u == Game.player:
 				last_hit_player = true
+			if water:
+				Fx.splash(at, dir, 1.1 if h.kind != "light" else 0.75)
 			if crit:
 				last_crits += 1
 				Fx.crit_burst(at)
-			else:
+			elif not water:
 				Fx.hit_spark(at, spark, h.kind != "light", dir)
 			if is_player:
 				Fx.damage_number(at, dmg, crit)

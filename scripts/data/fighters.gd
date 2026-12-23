@@ -6,10 +6,11 @@ class_name Fighters
 ## MOVE_NAMES, DESC, COMBO, OUTFITS, CARD, LINES), and a "kit" in scripts/units/fighters/ with what only they can do
 ## (FighterKit).
 
+const August := preload("res://scripts/data/fighters/august.gd")
 const Halina := preload("res://scripts/data/fighters/halina.gd")
 const Nobody := preload("res://scripts/data/fighters/nobody.gd")
 
-const ORDER := ["mara", "tomas", "vesna", "ivo", "halina", "nobody"]
+const ORDER := ["mara", "tomas", "vesna", "ivo", "august", "halina", "nobody"]
 const MEN := ["tomas", "ivo", "august", "nobody", "radek"]
 
 ## What it takes to win a fighter over: `need` times the deed `deed` over all battles (Campaign.deeds), or the stage
@@ -36,6 +37,7 @@ const CARDS := {
 	"ivo": {"name": "IVO RASZEK", "title": "the Deserter",
 		"text": "An Iron Guard lieutenant who would not fire on a crowd of strikers and went over to them. His cavalry sabre reaches far and his revolver finishes what it starts: a combo of up to seven hits with shots worked in, the Six Shooter, the Lancer's Charge and the Deserter's Fury.",
 		"stats": [4, 4, 5, 3]},
+	"august": August.CARD,
 	"halina": Halina.CARD,
 	"nobody": Nobody.CARD,
 }
@@ -48,6 +50,8 @@ const STANCE := {"mara": -0.05, "tomas": 0.2, "vesna": 0.3, "ivo": 0.3, "august"
 ## The data file of a fighter who has one, or null.
 static func data(id: String) -> Script:
 	match id:
+		"august":
+			return August
 		"halina":
 			return Halina
 		"nobody":

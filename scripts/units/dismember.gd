@@ -34,8 +34,8 @@ const GIB_BURST := 4.0
 ## Where each part is cut off (the bone shrunk on the body) and the bone it is placed on.
 const CUT := {"head": "neck", "arm_L": "upperarm_L", "arm_R": "upperarm_R", "leg_L": "thigh_L", "leg_R": "thigh_R"}
 const ROOT := {"head": "neck", "arm_L": "upperarm_L", "arm_R": "upperarm_R", "leg_L": "thigh_L", "leg_R": "thigh_R",
-		"torso": "hips", "weapon": "weapon"}
-const GIB_PARTS := ["torso", "head", "arm_L", "arm_R", "leg_L", "leg_R", "weapon"]
+		"torso": "hips", "weapon": "weapon", "shield": "shield"}
+const GIB_PARTS := ["torso", "head", "arm_L", "arm_R", "leg_L", "leg_R", "weapon", "shield"]
 ## How a severed part is thrown (by the first three letters of its name): the share of the body's
 ## knock-back it keeps, its own speed along the blow and its speed upwards (m/s).
 const FLING := {"hea": Vector3(0.8, 3.1, 3.8), "arm": Vector3(0.6, 2.6, 2.9), "leg": Vector3(0.25, 1.2, 1.8)}
@@ -55,7 +55,7 @@ static var force := ""
 
 ## Called by Unit._die (Full gore only): severs or gibs `u` if this death calls for it. True if it did.
 static func on_death(u: Unit, h: Dictionary, dir: Vector3) -> bool:
-	if not _loaded() or not eligible(u):
+	if not _loaded() or not eligible(u) or h.get("water", false):
 		return false
 	var m: Dictionary = _lib.get(u.model_name, {})
 	if m.is_empty() or u.skeleton == null:
@@ -211,6 +211,8 @@ static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0) -> bo
 	var drop_weapon := part == "arm_R" and m.has("weapon") and wi >= 0
 	if drop_weapon:
 		weapon_xf = sk_xf * sk.get_bone_global_pose(wi) * m.weapon.xf
+	if part == "arm_L" and m.has("shield") and not u.has_meta("gore_shield"):   # so does the shield with the left one
+		_loose(u, m.shield, "shield", u.knock * 0.4 + dir * 1.4 + Vector3(0, 1.6, 0) + _jitter(0.6), _jitter(1.0) * 4.0)
 	# the body: the part shrinks to nothing, a wound cap rides on the bone it hung from
 	sk.set_bone_pose_scale(bi, Vector3.ONE * 0.001)
 	var ba := BoneAttachment3D.new()
@@ -237,10 +239,46 @@ static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0) -> bo
 		if p.wound != null:
 			Gore.spurt(p.wound, p.wound.global_basis.y.normalized(), randf_range(0.8, 1.3), 0.55)
 	if drop_weapon:
-		_spawn(m.weapon, weapon_xf, v * 0.4 + Vector3(0, 1.2, 0) + _jitter(0.6), _jitter(1.0) * 4.0, u)
+		var w := _spawn(m.weapon, weapon_xf, v * 0.4 + Vector3(0, 1.2, 0) + _jitter(0.6), _jitter(1.0) * 4.0, u)
+		w.clean = true
 	Sfx.event("sever", cap.global_position)
 	stats[part] = int(stats.get(part, 0)) + 1
 	return true
+
+
+## The shield of a shield trooper bursts under an axe: its halves spin away to both sides of the blow. (No blood in it:
+## this happens with every "Blood and gore" setting.)
+static func split_shield(u: Unit, dir: Vector3) -> void:
+	warm()
+	var m: Dictionary = _lib.get(u.model_name, {})
+	if u.has_meta("gore_shield") or u.skeleton == null:
+		return
+	var across := dir.cross(Vector3.UP).normalized()
+	for part in ["shield_a", "shield_b"]:
+		if m.has(part):
+			var side := (u.global_transform.basis.x * (1.0 if part == "shield_a" else -1.0)).dot(across)
+			_loose(u, m[part], part, across * signf(side) * randf_range(3.0, 4.4) + dir * randf_range(1.6, 3.0)
+					+ Vector3(0, randf_range(3.6, 5.2), 0), Vector3(randf_range(-4.0, 4.0), randf_range(-6.0, 6.0), 0)
+					+ dir * signf(side) * randf_range(6.0, 10.0))
+	_hide(u, "shield")
+
+
+## Lets go of something the soldier held on a bone of its own.
+static func _loose(u: Unit, e: Dictionary, part: String, v: Vector3, spin: Vector3) -> void:
+	var bi := u.skeleton.find_bone("shield")
+	if bi < 0:
+		return
+	var p := _spawn(e, u.skeleton.global_transform * u.skeleton.get_bone_global_pose(bi) * (e.xf as Transform3D), v, spin, u)
+	p.clean = true
+	if part == "shield":
+		_hide(u, part)
+
+
+static func _hide(u: Unit, bone: String) -> void:
+	var bi := u.skeleton.find_bone(bone)
+	if bi >= 0:
+		u.skeleton.set_bone_pose_scale(bi, Vector3.ONE * 0.001)
+		u.set_meta("gore_" + bone, true)
 
 
 ## Tears `u` apart: no body, its parts thrown away from the blast at `at`.
@@ -254,7 +292,7 @@ static func gib(u: Unit, at: Vector3, dir: Vector3) -> void:
 	var out := Vector3(centre.x - at.x, 0.0, centre.z - at.z)
 	out = out.normalized() if out.length() > 0.2 else dir
 	for part in GIB_PARTS:
-		if not m.has(part):
+		if not m.has(part) or u.has_meta("gore_" + part):
 			continue
 		var bi := sk.find_bone(ROOT[part])
 		if bi < 0:
@@ -268,7 +306,8 @@ static func gib(u: Unit, at: Vector3, dir: Vector3) -> void:
 		var p := _spawn(m[part], xf, v, _jitter(1.0).normalized() * randf_range(5.0, 14.0), u)
 		if p == null:
 			continue
-		if part != "weapon":
+		p.clean = part in ["weapon", "shield"]
+		if not p.clean:
 			Gore.stain(p.node, randf_range(0.4, 0.7))
 		if p.wound != null and randf() < 0.6:
 			Gore.spurt(p.wound, p.wound.global_basis.y.normalized(), randf_range(0.6, 1.1), 0.5)
@@ -307,6 +346,7 @@ class Piece:
 	var ground := 0.0
 	var ground_t := 0.0
 	var landed := false
+	var clean := false          # a weapon, a shield: it rings on the ground and leaves no blood
 	var bounces := 0
 	var t := 0.0                # time in the current state
 	var from_b := Basis()
@@ -425,8 +465,11 @@ class Field extends Node3D:
 			nxt.y = p.ground - low
 			if not p.landed:
 				p.landed = true
-				Gore.splat(Vector3(nxt.x, p.ground, nxt.z), clampf(p.aabb.size.length() * 0.9, 0.4, 1.2))
-				Sfx.event("gore_thud", nxt)
+				if p.clean:
+					Sfx.event("gear_drop", nxt)
+				else:
+					Gore.splat(Vector3(nxt.x, p.ground, nxt.z), clampf(p.aabb.size.length() * 0.9, 0.4, 1.2))
+					Sfx.event("gore_thud", nxt)
 			var hv := Vector3(p.vel.x, 0.0, p.vel.z)
 			var r := maxf(0.08, minf(p.aabb.size.x, minf(p.aabb.size.y, p.aabb.size.z)) * 0.5)
 			if p.vel.y < -2.0 and p.bounces < 3:

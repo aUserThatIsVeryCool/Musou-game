@@ -153,7 +153,7 @@ func shields(from: Vector3) -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	if Game.cinematic or Enemy.hold or not manned():
+	if Game.cinematic or Enemy.hold or not manned() or gunner.soaked():
 		_stop_burst()
 		return
 	_t -= delta

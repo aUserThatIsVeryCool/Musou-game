@@ -126,10 +126,10 @@ static func wipe(most: float) -> void:
 
 
 ## Which weapon a blow was struck with, for its blood: "blade", "blunt", "bullet", "blast" or "" (no blood:
-## flames, gas, a drowning).
+## flames, gas, a fire hose, a drowning).
 static func weapon_of(h: Dictionary) -> String:
 	var kind := String(h.get("kind", "light"))
-	if kind == "burn" or kind == "gas":
+	if kind == "burn" or kind == "gas" or h.get("water", false):
 		return ""
 	var raw = h.get("dir", Vector3.ZERO)
 	if raw is Vector3 and absf((raw as Vector3).y) > 0.99:

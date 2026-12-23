@@ -2080,7 +2080,9 @@ def build_soldier(variant=0):
 
 
 def build_shield_trooper():
-    sk = make_skeleton(build="big")
+    # the shield has a bone of its own (in the middle of the forearm, 10 cm out), so that it can be struck off his arm
+    sk = make_skeleton(build="big", extra=[("shield", "forearm_L", (0.0, 0.0, 0.0))])
+    sk.gpos["shield"] = (sk.gpos["forearm_L"] + sk.gpos["hand_L"]) / 2 + v3(0.0, 0.0, 0.1)
     b = Body(sk)
     b.human(muscle=0.75, weight=0.45, arm=1.08, leg=1.06, width=1.06, depth=1.06, loose=1.15, folds=("uniform", "uniform"))
     b.torso("charcoal", "charcoal", "black")
@@ -2134,25 +2136,24 @@ def build_shield_trooper():
         b.ball(vb + v3(sx * 0.126, 0.026, 0.0), (0.010, 0.016, 0.016), "steel", "head", "metal", rings=4, segs=10)
     b.rbox(base + v3(0, 0.148, -0.018), (0.026, 0.036, 0.175), "steel_dark", "head", "metal", bevel=0.009, rot=rot_x(-0.22))
     # curved riot shield strapped to the left forearm (faces +Z in the rest pose): one rigid piece,
-    # carried by the forearm without being reshaped by its body-mass warp
-    fa = (b.P("forearm_L") + b.P("hand_L")) / 2
-    sc = fa + v3(0.0, 0.0, 0.1)
+    # carried by the forearm without being reshaped by its body-mass warp (gen_gore.py cuts it in two
+    # halves for the blow that splits it)
+    sc = sk.gpos["shield"]
     cr = 0.75
     centre = sc - v3(0, 0, cr)
     c, d, x, z, rx, rz = b.limb_sec("L", "forearm", 0.5)
     with b.rigid(c + z * rz):
-        b.visor_strip(centre, cr, -21, 21, -0.475, 0.475, "steel_dark", "forearm_L", thick=0.034, segs=10)
-        b.visor_strip(centre, cr + 0.034, -18.5, 18.5, -0.43, 0.43, "gunmetal", "forearm_L", thick=0.006, segs=10)
-        b.rbox(sc + v3(0, 0.3, 0.044), (0.26, 0.09, 0.012), "steel", "forearm_L", "metal", bevel=0.006)
-        b.rbox(sc + v3(0, 0.3, 0.049), (0.22, 0.055, 0.01), "window", "forearm_L", "metal", bevel=0.003)
-        # emblem painted on the curve of the shield (thin and light, so that the soft blend at the
-        # elbow stays on the arm and its straps and never bends the rigid shield)
-        b.visor_strip(centre, cr + 0.040, -7.2, 7.2, -0.02, 0.18, "white", "forearm_L", "cloth", thick=0.003, segs=3)
-        b.visor_strip(centre, cr + 0.043, -4.7, 4.7, 0.015, 0.145, "red", "forearm_L", "cloth", thick=0.003, segs=2)
-        b.visor_strip(centre, cr + 0.039, -17, 17, -0.33, -0.29, "yellow", "forearm_L", thick=0.003, segs=8)
+        b.visor_strip(centre, cr, -21, 21, -0.475, 0.475, "steel_dark", "shield", thick=0.034, segs=10)
+        b.visor_strip(centre, cr + 0.034, -18.5, 18.5, -0.43, 0.43, "gunmetal", "shield", thick=0.006, segs=10)
+        b.rbox(sc + v3(0, 0.3, 0.044), (0.26, 0.09, 0.012), "steel", "shield", "metal", bevel=0.006)
+        b.rbox(sc + v3(0, 0.3, 0.049), (0.22, 0.055, 0.01), "window", "shield", "metal", bevel=0.003)
+        # emblem painted on the curve of the shield (thin and light)
+        b.visor_strip(centre, cr + 0.040, -7.2, 7.2, -0.02, 0.18, "white", "shield", "cloth", thick=0.003, segs=3)
+        b.visor_strip(centre, cr + 0.043, -4.7, 4.7, 0.015, 0.145, "red", "shield", "cloth", thick=0.003, segs=2)
+        b.visor_strip(centre, cr + 0.039, -17, 17, -0.33, -0.29, "yellow", "shield", thick=0.003, segs=8)
         for sy in (-0.35, 0.35):
             for sx in (-0.2, 0.2):
-                b.ball(sc + v3(sx, sy, 0.030), 0.011, "steel", "forearm_L", "metal", rings=3, segs=8)
+                b.ball(sc + v3(sx, sy, 0.030), 0.011, "steel", "shield", "metal", rings=3, segs=8)
     for t in (0.2, 0.7):  # arm straps behind the shield, buckled on the outside of the arm
         b.limb_band("L", "forearm", t - 0.07, t + 0.07, "black", gap=0.004, lip=0.003)
         c, d, x, z, rx, rz = b.limb_sec("L", "forearm", t)

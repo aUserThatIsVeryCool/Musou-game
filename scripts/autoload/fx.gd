@@ -52,6 +52,8 @@ func _ready() -> void:
 	_pool("boom", 6, _make_boom_set)
 	_pool("scorch", 6, _make_scorch)
 	_pool("muzzle", 12, _make_muzzle_set)
+	_pool("splash", 14, _make_splash)
+	_pool("steam", 6, _make_steam)
 	for i in LIGHTS:
 		var l := OmniLight3D.new()
 		l.visible = false
@@ -382,6 +384,83 @@ func _floor_ring(pos: Vector3, radius: float, color: Color, time: float) -> void
 	p.scale_amount_max = radius
 	p.color = FxAssets.hdr(color, 1.4)
 	_fire(p, pos + Vector3(0, 0.07, 0))
+
+
+# --- water (see also Water, WaterJet) ---------------------------------------------------------------
+
+func _make_splash() -> Array:
+	var p := _ps(FxAssets.quad("water_drop", 0.036, 0.2), 26, 0.6)
+	p.lifetime_randomness = 0.35
+	p.particle_flag_align_y = true
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.16
+	p.gravity = Vector3(0, -12.0, 0)
+	p.color_ramp = FxAssets.grad([0.0, 0.7, 1.0], [Color(Water.TINT, 0.9), Color(Water.TINT, 0.7), Color(Water.TINT, 0.0)])
+	var m := _ps(FxAssets.quad("mist", 0.9), 4, 0.6)
+	m.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.2
+	m.angle_max = 360.0
+	m.anim_offset_max = 1.0
+	m.scale_amount_curve = FxAssets.curve([Vector2(0, 0.4), Vector2(0.4, 1.0), Vector2(1, 1.5)])
+	m.color_ramp = FxAssets.grad([0.0, 0.12, 1.0], [Color(Water.TINT, 0.0), Color(Water.TINT, 0.36), Color(Water.TINT, 0.0)])
+	return [p, m]
+
+
+## Water bursting on somebody or something, thrown on along `dir`.
+func splash(pos: Vector3, dir: Vector3, size: float = 1.0) -> void:
+	if _cam_dist(pos) > DETAIL:
+		return
+	var s := _next("splash")
+	var p: CPUParticles3D = s[0]
+	_aim(p, dir + Vector3(0, 0.45, 0), 52.0)
+	p.initial_velocity_min = 1.8 * size
+	p.initial_velocity_max = 6.4 * size
+	p.scale_amount_min = 0.6 * size
+	p.scale_amount_max = 1.4 * size
+	_fire(p, pos)
+	var m: CPUParticles3D = s[1]
+	_aim(m, dir + Vector3(0, 0.3, 0), 60.0)
+	m.initial_velocity_min = 0.6
+	m.initial_velocity_max = 2.4 * size
+	m.scale_amount_min = 0.6 * size
+	m.scale_amount_max = 1.3 * size
+	_fire(m, pos)
+
+
+func _make_steam() -> Array:
+	var p := _ps(FxAssets.quad("mist", 1.1), 12, 1.6)
+	p.lifetime_randomness = 0.3
+	p.explosiveness = 0.9
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.4
+	p.direction = Vector3.UP
+	p.spread = 38.0
+	p.initial_velocity_min = 1.2
+	p.initial_velocity_max = 3.4
+	p.damping_min = 0.8
+	p.damping_max = 1.6
+	p.gravity = Vector3(0.2, 1.3, 0.1)
+	p.angle_max = 360.0
+	p.angular_velocity_min = -30.0
+	p.angular_velocity_max = 30.0
+	p.anim_offset_max = 1.0
+	p.scale_amount_curve = FxAssets.curve([Vector2(0, 0.4), Vector2(0.4, 1.0), Vector2(1, 1.7)])
+	p.color_ramp = FxAssets.grad([0.0, 0.1, 0.5, 1.0], [Color(0.94, 0.95, 0.96, 0.0), Color(0.94, 0.95, 0.96, 0.6),
+		Color(0.92, 0.94, 0.95, 0.3), Color(0.92, 0.94, 0.95, 0.0)])
+	p.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+	return [p]
+
+
+## Fire or a hot nozzle going out in a hiss.
+func steam(pos: Vector3, size: float = 1.0) -> void:
+	if _cam_dist(pos) > FAR:
+		return
+	var p: CPUParticles3D = _next("steam")[0]
+	p.emission_sphere_radius = 0.4 * size
+	p.scale_amount_min = 0.7 * size
+	p.scale_amount_max = 1.5 * size
+	_fire(p, pos)
+	Sfx.event("steam", pos)
 
 
 # --- dust, debris, shockwaves ----------------------------------------------------------------------

@@ -31,6 +31,7 @@ import gen_characters_extra as X  # noqa: E402
 import gen_recruits as N  # noqa: E402
 import gen_halina as W  # noqa: E402
 import gen_nobody as Y  # noqa: E402
+import gen_august as Q  # noqa: E402
 import gen_roster as V  # noqa: E402
 import gen_textures as T  # noqa: E402
 import glb  # noqa: E402
@@ -89,6 +90,8 @@ def characters():
         # No. 307, "the Nobody", and the red cloths of those who mutiny with him (tools/gen_nobody.py)
         "nobody": (Y.build_nobody, Y.nobody_anims),
         "red_cloth": (Y.build_red_cloth, Y.red_cloth_anims),
+        # August Brand, "the Fire Chief", with his water tank and hose (tools/gen_august.py)
+        "august": (Q.build_august, Q.august_anims),
         # the police horse, and the mounted policeman on it as one model (tools/gen_cavalry.py)
         "horse": (H.build_horse, H.horse_anims),
         "mounted_police": (H.build_mounted_police, H.mounted_anims),

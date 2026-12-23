@@ -24,7 +24,7 @@ func _nearest_building(p: Vector3, max_d: float) -> Dictionary:
 	var best := {}
 	var bd := max_d
 	for b in level.buildings:
-		if b.get("burning", false):
+		if b.get("burning", false) or float(b.get("wet_till", 0.0)) > Game.battle_time:
 			continue
 		var d := (b.pos as Vector3).distance_to(Vector3(p.x, 0, p.z))
 		if d < bd:
@@ -48,8 +48,10 @@ func _process(delta: float) -> void:
 
 func ignite(b: Dictionary, instant := false) -> void:
 	b["burning"] = true
+	b["water"] = 0.0
 	burning.append(b)
 	var root := Node3D.new()
+	b["fire"] = root
 	root.position = b.pos
 	root.rotation.y = deg_to_rad(b.rot)
 	add_child(root)
@@ -87,6 +89,44 @@ func ignite(b: Dictionary, instant := false) -> void:
 	if mi:
 		var tint := mi.create_tween()
 		tint.tween_method(func(v: float): _scorch(mi, v), 0.0, 1.0, 0.1 if instant else 8.0)
+
+
+## Water reaches within `r` metres of `at`: a building that burns there goes out once it has had enough of it (1).
+func douse(at: Vector3, r: float, amount: float) -> void:
+	for b in burning.duplicate():
+		var q := (at - (b.pos as Vector3)).rotated(Vector3.UP, -deg_to_rad(b.rot))
+		var half := (b.size as Vector2) * 0.5
+		if absf(q.x) > half.x + r or absf(q.z) > half.y + r:
+			continue
+		b["water"] = float(b.get("water", 0.0)) + amount
+		if float(b.water) >= 1.0:
+			put_out(b, at)
+		elif randf() < 0.25:
+			Fx.steam(Vector3(at.x, randf_range(1.0, 3.0), at.z), 1.2)
+
+
+## The flames die down in steam, the smoke thins out, and the building cannot catch fire again for a while.
+func put_out(b: Dictionary, at: Vector3) -> void:
+	if not b.get("burning", false):
+		return
+	b["burning"] = false
+	b["wet_till"] = Game.battle_time + 120.0
+	burning.erase(b)
+	var root: Node3D = b.get("fire")
+	b.erase("fire")
+	Fx.steam(Vector3(at.x, 1.6, at.z), 2.4)
+	if is_instance_valid(root):
+		Fx.steam(root.global_position + Vector3(0, float(b.h) + 0.6, 0), 3.0)
+		for n in root.find_children("*", "", true, false):
+			if n is CPUParticles3D:
+				n.emitting = false
+			elif n is AudioStreamPlayer3D:
+				(n as AudioStreamPlayer3D).stop()
+			elif n is OmniLight3D:
+				(n as OmniLight3D).visible = false
+		get_tree().create_timer(12.0, false).timeout.connect(root.queue_free)
+	Game.say("The fire is out!", Game.COL_GOOD)
+	Game.add_morale(6.0)
 
 
 func _scorch(mi: MeshInstance3D, v: float) -> void:

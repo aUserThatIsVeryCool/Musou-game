@@ -21,6 +21,8 @@ extends RefCounted
 ##   trail_blood  the same ribbon turning into a dark red smear (its `blood` 0..1; one per trail: Gore)
 ##   blood_drop   velocity-aligned droplet of blood (round head, thin tail), alpha  (Gore sets its `tint`)
 ##   blood_mist   the smoke puffs as a fine red mist, alpha     blood_blob   soft round blob, alpha
+##   water        a ribbon of water (Water.Jet, Water.Geyser), lit     water_drop   a drop in flight, lit
+##   mist         spray hanging in the air: the smoke puffs, white     puddle       wet ground, flat
 ## Unshaded alpha-blended materials are listed in `tinted`: Fx dims them at night so they do not glow (the smoke
 ## shader is lit by the scene, so it darkens at night by itself).
 
@@ -280,6 +282,117 @@ void fragment() {
 }
 "
 
+## Water in one piece: a ribbon that follows a jet or a geyser. UV.x is how many metres of water have passed (so its
+## strands travel with it), UV.y runs across it. COLOR.r: how far it has broken up (0 a glassy rope, 1 spray), a: how much
+## of it there is. The mesh's NORMAL is the ribbon's own sideways direction. Lit by the scene as a round body of water with
+## a rippled skin; nearly gone between the play camera and the hero.
+const WATER_SHADER := "
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert_wrap, specular_schlick_ggx;
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+uniform float soft = 0.35;
+global uniform vec3 hero_at;
+global uniform float cam_near_fade;
+varying vec3 v_side;
+varying flat float hero_z;
+%s
+void vertex() {
+	v_side = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	hero_z = hero_at.y > -500.0 ? -(VIEW_MATRIX * vec4(hero_at + vec3(0.0, 1.0, 0.0), 1.0)).z : -1000.0;
+}
+
+void fragment() {
+	float v = UV.y * 2.0 - 1.0;
+	float brk = COLOR.r;
+	vec2 q = vec2(UV.x, v);
+	float n1 = fx_noise(q * vec2(1.3, 2.3));
+	float n2 = fx_noise(q * vec2(4.2, 6.0) + 5.3);
+	float n3 = fx_noise(q * vec2(9.0, 17.0) + 11.7);
+	float n = n1 * 0.45 + n2 * 0.33 + n3 * 0.22;
+	float out_k = abs(v) + (n - 0.5) * mix(0.45, 1.5, brk);
+	float body = 1.0 - smoothstep(mix(0.62, 0.15, brk), mix(0.95, 0.9, brk), out_k);
+	// it tears into strands and drops the further it gets
+	float tear = smoothstep(brk * 0.62 - 0.12, brk * 0.62 + 0.2, n + 0.12 * (1.0 - abs(v)));
+	float foam = clamp((n2 * 0.6 + n3 * 0.7 - 0.42) * 2.2 + (1.0 - abs(v)) * 0.35, 0.0, 1.0);
+	float scene = texture(depth_tex, SCREEN_UV).r;
+	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
+	float z = -VERTEX.z;
+	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
+	float before = (1.0 - smoothstep(hero_z - 1.4, hero_z - 0.1, z)) * cam_near_fade;
+	ALPHA = clamp(body * mix(1.0, tear, smoothstep(0.05, 0.4, brk)) * mix(0.72, 1.0, foam) * COLOR.a, 0.0, 1.0)
+			* soft_k * smoothstep(0.3, 1.6, z) * (1.0 - 0.9 * before);
+	ALBEDO = mix(vec3(0.36, 0.47, 0.54), vec3(0.93, 0.96, 0.98), foam);
+	vec3 side = normalize(v_side);
+	vec3 up = normalize(cross(VIEW, side));
+	NORMAL = normalize(VIEW * sqrt(max(1.0 - v * v * 0.8, 0.05)) + side * (v * 0.85 + (n2 - 0.5) * 1.3) + up * (n3 - 0.5) * 1.1);
+	BACKLIGHT = vec3(0.42, 0.47, 0.5);
+	ROUGHNESS = 0.24;
+	SPECULAR = 0.55;
+}
+"
+
+## A drop of water in flight, stretched along its velocity (particle_flag_align_y), lit from all sides.
+const WATER_DROP_SHADER := "
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_never, skip_vertex_transform, diffuse_lambert_wrap, specular_disabled,
+		shadows_disabled;
+uniform float age_shrink = 0.3;
+
+void vertex() {
+	vec3 pos = MODEL_MATRIX[3].xyz;
+	vec3 axis = MODEL_MATRIX[1].xyz;
+	float s = length(axis);
+	vec3 dir = axis / max(s, 0.00001);
+	vec3 side = cross(dir, INV_VIEW_MATRIX[3].xyz - pos);
+	float sl = length(side);
+	side = sl > 0.00001 ? side / sl : INV_VIEW_MATRIX[0].xyz;
+	float w = length(MODEL_MATRIX[0].xyz);
+	float len = s * (1.0 - age_shrink * clamp(INSTANCE_CUSTOM.y, 0.0, 1.0));
+	vec3 world = pos + side * VERTEX.x * w + dir * VERTEX.y * max(len, w);
+	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+	NORMAL = vec3(0.0, 0.3, 0.954);
+}
+
+void fragment() {
+	float across = abs(UV.x * 2.0 - 1.0);
+	float along = UV.y;
+	float head = sqrt(max(0.0, 1.0 - pow((along - 0.2) / 0.2, 2.0)));
+	float tail = along > 0.2 ? pow(1.0 - (along - 0.2) / 0.8, 1.3) : 0.0;
+	float prof = max(head, tail);
+	float m = smoothstep(prof, prof - 0.4, across) * step(0.0, prof - 0.01);
+	float glint = smoothstep(0.55, 0.0, length(vec2(UV.x * 2.0 - 1.3, (along - 0.16) * 3.0)));
+	ALBEDO = COLOR.rgb * mix(0.8, 1.15, glint);
+	BACKLIGHT = COLOR.rgb * 0.7;
+	ALPHA = clamp(COLOR.a * m, 0.0, 1.0) * smoothstep(0.25, 1.2, -VERTEX.z);
+}
+"
+
+## Wet ground: a dark, glossy film with a ragged edge that dries from the outside in (`wet`, per puddle).
+const PUDDLE_SHADER := "
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, shadows_disabled;
+instance uniform float wet = 1.0;
+instance uniform float shape = 0.0;
+%s
+varying vec3 wpos;
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float r = length(UV - 0.5) * 2.0;
+	float n = fx_fbm(wpos.xz * 1.7 + shape) - 0.5;
+	float fine = fx_noise(wpos.xz * 9.0 + shape) - 0.5;
+	float edge = mix(0.1, 0.82, wet);
+	float a = 1.0 - smoothstep(edge - 0.22, edge + 0.06, r + n * 0.75 + fine * 0.12);
+	ALBEDO = vec3(0.014, 0.017, 0.02);
+	ALPHA = a * 0.62 * smoothstep(0.0, 0.25, wet);
+	ROUGHNESS = 0.07 + 0.2 * (1.0 - wet);
+	SPECULAR = 0.6;
+}
+"
+
 ## Afterimage ghost: a glowing rim, faint body.
 const GHOST_SHADER := "
 shader_type spatial;
@@ -363,6 +476,7 @@ const SMOKE := {
 	"smoke": [[0.45, 0.65, 1.0], [0.92, 0.88, 0.6]],
 	"smoke_thick": [[1.0, 1.0, 1.0], [0.96, 0.94, 0.8]],
 	"smoke_far": [[0.5, 0.8, 1.25], [0.92, 0.88, 0.6]],
+	"mist": [[0.5, 0.75, 1.0], [0.96, 0.94, 0.9]],
 }
 
 static var tinted: Array[BaseMaterial3D] = []
@@ -382,6 +496,7 @@ static func shader(shader_name: String) -> Shader:
 		var s := Shader.new()
 		s.code = {"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
 			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER,
+			"water": WATER_SHADER % NOISE_GLSL, "water_drop": WATER_DROP_SHADER, "puddle": PUDDLE_SHADER % NOISE_GLSL,
 			"smoke": SMOKE_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD],
 			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD]}[shader_name]
 		_shaders[shader_name] = s
@@ -437,6 +552,15 @@ static func mat(mat_name: String) -> Material:
 		"smoke_far":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 3.0, "fade_far": 14.0, "soft": 2.0,
 				"swirl": 0.7, "feather": 1.0})
+		"mist":
+			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.5, "fade_far": 3.5, "soft": 0.7, "feather": 0.8})
+		"water":
+			m = _shader_mat("water", {})
+		"water_drop":
+			m = _shader_mat("water_drop", {})
+		"puddle":
+			m = _shader_mat("puddle", {})
+			m.render_priority = -1
 		"droplet":
 			m = _billboard("glow", false)
 		"chip":
@@ -447,7 +571,7 @@ static func mat(mat_name: String) -> Material:
 			m = _billboard("scorch", false)
 			(m as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
 	_mats[mat_name] = m
-	if mat_name.begins_with("smoke"):
+	if SMOKE.has(mat_name):
 		apply_smoke()
 	return m
 

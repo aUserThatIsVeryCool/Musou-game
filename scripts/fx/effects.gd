@@ -7,6 +7,7 @@ extends Node3D
 ##   gas    - tear gas from the riot police: the rebels inside cough, slow down and take damage;
 ##            the riot police themselves wear gas masks
 
+static var fires: Array = []
 static var smokes: Array = []
 static var gases: Array = []
 
@@ -69,6 +70,24 @@ static func in_gas(p: Vector3) -> bool:
 	return false
 
 
+## Water puts out every pool of fire within `r` metres of `p`. Returns how many.
+static func douse(p: Vector3, r: float) -> int:
+	var n := 0
+	for e in fires.duplicate():
+		if not is_instance_valid(e):
+			fires.erase(e)
+		elif Vector2(p.x - e.global_position.x, p.z - e.global_position.z).length() < e.radius + r:
+			fires.erase(e)
+			e._age = maxf(e._age, e.duration)
+			Fx.steam(e.global_position + Vector3(0, 0.5, 0), 1.4)
+			n += 1
+	return n
+
+
+func _exit_tree() -> void:
+	fires.erase(self)
+
+
 func _grow() -> float:
 	return clampf(0.35 + _age * 0.9, 0.35, 1.0)
 
@@ -76,6 +95,7 @@ func _grow() -> float:
 func _ready() -> void:
 	match kind:
 		"fire":
+			fires.append(self)
 			# licking flames over the whole pool, hot embers spiralling up and dark smoke above
 			_parts = _particles(46, 0.85, "flame", 1.6, 1.0, 2.6, Vector3(0, 1.4, 0))
 			_parts.emission_sphere_radius = radius * 0.7
@@ -194,6 +214,7 @@ func _physics_process(delta: float) -> void:
 		var linger := _parts.lifetime if _parts else 0.5
 		for p in _extra:
 			linger = maxf(linger, p.lifetime)
+		fires.erase(self)
 		if _age >= duration + linger:
 			smokes.erase(self)
 			gases.erase(self)

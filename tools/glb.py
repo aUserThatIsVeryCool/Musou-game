@@ -8,6 +8,7 @@ keyframes. No external model files are used.
 import io
 import json
 import math
+import os
 import struct
 from collections import defaultdict
 
@@ -15,6 +16,7 @@ import numpy as np
 
 import clearance
 import cloth_anim
+import rope_anim
 from PIL import Image
 
 # ---------------------------------------------------------------------------
@@ -1482,13 +1484,15 @@ def _bring(skel, local, G, P, move):
 def _reach(skel, local, G, S, target, shaft, w, pole, hips_aim, probe=False, ways=(1.0, -1.0)):
     """The left hand takes hold of a shaft at `target`: the arm is solved for the wrist, the hand closes
     round the shaft. probe: only say how the wrist would have to move to be in reach (None: it is).
-    ways: which way round it may hold on (1: the thumb towards the shaft's end)."""
+    ways: which way round it may hold on (1: the thumb towards the shaft's end); skel.ways says it for all of a
+    figure's moves, so that the hand never changes its grip halfway through one."""
     ua, fa, hd = "upperarm_L", "forearm_L", "hand_L"
     l1 = float(np.linalg.norm(skel.gpos[fa] - skel.gpos[ua]))
     l2 = float(np.linalg.norm(skel.gpos[hd] - skel.gpos[fa]))
     g = getattr(skel, "grip", 0.09)
     rest_ua = normalize(skel.gpos[fa] - skel.gpos[ua])
     rest_fa = normalize(skel.gpos[hd] - skel.gpos[fa])
+    ways = getattr(skel, "ways", None) or ways
     pole_dir = v3(0.7, -1.0, -0.4) if pole is None or not np.any(pole) else v3(pole)
     pole_dir = hips_aim @ pole_dir
     Gp = G[skel.parent[ua]]
@@ -2119,6 +2123,67 @@ def steady_arms(skel, frames, loop, most=70.0):
     return out
 
 
+def _anim_frames(skel, an, phases, feet, solid, fps):
+    """One animation worked out frame by frame: (times, names of the scale tracks, {track: scales}, [(local rotations, root
+    offset)], speed over the ground)."""
+    tracks = an.resolved(list(skel.names) + [s for s in SPECIAL_TRACKS
+                                             if s in an.base or any(s in k[1] for k in an.keys)])
+    scaled = sorted({k for k in list(an.base) + [k for key in an.keys for k in key[1]]
+                     if k.startswith("scale:") and k[6:] in skel.parent})
+    if scaled:
+        tracks.update(an.resolved(scaled))
+    n = max(2, int(round(an.length * fps)) + 1)
+    times = np.linspace(0, an.length, n).astype(np.float32)
+    scales = {k: [] for k in scaled}
+    warp = chain_times(an, phases)
+    for fn in an.overlays:
+        if callable(getattr(fn, "bind", None)):
+            fn.bind(skel)
+    frames = []
+    for t in times:
+        tt = warp(float(t)) if warp else None
+        for k in scaled:
+            tk = tt.get(k[6:], float(t)) if tt else float(t)
+            scales[k].append([float(Anim.sample(tracks[k], tk)[0])] * 3)
+        frames.append(evaluate_pose(skel, tracks, an.overlays, float(t), tt))
+        if getattr(skel, "open", None):
+            open_hands(skel, tracks, frames[-1][0], float(t), tt)
+    frames = apply_springs(skel, frames, an)
+    frames, ground_speed = ground_frames(skel, frames, an, feet)
+    if getattr(skel, "real_hands", False):
+        shown = {k[6:]: [v[0] for v in scales[k]] for k in scaled}
+        frames = clearance.apply(skel, frames, an, solid, shown)
+        frames = cloth_anim.apply(skel, frames, an, ground_speed)
+        frames = steady_arms(skel, frames, an.loop)
+        frames = rope_anim.apply(skel, frames, an, shown)
+    return times, scaled, scales, frames, ground_speed
+
+
+_WORK = None        # what the helpers of _all_frames work on (they are copies of this process, so nothing has to be sent to them)
+
+
+def _work_on(i):
+    skel, anims, *rest = _WORK
+    return _anim_frames(skel, anims[i], *rest)
+
+
+def _all_frames(skel, anims, phases, feet, solid, fps):
+    """_anim_frames for all animations, several at a time ($GLB_JOBS, else as many as there are processors)."""
+    global _WORK
+    import multiprocessing as mp
+    jobs = min(int(os.environ.get("GLB_JOBS") or os.cpu_count() or 1), len(anims))
+    if jobs < 2 or len(anims) < 3 or mp.current_process().daemon or "fork" not in mp.get_all_start_methods():
+        return [_anim_frames(skel, an, phases, feet, solid, fps) for an in anims]
+    _WORK = (skel, anims, phases, feet, solid, fps)
+    order = sorted(range(len(anims)), key=lambda i: -anims[i].length)          # the long ones first
+    try:
+        with mp.get_context("fork").Pool(jobs) as pool:
+            got = dict(zip(order, pool.map(_work_on, order, chunksize=1)))
+    finally:
+        _WORK = None
+    return [got[i] for i in range(len(anims))]
+
+
 def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30, soft=True, shade=True):
     """shade: add the characters' shading data (baked occlusion, material class overrides and the
     rest pose for the detail; tools/gen_character_shading.py) - off for flags and animated props."""
@@ -2174,40 +2239,13 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
     phases = chain_phases(skel)
     feet = _foot_verts(skel, geo)
     solid = clearance.Body(skel, geo) if getattr(skel, "real_hands", False) else None
-    for an in anims:
-        tracks = an.resolved(list(skel.names) + [s for s in SPECIAL_TRACKS
-                                                 if s in an.base or any(s in k[1] for k in an.keys)])
-        scaled = sorted({k for k in list(an.base) + [k for key in an.keys for k in key[1]]
-                         if k.startswith("scale:") and k[6:] in skel.parent})
-        if scaled:
-            tracks.update(an.resolved(scaled))
-        n = max(2, int(round(an.length * fps)) + 1)
-        times = np.linspace(0, an.length, n).astype(np.float32)
+    done = _all_frames(skel, anims, phases, feet, solid, fps)
+    for an, (times, scaled, scales, frames, ground_speed) in zip(anims, done):
+        if ground_speed and an.loop:
+            an.meta["ground_speed"] = round(ground_speed, 3)
         t_acc = g.accessor(times, FLOAT, "SCALAR", minmax=True)
         quats = {b: [] for b in skel.names}
         trans = []
-        scales = {k: [] for k in scaled}
-        warp = chain_times(an, phases)
-        for fn in an.overlays:
-            if callable(getattr(fn, "bind", None)):
-                fn.bind(skel)
-        frames = []
-        for t in times:
-            tt = warp(float(t)) if warp else None
-            for k in scaled:
-                tk = tt.get(k[6:], float(t)) if tt else float(t)
-                scales[k].append([float(Anim.sample(tracks[k], tk)[0])] * 3)
-            frames.append(evaluate_pose(skel, tracks, an.overlays, float(t), tt))
-            if getattr(skel, "open", None):
-                open_hands(skel, tracks, frames[-1][0], float(t), tt)
-        frames = apply_springs(skel, frames, an)
-        frames, ground_speed = ground_frames(skel, frames, an, feet)
-        if ground_speed and an.loop:
-            an.meta["ground_speed"] = round(ground_speed, 3)
-        if getattr(skel, "real_hands", False):
-            frames = clearance.apply(skel, frames, an, solid, {k[6:]: [v[0] for v in scales[k]] for k in scaled})
-            frames = cloth_anim.apply(skel, frames, an, ground_speed)
-            frames = steady_arms(skel, frames, an.loop)
         for local, off in frames:
             for b in skel.names:
                 q = mat_to_quat(local[b])

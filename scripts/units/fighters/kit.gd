@@ -55,6 +55,11 @@ func struck(_n: String, _i: int, _hit: Dictionary, _landed: int) -> void:
 	pass
 
 
+## The last blow of the Fury lands. True: the kit has shown it, otherwise it is an explosion.
+func finale() -> bool:
+	return false
+
+
 ## An attack is over, or was cut short by a blow or the next attack.
 func ended(_n: String) -> void:
 	pass
@@ -187,6 +192,36 @@ func shoot_at(n: String, hit: Dictionary, from: Vector3, aim: Unit) -> int:
 		if hit.get("stop", false):
 			Game.hitstop(0.05, 0.1)
 	return landed
+
+
+## The way, within `cone` degrees of where the hero looks, along which a line `far` metres long and `wide` metres to each
+## side meets the most soldiers that no wall protects.
+func best_row(far: float, wide: float, cone := 35.0) -> Vector3:
+	var fwd := p.forward()
+	var eye := Vector3(0, 1.2, 0)
+	var tos: Array[Vector3] = []
+	for u in Game.units_near(p.global_position, far, Game.TEAM_REGIME):
+		var to := p.flat_to(u.global_position)
+		if to.length() > 0.8 and fwd.angle_to(to) < deg_to_rad(cone) + 0.2 \
+				and clear(p.global_position + eye, u.global_position + eye):
+			tos.append(to)
+		if tos.size() >= 26:
+			break
+	var best := fwd
+	var most := -INF
+	for way in [fwd] + tos.map(func(t): return t.normalized()):
+		var off := fwd.angle_to(way)
+		if off > deg_to_rad(cone):
+			continue
+		var n := -off * 1.2
+		for to in tos:
+			var along: float = to.dot(way)
+			if along > 0.0 and (to - way * along).length() < wide + 0.35:
+				n += 1.0
+		if n > most:
+			most = n
+			best = way
+	return best
 
 
 ## Whether nothing solid stands between two places (chest height unless given otherwise).

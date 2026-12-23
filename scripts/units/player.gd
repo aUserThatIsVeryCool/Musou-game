@@ -34,6 +34,7 @@ const DODGE_OUT_CD := 1.2    # ...once in this many seconds
 const QUICK_RISE_AT := 0.3   # this long after hitting the ground, Dodge or Attack gets the hero up at once
 const AIR_LIFTS := 2         # blows that can keep a hero in the air before they just fall
 
+const _AUGUST := preload("res://scripts/data/fighters/august.gd")
 const _HALINA := preload("res://scripts/data/fighters/halina.gd")
 const _NOBODY := preload("res://scripts/data/fighters/nobody.gd")
 
@@ -59,6 +60,7 @@ const CHARS := {
 		"charge_for": ["charge1", "charge2", "charge3", "charge4", "charge5", "charge6", "charge7"],
 		"power_from": 99, "steer": ["musou", "charge4", "charge2", "charge7", "atk7"], "trail": [0.12, 0.95],
 		"musou_name": "DESERTER'S FURY!", "musou_final": {"radius": 9.5, "damage": 280.0}},
+	"august": _AUGUST.SHEET,
 	"halina": _HALINA.SHEET,
 	"nobody": _NOBODY.SHEET,
 }
@@ -1065,7 +1067,8 @@ func strike(n: String, hit: Dictionary, swing := true, is_final_musou := false) 
 			_crit_feedback()
 	var front := global_position + forward() * float(p.get("offset", 0.0))
 	if is_final_musou:
-		Fx.explosion(global_position, 1.6)
+		if not kit.finale():
+			Fx.explosion(global_position, 1.6)
 		Game.hitstop(0.12, 0.05)
 		Game.rumble(0.9, 1.0, 0.5)
 		if cam:

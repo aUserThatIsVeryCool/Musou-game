@@ -123,11 +123,25 @@ vec3 char_rest_normal(float packed) {
 	return normalize(n);
 }
 
-// The rain: porous materials darken, everything gets glossier.
-void char_wet(float porosity, inout vec3 alb, inout float rough) {
-	float w = char_rim.a;
+// The rain (and `soak`: the Fire Chief's hose): porous materials darken, everything gets glossier.
+void char_wet(float porosity, float soak, inout vec3 alb, inout float rough) {
+	float w = max(char_rim.a, soak);
 	alb *= 1.0 - 0.38 * w * porosity;
 	rough = mix(rough, max(0.22, rough * 0.55), w * (0.5 + 0.5 * porosity));
+}
+
+// Dripping wet (Enemy.soak): the film of water mirrors the sky at a glance, and drops run down it.
+// p: the rest pose. It tells from the play camera's distance whose rifle will not fire.
+vec3 char_drench(vec3 nrm, vec3 view, vec3 p, float soak) {
+	if (soak < 0.01) {
+		return vec3(0.0);
+	}
+	float edge = 1.0 - clamp(dot(nrm, view), 0.0, 1.0);
+	float col = floor((p.x + p.z * 0.8) * 105.0);
+	float h = fract(sin(col * 12.9898 + 4.1) * 43758.5453);
+	float t = fract(p.y * (1.6 + h * 1.3) + TIME * (0.45 + h * 0.5) + h * 9.0);
+	float run = smoothstep(0.62, 0.97, t) * (1.0 - smoothstep(0.97, 1.0, t)) * step(0.42, h);
+	return vec3(0.27, 0.38, 0.47) * soak * (0.3 * edge * edge + 0.02 + 0.26 * run);
 }
 
 // The rim: a thin edge along the silhouette (it keeps dark uniforms apart from the street). Its
@@ -220,6 +234,7 @@ instance uniform vec4 blood_amt = vec4(0.0);   // x body and clothes, y weapon (
 instance uniform vec4 wound_a = vec4(0.0);     // xyz rest-pose position (m); w: floor = angle (16ths of PI), fract = size (m)
 instance uniform vec4 wound_b = vec4(0.0);
 instance uniform vec4 wound_c = vec4(0.0);
+instance uniform float soaked = 0.0;           // dripping wet (Enemy.soak)
 
 const vec3 BLOOD_WET = vec3(0.1, 0.0025, 0.004);   // linear: dark crimson
 const vec3 BLOOD_DRY = vec3(0.035, 0.0015, 0.002);
@@ -402,7 +417,7 @@ void fragment() {
 		rough += (tex.a - 0.5) * cb.z * fade;
 	}
 	nrm = char_bend(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX), rn, nrm, pert);
-	char_wet(cb.w, alb, rough);
+	char_wet(cb.w, soaked, alb, rough);
 	float met = ca.y;
 	char_bleed(rest_p, rest_n, alb, rough, met);
 	ALBEDO = char_occlude(alb, occ);
@@ -416,7 +431,8 @@ void fragment() {
 	v_wrap = cc.x;
 	v_sheen = cc.y;
 	v_rim = cc.z * occ * char_rim_body(v_mask);
-	EMISSION = char_emission(UV, base.rgb) + char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim)
+	EMISSION = char_emission(UV, base.rgb) + char_drench(NORMAL, VIEW, rest_p, soaked) * occ
+			+ char_sky_rim(v_gn, VIEW, INV_VIEW_MATRIX, alb, v_rim)
 			+ char_own_light(nrm, alb, occ);
 }
 %s
@@ -454,7 +470,7 @@ void fragment() {
 		NORMAL = char_bend(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX), normalize(rest_n) * (FRONT_FACING ? 1.0 : -1.0),
 				NORMAL, pert);
 	}
-	char_wet(CLS_B[c].w, alb, rough);
+	char_wet(CLS_B[c].w, soaked, alb, rough);
 	float met = ca.y;
 	char_bleed(rest_p, vec3(0.0, 0.0, 1.0), alb, rough, met);
 	ALBEDO = char_occlude(alb, occ);
@@ -463,7 +479,8 @@ void fragment() {
 	SPECULAR = ca.z;
 	AO = occ;
 	AO_LIGHT_AFFECT = 0.75;
-	EMISSION = char_emission(UV, base.rgb) + char_own_light(NORMAL, alb, occ);
+	EMISSION = char_emission(UV, base.rgb) + char_own_light(NORMAL, alb, occ)
+			+ char_drench(NORMAL, VIEW, rest_p, soaked) * occ;
 }
 """
 
@@ -590,6 +607,13 @@ static func set_blood(meshes: Array, amount: Vector4) -> void:
 			(m as GeometryInstance3D).set_instance_shader_parameter(&"blood_amt", amount)
 
 
+## Dripping wet, 0..1 (Enemy.soak).
+static func set_soaked(meshes: Array, amount: float) -> void:
+	for m in meshes:
+		if is_instance_valid(m) and m is GeometryInstance3D:
+			(m as GeometryInstance3D).set_instance_shader_parameter(&"soaked", amount)
+
+
 ## Up to three wounds (rest-pose position; angle and size packed as the shader reads them; ZERO = none).
 static func set_wounds(meshes: Array, wounds: Array) -> void:
 	for m in meshes:
@@ -631,7 +655,7 @@ void fragment() {
 	if (v_fold.x > 0.001) {
 		char_cloth(alb, rough, occ);
 	}
-	char_wet(CLS_B[c].w, alb, rough);
+	char_wet(CLS_B[c].w, 0.0, alb, rough);
 	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = rough;
 	METALLIC = ca.y;

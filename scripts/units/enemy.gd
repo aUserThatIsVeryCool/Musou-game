@@ -63,6 +63,10 @@ var duel: Node                 # duelists: the Duel they started
 var nest: MgNest               # machine gunners: the nest they man
 var story := false             # an officer with a part in the stage's story (BattleBase._spawn_named)
 var _blind_t := 0.0            # caught in a smoke screen
+const SOAKED := 11.0           # seconds until a soaked soldier's powder is dry again
+const CLUBS := ["attack", "attack2"]     # what those who shoot do with a rifle that won't
+var _wet_t := 0.0              # soaked (see soak)
+var _no_shield := false        # the Fire Axe has split it (see split_shield)
 # awareness (see _aware): fear of the hero, keeping clear of the hero's spins, officers' orders, riflemen's lanes
 const FEAR_DECAY := 9.0        # fear lost per second (twice as fast with an officer nearby)
 var fear := 0.0                # 0..100: grows when comrades nearby are sent flying or cut down
@@ -346,10 +350,14 @@ func max_attackers() -> int:
 
 func _tick(delta: float) -> void:
 	move_dir = Vector3.ZERO
+	if _wet_t > 0.0:
+		_wet_t -= delta
+		if _wet_t < 2.0 or _wet_t <= 0.0:
+			CharShading.set_soaked(meshes, clampf(_wet_t / 2.0, 0.0, 1.0))
 	if perch_tower != null and (not is_instance_valid(perch_tower) or not perch_tower.standing()):
 		fall_from_perch(-forward())
 		return
-	if kind == Kind.SHIELD and guard_hp < GUARD_MAX:
+	if kind == Kind.SHIELD and guard_hp < GUARD_MAX and not _no_shield:
 		_guard_rest -= delta
 		if _guard_rest <= 0.0:
 			guard_hp = minf(GUARD_MAX, guard_hp + 22.0 * delta)
@@ -801,6 +809,12 @@ func _decide(delta: float) -> void:
 		return
 	var to := flat_to(target.global_position)
 	var d := to.length()
+	if soaked() and kind in [Kind.RIFLE, Kind.FLAMER, Kind.SNIPER, Kind.GRENADIER]:
+		if ground_y < 1.0:
+			_melee(d, to, delta)   # it won't fire: they come with the butt
+		else:
+			face(to, 5.0, delta)
+		return
 	match kind:
 		Kind.RIFLE:
 			_rifle(d, to, delta)
@@ -864,8 +878,8 @@ func _surround(to: Vector3, delta: float) -> void:
 
 func _start_melee(to: Vector3) -> void:
 	face_now(to)
-	var a: String = attack_set.pick_random()
-	start_attack(a, 1.15 if kind == Kind.OFFICER or kind == Kind.DUELIST else 1.0)
+	var a: String = (CLUBS if soaked() and kind != Kind.DOG and not attack_set.has("attack") else attack_set).pick_random()
+	start_attack(a if has_anim(a) else "attack", 1.15 if kind == Kind.OFFICER or kind == Kind.DUELIST else 1.0)
 	# elites now and then put everything into a blow that no guard stops: a red flash warns of it
 	if target == Game.player:
 		if kind == Kind.DUELIST and a == "attack2" or kind == Kind.OFFICER and a == "attack" and randf() < 0.4:
@@ -1175,13 +1189,16 @@ func _snipe() -> void:
 
 
 func _on_attack_hit(n: String, _i: int) -> void:
+	if soaked() and (n == "shoot" or n == "throw"):
+		_misfire()
+		return
 	if n == "shoot":
 		if kind == Kind.SNIPER:
 			_snipe()
 		else:
 			_fire()
 		return
-	if kind == Kind.GRENADIER:
+	if kind == Kind.GRENADIER and (n == "throw" or not has_anim("throw")):
 		_throw_grenade()
 		return
 	if n == "throw" and kind == Kind.RIOT:
@@ -1281,6 +1298,64 @@ func _fire() -> void:
 	Sfx.event("gunshot", muzzle)
 
 
+# --- soaked, and split shields (the Fire Chief) --------------------------------------------------------------
+
+## Drenched by a fire hose: rifles, the machine gun and the snipers' long guns only click, grenades fizzle, a flamethrower
+## goes out in a cloud of steam. Until the powder is dry again (`t` seconds) they have nothing but the butt to fight with.
+## Bosses don't care. True if it changes anything for this soldier (it could still shoot a moment ago).
+func soak(t := SOAKED) -> bool:
+	if dead or kind == Kind.BOSS:
+		return false
+	var dry := _wet_t <= 0.0
+	_wet_t = maxf(_wet_t, t)
+	CharShading.set_soaked(meshes, 1.0)
+	if not dry:
+		return false
+	Water.drip(self, minf(t, 5.0))
+	if kind == Kind.FLAMER:
+		if _jet != null and _jet.emitting:
+			Fx.steam(_jet.global_position + forward() * 1.2, 1.6)
+		else:
+			Fx.steam(global_position + Vector3(0, 1.2, 0) + forward() * 0.7, 0.8)
+		_stop_weapons()
+		if state == State.ATTACK and attack_name == "flame":
+			_stagger(-forward(), 2.0, 0.6)
+	elif state == State.ATTACK and attack_name == "shoot":
+		if kind == Kind.SNIPER:
+			_lose_aim()
+		else:
+			_misfire()
+			_on_attack_end(attack_name)
+	return kind in [Kind.RIFLE, Kind.FLAMER, Kind.SNIPER, Kind.GRENADIER, Kind.GUNNER, Kind.RIOT]
+
+
+func soaked() -> bool:
+	return _wet_t > 0.0
+
+
+## Wet powder: a click and a few drops, no shot.
+func _misfire() -> void:
+	var at := _muzzle()
+	Sfx.event("misfire", at)
+	Fx.splash(at, forward(), 0.3)
+
+
+## An axe goes right through the shield: its halves fly off and the trooper reels. From then on he has only his baton.
+func split_shield(dir: Vector3) -> bool:
+	if kind != Kind.SHIELD or _no_shield or dead or broken:
+		return false
+	wake()
+	_no_shield = true
+	armored = false
+	guard_hp = 0.0
+	var at := global_position + Vector3(0, 1.15, 0) + forward() * 0.4
+	Dismember.split_shield(self, dir)
+	Fx.hit_spark(at, Color(1.0, 0.9, 0.7), true, dir)
+	Sfx.event("metal_split", at, 0.0, 1.0, true)
+	_stagger(dir, 3.0, 1.1)
+	return true
+
+
 func _on_attack_end(_n: String) -> void:
 	extra_vel = Vector3.ZERO
 	_stop_weapons()
@@ -1320,7 +1395,7 @@ func _try_block(h: Dictionary, dir: Vector3) -> bool:
 	var from_front := forward().dot(-dir) > 0.25
 	if not from_front:
 		return false
-	if kind == Kind.SHIELD and state in [State.IDLE, State.MOVE, State.GUARD]:
+	if kind == Kind.SHIELD and not _no_shield and state in [State.IDLE, State.MOVE, State.GUARD]:
 		guard_hp -= float(h.get("damage", 10.0)) * (1.6 if h.get("kind") == "heavy" else 1.0)
 		_guard_rest = 2.2
 		if guard_hp <= 0.0:
@@ -1497,11 +1572,11 @@ func _tank_explodes() -> void:
 
 func _crowd_allowed() -> bool:
 	return super() and kind in [Kind.GRUNT, Kind.RIFLE, Kind.SHIELD, Kind.FLAMER, Kind.DOG, Kind.RIOT] \
-			and duel == null and perch_tower == null
+			and duel == null and perch_tower == null and not _no_shield
 
 
 func _crowd_ready() -> bool:
-	return _blind_t <= 0.0 and super()
+	return _blind_t <= 0.0 and _wet_t <= 0.0 and super()
 
 
 func _crowd_enter() -> void:
