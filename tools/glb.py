@@ -342,6 +342,10 @@ def _loft_refine(secs, colors, subdiv):
     return out, (ocol or None)
 
 
+def _no_triangles():
+    return {"pos": [], "nrm": [], "uv": [], "jnt": []}
+
+
 class Geo:
     """Collects flat-shaded triangles grouped by material.
 
@@ -350,7 +354,7 @@ class Geo:
     """
 
     def __init__(self):
-        self.mats = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "jnt": []})
+        self.mats = defaultdict(_no_triangles)
         self.xf_stack = [(np.eye(3), np.zeros(3))]
         self.chunks = defaultdict(list)   # material -> meshes added whole (add_mesh)
         self.textures = {}                # material -> PNG bytes, or a function that makes them
@@ -2132,7 +2136,7 @@ def _anim_frames(skel, an, phases, feet, solid, fps):
                      if k.startswith("scale:") and k[6:] in skel.parent})
     if scaled:
         tracks.update(an.resolved(scaled))
-    n = max(2, int(round(an.length * fps)) + 1)
+    n = max(2, int(round(an.length * (getattr(an, "fps", None) or fps))) + 1)
     times = np.linspace(0, an.length, n).astype(np.float32)
     scales = {k: [] for k in scaled}
     warp = chain_times(an, phases)
@@ -2156,6 +2160,9 @@ def _anim_frames(skel, an, phases, feet, solid, fps):
         frames = cloth_anim.apply(skel, frames, an, ground_speed)
         frames = steady_arms(skel, frames, an.loop)
         frames = rope_anim.apply(skel, frames, an, shown)
+        if getattr(skel, "chain", None):
+            import chain_anim
+            frames = chain_anim.apply(skel, frames, an)
     return times, scaled, scales, frames, ground_speed
 
 
@@ -2278,6 +2285,13 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
         samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
         channels.append({"sampler": len(samplers) - 1,
                          "target": {"node": joint_nodes[hips], "path": "translation"}})
+        for b in getattr(skel, "flat", ()):                     # bones with a place and a size of their own (chain_anim)
+            for kind, key, rest in (("translation", "at:", skel.local(b)), ("scale", "size:", 1.0)):
+                K = np.array([np.ones(3) * local.get(key + b, rest) for local, _ in frames], np.float32)
+                if np.abs(K - rest).max() < 1e-6:
+                    K[0] += 0.0005
+                samplers.append({"input": t_acc, "output": g.accessor(K, FLOAT, "VEC3"), "interpolation": "LINEAR"})
+                channels.append({"sampler": len(samplers) - 1, "target": {"node": joint_nodes[b], "path": kind}})
         g.j["animations"].append({"name": an.name, "samplers": samplers, "channels": channels})
         meta[an.name] = {"length": round(an.length, 4), "hits": [round(h, 4) for h in an.hits],
                          "loop": an.loop, **an.meta}

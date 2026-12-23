@@ -131,7 +131,7 @@ def blob(b, c, radii, rot, color, joint, mat="cloth", rings=4, segs=8):
         b.g.pop()
 
 
-def wool(b, pts, r, joint, color="fur_fleece", seed=1, k=(0.75, 1.3), flat=0.75, segs=8):
+def wool(b, pts, r, joint, color="fur_fleece", seed=1, k=(0.75, 1.3), flat=0.75, segs=8, rings=4):
     """Fleece: overlapping tufts along points (point, outward direction)."""
     g = np.random.default_rng(seed)
     for p, n in pts:
@@ -139,10 +139,10 @@ def wool(b, pts, r, joint, color="fur_fleece", seed=1, k=(0.75, 1.3), flat=0.75,
         q = v3(p) + n * r * g.uniform(-0.15, 0.25) + g.normal(0, r * 0.18, 3)
         f = g.uniform(*k, 3) * r
         blob(b, q, (f[0], f[1], f[2] * flat), frame(n, (0, 1, 0) if abs(n[1]) < 0.9 else (0, 0, 1)) @ rot_z(g.uniform(0, 3)), color,
-             joint(q) if callable(joint) else joint, segs=segs)
+             joint(q) if callable(joint) else joint, segs=segs, rings=rings)
 
 
-def fleece(b, chunks, joint, r=0.011, per=5200, color="fur_fleece", seed=1, keep=None, dark=0.3):
+def fleece(b, chunks, joint, r=0.011, per=5200, color="fur_fleece", seed=1, keep=None, dark=0.3, segs=7):
     """Tufts all over the outside of pieces just made (chunks of the mesh, in the figure's space): per = how many to the square metre."""
     g = np.random.default_rng(seed)
     import people
@@ -163,7 +163,7 @@ def fleece(b, chunks, joint, r=0.011, per=5200, color="fur_fleece", seed=1, keep
                 q[1] = float(people.mannequin_y(q[1]))
             k = r * g.uniform(0.75, 1.3)
             blob(b, q + N[t] * k * 0.25, (k, k * g.uniform(0.8, 1.5), k * 0.8), frame(normalize(N[t]), (0, 1, 0) if abs(N[t][1]) < 0.9 else (0, 0, 1)) @ rot_z(g.uniform(0, 3)),
-                 color + "_dark" if g.random() < dark else color, j, segs=7, rings=3)
+                 color + "_dark" if g.random() < dark else color, j, segs=segs, rings=3)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

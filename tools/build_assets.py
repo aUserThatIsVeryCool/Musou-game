@@ -33,6 +33,7 @@ import gen_halina as W  # noqa: E402
 import gen_nobody as Y  # noqa: E402
 import gen_august as Q  # noqa: E402
 import gen_runa as U  # noqa: E402
+import gen_radek as K  # noqa: E402
 import gen_roster as V  # noqa: E402
 import gen_textures as T  # noqa: E402
 import glb  # noqa: E402
@@ -95,6 +96,10 @@ def characters():
         "august": (Q.build_august, Q.august_anims),
         # Runa Lind, "the Owl", in her cloak of feathers (tools/gen_runa.py)
         "runa": (U.build_runa, U.runa_anims),
+        # Radek Wolny, "the Houndmaster", with his chain; his dog Nine, and the dogs of the pack (tools/gen_radek.py)
+        "radek": (K.build_radek, K.radek_anims),
+        "nine": (K.build_nine, K.nine_anims),
+        "pack_dog": (K.build_pack_dog, K.nine_anims),
         # the police horse, and the mounted policeman on it as one model (tools/gen_cavalry.py)
         "horse": (H.build_horse, H.horse_anims),
         "mounted_police": (H.build_mounted_police, H.mounted_anims),

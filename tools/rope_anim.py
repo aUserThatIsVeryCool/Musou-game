@@ -174,10 +174,10 @@ def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, car
         X[last] = X[0]
     else:                                                                  # the last pose may be held: at rest in it
         m = min(last, max(1, int(round(0.30 / dt))))
-        for i in range(int(1.0 / h)):
+        for i in range(int(getattr(rope, "rest", 1.0) / h)):
             step(1.0, last, last)
             if i % 5 == 0:
-                old = x + (old - x) * 0.6
+                old = x + (old - x) * 0.6 ** (240.0 * h)
         for i in range(last - m, F):
             t = (i - (last - m)) / m
             t = t * t * (3 - 2 * t)
