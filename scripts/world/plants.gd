@@ -18,6 +18,8 @@ const MODELS := ["tree", "tree_b", "tree_c", "poplar", "tree_yellow", "tree_dead
 const NEAR_TREES := [38.0, 58.0, 80.0]    # how far away a tree is still a model, by quality
 const NEAR_GRASS := [0.0, 42.0, 60.0]
 const PATCH := 24.0                       # the grass is drawn in squares of this size
+## How much of a leaf card is leaf, as the side of a square (the root of the share of its opaque pixels), by cell.
+const LEAFY := [0.51, 0.43, 0.46, 0.48, 0.46, 0.41, 1.0, 0.3, 0.67, 0.65, 0.77, 0.73, 0.52, 0.5, 0.5, 0.45]
 
 ## Leaves. //CARD//: grass, weeds and ivy, whose card is picked by the instance's custom data (cell, light, dryness
 ## (+ 2 on a lawn), sway).
@@ -128,6 +130,7 @@ void fragment() {
 
 static var _mats := {}
 static var _quads := {}
+static var _shades := {}
 static var _globals_done := false
 
 var level: Level
@@ -186,6 +189,12 @@ static func dress(inst: Node3D, n: String) -> void:
 				mi.set_surface_override_material(i, material("leaf"))
 		mi.visibility_range_end = reach if far else reach * 1.25
 		mi.visibility_range_end_margin = 3.0
+		var sh := MeshInstance3D.new()
+		sh.name = "Shade"
+		sh.mesh = _shade(mi.mesh)
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(sh)
 	if far:
 		var p := MeshInstance3D.new()
 		p.name = "Far"
@@ -196,6 +205,54 @@ static func dress(inst: Node3D, n: String) -> void:
 		p.visibility_range_begin_margin = 3.0
 		p.extra_cull_margin = float(FAR[n][1]) * 0.5
 		inst.add_child(p)
+
+
+## What throws a plant's shadow: its wood as it is, and every leaf card as four small solid triangles that cover as much as
+## the leaves on it do. Cutting the leaves out of their cards once more for the shadows would cost more than drawing the
+## whole plant, and the shadows on the ground look the same.
+static func _shade(m: Mesh) -> ArrayMesh:
+	if _shades.has(m):
+		return _shades[m]
+	var pts := PackedVector3Array()
+	for i in m.get_surface_count():
+		var ar := m.surface_get_arrays(i)
+		var v: PackedVector3Array = ar[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = ar[Mesh.ARRAY_TEX_UV]
+		var ix := PackedInt32Array()
+		if ar[Mesh.ARRAY_INDEX] != null:
+			ix = ar[Mesh.ARRAY_INDEX]
+		else:
+			ix.resize(v.size())
+			for k in v.size():
+				ix[k] = k
+		var src := m.surface_get_material(i)
+		var leaf := src != null and src.resource_name == "leaf"
+		for k in range(0, ix.size(), 3):
+			var a := v[ix[k]]
+			var b := v[ix[k + 1]]
+			var c := v[ix[k + 2]]
+			if leaf:
+				var mid := (a + b + c) / 3.0
+				var at := (uv[ix[k]] + uv[ix[k + 1]] + uv[ix[k + 2]]) / 3.0
+				var share: float = LEAFY[clampi(int(at.y * 4.0), 0, 3) * 4 + clampi(int(at.x * 4.0), 0, 3)]
+				a = mid + (a - mid) * share
+				b = mid + (b - mid) * share
+				c = mid + (c - mid) * share
+				if (a - c).cross(a - b).y < 0.0:     # every leaf turns its face up, to the light
+					var t := b
+					b = c
+					c = t
+			pts.append(a)
+			pts.append(b)
+			pts.append(c)
+	var out := ArrayMesh.new()
+	if not pts.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = pts
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_shades[m] = out
+	return out
 
 
 ## The card a tree's picture is drawn on: its place on the sheet in the colour, its size in the second UV.

@@ -88,15 +88,15 @@ void fragment() {
 	vec2 par = vw.xz / max(vw.y, 0.2) * relief / tile * clamp(1.6 - dist / 30.0, 0.0, 1.0);
 	if (ground_detail > 1.5 && dist < 48.0) {
 		// High: march down from the tops until the ray is below the surface, then interpolate
-		const int STEPS = 8;
-		float layer = 1.0 / float(STEPS);
+		int steps = dist < 14.0 ? 8 : 4;
+		float layer = 1.0 / float(steps);
 		float d = 1.0;
 		vec2 p = uv;
 		float hh = textureGrad(scan, p, gx, gy).a;
 		float prev_h = hh;
 		float prev_d = d;
 		vec2 prev_p = p;
-		for (int i = 0; i < STEPS; i++) {
+		for (int i = 0; i < steps; i++) {
 			if (hh >= d) break;
 			prev_p = p; prev_h = hh; prev_d = d;
 			d -= layer;
@@ -169,19 +169,23 @@ void fragment() {
 		float gutter = road > 0.5 ? exp(-max(inner, 0.0) / 0.5) * (0.35 + 0.65 * nc.r) : 0.0;
 		float soil = dirty * (smoothstep(0.35, 1.0, nb.b) * 0.75 + nc.b * 0.22 + grime * 0.75 + gutter);
 		float k = smoothstep(0.0, 0.25, soil * 1.2 - h * 0.95) * 0.92;
-		vec2 dv = w / 3.3 + vec2(0.17, 0.4);
-		vec4 dt = texture(dirt, dv);
-		vec3 dn = texture(dirt_n, dv).rgb;
-		alb = mix(alb, dt.rgb * dirt_tint.rgb, k);
-		nm.xy = mix(nm.xy, dn.xy * 2.0 - 1.0, k);
-		rough = mix(rough, dn.b, k);
-		h = mix(h, max(h, dt.a * 0.6), k);
 		// moss in the damp joints
-		float green = mossy * (smoothstep(0.35, 0.95, na.b * 0.5 + nb.r * 0.5) + grime * 0.35);
-		float m = smoothstep(0.0, 0.22, green * (0.55 + 0.5 * nc.b) - h * 0.9) * 0.9;
-		alb = mix(alb, mix(vec3(0.035, 0.05, 0.012), vec3(0.11, 0.125, 0.035), nc.r) * (0.7 + dt.g * 2.2), m);
-		rough = mix(rough, 0.95, m);
-		nm.xy *= 1.0 - 0.35 * m;
+		float green = mossy * (smoothstep(0.35, 0.95, na.b * 0.5 + nb.r * 0.5) + grime * 0.35) * (0.55 + 0.5 * nc.b);
+		if (k > 0.002 || green > h * 0.9) {
+			vec2 dv = w / 3.3 + vec2(0.17, 0.4);
+			vec2 dx = gx * tile / 3.3;
+			vec2 dy = gy * tile / 3.3;
+			vec4 dt = textureGrad(dirt, dv, dx, dy);
+			vec3 dn = textureGrad(dirt_n, dv, dx, dy).rgb;
+			alb = mix(alb, dt.rgb * dirt_tint.rgb, k);
+			nm.xy = mix(nm.xy, dn.xy * 2.0 - 1.0, k);
+			rough = mix(rough, dn.b, k);
+			h = mix(h, max(h, dt.a * 0.6), k);
+			float m = smoothstep(0.0, 0.22, green - h * 0.9) * 0.9;
+			alb = mix(alb, mix(vec3(0.035, 0.05, 0.012), vec3(0.11, 0.125, 0.035), nc.r) * (0.7 + dt.g * 2.2), m);
+			rough = mix(rough, 0.95, m);
+			nm.xy *= 1.0 - 0.35 * m;
+		}
 	}
 	alb = mix(alb, alb * vec3(0.45, 0.41, 0.37), grime * 0.7);
 	rough = mix(rough, 1.0, grime * 0.4);

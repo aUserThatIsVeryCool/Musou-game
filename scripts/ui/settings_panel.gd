@@ -1,109 +1,125 @@
 class_name SettingsPanel
 extends ColorRect
 ## Full-screen settings overlay, used by the main menu and the pause menu, printed in the interface's poster
-## style (see UiKit). Changes apply immediately; "Back" saves them and emits `closed`.
+## style (see UiKit): two sheets with two groups each, and under them a line that explains the row the player is on.
+## Changes apply immediately; "Back" saves them and emits `closed`.
 
 signal closed
 
 var _first: Control
 var _controls: ControlsPanel   # the remapping page while it is open
-var _value_labels: Dictionary = {}
+var _hint: Label
 
 
 func _ready() -> void:
 	color = Color(UiKit.INK, 0.93)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var middle := CenterContainer.new()
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(middle)
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-380, -420)
-	box.custom_minimum_size = Vector2(760, 840)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 16)
-	add_child(box)
+	box.add_theme_constant_override("separation", 14)
+	middle.add_child(box)
 	var head := PaperPanel.create(PaperPanel.Look.RED, Vector4(30, 0, 44, 6), 17)
 	head.slant = 18.0
 	head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	head.add_child(UiKit.label("SETTINGS", UiKit.HEADLINE, UiKit.CREAM, 0, UiKit.display_font()))
 	box.add_child(head)
+	var sheets := HBoxContainer.new()
+	sheets.alignment = BoxContainer.ALIGNMENT_CENTER
+	sheets.add_theme_constant_override("separation", 28)
+	box.add_child(sheets)
+	var left := _sheet(sheets, 19)
+	var right := _sheet(sheets, 31)
 
-	var sheet := PaperPanel.create(PaperPanel.Look.INK, Vector4(40, 22, 40, 24), 19)
-	sheet.slant = 10.0
-	sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(sheet)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 7)
-	sheet.add_child(grid)
-
-	_first = _slider(grid, "Music volume", Settings.music_volume * 100.0, 0, 100, 5, "%d %%",
+	_group(left, "Sound")
+	_first = _slider(left, "Music volume", "", Settings.music_volume * 100.0, 0, 100, 5, "%d %%",
 		func(v: float):
 			Settings.music_volume = v / 100.0
 			Settings.apply())
-	_slider(grid, "Effects volume", Settings.sfx_volume * 100.0, 0, 100, 5, "%d %%",
+	_slider(left, "Effects volume", "", Settings.sfx_volume * 100.0, 0, 100, 5, "%d %%",
 		func(v: float):
 			Settings.sfx_volume = v / 100.0
 			Settings.apply()
 			Sfx.play("hit", null, -6.0, 1.0, 0.1, 0.12))
-	_slider(grid, "Voice volume", Settings.voice_volume * 100.0, 0, 100, 5, "%d %%",
+	_slider(left, "Voice volume", "", Settings.voice_volume * 100.0, 0, 100, 5, "%d %%",
 		func(v: float):
 			Settings.voice_volume = v / 100.0
 			Settings.apply()
 			Sfx.event("hurt_male" if randf() < 0.5 else "hurt_fem"))
-	_slider(grid, "Mouse sensitivity", Settings.mouse_sensitivity * 100.0, 20, 300, 10, "%d %%",
+
+	_group(left, "Game")
+	_choice(left, "Boss finishers", "How a boss falls. All: every boss and mini boss gets a short film (officers, riders, the armored car).  "
+			+ "Bosses only: just the four commanders.  Off: they fall at your last blow.",
+			Settings.FINISHER_NAMES, Settings.finishers, func(i: int):
+		Settings.finishers = i
+		Settings.apply())
+	_choice(left, "Blood and gore", "Full: blood and severed limbs.  Blood: blood only.  Off: neither.",
+			Settings.GORE_NAMES, Settings.gore, func(i: int):
+		Settings.gore = i
+		Settings.apply())
+	_choice(left, "Weather", "Applies to the next battle.", Settings.WEATHER_NAMES, Settings.weather, func(i: int):
+		Settings.weather = i
+		Settings.apply())
+	_choice(left, "HUD  (H / Back)", "Full: everything when it matters.  Minimal: your status, items and markers.  Hidden: nothing.",
+			Settings.HUD_NAMES, Settings.hud_mode, func(i: int):
+		Settings.hud_mode = i
+		Settings.apply())
+	_toggle(left, "Damage numbers", "Shows how much every blow takes.", Settings.damage_numbers, func(on: bool):
+		Settings.damage_numbers = on
+		Settings.apply())
+	_choice(left, "Colour-blind mode", "The warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and gets a \"!\" sign.",
+			Settings.COLORBLIND_NAMES, Settings.colorblind, func(i: int):
+		Settings.colorblind = i
+		Settings.apply())
+
+	_group(right, "Picture")
+	_choice(right, "Graphics quality", "Low: fastest, plain surfaces and flat ground.  Medium: real surfaces, wet-street reflections, grass.  "
+			+ "High: deeper ground, fog in the light beams, light that bounces off walls.  Applies fully to the next battle.",
+			Settings.QUALITY_NAMES, Settings.quality, func(i: int):
+		Settings.quality = i
+		Settings.apply())
+	_choice(right, "Smooth edges", "Fast costs least.  Sharp keeps edges crisp.  Smooth also stops thin wires, spears and rain from flickering.  "
+			+ "Auto: Fast on Low, Smooth on Medium and High.", Settings.AA_NAMES, Settings.smooth_edges, func(i: int):
+		Settings.smooth_edges = i
+		Settings.apply())
+	_choice(right, "Crowd detail", "How far around you soldiers are fully animated. Beyond that they move as a simpler crowd.",
+			Settings.CROWD_NAMES, Settings.crowd_detail, func(i: int):
+		Settings.crowd_detail = i
+		Settings.apply())
+	_choice(right, "Fog and smoke", "Light: the air around you stays clear.  Full: mist and gun smoke fill the streets.  Off: none at all.",
+			Settings.FOG_NAMES, Settings.fog, func(i: int):
+		Settings.fog = i
+		Settings.apply())
+	_toggle(right, "Fullscreen", "", Settings.fullscreen, func(on: bool):
+		Settings.fullscreen = on
+		Settings.apply())
+
+	_group(right, "Controls")
+	_slider(right, "Mouse sensitivity", "", Settings.mouse_sensitivity * 100.0, 20, 300, 10, "%d %%",
 		func(v: float):
 			Settings.mouse_sensitivity = v / 100.0
 			Settings.apply())
-	_toggle(grid, "Invert mouse Y", Settings.invert_y, func(on: bool):
+	_toggle(right, "Invert mouse Y", "Pushing the mouse forward looks down.", Settings.invert_y, func(on: bool):
 		Settings.invert_y = on
 		Settings.apply())
-	_choice(grid, "Graphics quality", Settings.QUALITY_NAMES, Settings.quality, func(i: int):
-		Settings.quality = i
-		Settings.apply())
-	_choice(grid, "Smooth edges", Settings.AA_NAMES, Settings.smooth_edges, func(i: int):
-		Settings.smooth_edges = i
-		Settings.apply())
-	_choice(grid, "Crowd detail", Settings.CROWD_NAMES, Settings.crowd_detail, func(i: int):
-		Settings.crowd_detail = i
-		Settings.apply())
-	_choice(grid, "Fog and smoke", Settings.FOG_NAMES, Settings.fog, func(i: int):
-		Settings.fog = i
-		Settings.apply())
-	_toggle(grid, "Fullscreen", Settings.fullscreen, func(on: bool):
-		Settings.fullscreen = on
-		Settings.apply())
-	_choice(grid, "Weather", Settings.WEATHER_NAMES, Settings.weather, func(i: int):
-		Settings.weather = i
-		Settings.apply())
-	_choice(grid, "HUD  (H / Back)", Settings.HUD_NAMES, Settings.hud_mode, func(i: int):
-		Settings.hud_mode = i
-		Settings.apply())
-	_choice(grid, "Blood and gore", Settings.GORE_NAMES, Settings.gore, func(i: int):
-		Settings.gore = i
-		Settings.apply())
-	_choice(grid, "Boss finishers", Settings.FINISHER_NAMES, Settings.finishers, func(i: int):
-		Settings.finishers = i
-		Settings.apply())
-	_choice(grid, "Colour-blind mode", Settings.COLORBLIND_NAMES, Settings.colorblind, func(i: int):
-		Settings.colorblind = i
-		Settings.apply())
-	_toggle(grid, "Damage numbers", Settings.damage_numbers, func(on: bool):
-		Settings.damage_numbers = on
-		Settings.apply())
-	_toggle(grid, "Controller vibration", Settings.vibration, func(on: bool):
+	_toggle(right, "Controller vibration", "", Settings.vibration, func(on: bool):
 		Settings.vibration = on
 		Settings.apply()
 		if on:
 			Game.rumble(0.4, 0.6, 0.25))
-	_choice(grid, "Touch controls", Settings.TOUCH_NAMES, Settings.touch_controls, func(i: int):
+	_choice(right, "Touch controls", "Buttons on the screen. Auto: only on devices with a touch screen.", Settings.TOUCH_NAMES, Settings.touch_controls, func(i: int):
 		Settings.touch_controls = i
 		Settings.apply())
 
-	var hint := UiKit.label("Low: 75 % render scale, flat ground, no glow / SSAO / surface grain  -  Medium: ground relief, wet-street reflections, smooth edges (TAA)  -  High: deep ground relief, volumetric fog, light bouncing off walls (SSIL).\nSmooth edges: Fast (FXAA) is cheapest, Sharp (SMAA) keeps edges crisp, Smooth adds TAA so thin spears, wires and rain stop flickering.\nFog and smoke: Light keeps the air around you clear, Full fills the streets with mist and gun smoke.  Weather and quality apply fully to the next battle.\nCrowd detail: how far around you soldiers are fully animated (beyond that they march as a batched crowd).\nHUD: Full shows everything when it matters, Minimal keeps your status, items and markers, Hidden shows nothing.\nColour-blind mode: the warning before unblockable blows turns amber (red-green) or pink (blue-yellow) and adds a \"!\" sign.",
-			UiKit.S, UiKit.CREAM_DIM, 3)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(hint)
+	_hint = UiKit.label("", UiKit.S + 3, UiKit.CREAM, 0)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.custom_minimum_size = Vector2(1240, 58)
+	box.add_child(_hint)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24)
@@ -114,21 +130,49 @@ func _ready() -> void:
 	_first.grab_focus.call_deferred()
 
 
-func _row_label(grid: GridContainer, text: String) -> void:
-	var l := UiKit.label(text, UiKit.M, UiKit.CREAM, 0, UiKit.bold_font())
-	l.custom_minimum_size = Vector2(250, 0)
+## One of the two sheets, as the grid its rows go into (name, control, value).
+func _sheet(into: Control, seed_n: int) -> GridContainer:
+	var sheet := PaperPanel.create(PaperPanel.Look.INK, Vector4(40, 16, 32, 22), seed_n)
+	sheet.slant = 10.0
+	into.add_child(sheet)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 7)
+	sheet.add_child(grid)
+	return grid
+
+
+func _group(grid: GridContainer, text: String) -> void:
+	var l := UiKit.label(text.to_upper(), UiKit.S + 3, UiKit.GOLD, 0, UiKit.display_font())
+	l.custom_minimum_size = Vector2(0, 34)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	grid.add_child(l)
+	grid.add_child(Control.new())
+	grid.add_child(Control.new())
 
 
-func _slider(grid: GridContainer, text: String, value: float, lo: float, hi: float, step: float, fmt: String,
-		cb: Callable) -> HSlider:
-	_row_label(grid, text)
+## The name of a row. The line under the sheets explains the row that has the focus or the mouse on it.
+func _row_label(grid: GridContainer, text: String, about: String, c: Control) -> void:
+	var l := UiKit.label(text, UiKit.M, UiKit.CREAM, 0, UiKit.bold_font())
+	l.custom_minimum_size = Vector2(230, 0)
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	grid.add_child(l)
+	var tell := func(): _hint.text = about
+	l.mouse_entered.connect(tell)
+	c.mouse_entered.connect(tell)
+	c.focus_entered.connect(tell)
+
+
+func _slider(grid: GridContainer, text: String, about: String, value: float, lo: float, hi: float, step: float,
+		fmt: String, cb: Callable) -> HSlider:
 	var s := HSlider.new()
+	_row_label(grid, text, about, s)
 	s.min_value = lo
 	s.max_value = hi
 	s.step = step
 	s.value = value
-	s.custom_minimum_size = Vector2(320, 32)
+	s.custom_minimum_size = Vector2(250, 40)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(0.0, 0.0, 0.0, 0.5)
@@ -147,7 +191,7 @@ func _slider(grid: GridContainer, text: String, value: float, lo: float, hi: flo
 	s.add_theme_stylebox_override("grabber_area_highlight", fill)
 	grid.add_child(s)
 	var vl := UiKit.label(fmt % value, UiKit.M, UiKit.GOLD, 0, UiKit.display_font())
-	vl.custom_minimum_size = Vector2(80, 0)
+	vl.custom_minimum_size = Vector2(70, 0)
 	grid.add_child(vl)
 	s.value_changed.connect(func(v: float):
 		vl.text = fmt % v
@@ -156,9 +200,10 @@ func _slider(grid: GridContainer, text: String, value: float, lo: float, hi: flo
 	return s
 
 
-func _toggle(grid: GridContainer, text: String, on: bool, cb: Callable) -> CheckButton:
-	_row_label(grid, text)
+func _toggle(grid: GridContainer, text: String, about: String, on: bool, cb: Callable) -> CheckButton:
 	var c := CheckButton.new()
+	_row_label(grid, text, about, c)
+	c.custom_minimum_size = Vector2(250, 40)
 	c.button_pressed = on
 	c.text = "On" if on else "Off"
 	_style(c)
@@ -172,13 +217,13 @@ func _toggle(grid: GridContainer, text: String, on: bool, cb: Callable) -> Check
 	return c
 
 
-func _choice(grid: GridContainer, text: String, names: Array, idx: int, cb: Callable) -> OptionButton:
-	_row_label(grid, text)
+func _choice(grid: GridContainer, text: String, about: String, names: Array, idx: int, cb: Callable) -> OptionButton:
 	var o := OptionButton.new()
+	_row_label(grid, text, about, o)
 	for n in names:
 		o.add_item(n)
 	o.selected = idx
-	o.custom_minimum_size = Vector2(200, 40)
+	o.custom_minimum_size = Vector2(250, 40)
 	_style(o)
 	o.item_selected.connect(func(i: int):
 		Sfx.event("ui_confirm")
