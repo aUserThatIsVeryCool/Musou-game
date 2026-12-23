@@ -284,15 +284,16 @@ def mini1(victim):
     b.look_at(0.1, tp - 0.06, lambda t: a.pt("head", (0, 0.06, 0), t), a=0.15, b=0.12)
     b.key(tp - 0.05, W=(-60, -4, 0), RH=(-0.20, 0.58, 0.44))
     b.key(tp, "lin", RH=(-0.06, 0.60, 0.54), W=(-20, 0, 0), hips=(6, 14, 2), spine=(8, 12, 3), chest=(4, 14, 3))
-    b.key(tp + 0.12, "lin", RH=(0.18, 0.52, 0.44), W=(62, 4, 0), hips=(6, 24, 0), spine=(8, 18, 0), chest=(4, 16, 0), RP=(-0.6, -0.6, 0.6))
-    b.key(tp + 0.24, "out", pel=(0.02 * k, 0.86, -0.32 * k), RH=(0.22, 0.38, 0.32), W=(104, 14, 0), hips=(0, 28, 0), spine=(2, 18, 0), chest=(0, 14, 0), neck=(-8, 0, 0), head=(-14, 8, 0))
+    b.key(tp + 0.12, "lin", RH=(0.18, 0.62, 0.42), W=(62, 0, 0), hips=(6, 24, 0), spine=(8, 18, 0), chest=(4, 16, 0), RP=(-0.6, -0.6, 0.6))
+    b.key(tp + 0.24, "out", pel=(0.02 * k, 0.86, -0.32 * k), RH=(0.22, 0.26, 0.21), W=(138, 5, 0), hips=(0, 28, 0), spine=(2, 18, 0), chest=(0, 14, 0), neck=(-8, 0, 0), head=(-14, 8, 0))
     b.hold(tb + b.lead * 0.5)
-    # the head goes back, and he after it
-    b.key(tb + 0.12, "snap", pel=(0.02, 0.94, -0.22 * k), hips=(-10, 6, 0), spine=(-16, 4, 0), chest=(-20, 0, 0), neck=(-26, 0, 0), head=(-34, 6, 0), LH=(0.46, 0.34, 0.12), RH=(-0.52, 0.38, 0.12),
-          W=(-98, -14, 0), RP=(-1.0, -0.4, -0.3))
+    # the head goes back, and he after it; the arm with the blade flies up, over his head and down on the other side
+    b.key(tb + 0.12, "snap", pel=(0.02, 0.94, -0.22 * k), hips=(-10, 6, 0), spine=(-16, 4, 0), chest=(-20, 0, 0), neck=(-26, 0, 0), head=(-34, 6, 0), LH=(0.46, 0.34, 0.12), RH=(0.14, 0.72, 0.08),
+          W=(96, -58, 0), RP=(-0.8, -0.3, 0.5))
+    b.key(tb + 0.28, "smooth", RH=(-0.18, 0.84, 0.12), W=(10, -84, 0), RP=(-1.0, -0.3, 0.1))
     b.step(tb + 0.05, tb + 0.24, "L", -0.16 * k, 0.10 * k, 172, h=0.05)
     b.step(tb + 0.24, tb + 0.44, "R", 0.20 * k, 0.60 * k, 154, h=0.05)
-    b.key(tb + 0.46, "out", pel=(0.02, 0.86, 0.34 * k), hips=(8, 4, 0), spine=(12, 2, 0), chest=(4, 0, 0), neck=(4, 0, 0), head=(8, 0, 0), LH=(0.34, 0.34, 0.26), RH=(-0.48, 0.30, 0.12), W=(-84, -30, 0))
+    b.key(tb + 0.46, "out", pel=(0.02, 0.86, 0.34 * k), hips=(8, 4, 0), spine=(12, 2, 0), chest=(4, 0, 0), neck=(4, 0, 0), head=(8, 0, 0), LH=(0.34, 0.34, 0.26), RH=(-0.48, 0.34, 0.12), W=(-84, -34, 0), RP=(-1.0, -0.4, -0.3))
     # he has just got his balance back
     b.key(tc - 0.03, pel=(0.02, 0.90, 0.30 * k), hips=(0, -12, 0), spine=(0, -8, 0), chest=(-6, -8, 0), neck=(-2, 10, 0), head=(-2, 12, 0), RH=(-0.36, 0.70, 0.08), W=(-24, -92, 0), LH=(0.34, 0.30, 0.34))
     b.hold(tc + b.lead)
@@ -309,14 +310,15 @@ def mini1(victim):
     heart = lambda t: b.pt("chest", (0.0, 0.08, 0.12), t)
     C, wy, aim = chin(tb), 34.0, (134, 40, 0)
     p2 = spot(a, HEEL, C, wy, aim, (0.00, 0.20, 0.52))
-    F.stand(a, 0.0, 0.0, p2[2] - 0.62, 0, h=0.965, wide=0.10, front="L", gap=0.16, armL=0, armR=0, **EASY)
+    F.stand(a, 0.0, 0.0, p2[2] - 0.62, 0, h=0.965, wide=0.10, front="L", gap=0.16, armL=0, armR=0, **PORT)
     a.hold(0.14, "pel", "yaw", "hips", "spine", "chest", "neck", "head", "RH", "W")
     a.step(0.14, 0.36, "L", p2[0] + 0.16, p2[2] - 0.12, 30, h=0.05)
     a.step(tp + 0.12, tb - 0.04, "R", p2[0] - 0.14, p2[2] + 0.16, 30, h=0.05)
     # low: it hisses past above her
-    a.key(tp - 0.04, "smooth", pel=(p2[0] * 0.8, 0.50, p2[2] - 0.30), yaw=22, hips=(20, -30, 0), spine=(18, -14, 0), chest=(8, -10, 0), neck=(-8, 10, 0), head=(-10, 10, 0), RH=(-0.24, 0.08, 0.36), W=(102, 8, 0),
+    a.key(tp - 0.04, "smooth", pel=(p2[0] * 0.8, 0.50, p2[2] - 0.30), yaw=22, hips=(20, -30, 0), spine=(18, -14, 0), chest=(8, -10, 0), neck=(-8, 10, 0), head=(-10, 10, 0), RH=(-0.26, 0.08, 0.32), W=(114, 8, 0),
           RP=(-1.0, -0.4, -0.2), LP=(0.9, -0.5, 0.2))
-    a.key(tp + 0.12, pel=(p2[0] * 0.95, 0.48, p2[2] - 0.22), hips=(20, -30, 0), RH=(-0.24, 0.06, 0.36), W=(106, 8, 0))
+    a.key(tp + 0.12, pel=(p2[0] * 0.95, 0.48, p2[2] - 0.22), hips=(20, -30, 0), RH=(-0.26, 0.06, 0.32), W=(118, 8, 0))
+    a.key(tb - 0.07, "smooth", RH=(-0.08, 0.27, 0.32), W=(122, 26, 0))
     # ... and up with everything
     a.key(tb, "in", pel=(p2[0], 0.86, p2[2]), yaw=wy, hips=(2, 16, 0), spine=(-2, 10, 0), chest=(-4, 10, 0), neck=(-6, -10, 0), head=(-8, -10, 0), **a.put(HEEL, C, (p2[0], 0.86, p2[2]), wy, aim))
     a.touch(tb, HEEL, chin, before=0.13, after=0.10, name="the butt under his chin", tol=0.05)
@@ -376,6 +378,9 @@ def mini2(victim):
     b.key(ti - 0.04, pel=(0.0, 0.50, zk), hips=(68, 0, 0), spine=(10, -8, 0), chest=(0, -12, 0), neck=(-14, -14, 0), head=(-18, -20, 0), RH=(-0.52, -0.26, 0.50))
     b.hold(ti + b.lead * 0.5)
     te = F.fall_prone(b, ti + 0.03, 0.0, zk - 0.02, 180, dur=tg - ti - 0.03, turn=-50, arms=((0.36, 0.10, 0.60), (-0.52, 0.08, 0.52)))
+    for n, q in (("L", 1), ("R", -1)):              # (his shins stay flat on the floor on the way down)
+        for t, th_, sh_ in ((ti + 0.03, -84, 114), (ti + 0.03 + (tg - ti - 0.03) * 0.55, 26, 26)):
+            b.key(t, **{f"th{n}": (th_, 4 * q, 5 * q), f"sh{n}": (sh_, 0, 0), f"fo{n}": (46, 0, 0)})
     b.key(0, breath=1.0)
     b.key(ti, breath=1.0)
     b.key(ti + 0.1, breath=0.0)
@@ -392,19 +397,21 @@ def mini2(victim):
     sight(a, 0.0, t1 + 0.05, lambda t: shin(min(t, t1)), t1, before=0.01, after=0.12)
     recoil(a, t1)
     # two strides past his head, the second one on his back
-    sole = lambda t: b.pt("chest", (-0.01, -0.06, -0.125), t)
+    sole = lambda t: b.pt("chest", (0.06, -0.06, -0.12), t)
     s0, zb = sole(tv), back(tv)[2]
     a.hold(t1 + 0.06, "pel", "RH", "W", "hips", "spine", "chest", "neck", "head", "RP", "LP")
-    a.step(t1 + 0.10, t1 + 0.34, "R", -0.47, zb - 0.62, -2, h=0.12)
+    a.step(t1 + 0.10, t1 + 0.34, "R", -0.47, zb - 0.65, -2, h=0.12)
     a.key(t1 + 0.17, "smooth", RH=(-0.20, 0.30, 0.18), W=(24, -40, 0))
     a.key(t1 + 0.24, "smooth", RH=(-0.24, 0.10, 0.28), W=(44, -48, 0), RP=(-0.8, -0.7, -0.3), LP=(0.8, -0.8, 0.0))
     a.key(t1 + 0.34, "smooth", pel=(-0.34, 0.84, zb - 0.94), hips=(14, -10, 0), spine=(10, -4, 0), chest=(2, 0, 0), neck=(-4, 4, 0), head=(-4, 4, 0), RH=(-0.24, 0.08, 0.30), W=(44, -46, 0))
     a.key(t1 + 0.35, fL=a.at("fL", t1 + 0.35), liftL=(0.0, 24, 0), legL=0)
-    a.key(tv - 0.14, "smooth", legL=1, thL=(-74, 0, 6), shL=(126, 0, 0), foL=(14, 0, 0), pel=(-0.40, 0.96, zb - 0.62))
-    a.key(tv - 0.10, "smooth", legL=1)
-    a.key(tv - 0.06, "smooth", thL=(-124, 0, -4), shL=(130, 0, 0), foL=(0, 0, 0), pel=(-0.35, 1.06, zb - 0.46))
-    a.key(tv - 0.05, fL=(s0[0], s0[2], 14), liftL=(s0[1] + 0.17, 0, 0), legL=0)
-    a.key(tv, "in", fL=(s0[0], s0[2], 14), liftL=(s0[1], 0, 0))
+    a.key(tv - 0.14, "smooth", pel=(-0.40, 0.96, zb - 0.62))
+    a.key(tv - 0.06, "smooth", pel=(-0.35, 1.06, zb - 0.46))
+    for u, x, z, h, e in ((0.167, -0.28, -0.76, 0.34, 46), (0.133, -0.34, -0.46, 0.46, 34), (0.10, -0.33, -0.20, 0.58, 18), (0.067, -0.22, -0.06, 0.72, 6), (0.033, -0.10, -0.01, 0.75, 0)):
+        a.key(tv - u, "lin", fL=(x, s0[2] + z, 10), liftL=(h, e, 0))               # (the foot goes round his shoulder ...)
+    for t, x in ((t1 + 0.26, 0.14), (t1 + 0.36, -0.20), (tv - 0.10, -0.20), (tv, 0.14)):
+        a.key(t, kneeL=(x, 0.05, 1.0))                                              # (... and the knee past his head)
+    a.key(tv, "lin", fL=(s0[0], s0[2], 14), liftL=(s0[1], 0, 0))
     a.pin_foot("L", tv, tv + 0.15, lambda t: (sole(t), 14.0, 0.0), a=0.05, b=0.05)
     a.hold(tv - 0.02, "fR", "liftR")
     a.key(tv, "lin", pel=(-0.24, 1.05 / ka, zb - 0.28), hips=(16, 0, 0), spine=(12, 0, 0), chest=(4, 0, 0), RH=(-0.24, 0.10, 0.30), W=(46, -40, 0))

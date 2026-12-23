@@ -133,6 +133,7 @@ def owl_rifle(b):
 def build_runa():
     sk = make_skeleton(scale=S, extra=[("muzzle", "weapon", MUZZLE_PT)], build="woman")
     sk.static.add("muzzle")
+    sk.aims = True                          # what she looks at through the scope is what she hits
     sk.loose = {"cape": {"drag": 1.05, "flutter": 0.30, "shape": (34.0, 14.0, 8.0)}}      # sacking and feathers weigh something
     b = Body(sk, scale=S, hi=True)
     K = outfit("runa")

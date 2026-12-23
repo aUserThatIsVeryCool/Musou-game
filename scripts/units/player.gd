@@ -1384,8 +1384,8 @@ func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 		return   # common soldiers can't throw a hero who is already down back into the air
 	if state == State.AIR or position.y > ground_y + 0.05:
 		_air_lifts += 1
-		if _air_lifts > AIR_LIFTS and kind != "blast":
-			knock += dir * 0.6   # no endless juggling: after a couple of blows the hero just falls
+		if _air_lifts > AIR_LIFTS + (1 if kind == "blast" else 0):
+			knock += dir * 0.6   # no endless juggling: after a couple of blows (or bombs) the hero just falls
 			return
 	else:
 		_air_lifts = 0

@@ -147,7 +147,8 @@ void fragment() {
 		float across = east ? w.y - (rect.y + rect.w) * 0.5 : w.x - (rect.x + rect.z) * 0.5;
 		float along = east ? w.x : w.y;
 		float lane = abs(abs(across) - 2.1);
-		float track = exp(-pow((lane - 0.85) / 0.28, 2.0)) * (0.5 + 0.5 * nb.r);
+		float rut = (lane - 0.85) / 0.28;
+		float track = exp(-rut * rut) * (0.5 + 0.5 * nb.r);
 		alb *= 1.0 - 0.2 * track;
 		rough *= 1.0 - 0.16 * track;
 		vec2 cell = vec2(floor(along / 7.3), floor(across / 3.7));

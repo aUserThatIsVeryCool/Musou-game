@@ -1451,15 +1451,17 @@ def _set_hand(skel, local, G, side, R, tw):
     G[fa] = G[fa] @ half
     local[hd] = G[fa].T @ R
     G[hd] = R
+    return R
 
 
 def _hold(skel, local, G, side, Gw, bone="weapon"):
-    """The hand that carries a weapon turns with it."""
+    """The hand that carries a weapon turns with it. Where that is more than a wrist can do, the weapon turns back with the
+    hand - unless the skeleton says `aims`: then the hand slips on the grip and the weapon points where it was told to."""
     fa, hd = f"forearm_{side}", f"hand_{side}"
     rest = normalize(skel.gpos[hd] - skel.gpos[fa])
     R, tw = _hand_on(G[fa] @ rest, Gw[:, 2], G[fa])
-    _set_hand(skel, local, G, side, R, tw)
-    local[bone] = R.T @ Gw
+    real = _set_hand(skel, local, G, side, R, tw)
+    local[bone] = (real if getattr(skel, "aims", False) else R).T @ Gw
 
 
 def _bring(skel, local, G, P, move):

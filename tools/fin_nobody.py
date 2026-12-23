@@ -3,19 +3,19 @@ gen_finishers.py (OWN) for what a module like this holds, finisher_rig.py for th
 
 His rifle lies along its bone's +Z: the butt plate at -0.40, the bolt's knob beside the right hand, the left hand on the
 fore-end at 0.42, the muzzle at 0.815 and the point of the bayonet at 1.01. Both hands stay on it; one of them lets go only for
-the bolt, for the march with the rifle shouldered, and up on the car for the stick grenade.
+the bolt, on the march (shouldered, or at the trail), and up on the car for the stick grenade.
 """
 import math
 
 import numpy as np
 
 import gen_finishers as F
-from finisher_rig import Act, euler_deg, look_matrix, rad, sstep
+from finisher_rig import Act, _rot, align, euler_deg, look_matrix, mat_to_quat, normalize, rad, sstep
 from gen_finishers import LIE, fr, last_blow, lie_back, rig, throw_weapon, walk
 from glb import rot_y, v3
 
 POINT, FORE = 1.01, 0.42                          # the point of the bayonet, where the left hand holds
-HEEL = (0.0, 0.0, -0.40)                          # the upper corner of the butt
+HEEL, PLATE = (0.0, 0.0, -0.40), (0.0, -0.05, -0.40)      # the upper corner of the butt, the middle of its plate
 KNOB = (-0.066, 0.026, 0.03)                      # the hand on the bolt
 GUARD = dict(RH=(-0.22, 0.12, 0.08), W=(4, -16, 0), shaft=(1, FORE), RP=(-0.7, -1.0, -0.5), LP=(0.6, -1.0, 0.0))      # on guard
 SHOULDER = dict(RH=(-0.20, 0.27, 0.22), W=(4, -127, 0), shaft=(0, FORE), RP=(-0.6, -1.0, 0.1))                        # shouldered
@@ -68,6 +68,131 @@ def bolt(a, t):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
+# Between the frames
+# ---------------------------------------------------------------------------------------------------------------------------
+
+SOFT, SPREAD, SHORT = 2.5, 5, 10                  # frames: how far the smoothing reaches, half a change of grip, too short to be one
+
+
+def steady(*acts):
+    """The solver works out every frame for itself. Where an arm goes over the top, or a hand finds it easier to hold the shaft
+    the other way round, a bone turns about itself by up to half a circle from one frame to the next. Each frame is right, but
+    the game draws a curve through them, and between two of them the weapon would fly a loop. So when all is solved, the elbows
+    and the turns of the bones about themselves get an even course. Shoulders, wrists, ankles and weapons stay where they are."""
+    for act in acts:
+        def solve(it=0, final=False, act=act, before=act.solve):
+            before(it, final)
+            if final:
+                for s in "RL":
+                    limb(act, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", s)
+                    limb(act, f"thigh_{s}", f"shin_{s}", f"foot_{s}")
+        act.solve = solve
+    return acts
+
+
+def even(x, w=1.0):
+    """Numbers over time on an even course; w: how much each of them counts."""
+    r = int(3 * SOFT) + 1
+    bell = np.exp(-0.5 * (np.arange(-r, r + 1) / SOFT) ** 2)
+    mean = lambda y: np.convolve(np.pad(y, r, mode="edge"), bell, "valid")
+    w = np.broadcast_to(np.asarray(w, float), np.shape(x))
+    return mean(np.asarray(x) * w) / mean(w)
+
+
+def angle(n, a, b):
+    return math.atan2(float(n @ np.cross(a, b)), float(a @ b))
+
+
+def turned(M, rest, way):
+    """A bone (its axes M, along `rest` in them) that points the given way and turns about itself evenly."""
+    side = normalize(np.cross(rest, (0, 0, 1)))
+    T, phi = [], []
+    for G, d in zip(M, way):
+        U = align(G @ rest, d) @ G
+        T.append(align(T[-1] @ rest, d) @ T[-1] if T else U)
+        phi.append(angle(d, T[-1] @ side, U @ side))
+    return [_rot(d, q) @ G for d, q, G in zip(way, even(np.unwrap(phi)), T)]
+
+
+def grips(act, s, R, W):
+    """The hand's axes R, where it takes the shaft the other way round (W: its wrist): not at all if it goes back at once,
+    otherwise it takes its time for it."""
+    n, gp = act.n, act.gp
+    armed = "weapon" in act.rig.sk.parent
+    if s == "L" and armed:
+        way = []
+        for r, w, (G, P) in zip(R, W, gp):
+            z = G["weapon"][:, 2]
+            p = w - r[:, 1] * act.rig.sk.grip - P["weapon"]
+            u, c = float(p @ z), float(r[:, 2] @ z)
+            way.append(int(math.copysign(1, c)) if np.linalg.norm(p - z * u) < 0.03 and 0.15 < u < 0.9 and abs(c) > 0.6 else 0)
+        while True:
+            cut = [0] + [i for i in range(1, n) if way[i] != way[i - 1]] + [n]
+            brief = [(j - i, i, j) for h, i, j in zip(cut, cut[1:], cut[2:]) if j < n and j - i < SHORT and way[i] and way[h] == way[j] == -way[i]]
+            if not brief:
+                break
+            _, i, j = min(brief)
+            for m in range(i, j):
+                R[m], way[m] = R[m] * np.array([-1.0, 1.0, -1.0]), -way[m]
+
+    def jump(i):
+        """How the hand turns in this frame against his chest or the weapon, whichever is less."""
+        out = []
+        for b in ("chest", "weapon") if armed else ("chest",):
+            q = mat_to_quat((gp[i - 1][0][b].T @ R[i - 1]).T @ (gp[i][0][b].T @ R[i]))
+            q = q * math.copysign(1, q[3])
+            out.append(q[:3] / max(np.linalg.norm(q[:3]), 1e-9) * 2 * math.acos(min(1.0, q[3])))
+        return min(out, key=np.linalg.norm)
+    for i in [i for i in range(1, n) if np.linalg.norm(jump(i)) > rad(40)]:
+        v = jump(i)
+        a = float(np.linalg.norm(v))
+        for m in range(max(0, i - SPREAD), min(n, i + SPREAD) if a > 1e-6 else 0):
+            u = sstep((m - i + SPREAD + 0.5) / (2 * SPREAD))
+            R[m] = R[m] @ _rot(v / a, a * (u if m < i else u - 1))
+    return R
+
+
+def limb(act, upper, lower, end, s=None):
+    """An even course for an arm (s: which) or a leg."""
+    sk, gp, n = act.rig.sk, act.gp, act.n
+    ru, rl = normalize(sk.local(lower)), normalize(sk.local(end))
+    S, E, W = ([P[b] for _, P in gp] for b in (upper, lower, end))
+    R = [G[end].copy() for G, _ in gp]
+    if s:                                         # the elbow swings round the line from the shoulder to the wrist
+        way = [normalize(w - q) for q, w in zip(S, W)]
+        m = normalize(np.cross(way[0], (0.3, 0.5, 0.8)))
+        ref, psi, far = [], [], []
+        for i, d in enumerate(way):
+            m = align(way[max(i - 1, 0)], d) @ m
+            r = E[i] - S[i]
+            r = r - d * float(r @ d)
+            ref.append(m)
+            psi.append(angle(d, m, r))
+            far.append(float(np.linalg.norm(r)))
+        psi = even(np.unwrap(psi), np.minimum(1.0, np.array(far) / 0.06) ** 2 + 1e-3)
+        E = [q + d * float((e - q) @ d) + _rot(d, p) @ m * f for q, e, d, p, m, f in zip(S, E, way, psi, ref, far)]
+        R = grips(act, s, R, W)
+    d1, d2 = [normalize(e - q) for q, e in zip(S, E)], [normalize(w - e) for e, w in zip(E, W)]
+    U = turned([G[upper] for G, _ in gp], ru, d1)
+    if s:                                         # the forearm goes half the way with the hand
+        B = [align(u @ rl, d) @ u for u, d in zip(U, d2)]
+        rel = [b.T @ align(-r[:, 1], d) @ r for b, r, d in zip(B, R, d2)]
+        half = even([0.5 * math.atan2(q[0, 2] - q[2, 0], q[0, 0] + q[2, 2]) for q in rel])
+        V = [b @ _rot(rl, h if rl[1] > 0 else -h) for b, h in zip(B, half)]
+    else:
+        V = turned([G[lower] for G, _ in gp], rl, d2)
+    for i, (L, off, tr) in enumerate(act.fr):
+        G, P = gp[i]
+        L, tr = dict(L), dict(tr)
+        L[upper], L[lower], L[end] = G[sk.parent[upper]].T @ U[i], U[i].T @ V[i], V[i].T @ R[i]
+        for b in ("weapon", "weapon_L"):
+            if sk.parent.get(b) == end:
+                L[b], tr[b] = R[i].T @ G[b], R[i].T @ (P[b] - P[end])
+        act.fr[i] = (L, off, tr)
+    act.gp = [act._place(f) for f in act.fr]
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
 # The bosses: parry, butt, thrust, fire
 # ---------------------------------------------------------------------------------------------------------------------------
 
@@ -99,9 +224,9 @@ def boss(victim):
     b.key(th - 0.18, shaft=b.at("shaft", th - 0.18))
     b.key(th - 0.05, shaft=(0, 0.3))
     b.hold(th + 0.01, "RH", "W", "LH", "chest", "neck", "head", "hips", "spine")
-    # the weapon goes out to his right and takes him along: his chin comes to the front
-    b.key(th + 0.13, "snap", RH=(-0.50, 0.30, 0.22), W=(-98, 4, 0), hips=(9, -14, -4), spine=(9, -10, -4), chest=(2, -12, -4), LH=(0.34, 0.20, 0.26), RP=(-1.0, -0.4, -0.4), neck=(-6, 0, 0),
-          head=(-6, 12, 0))
+    # the weapon goes out to his right and takes him along: he bows deep, his chin comes to the front
+    b.key(th + 0.17, "out", RH=(-0.50, 0.30, 0.22), W=(-98, 4, 0), hips=(20, -6, -4), spine=(18, -4, -4), chest=(8, -2, -4), LH=(0.42, 0.02, 0.44), LP=(1.0, -0.3, -0.5), RP=(-1.0, -0.4, -0.4),
+          neck=(2, 0, 0), head=(-20, 12, 0))
     b.key(th + 0.22, "out", pel=(0.03 * k, 0.84, -0.52 * k))
     b.hold(tu + b.lead * 0.5, "pel", "hips", "spine", "chest", "neck", "head", "LH", "RH", "W")
     # the head goes back, and he after it: two steps
@@ -152,7 +277,7 @@ def boss(victim):
     q = (xh, 0.80, zh)
     a.key(th, "in", pel=q, hips=(4, 10, 0), spine=(4, 4, 0), chest=(0, 6, 0), **a.put(-0.22, beat(th), q, 0, (126, 26, 0)))
     a.touch(th, -0.22, beat, before=0.10, after=0.08, name="aside", tol=0.05)
-    a.key(th + 0.09, "out", RH=(0.10, 0.50, 0.32), W=(150, 0, 0), hips=(6, 22, 0), chest=(0, 10, 0))
+    a.key(th + 0.12, "out", RH=(0.10, 0.50, 0.32), W=(150, 0, 0), hips=(6, 22, 0), chest=(0, 10, 0))
     # ... drops, and comes up under his chin: a short step, left foot first, as it is taught
     jaw = lambda t: b.pt("head", (0.0, -0.06, 0.085), t)
     j = jaw(tu)
@@ -163,9 +288,12 @@ def boss(victim):
     a.key(tu - 0.16, "smooth", pel=(xh - 0.01, 0.78, zu - 0.10), hips=(14, 0, 0), spine=(10, 0, 0), chest=(4, 0, 0), neck=(-8, 0, 0), head=(-12, 0, 0), RH=(0.06, 0.14, 0.28), W=(132, -66, 0), RP=(-0.8, -1.0, -0.4))
     q = (xh, 0.90, zu)
     a.key(tu, "in", pel=q, hips=(4, 26, 0), spine=(2, 8, 0), chest=(-2, 12, 0), neck=(-6, -10, 0), head=(-10, -20, 0), **a.put(HEEL, j, q, 0, (164, low, 0)))
+    # first up along his breast, not through it, and forward only at the end (after the key above: his pelvis is on its way there)
+    a.key(tu - 0.066, "in", **a.put(HEEL, j + v3(-0.02, -0.62, -0.19), a.at("pel", tu - 0.066), 0, (142, -56, 0)))
+    a.key(tu - 0.033, "lin", **a.put(HEEL, j + v3(-0.02, -0.35, -0.22), a.at("pel", tu - 0.033), 0, (150, -44, 0)))
     a.touch(tu, HEEL, jaw, before=0.10, after=0.10, name="butt under the jaw", tol=0.05)
     a.key(tu + 0.13, "out", pel=(xh, 0.97, zu + 0.05), hips=(-4, 34, 0), spine=(-6, 8, 0), chest=(-6, 14, 0), RH=(0.00, 0.74, 0.40), W=(166, 40, 0))
-    # three: on guard again, and the long thrust
+    # three: after him by half a step, on guard again, and the long thrust
     wound = lambda t: b.pt("chest", (0.0, 0.02, 0.135), t)
     w = wound(ts)
     rise = math.degrees(math.asin(min(0.5, (w[1] - 1.12) / 0.98)))
@@ -173,10 +301,13 @@ def boss(victim):
     d = line(7, -rise)
     deep, zs = 0.16, w[2] - 1.42
     a.key(tu + 0.28, "smooth", RH=(-0.10, 0.46, 0.26), W=(84, 8, 0), hips=(2, 0, 0), spine=(2, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), RP=(-0.8, -1.0, -0.4), LP=(0.6, -1.0, 0.0))
-    a.key(tu + 0.46, pel=(xh, 0.89, zu - 0.03), hips=(2, -24, 0), spine=(4, -6, 0), chest=(0, -4, 0), RH=(-0.22, 0.14, 0.04), W=aim)
-    a.key(ts - 0.17, "smooth", pel=(xh, 0.86, zu - 0.05), hips=(2, -44, 0), spine=(4, -10, 0), chest=(0, -8, 0), RH=(-0.24, 0.16, -0.10), W=aim)
+    zr = min(zu, max(zu - 0.28, zs - 0.62))
+    a.step(tu + 0.10, tu + 0.28, "L", xh + 0.15, zr + 0.44, 3, h=0.04)
+    a.step(tu + 0.26, tu + 0.44, "R", xh - 0.16, zr, -20, h=0.04)
+    a.key(tu + 0.46, pel=(xh, 0.89, zr + 0.25), hips=(2, -24, 0), spine=(4, -6, 0), chest=(0, -4, 0), RH=(-0.22, 0.14, 0.04), W=aim)
+    a.key(ts - 0.17, "smooth", pel=(xh, 0.86, zr + 0.23), hips=(2, -44, 0), spine=(4, -10, 0), chest=(0, -8, 0), RH=(-0.24, 0.16, -0.10), W=aim)
     a.step(ts - 0.21, ts - 0.01, "L", xh + 0.13, zs + 0.45, 4, h=0.07)
-    q = (xh, 0.79, zs)
+    q = (xh, 0.80, zs + 0.13)
     a.key(ts, "in", pel=q, hips=(12, -30, 0), spine=(10, -4, 0), chest=(2, -4, 0), **a.put(POINT, w, q, 0, aim))
     a.touch(ts, POINT, wound, before=0.10, after=0.10, name="the thrust", tol=0.05)
     a.pin_weapon(ts, tf + 0.16, stuck(wound, d, ts, tf, deep), a=0.02, b=0.20)
@@ -211,6 +342,7 @@ def boss(victim):
     a.look_at(tu + 0.3, tf + 0.2, lambda t: b.pt("head", (0, 0.05, 0), t), a=0.15, b=0.25)
     b.look_at(tu + 0.6, ts - 0.02, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.15, b=0.05)
     b.look_at(ts + 0.36, tf - 0.01, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.2, b=0.04)
+    steady(a, b)
     return a, b, dict(parry=tp, aside=th, jaw=tu, stab=ts, blow=tf, thud=tg, rack=tk, about=t0 + 0.40)
 
 
@@ -241,7 +373,7 @@ def mini1(victim):
     b.key(tc - 0.10, pel=(0.10, 0.88, -2.22), yaw=330, hips=(4, -12, 0), spine=(4, -8, 0), chest=(0, -10, 0), head=(0, 20, 0), RH=(-0.40, 0.58, -0.10), W=(-150, -40, 0), RP=(-1.0, 0.0, -0.4))
     b.hold(tc + b.lead)
     b.key(tc + 0.10, "snap", pel=(0.20, 0.90, -2.42), hips=(-12, -10, 0), spine=(-2, -14, 0), chest=(4, -16, 0), neck=(12, 0, 0), head=(20, 0, 0), RH=(-0.54, 0.50, -0.06), W=(-130, -20, 0), LH=(0.42, 0.40, 0.34))
-    F.drop_weapon(b, tc + 0.10, (-0.62, 0.04, -3.02), look_matrix((-0.7, 0.0, -0.6)), tc + 0.52, up=0.25, spin=120)
+    F.drop_weapon(b, tc + 0.10, (-0.62, 0.04, -3.02), look_matrix((-0.7, 0.0, -0.6)), tc + 0.52, up=0.25)
     te = F.fall_back(b, tc + 0.14, 0.52, -2.98, 330, 0.54, head=26)
     b.solve()
     # -- No. 307 ----------------------------------------------------------------------------------------------------------
@@ -254,15 +386,16 @@ def mini1(victim):
     a.step(tp - 0.20, tp - 0.02, "L", -0.46, -1.22, 64, h=0.06)
     a.key(tp - 0.04, "smooth", pel=(-0.52, 0.86, -1.46), yaw=46, hips=(0, 0, 0), spine=(0, 0, 0), chest=(0, 0, 0), RH=(-0.18, 0.16, 0.16), W=(40, -44, 0))
     # the butt goes up beside his ear and down on the neck that comes past
-    nape = lambda t: b.pt("neck", (0.0, 0.03, -0.075), t)
+    nape = lambda t: b.pt("neck", (0.0, 0.03, -0.085), t)
     n = nape(tb)
     q = (n[0] - 0.66, 0.80, n[2] + 0.12)
     a.key(tp + 0.08, "smooth", RH=(0.02, 0.66, 0.16), W=(110, -78, 0), RP=(-1.0, -0.6, -0.2), LP=(1.0, -0.5, 0.0))
     a.key(tb - 0.13, "smooth", pel=(q[0] - 0.02, 0.95, q[2] + 0.04), yaw=84, hips=(-4, -12, 0), spine=(-6, -4, 0), chest=(-4, -4, 0), RH=(0.12, 0.74, 0.24), W=(156, -14, 0))
-    a.key(tb, "in", pel=q, yaw=96, hips=(8, 18, 0), spine=(4, 6, 0), chest=(2, 8, 0), **a.put(-0.40, n, q, 96, (146, -50, 0)))
-    a.touch(tb, -0.40, nape, before=0.10, after=0.07, name="butt in the neck", tol=0.05)
+    a.key(tb, "in", pel=q, yaw=96, hips=(8, 18, 0), spine=(4, 6, 0), chest=(2, 8, 0), **a.put(PLATE, n, q, 96, (146, -50, 0)))
+    a.touch(tb, PLATE, nape, before=0.10, after=0.07, name="butt in the neck", tol=0.05)
     p = (q[0], 0.79, q[2])
-    a.key(tb + 0.10, "out", pel=p, yaw=100, hips=(8, 22, 0), spine=(4, 8, 0), chest=(2, 10, 0), **a.put(-0.40, nape(tb + 0.10) + v3(0, 0.06, 0.02), p, 100, (138, -52, 0)))
+    a.key(tb + 0.10, "out", pel=p, yaw=100, hips=(8, 22, 0), spine=(4, 8, 0), chest=(2, 10, 0), **a.put(PLATE, nape(tb + 0.10) + v3(0, 0.08, 0.02), p, 100, (138, -52, 0)))
+    a.key(tb + 0.18, **a.put(PLATE, nape(tb + 0.10) + v3(-0.10, 0.18, 0.08), p, 100, (132, -44, 0)))
     # a step back, and from the hip
     heart = lambda t: b.pt("chest", (0.02, 0.02, 0.13), t)
     c = heart(tc)
@@ -285,6 +418,7 @@ def mini1(victim):
     a.hold(tk + 0.40)
     bolt(a, tk)
     a.look_at(0.0, T, lambda t: b.pt("chest", (0, 0.1, 0), t), w=0.9)
+    steady(a, b)
     return a, b, dict(past=tp, butt=tb, blow=tc, thud=te, rack=tk)
 
 
@@ -336,20 +470,21 @@ def mini2(victim):
     a.key(tp, "in", pel=q, hips=(6, 10, 0), spine=(6, 6, 0), chest=(0, 6, 0), **a.put(0.36, c, q, 0, (56, 14, 0)))
     a.touch(tp, 0.36, blade, before=0.12, after=0.10, hard=0.05, name="parried low", tol=0.05)
     a.key(tp + 0.11, "out", pel=(xh, 0.80, zh + 0.04), hips=(8, 22, 0), spine=(8, 8, 0), chest=(2, 8, 0), RH=(-0.08, 0.12, 0.32), W=(66, 32, 0))
-    # up goes the muzzle, down and forward the butt: round behind the calf
-    toe = (0.0, -0.10, -0.38)
-    leg = lambda t: b.pt("shin_L", (0.02, -0.26, -0.055), t)
+    # up goes the muzzle, down and forward the butt: past the inside of the leg, until it lies behind the calf
+    toe = (0.0, 0.0, -0.35)
+    leg = lambda t: b.pt("shin_L", (-0.036, -0.24, -0.067), t)
     low = dict(RH=(-0.22, -0.04, 0.50), W=(136, -36, -88))
     q = reach(leg(th), toe, **low)
     a.step(tp + 0.06, tp + 0.26, "L", q[0] + 0.10, q[2] + 0.34, 4, h=0.04)
     a.step(tp + 0.22, th - 0.01, "R", q[0] - 0.14, q[2] - 0.36, -24, h=0.04)
     a.key(th - 0.13, "smooth", pel=(q[0], q[1] + 0.10, q[2] - 0.08), hips=(6, -16, 0), spine=(6, -6, 0), chest=(2, -4, 0), RH=(-0.24, -0.02, 0.34), W=(104, -58, -50), RP=(-1.0, -0.8, -0.3), LP=(0.8, -0.8, 0.0))
     a.key(th, "in", pel=q, hips=(6, 30, 0), spine=(4, 10, 0), chest=(0, 8, 0), **low)
+    a.key(th - 0.066, "smooth", **a.put(toe, leg(th) + line(*low["W"][:2]) * 0.24, a.at("pel", th - 0.066), 0, low["W"]))
     a.hold(th + a.lead, "pel", "hips", "spine", "chest")
-    a.touch(th, toe, leg, before=0.10, after=0.06, name="the leg", tol=0.05)
+    a.touch(th, toe, leg, before=0.04, after=0.08, hard=0.10, name="the leg", tol=0.05)
     for s in (0.035, 0.07, 0.105):                  # he pulls, and stands up with it
         w = s / 0.14
-        p = (q[0], q[1] + 0.12 * w, q[2] - 0.06 * w)
+        p = (q[0] - 0.02 * w, q[1] + 0.06 * w, q[2] + 0.02 * w)
         a.key(th + s + a.lead, "lin", pel=p)
         a.key(th + s, "lin", **a.put(toe, leg(th + s), p, 0, (136, -36 + 10 * w, -88 + 20 * w)))
     a.key(th + 0.15, "out", hips=(0, 34, 0), spine=(0, 10, 0), chest=(0, 8, 0))
@@ -377,6 +512,7 @@ def mini2(victim):
     a.key(tx + 0.24, "smooth", pel=(p[0], 0.90, p[2] - 0.04), hips=(2, -20, 0), spine=(4, -4, 0), chest=(0, -4, 0), RH=(-0.26, 0.22, 0.10), W=(10, 32, 0))
     a.key(T - 0.02, pel=(p[0], 0.93, p[2] - 0.02), hips=(0, -20, 0), **GUARD)
     a.look_at(0.0, tx + 0.1, lambda t: b.pt("chest", (0, 0.1, 0), t), w=0.9, b=0.25)
+    steady(a, b)
     return a, b, dict(parry=tp, sweep=th, thud=tg, blow=ti, pull=tx)
 
 
@@ -386,7 +522,8 @@ def mini2(victim):
 
 # out of the saddle like a sheaf on a fork: seconds from the hook on, where the rifle points (yaw, pitch), his pelvis
 FORK = ((0.00, 14, -38, -0.12, 0.94, -1.34), (0.08, 15, -40, -0.10, 0.89, -1.42), (0.16, 18, -40, -0.07, 0.85, -1.51), (0.24, 22, -38, -0.04, 0.82, -1.64),
-        (0.32, 24, -33, -0.06, 0.82, -1.80), (0.36, 25, -30, -0.08, 0.83, -1.87))
+        (0.32, 24, -33, -0.06, 0.82, -1.80), (0.36, 25, -30, -0.08, 0.83, -1.87), (0.40, 22, -25, -0.09, 0.84, -1.93), (0.43, 18, -17, -0.10, 0.85, -1.98),
+        (0.47, 13, -6, -0.11, 0.87, -2.03), (0.50, 8, 9, -0.12, 0.88, -2.06))
 
 
 def rider():
@@ -398,10 +535,11 @@ def rider():
     b.hold(th + b.lead, "LH", "LP")
     b.solve()
     side = lambda t: b.pt("chest", (0.125, 0.05, 0.03), t)
-    # -- the hook, and back with his whole weight: the butt goes past his hip, the man comes down with the point ---------------
+    # -- the hook, and back with his whole weight: the butt goes past his hip, the man takes the point down with him and slides
+    #    off it by his own weight ------------------------------------------------------------------------------------------------
     way = np.array(FORK)
     aim = lambda t: tuple(np.interp(t - th, way[:, 0], way[:, i]) for i in (1, 2)) + (0.0,)
-    grip = lambda t: POINT - 0.10 * min(1.0, max(0.0, t - th) / 0.06)
+    grip = lambda t: POINT - float(np.interp(t - th, (0.0, 0.06, 0.40, 0.50), (0.0, 0.10, 0.10, 0.01)))
 
     def fork(t):
         d = line(*aim(t)[:2])
@@ -427,8 +565,6 @@ def rider():
     a.hold(t1, "hips", "spine", "chest")
     a.step(th + 0.04, th + 0.24, "R", q[0] - 0.20, -2.12, -34, h=0.05)
     a.step(th + 0.22, th + 0.42, "L", q[0] + 0.10, -1.88, -4, h=0.06)
-    # he tips over and goes down by his own weight; the bayonet comes free
-    a.key(t1 + 0.11, "out", pel=(q[0], 0.88, -2.03), hips=(-2, -44, 0), spine=(0, -10, 0), RH=(-0.40, 0.24, -0.26), W=(24, -34, 0))
     # he lies: by numbers, down and out again
     c = chest(ti)
     pit = 48.0
@@ -451,6 +587,7 @@ def rider():
     a.key(T - 0.02, pel=(p[0], 0.93, p[2] - 0.02), hips=(0, -20, 0), **GUARD)
     a.look_at(0.0, tx + 0.1, lambda t: b.pt("chest", (0, 0.1, 0), t), w=0.9, b=0.25)
     ev.update(pull=tx)
+    steady(a, b)
     return a, b, ev
 
 
@@ -461,7 +598,8 @@ def level(a, t0, t1, s, end=0.0):
 
 
 CALM = dict(RH=(-0.36, 0.00, 0.06), W=(6, 8, 0), shaft=(0, FORE), armL=0, LH=(0.30, 0.06, 0.16))      # at the trail, in the right hand
-PLATE = (0.0, -0.05, -0.40)                       # the middle of the butt plate
+# his right foot in the leap, from behind him and under him on top of the cans: how far on its way, z, height, heel
+LEAP = ((0.22, -4.42, 0.48, 40), (0.42, -3.90, 1.02, 30), (0.62, -3.48, 1.52, 14), (0.86, -3.14, F.CAN + 0.10, 4), (1.0, -3.06, F.CAN, 6))
 
 
 def hatch(a, s):
@@ -471,6 +609,9 @@ def hatch(a, s):
     tr = fr(tb + 0.36)
     topen = fr(tr + 0.10)
     up = lambda h: (F.DECK + h * s.k) / s.k
+    for u, zf, h, heel in LEAP:
+        a.key(0.46 + (s.t2 - 0.80) * u, "lin", fR=(x - 0.04, zf, 0), liftR=(h, heel, 0))
+    a.key(s.t2 - 0.04, fR=(x - 0.04, LEAP[-1][1], 0))
     # the bayonet goes over the edge before him
     a.hold(s.t2 - 0.70, "RH", "W", "LH")
     a.key(s.t2 - 0.50, RH=(-0.34, 0.06, 0.12), W=(6, -50, 0))
@@ -532,7 +673,7 @@ def throw(a, s):
     a.key(tt + 0.06, openL=1.0)
     g0, G0 = a._base_weapon(tt, *a._pelvis(tt)[:2], name)
     drop = lambda t: (g0 - v3(0, 4.9 * (t - tt) ** 2, 0), G0)
-    a.free_weapon(tt, tt + 0.40, drop, name)
+    a.free_weapon(tt, tt + 0.50, drop, name)
     a.item(tt + 0.40, name, False)
 
 
@@ -556,6 +697,7 @@ def leave(a, s):
     a.key(t, RH=(-0.24, 0.18, 0.28), W=(8, -62, 0), RP=(-0.6, -1.0, 0.1))
     for u in (t + 0.24, t + 0.76, a.length):
         a.key(u, RH=SHOULDER["RH"], W=SHOULDER["W"])
+    steady(a)
     return tj, tl, te
 
 
@@ -607,9 +749,9 @@ def film_mini1(f, k):
     # the butt, from where the other one is stumbling to
     f.shot(tp + 0.12, tb + 0.24, ((0.62, 1.16, -3.85), (0.50, 1.02, -3.70)), f.mix(f.B("head", r=0.3), f.A("head", r=0.4), 0.45), (40, 37), "")
     # he turns round: one shot from the hip
-    f.shot(tb + 0.24, tc + 0.30, ((-2.62, 1.18, -3.10), (-2.40, 1.12, -2.95)), f.mix(f.B("chest", r=0.4), f.A("chest", r=0.4), 0.45), (45, 42), "")
+    f.shot(tb + 0.24, tg - 0.05, ((-2.62, 1.18, -3.10), (-2.40, 1.06, -2.95)), f.mix(f.B("chest", r=0.4), f.A("chest", r=0.4), 0.45), (45, 42), "")
     # over the fallen man: the bolt
-    f.shot(tc + 0.30, f.T, ((1.72, 0.52, -4.25), (1.46, 0.74, -3.95)), f.mix(f.A("chest", (0, 0.05, 0), 0.5), f.B("hips", r=0.5), 0.42), (42, 33), "a")
+    f.shot(tg - 0.05, f.T, ((1.72, 0.56, -4.25), (1.46, 0.74, -3.95)), f.mix(f.A("chest", (0, 0.05, 0), 0.5), f.B("hips", r=0.5), 0.42), (42, 33), "a")
     f.flow(1.10, (tp, 0.55, 0.08, 0.04, 0.10), (tb, 0.24, 0.09, 0.05, 0.14), (tc, 0.16, 0.06, 0.08, 0.22), (tk, 0.85, 0.10, 0.05, 0.10))
     f.ev(tp - 0.12, "swing_b", b.wpt(0.7, tp - 0.1), power=1.1).ev(tp - 0.16, "effort_b", f.eB(tp - 0.1)).ev(tp - 0.02, "step", a.pt("foot_L", (0, -0.08, 0), tp), power=0.8)
     f.ev(tb - 0.12, "swing_s", a.wpt(-0.35, tb - 0.1), power=1.0).ev(tb, "butt", b.pt("neck", (0, 0.03, -0.06), tb), (0.2, -0.6, -0.8), 0.8, 0.06).ev(tb + 0.03, "pain_b", f.eB(tb))
@@ -682,7 +824,7 @@ def film_car(f, k):
     # across the roof: the butt on the lock, the bayonet under the rim, over with it
     f.shot(t2 + 0.26, topen + 0.12, ((-2.62, 2.84, -1.36), (-2.42, 2.74, -1.16)), f.mix(f.A("chest", (0, 0.05, 0), 0.35), lambda t: hat, 0.26), (52, 48), "a")
     # the cord on the bolt; his hand goes out over the hole, and opens
-    f.shot(topen + 0.12, tt + 0.28, ((-1.44, 3.18, -0.94), (-1.74, 2.90, -0.80)), (f.A("chest", (0, 0.09, 0), 0.3), f.mix(f.A("chest", r=0.3), lambda t: hat, 0.36)), (44, 52), "a", blur=0.9)
+    f.shot(topen + 0.12, tt + 0.28, ((-1.44, 3.18, -0.94), (-1.84, 2.92, -0.76)), (f.A("chest", (0, 0.09, 0), 0.3), f.mix(f.A("chest", (0, 0.05, 0), 0.3), lambda t: hat, 0.32)), (44, 52), "a", blur=0.9)
     # off the tail
     f.shot(tt + 0.28, tl + 0.04, ((2.30, 0.72, -5.35), (2.45, 0.48, -6.15)), f.mix(f.A("chest", r=0.3), lambda t: v3(0, 1.4, -2.9), 0.12), (54, 50), "a")
     # behind his back it goes up

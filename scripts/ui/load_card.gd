@@ -20,6 +20,8 @@ const TIPS := [
 	"Out of the fighting your health slowly comes back. Catch your breath between battles.",
 	"Armoured cars flash red before they ram. Dodge out of the way, then get close and hit hard.",
 	"Open the full map to plan your route: the battle goes on while you look.",
+	"Some fighters have to be won over first. Their cards in the fighter select say what it takes and how far you are.",
+	"A fighter you have not won over yet can still be tried out in the Training Yard.",
 ]
 
 var stage: Dictionary = {}

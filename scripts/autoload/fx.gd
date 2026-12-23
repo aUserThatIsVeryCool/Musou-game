@@ -603,7 +603,7 @@ func flash_light(pos: Vector3, color: Color, energy: float, rng: float, time: fl
 # --- explosions ------------------------------------------------------------------------------------
 
 func _make_boom_set() -> Array:
-	var flash := _ps(FxAssets.quad("glow", 5.0), 1, 0.18)
+	var flash := _ps(FxAssets.quad("blast_flash", 5.0), 1, 0.18)
 	flash.scale_amount_curve = FxAssets.curve([Vector2(0, 0.6), Vector2(0.15, 1.0), Vector2(1, 0.25)])
 	flash.color_ramp = _fade()
 	var fire := _ps(FxAssets.quad("fireball", 2.3), 18, 0.9)

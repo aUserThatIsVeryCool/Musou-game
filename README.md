@@ -792,7 +792,7 @@ attacker change colour with it.
 - **Dodge out:** press Dodge while staggered to roll out of it (once every 1.2 seconds).
 - **Quick rise:** press Dodge or Attack while lying on the ground to get up at once; you can't be hurt while
   getting up. The first time you are knocked down, a hint says so.
-- **No endless juggles:** in the air, only the first two blows keep you up; after that you drop.
+- **No endless juggles:** in the air, only the first two blows keep you up (an explosion can add one more); after that you drop.
 - **Nobody kicks a fighter who is down:** soldiers circle and wait until you are up (bosses and explosions
   don't wait). Duelists rest 2 to 3 seconds after their big thrust.
 

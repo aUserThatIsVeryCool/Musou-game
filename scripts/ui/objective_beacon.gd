@@ -122,7 +122,7 @@ void vertex() {
 }
 
 void fragment() {
-	float y = 1.0 - UV.y;
+	float y = max(1.0 - UV.y, 0.0);
 	float t = TIME;
 	float width = mix(0.07, 0.46, pow(y, 0.65));
 	float drift = (fbm(vec2(y * 2.2 - t * 0.12, 3.1)) - 0.5) * 0.45 * y;

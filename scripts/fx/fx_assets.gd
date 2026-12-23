@@ -11,7 +11,7 @@ extends RefCounted
 ##   ring         soft ring facing the camera          ground_ring   the same ring lying flat
 ##   shock        flat ring with a faint shock disc inside (shockwaves)
 ##   flame        2x2 atlas of flame tongues licking upwards, coloured by heat (FLAME_SHADER), additive
-##   fireball     billowing puffs, additive
+##   fireball     billowing puffs, additive, thin where the hero stands behind them (BLAST_SHADER)     blast_flash   its flash
 ##   smoke        swirling smoke lit by the scene (SMOKE_SHADER), alpha   smoke_far   the same, fades out further
 ##                from the lens
 ##   smoke_thick  the same for the thrown smoke screen and tear gas (as thick at every Settings.fog)
@@ -42,6 +42,8 @@ const TEX := {
 
 ## A camera-facing quad stretched along the particle's Y axis (its velocity, with
 ## particle_flag_align_y). Bright at the head, tapering to the tail; shorter as the particle ages.
+## (Every pow() in these shaders keeps its base at 0 or above: at the very tip UV can come out a hair past 1, the power of
+## a negative number is no number at all, and the glow turns that one pixel into a white ball for a frame.)
 const STREAK_SHADER := "
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, skip_vertex_transform, fog_disabled;
@@ -66,7 +68,7 @@ void vertex() {
 void fragment() {
 	float across = 1.0 - abs(UV.x * 2.0 - 1.0);
 	float along = UV.y;
-	float shape = smoothstep(0.0, head, along) * pow(1.0 - along, 1.4) * across * across;
+	float shape = smoothstep(0.0, head, along) * pow(max(1.0 - along, 0.0), 1.4) * across * across;
 	ALBEDO = COLOR.rgb * energy;
 	ALPHA = clamp(COLOR.a * shape * 1.6, 0.0, 1.0);
 }
@@ -161,6 +163,43 @@ void fragment() {
 }
 "
 
+## The fire and the flash of a blast. Like the smoke it never hides the hero from the player, but only where they are on the
+## screen: they stand out against it, and beside them it burns whole.
+const BLAST_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled;
+uniform sampler2D puff : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+uniform float soft = 1.1;           // no hard line where the fire meets the ground
+uniform float cells = 1.0;          // 2: the texture holds 2 x 2 different puffs
+uniform float clear_view = 0.9;
+global uniform vec3 hero_at;
+global uniform float cam_near_fade;  // 1: seen through the play camera
+varying flat vec3 hero_v;            // the hero's chest as the camera sees it
+varying float age;
+varying float cell;
+varying vec2 seed;
+
+void vertex() {
+%s
+	hero_v = hero_at.y > -500.0 ? (VIEW_MATRIX * vec4(hero_at + vec3(0.0, 1.0, 0.0), 1.0)).xyz : vec3(0.0, 0.0, 1000.0);
+}
+
+void fragment() {
+	vec4 t = texture(puff, cells > 1.5 ? (UV + vec2(mod(cell, 2.0), floor(cell / 2.0))) * 0.5 : UV);
+	float z = max(-VERTEX.z, 0.05);
+	float hz = -hero_v.z;
+	float before = 1.0 - smoothstep(hz - 0.5, hz + 2.5, z);
+	vec2 beside = (VERTEX.xy / z - hero_v.xy / max(hz, 0.05)) * hz;      // metres, at the hero's distance
+	float over = 1.0 - smoothstep(0.7, 2.6, length(beside * vec2(1.0, 0.72)));
+	float scene = texture(depth_tex, SCREEN_UV).r;
+	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
+	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
+	ALBEDO = COLOR.rgb * t.rgb;
+	ALPHA = clamp(COLOR.a * t.a * soft_k * (1.0 - clear_view * cam_near_fade * before * over), 0.0, 1.0);
+}
+"
+
 ## Flames: the tongue shapes of the flame atlas, bent sideways and torn at the top by noise that rises through
 ## them, coloured by heat - a white-hot core, yellow, orange, deep red at the cooling edges. Additive.
 const FLAME_SHADER := "
@@ -210,7 +249,7 @@ uniform float energy = 2.0;
 void fragment() {
 	float v = UV.y;
 	float age = UV.x;
-	float body = pow(v, 1.5) * 0.55;
+	float body = pow(max(v, 0.0), 1.5) * 0.55;
 	float edge = smoothstep(0.72, 0.95, v) * (1.0 - smoothstep(0.975, 1.0, v));
 	float core = edge * (1.0 - age);
 	vec3 c = mix(COLOR.rgb * 0.75, vec3(1.0, 0.95, 0.85) * 1.4, core * 0.8);
@@ -231,7 +270,7 @@ uniform vec3 tint = vec3(1.0);
 void fragment() {
 	float v = UV.y;
 	float age = UV.x;
-	float body = pow(v, 1.5) * 0.55;
+	float body = pow(max(v, 0.0), 1.5) * 0.55;
 	float edge = smoothstep(0.72, 0.95, v) * (1.0 - smoothstep(0.975, 1.0, v));
 	float core = edge * (1.0 - age);
 	float a = clamp((body + edge * 0.85) * COLOR.a, 0.0, 1.0);
@@ -274,8 +313,9 @@ void fragment() {
 	float across = abs(UV.x * 2.0 - 1.0);
 	float along = UV.y;
 	// round head at the front, tapering tail behind
-	float head = sqrt(max(0.0, 1.0 - pow((along - 0.2) / 0.2, 2.0)));
-	float tail = along > 0.2 ? 0.75 * pow(1.0 - (along - 0.2) / 0.8, 1.6) : 0.0;
+	float ball = (along - 0.2) / 0.2;
+	float head = sqrt(max(0.0, 1.0 - ball * ball));
+	float tail = along > 0.2 ? 0.75 * pow(max(1.0 - (along - 0.2) / 0.8, 0.0), 1.6) : 0.0;
 	float prof = max(head, tail);
 	float m = smoothstep(prof, prof - 0.25, across) * step(0.0, prof - 0.01);
 	float glint = smoothstep(0.5, 0.0, length(vec2(UV.x * 2.0 - 1.35, (along - 0.13) * 3.0)));
@@ -358,8 +398,9 @@ void vertex() {
 void fragment() {
 	float across = abs(UV.x * 2.0 - 1.0);
 	float along = UV.y;
-	float head = sqrt(max(0.0, 1.0 - pow((along - 0.2) / 0.2, 2.0)));
-	float tail = along > 0.2 ? pow(1.0 - (along - 0.2) / 0.8, 1.3) : 0.0;
+	float ball = (along - 0.2) / 0.2;
+	float head = sqrt(max(0.0, 1.0 - ball * ball));
+	float tail = along > 0.2 ? pow(max(1.0 - (along - 0.2) / 0.8, 0.0), 1.3) : 0.0;
 	float prof = max(head, tail);
 	float m = smoothstep(prof, prof - 0.4, across) * step(0.0, prof - 0.01);
 	float glint = smoothstep(0.55, 0.0, length(vec2(UV.x * 2.0 - 1.3, (along - 0.16) * 3.0)));
@@ -446,7 +487,7 @@ void fragment() {
 	float ahead = (front - along) * metres;
 	float bullet = exp(-abs(ahead) * 0.8) * step(front, 0.999);
 	float glint = steady * exp(-abs(fract(along - TIME * 0.45) - 0.5) * 34.0);
-	float fade = mix(pow(1.0 - age, 1.6), 0.55, steady) + glint;
+	float fade = mix(pow(max(1.0 - age, 0.0), 1.6), 0.55, steady) + glint;
 	float lit = step(0.0, ahead) * fade * torn;
 	ALBEDO = mix(tint, vec3(1.0, 0.94, 0.82), core * (1.0 - 0.8 * age) * (1.0 - 0.6 * steady)) * energy * (1.0 + 2.0 * bullet);
 	ALPHA = clamp((core * 0.9 + glow * 0.4) * (lit + bullet), 0.0, 1.0);
@@ -475,7 +516,7 @@ void vertex() {
 
 void fragment() {
 	vec2 q = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y);
-	float blade = smoothstep(0.10, 0.42, q.y) * sqrt(max(0.0, 1.0 - pow(q.y, 5.0))) * 0.92;
+	float blade = smoothstep(0.10, 0.42, q.y) * sqrt(max(0.0, 1.0 - pow(max(q.y, 0.0), 5.0))) * 0.92;
 	float quill = step(abs(q.x), 0.09) * step(q.y, 0.92);
 	if (abs(q.x) > blade && quill < 0.5) { discard; }
 	float bars = smoothstep(-0.25, 0.25, sin((q.y + abs(q.x) * 0.16) * 22.0 + seed * 6.0));
@@ -641,7 +682,7 @@ static func shader(shader_name: String) -> Shader:
 			"shot_line": SHOT_LINE_SHADER % NOISE_GLSL, "feather": FEATHER_SHADER, "trip_strip": TRIP_STRIP_SHADER, "owl_eyes": OWL_EYES_SHADER,
 			"water": WATER_SHADER % NOISE_GLSL, "water_drop": WATER_DROP_SHADER, "puddle": PUDDLE_SHADER % NOISE_GLSL,
 			"smoke": SMOKE_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD],
-			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD]}[shader_name]
+			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD], "blast": BLAST_SHADER % PARTICLE_BILLBOARD}[shader_name]
 		_shaders[shader_name] = s
 	return _shaders[shader_name]
 
@@ -702,7 +743,9 @@ static func mat(mat_name: String) -> Material:
 		"flame":
 			m = _shader_mat("flame", {"flame_tex": TEX["flame"], "energy": 0.95})
 		"fireball":
-			m = _billboard("smoke", true, 2)
+			m = _shader_mat("blast", {"puff": TEX["smoke"], "cells": 2.0})
+		"blast_flash":
+			m = _shader_mat("blast", {"puff": TEX["glow"]})
 		"smoke":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.4, "fade_far": 3.0, "soft": 0.8})
 		"smoke_thick":   # the thrown smoke screen: it hides people, so the "Fog and smoke" setting leaves it alone

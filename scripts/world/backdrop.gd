@@ -658,7 +658,7 @@ void fragment() {
 		float in_ = step(0.3, f.x) * step(f.x, 0.72) * step(0.25, f.y) * step(f.y, 0.75);
 		c += vec3(1.0, 0.62, 0.3) * in_ * step(0.9, h) * lights * 0.5 * fract(h * 37.0);
 	}
-	ALBEDO = c;
+	ALBEDO = clamp(c, vec3(0.0), vec3(14.0));
 }
 """
 
@@ -696,11 +696,15 @@ func _horizon() -> void:
 	add_child(_hills)
 
 
-## An outline round the horizon as a wall of triangles that reaches down below the ground.
+## An outline round the horizon as a wall of triangles that reaches down below the ground. Where it goes straight up or
+## down (two points at the same angle) there is nothing to draw: slivers without width gave single broken pixels, which the
+## glow turned into white balls.
 func _strip(st: SurfaceTool, pts: PackedVector3Array, layer: float, r: float) -> void:
 	for i in pts.size() - 1:
 		var a := pts[i]
 		var b := pts[i + 1]
+		if b.x == a.x:
+			continue
 		var da := Vector3(sin(a.x), 0, -cos(a.x)) * r
 		var db := Vector3(sin(b.x), 0, -cos(b.x)) * r
 		var q := [da + Vector3(0, -60, 0), db + Vector3(0, -60, 0), db + Vector3(0, b.y, 0), da + Vector3(0, a.y, 0)]
@@ -717,7 +721,6 @@ func _roofs(far: String) -> PackedVector3Array:
 	var pts := PackedVector3Array()
 	var m := 1.0 / HORIZON_R
 	var a := 0.0
-	var eps := 0.02 * m
 	while a < TAU:
 		var roll := rng.randf()
 		var w := rng.randf_range(12.0, 26.0) * m
@@ -726,24 +729,24 @@ func _roofs(far: String) -> PackedVector3Array:
 			pts.append_array([Vector3(a, 4.0, 0), Vector3(a + w, 4.0, 0)])
 		elif roll < 0.4:                   # a flat roof with a stair house or a chimney
 			var k := a + w * rng.randf_range(0.2, 0.7)
-			pts.append_array([Vector3(a + eps, h, h), Vector3(k, h, h), Vector3(k + eps, h + 2.8, h), Vector3(k + 2.4 * m, h + 2.8, h),
-				Vector3(k + 2.4 * m + eps, h, h), Vector3(a + w, h, h)])
+			pts.append_array([Vector3(a, h, h), Vector3(k, h, h), Vector3(k, h + 2.8, h), Vector3(k + 2.4 * m, h + 2.8, h),
+				Vector3(k + 2.4 * m, h, h), Vector3(a + w, h, h)])
 		elif roll < 0.72:                  # a gabled or a mansard roof
 			var k := rng.randf_range(0.0, 0.32)
-			pts.append_array([Vector3(a + eps, h, h), Vector3(a + w * (0.5 - k), h + 5.0, h), Vector3(a + w * (0.5 + k), h + 5.0, h),
+			pts.append_array([Vector3(a, h, h), Vector3(a + w * (0.5 - k), h + 5.0, h), Vector3(a + w * (0.5 + k), h + 5.0, h),
 				Vector3(a + w, h, h)])
 		elif roll < (0.8 if far == "city" else 0.94):   # a chimney
 			var t := rng.randf_range(26.0, 44.0)
-			pts.append_array([Vector3(a + eps, 8.0, 0), Vector3(a + 0.4 * w, 8.0, 0), Vector3(a + 0.4 * w + eps, t, 0),
+			pts.append_array([Vector3(a, 8.0, 0), Vector3(a + 0.4 * w, 8.0, 0), Vector3(a + 0.4 * w, t, 0),
 				Vector3(a + 0.4 * w + 2.0 * m, t, 0), Vector3(a + 0.4 * w + 2.4 * m, 8.0, 0), Vector3(a + w, 8.0, 0)])
 		elif roll < 0.95:                  # a tower block
 			h = rng.randf_range(20.0, 34.0)
-			pts.append_array([Vector3(a + eps, h * 0.7, h * 0.7), Vector3(a + w * 0.25, h * 0.7, h * 0.7), Vector3(a + w * 0.25 + eps, h, h),
-				Vector3(a + w * 0.75, h, h), Vector3(a + w * 0.75 + eps, h * 0.7, h * 0.7), Vector3(a + w, h * 0.7, h * 0.7)])
+			pts.append_array([Vector3(a, h * 0.7, h * 0.7), Vector3(a + w * 0.25, h * 0.7, h * 0.7), Vector3(a + w * 0.25, h, h),
+				Vector3(a + w * 0.75, h, h), Vector3(a + w * 0.75, h * 0.7, h * 0.7), Vector3(a + w, h * 0.7, h * 0.7)])
 		else:                              # a church
 			var c := a + w * 0.3
-			pts.append_array([Vector3(a + eps, 12.0, 0), Vector3(c, 12.0, 0), Vector3(c + eps, 26.0, 0), Vector3(c + 2.6 * m, 48.0, 0),
-				Vector3(c + 5.2 * m, 26.0, 0), Vector3(c + 5.2 * m + eps, 14.0, 0), Vector3(a + w, 14.0, 0)])
+			pts.append_array([Vector3(a, 12.0, 0), Vector3(c, 12.0, 0), Vector3(c, 26.0, 0), Vector3(c + 2.6 * m, 48.0, 0),
+				Vector3(c + 5.2 * m, 26.0, 0), Vector3(c + 5.2 * m, 14.0, 0), Vector3(a + w, 14.0, 0)])
 		a += w
 	return pts
 

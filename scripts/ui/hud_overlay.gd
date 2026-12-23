@@ -308,6 +308,8 @@ func _draw_reticle() -> void:
 	if _cam.is_position_behind(wp):
 		return
 	var c := get_global_transform_with_canvas().affine_inverse() * _cam.unproject_position(wp)
+	if not Rect2(Vector2.ZERO, size).grow(200.0).has_point(c):
+		return                     # (right beside the camera the point flies off to infinity)
 	var r := 34.0 + sin(_t * 6.0) * 3.0
 	if lock.radius > 1.0:
 		r *= 2.2
