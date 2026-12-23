@@ -91,7 +91,9 @@ func _process(delta: float) -> void:
 			break
 	_night(k)
 	if _env and _hill_mat:
-		_hill_mat.set_shader_parameter("haze", _env.fog_light_color * _env.fog_light_energy)
+		var hz := _env.fog_light_color.srgb_to_linear() * _env.fog_light_energy
+		_hill_mat.set_shader_parameter("haze", Vector3(hz.r, hz.g, hz.b))
+		_hill_mat.set_shader_parameter("density", _env.fog_density)
 		_hill_mat.set_shader_parameter("lights", clampf(k * 0.3 - 0.2, 0.0, 1.0))
 		if _sky:
 			_sky.copy_to(_hill_mat)
@@ -623,24 +625,32 @@ const HILL_SHADER := """
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, shadows_disabled;
 //SKY//
-uniform vec3 haze = vec3(0.1);
+uniform vec3 haze = vec3(0.1);       // the stage's haze: colour (linear) and density
+uniform float density = 0.004;
 uniform float lights = 0.0;          // the windows out there: 0 by day, 1 at night
 varying float vy;
 varying float layer;
 varying vec2 at;                     // metres along the horizon, height of the building there
+varying vec3 air;
 void vertex() {
 	vy = VERTEX.y;
 	layer = UV.x;
 	at = UV2;
+	// the same haze that lies over the last real houses (Environment's fog, aerial perspective 0.5): half its own colour,
+	// half that of the sky right behind, blurred along the horizon so that no cloud shows in a hill
+	vec3 d = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD;
+	float az = atan(d.x, -d.z) / TAU;
+	float el = max(degrees(atan(d.y, length(d.xz))), 0.0);
+	air = haze * 0.5;
+	for (int i = -2; i <= 2; i++) {
+		air += sky_at(az + float(i) * 0.006, el, 4.5) * 0.1;
+	}
 }
 void fragment() {
-	vec3 d = normalize((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD);
-	float az = atan(d.x, -d.z) / TAU;
-	vec3 sky = sky_at(az, 3.5);
-	vec3 air = min(mix(haze, sky, 0.55), sky * 0.94);
-	ALBEDO = vec3(0.0);
-	vec3 c = air * mix(0.8, 0.52, layer * 0.5);
-	c = mix(air * 0.94, c, smoothstep(-4.0, 16.0 + 14.0 * (2.0 - layer), vy));      // mist at the foot
+	// what is painted here stands for hills and roofs that are much further away than this wall of triangles
+	float far = layer < 0.5 ? 1500.0 : (layer < 1.5 ? 900.0 : 460.0);
+	float seen = exp(-density * far) * smoothstep(-4.0, 16.0 + 14.0 * (2.0 - layer), vy);   // mist at the foot
+	vec3 c = air * mix(1.0, 0.3, seen);
 	if (layer > 1.5 && vy > 2.0 && vy < at.y - 1.6 && lights > 0.0) {
 		vec2 cell = vec2(at.x / 3.2, vy / 3.1);
 		vec2 f = fract(cell);

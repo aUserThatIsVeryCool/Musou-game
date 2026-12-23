@@ -16,6 +16,7 @@ const FADE_OUT := 0.9
 const FETCH_SHARE := 0.12    # part of the fuse for loading the scene file; the build gets the rest
 const PULSE_MS := 50         # redraw the card at most this often while the stage is built ...
 const PULSE_SHARE := 0.2     # ... and spend at most about this part of the build time on redrawing it
+const LEAVE_MS := 20000      # leave() waits at most this long for work in the background
 
 var _card: LoadCard
 var _phase := ""             # "", "fetch", "build", "hold", "out"
@@ -32,11 +33,40 @@ var _hold_t := 0.0
 var _hold_frames := 0
 var _air: AudioStreamPlayer
 var _tip_i := -1
+var _leaving := false
 
 
 func _ready() -> void:
 	layer = 110
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().auto_accept_quit = false   # the window's close button and a phone's back button go through leave() too
+	get_tree().quit_on_go_back = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		leave()
+
+
+## Ends the game. Godot 4.8 never comes back from closing down when more work is queued in the background than it has
+## threads for it (a stage that is loading, materials that are being prepared). So from here on nothing new is drawn
+## or started, and the last piece of work in that queue is awaited before the engine is told to stop.
+func leave() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	set_process(false)
+	get_tree().paused = true
+	AudioServer.set_bus_mute(0, true)
+	RenderingServer.render_loop_enabled = false
+	var last := WorkerThreadPool.add_task(func() -> void: pass)
+	var t0 := Time.get_ticks_msec()
+	while not WorkerThreadPool.is_task_completed(last):
+		if Time.get_ticks_msec() - t0 > LEAVE_MS:
+			OS.kill(OS.get_process_id())   # something is stuck: better gone at once than hanging about
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(last)
+	get_tree().quit()
 
 
 ## Is the card (still) covering the screen? The intro skips its own fade from black then.

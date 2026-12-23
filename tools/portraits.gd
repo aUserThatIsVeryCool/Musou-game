@@ -42,7 +42,7 @@ func _ready() -> void:
 		if only.is_empty() or only.has(e[0]):
 			await _render(e[0], e[1], e[2], e[3], e[4])
 	print("portraits done")
-	get_tree().quit()
+	Loader.leave()
 
 
 func _render(id: String, model: String, body: float, turn: float, opt: Dictionary) -> void:

@@ -520,7 +520,7 @@ func _ui() -> void:
 	_menu.add_child(_photos_button)
 	_update_photos_button()
 	_menu.add_child(Hud.make_button("Credits", func(): _show_panel("CREDITS", CREDITS, false)))
-	_menu.add_child(Hud.make_button("Quit", func(): get_tree().quit()))
+	_menu.add_child(Hud.make_button("Quit", Loader.leave))
 	for b in _menu.get_children():
 		(b as Button).custom_minimum_size = Vector2(380, 47)
 	start.grab_focus()

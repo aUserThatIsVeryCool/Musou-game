@@ -61,7 +61,7 @@ func _ready() -> void:
 			await _sheet(sheet, SHEETS[sheet])
 		else:
 			await _sheet(sheet, [sheet])
-	get_tree().quit()
+	Loader.leave()
 
 
 func _build_world() -> void:

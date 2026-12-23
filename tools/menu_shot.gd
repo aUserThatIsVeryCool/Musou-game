@@ -36,7 +36,7 @@ func _ready() -> void:
 	menu._open_settings()
 	await get_tree().create_timer(0.5).timeout
 	await _shot(out + "/settings.png")
-	get_tree().quit()
+	Loader.leave()
 
 
 func _shot(path: String) -> void:

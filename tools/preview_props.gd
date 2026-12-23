@@ -51,4 +51,4 @@ func _ready() -> void:
 	print("saved ", out)
 	if detail:
 		detail.free()
-	get_tree().quit()
+	Loader.leave()

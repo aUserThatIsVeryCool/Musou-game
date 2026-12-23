@@ -198,6 +198,10 @@ void fragment() {
 			if (worn > 0.0) {
 				Scan o = lay(int(w.x), opos, dx, dy, t, up, w.y);
 				vec3 oc = mix(o.rgb * base.rgb, o.rgb, step(0.5, o.a));
+				if (w.x > 18.5) {                // on dark paint rust is dark as well: bright flakes looked like leaves from afar
+					float lum = dot(mix(base.rgb, own, b.x), vec3(0.25, 0.65, 0.1));
+					oc = mix(vec3(dot(oc, vec3(0.33))), oc, 0.8) * mix(0.42, 1.0, smoothstep(0.03, 0.3, lum));
+				}
 				col = mix(col, oc, worn);
 				s.n = mix(s.n, o.n, worn);
 				s.rough = mix(s.rough, o.rough, worn);

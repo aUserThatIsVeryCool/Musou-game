@@ -670,7 +670,8 @@ the settings.
 | Skip a cut-scene | Tap the screen |
 
 For a phone or tablet build, install Godot's export templates and add an Android or iOS export preset
-(Project > Export). The game runs in landscape.
+(Project > Export). Phones need their own texture format: turn on *Import ETC2 ASTC* first (Project Settings >
+Rendering > Textures > VRAM Compression); Godot then converts the textures once. The game runs in landscape.
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
 Attack, Attack, Charge is a launcher (it strikes all round you, but only the soldiers in front of you go

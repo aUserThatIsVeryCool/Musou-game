@@ -119,7 +119,7 @@ func _run() -> void:
 		"shots": shots}, "  "))
 	f.close()
 	print("[trailer] %s done: %d shots, %d frames" % [take, shots.size(), Engine.get_frames_drawn()])
-	get_tree().quit()
+	Loader.leave()
 
 
 # --- every frame ---------------------------------------------------------------------------------------------

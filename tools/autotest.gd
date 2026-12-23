@@ -354,7 +354,7 @@ func _run() -> void:
 	if intro_only:
 		await wait(1.0)
 		await shot("after_intro")
-		get_tree().quit()
+		Loader.leave()
 		return
 	if cine_only:
 		await _run_cine_only()
@@ -512,7 +512,7 @@ func _run() -> void:
 		await shot("end_screen")
 		log_line("done (cine): phase=%d day=%.2f statue=%.0f deg flags_left=%d" % [battle.phase, battle.day.t,
 			rad_to_deg(Game.level.statue_pivot.rotation.x), Game.level.regime_banners.size()])
-		get_tree().quit()
+		Loader.leave()
 		return
 	await wait(3.5)
 	teleport(Vector3(0, 0, -52), PI)
@@ -532,7 +532,7 @@ func _run() -> void:
 	var hero := Game.player as Player
 	log_line("xp: %s Lv %d -> %d, gained %d (KOs and bonus), total %d, saved %d" % [hero.char_id, hero.start_level,
 		hero.level, hero.xp_gained, Campaign.fighter_xp(hero.char_id), _saved_xp(hero.char_id)])
-	get_tree().quit()
+	Loader.leave()
 
 
 func _saved_xp(fighter: String) -> int:
@@ -874,7 +874,7 @@ func _run_cine_only() -> void:
 	await shot("end_screen")
 	log_line("done (cineonly): phase=%d day=%.2f statue=%.0f deg" % [battle.phase, battle.day.t,
 		rad_to_deg(Game.level.statue_pivot.rotation.x)])
-	get_tree().quit()
+	Loader.leave()
 
 
 ## Rebels against shield troopers, without the hero: how long the shields hold, how many rebels fall.
@@ -943,7 +943,7 @@ func _run_ally_test() -> void:
 				a.hp = a.max_hp
 		await wait(2.0)
 	log_line("allytest done")
-	get_tree().quit()
+	Loader.leave()
 
 
 ## The hero hacks at the West Checkpoint's watchtower until it comes down.
@@ -1025,7 +1025,7 @@ func _run_tower_test() -> void:
 	var path: PackedVector2Array = lv.astar.get_point_path(lv.world_to_cell(from), lv.world_to_cell(to))
 	log_line("towertest: nav path through the old footprint: %d points" % path.size())
 	log_line("towertest done")
-	get_tree().quit()
+	Loader.leave()
 
 
 ## "uitest": screenshots of the interface in its main states: combat, a KO milestone with a toast, dialogue,
@@ -1139,7 +1139,7 @@ func _run_ui_test() -> void:
 	await wait(5.0)
 	await shot("ui_results_defeat")
 	log_line("ui test done")
-	get_tree().quit()
+	Loader.leave()
 
 
 ## Screenshots of the red warning (an officer's swing, a slam with its ground ring), the guard and a level up.
@@ -1186,7 +1186,7 @@ func _run_danger_test() -> void:
 	pl.gain_xp(Progression.xp_at(pl.level + 1) - Campaign.fighter_xp(pl.char_id))
 	await wait(0.35)
 	await shot("level_up")
-	get_tree().quit()
+	Loader.leave()
 
 
 ## Awareness: a ring of soldiers backs off from a spin and surges in after it, then panics, then an
@@ -1277,7 +1277,7 @@ func _run_fear_test() -> void:
 	var shaken := men.filter(func(e): return e.fear >= 35.0).size()
 	log_line("fear test: after the officer's order shaken=%d  ai=%s" % [shaken, JSON.stringify(Enemy.ai_stats)])
 	await shot("officer_rally")
-	get_tree().quit()
+	Loader.leave()
 
 
 ## Photo mode: pause in a fight, open it from the pause menu, shoot a few looks, close it again.
@@ -1302,7 +1302,7 @@ func _run_photo_test() -> void:
 	log_line("photo mode open=%s paused=%s camera switched=%s hud hidden=%s" % [pm != null, get_tree().paused,
 		get_viewport().get_camera_3d() != cam0, not hud.visible])
 	if pm == null:
-		get_tree().quit()
+		Loader.leave()
 		return
 	var looks := [
 		["plain", {}],
@@ -1337,7 +1337,7 @@ func _run_photo_test() -> void:
 	hud._resume()
 	await wait(1.0)
 	await shot("after_photo")
-	get_tree().quit()
+	Loader.leave()
 
 
 func _finger(index: int, pos: Vector2, pressed: bool) -> void:
@@ -1368,7 +1368,7 @@ func _run_touch_test() -> void:
 	var tc: TouchControls = hud.touch
 	log_line("touch: controls present=%s" % [tc != null])
 	if tc == null:
-		get_tree().quit()
+		Loader.leave()
 		return
 	await wait(0.5)
 	await shot("touch_hud")
@@ -1423,7 +1423,7 @@ func _run_touch_test() -> void:
 	await wait(0.5)
 	log_line("touch: resumed paused=%s" % [get_tree().paused])
 	log_line("touch done")
-	get_tree().quit()
+	Loader.leave()
 
 
 # --- campaign stages ---------------------------------------------------------------------------------------------
@@ -1654,7 +1654,7 @@ func _boss_steps() -> void:
 		t0 += 0.5
 	if not is_instance_valid(battle.boss):
 		log_line("NO BOSS after %.0f s (phase=%d)" % [t0, battle.phase])
-		get_tree().quit()
+		Loader.leave()
 		return
 	var b: Unit = battle.boss
 	log_line("boss %s: model=%s hp=%d" % [b.display_name, b.model_name, int(b.hp)])
@@ -1665,7 +1665,7 @@ func _boss_steps() -> void:
 	await combo(4, true)
 	if not is_instance_valid(b) or b.dead:
 		log_line("boss already down")
-		get_tree().quit()
+		Loader.leave()
 		return
 	b.take_hit({"damage": b.hp - b.max_hp * 0.6, "kind": "heavy", "source": pl, "dir": b.forward()})
 	await wait(4.0)
@@ -1698,7 +1698,7 @@ func _boss_steps() -> void:
 	var hero := Game.player as Player
 	log_line("xp: %s Lv %d -> %d, gained %d (KOs and bonus), total %d, saved %d" % [hero.char_id, hero.start_level,
 		hero.level, hero.xp_gained, Campaign.fighter_xp(hero.char_id), _saved_xp(hero.char_id)])
-	get_tree().quit()
+	Loader.leave()
 
 
 # --- crowd benchmark ---------------------------------------------------------------------------------------------
@@ -1946,7 +1946,7 @@ func _run_stress() -> void:
 					cl.demoted if cl else 0, Game.ko_count, _full_reasons()])
 	_measuring = false
 	_stress_report("stress n=%d %s" % [stress, "lod" if Crowd.enabled else "nolod"])
-	get_tree().quit()
+	Loader.leave()
 
 
 ## Per-unit cost: the hero stands in the plaza with all soldiers placed 12-40 m around him, idle.
@@ -1975,7 +1975,7 @@ func _stress_calm() -> void:
 	_measuring = false
 	_stress_report("calm n=%d %s r=%.0f" % [stress, "lod" if Crowd.enabled else "nolod",
 		Game.crowd_lod().radius() if Game.crowd_lod() else 0.0])
-	get_tree().quit()
+	Loader.leave()
 
 
 ## Screenshots of the crowd from the game camera: close by, down a long street, from high up.

@@ -56,13 +56,13 @@ vec3 fetch(sampler2D photo, float u, float e, float lod) {
 	return pow(textureLod(photo, vec2(u, clamp((90.0 - e) / (90.0 - LOW), 0.0005, 0.9995)), lod).rgb, vec3(GAMMA)) * RANGE;
 }
 
-// the sky at an angle round the horizon (0..1) and a height (degrees), without its drift
-vec3 sky_at(float az, float el) {
+// the sky at an angle round the horizon (0..1) and a height (degrees), without its drift; lod: how blurred (4: 1.4 degrees)
+vec3 sky_at(float az, float el, float lod) {
 	vec3 c = vec3(0.0);
 	float t = 1.0 - clamp(el, 0.0, 90.0) / 90.0;
-	c += fetch(photo_a, az + map_a.x, map_a.y + (90.0 - map_a.y) * (1.0 - pow(t, map_a.z)), 4.0) * gain_a;
-	c += fetch(photo_b, az + map_b.x, map_b.y + (90.0 - map_b.y) * (1.0 - pow(t, map_b.z)), 4.0) * gain_b;
-	c += fetch(photo_r, az + map_r.x, map_r.y + (90.0 - map_r.y) * (1.0 - pow(t, map_r.z)), 4.0) * gain_r;
+	c += fetch(photo_a, az + map_a.x, map_a.y + (90.0 - map_a.y) * (1.0 - pow(t, map_a.z)), lod) * gain_a;
+	c += fetch(photo_b, az + map_b.x, map_b.y + (90.0 - map_b.y) * (1.0 - pow(t, map_b.z)), lod) * gain_b;
+	c += fetch(photo_r, az + map_r.x, map_r.y + (90.0 - map_r.y) * (1.0 - pow(t, map_r.z)), lod) * gain_r;
 	return mix(c, haze_air.rgb, haze_air.a * exp(-max(el, 0.0) / haze_height));
 }
 """
