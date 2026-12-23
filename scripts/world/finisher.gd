@@ -604,6 +604,8 @@ func _look_cost(xf: Transform3D, keys: Array, i: int, w: Array, skip: Array[RID]
 		return 60.0
 	if is_car and w[4] > 0.0 and absf(at.x) < CAR_BOX.x + 0.3 and absf(at.z) < CAR_BOX.z + 0.3 and at.y < CAR_BOX.y + 0.2:
 		return 60.0
+	if _behind_steps(wat, xf * look):
+		return 60.0
 	var t := float(keys[o])
 	var ha := _hips("a", t)
 	var hb := _hips("b", t) if not is_car else look
@@ -624,6 +626,19 @@ func _look_cost(xf: Transform3D, keys: Array, i: int, w: Array, skip: Array[RID]
 		if k < 0.92 and off.length() < 0.42:
 			c += 3.0
 	return c
+
+
+## Whether the Ministry's front steps stand in the view from `a` to `b`. They have no collision (everybody walks up them),
+## so the rays do not find them.
+static func _behind_steps(a: Vector3, b: Vector3) -> bool:
+	for off in [Vector3.ZERO, Vector3(0.35, 0, 0), Vector3(-0.35, 0, 0), Vector3(0, 0, 0.35), Vector3(0, 0, -0.35)]:
+		if a.y < Level.step_lift(a + off) + 0.1:
+			return true
+	for i in 6:
+		var p := a.lerp(b, 0.1 + i * 0.16)
+		if p.y < Level.step_lift(p) + 0.05:
+			return true
+	return false
 
 
 func _clear(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, skip: Array[RID]) -> bool:
@@ -1021,7 +1036,7 @@ func _event(e: Array) -> void:
 			Sfx.footstep(_a, false, true, 1.0)
 		"swing_a":
 			Sfx.event(String(fs.swing) + ("_heavy" if k >= 0.95 else ""), at, 1.0, 1.0, true)
-			_a._set_trail(true, Color(1.0, 0.62, 0.3))
+			_a._set_trail(true, Color(1.0, 0.62, 0.3), 0.3, 0.6)   # a hint of it: this camera is close
 			_trail_until = clock + 0.3
 		"swing_b":
 			Sfx.event(String(SoundEvents.WEAPONS.get(_b.weapon if _b is Enemy else "", {"swing": "swing_blade"}).swing) + "_heavy", at, 1.0, 0.9, true)

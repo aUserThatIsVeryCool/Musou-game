@@ -14,6 +14,8 @@ var emitting := false
 var lifetime := 0.16
 var color := Color(1.0, 0.55, 0.25)
 var taper := 0.7               # how much the ribbon narrows towards its tail (0 = not at all)
+var strength := 1.0            # how bright it is
+var inner := 0.0               # where on the blade it begins (0 the hilt .. 1 the tip)
 var blood := 0.0:              # 0 the glowing ribbon .. 1 a dark red smear (see FxAssets "trail_blood")
 	set(v):
 		blood = clampf(v, 0.0, 1.0)
@@ -76,8 +78,8 @@ func _process(_delta: float) -> void:
 			if blade.length_squared() > 1e-6:
 				t = b + blade.normalized() * lerpf(len1, len2, f)
 			var age := clampf((now - lerpf(float(p1[2]), float(p2[2]), f)) / lifetime, 0.0, 1.0)
-			b = b.lerp(t, age * taper)
-			var a := (1.0 - age) * (1.0 - age) * 0.9
+			b = b.lerp(t, maxf(inner, age * taper))
+			var a := (1.0 - age) * (1.0 - age) * 0.9 * strength
 			_im.surface_set_color(Color(color.r, color.g, color.b, a))
 			_im.surface_set_uv(Vector2(age, 0.0))
 			_im.surface_add_vertex(b)

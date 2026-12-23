@@ -551,12 +551,14 @@ func _make_trail(bone: String) -> WeaponTrail:
 	return t
 
 
-func _set_trail(on: bool, col := Color.WHITE) -> void:
+func _set_trail(on: bool, col := Color.WHITE, strength := 1.0, inner := 0.0) -> void:
 	for t in [trail, trail_l]:
 		if t:
 			t.emitting = on
 			if on:
 				t.color = col
+				t.strength = strength
+				t.inner = inner
 
 
 ## Faint red ring on the ground so the hero is easy to find in a crowd.
