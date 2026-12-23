@@ -868,6 +868,7 @@ assets/
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
 tools/            Python asset generators, preview scenes, an automated play-through test and the
                   trailer director (trailer.tscn); tools/data/ holds the public-domain human base
+tools/concepts/   mockups of ideas for a fifth fighter (not part of the game); the cards are in docs/concepts/
 trailer/          the trailer's edit, title cards, music and sounds (see trailer/README.md)
 docs/             screenshots and the trailer
 ```

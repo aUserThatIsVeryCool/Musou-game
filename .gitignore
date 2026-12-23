@@ -10,3 +10,6 @@ __pycache__/
 
 # Local render overrides (tools/trailer.gd)
 override.cfg
+
+# Temporary tools
+tools/_*
