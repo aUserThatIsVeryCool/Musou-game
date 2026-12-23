@@ -87,6 +87,10 @@ def sits(a, t0, x, z, yaw):
 # The bosses: caught, disarmed, held - and all five metres of it
 # ---------------------------------------------------------------------------------------------------------------------------
 
+CATCH = {"brask": (0.45, 0.52, 0.0), "general": (1.07, 0.56, 0.85)}      # hammers: below the head (metres along the shaft, from it to his
+# hips, how far behind he waits until the first swing is past)
+
+
 def boss(victim):
     T = 6.6
     a, b = Act(rig("radek"), T), Act(rig(victim), T, breath=2.0)
@@ -99,7 +103,8 @@ def boss(victim):
     tk = fr(tl + 0.40)                              # down on his knees
     tb = fr(tk + 1.16)                              # all of it
     tg = fr(tb + 0.34)
-    u = last_blow(b, tp) - (0.24 if victim == "brask" else 0.0)          # (his hammer: below the head, which stops beside the face)
+    last_blow(b, tp)
+    u, side, back = CATCH.get(victim, (q["u"], 0.44, 0.0))
     # -- the boss ---------------------------------------------------------------------------------------------------------
     b.key(tp + 0.05, "out", W=(q["hit"][0] + 4, q["hit"][1] - 6, 0))
     for i, dz in enumerate((-0.43, -0.40)):
@@ -150,15 +155,22 @@ def boss(victim):
         d = bar(t)
         up = v3(0.10, 1.0, -0.15) - d * float(d @ v3(0.10, 1.0, -0.15))
         return b.wpt(u, t) + normalize(up) * 0.22 * s - away * 0.09
-    xh, zh = p[0] + 0.02, p[2] - 0.47
-    a.pose(0.0, {}, at=(xh, zh + 0.04), yaw=6)
+    xh, zh = p[0] + away[0] * side, p[2] + away[2] * side           # he turns to it: the steel goes by in front of his chest
+    a.pose(0.0, {}, at=(xh - 0.10 * back, zh - back), yaw=6)
     a.key(0.0, **READY, **SLEEVE)
-    a.key(tp - 0.26, "smooth", pel=(xh, 0.92, zh + 0.02), hips=(2, -8, 0), spine=(2, -2, 0), chest=(-2, 0, 0), RH=(-0.24, 0.30, 0.40), W=(20, -40, 0), LH=(0.10, 0.52, 0.42), RP=(-1.0, -0.6, 0.0), LP=(1.0, -0.4, 0.0), openL=0.0)
-    a.key(tp, "in", pel=(xh, 0.86, zh), hips=(4, -4, 0), spine=(6, 0, 0), chest=(0, 0, 0))
+    if back:                                                         # out of the way of the first swing, then into the second
+        a.key(0.22, pel=a.at("pel", 0.0))
+        a.step(0.22, 0.46, "L", xh + 0.10, zh - 0.26, 12, h=0.07)
+        a.step(0.42, tp - 0.06, "R", xh - 0.22, zh - 0.18, -24, h=0.07)
+    else:
+        a.step(tp - 0.42, tp - 0.20, "R", xh - 0.22, zh - 0.18, -24, h=0.05)
+    a.step(tp - 0.22, tp, "L", xh + 0.21, zh + 0.17, 16, h=0.05)
+    a.key(tp - 0.26, "smooth", pel=(xh - 0.02, 0.92, zh - 0.02 - 0.36 * back), hips=(2, 2, 0), spine=(2, 6, 0), chest=(-2, 6, 0), RH=(-0.10, 0.30, 0.42), W=(40, -40, 0), LH=(0.22, 0.52, 0.42), RP=(-1.0, -0.6, 0.0), LP=(1.0, -0.4, 0.0), openL=0.0)
+    a.key(tp, "in", pel=(xh, 0.86, zh), hips=(4, 14, 0), spine=(6, 10, 0), chest=(0, 10, 0))
     a.pin_weapon(tp, tt - 0.07, lambda t: (fist(-1, t), None), a=0.14, b=0.10)
     a.pin_hand("L", tp, tt - 0.07, lambda t: (fist(1, t), None), a=0.14, b=0.10, name="left fist", tol=0.06)
-    a.key(tp + 0.08, "out", pel=(xh, 0.79, zh - 0.05), hips=(10, -2, 0), spine=(12, 0, 0), chest=(2, 0, 0), neck=(-4, 0, 0), head=(-4, 0, 0))
-    a.key(tt - 0.10, "smooth", pel=(xh, 0.78, zh + 0.02), hips=(8, 10, 0), spine=(10, 6, 0))
+    a.key(tp + 0.08, "out", pel=(xh - 0.03, 0.79, zh - 0.02), hips=(8, 16, 0), spine=(8, 10, 0), chest=(2, 10, 0), neck=(-4, 0, 0), head=(-4, 0, 0))
+    a.key(tt - 0.10, "smooth", pel=(xh, 0.78, zh + 0.02), hips=(8, 18, 0), spine=(8, 10, 0))
     # up with it, over his right shoulder, and out of the man's hand
     a.key(to - 0.02, "smooth", pel=(xh, 0.93, zh - 0.02), hips=(-6, 4, 0), spine=(-8, 2, 0), chest=(-10, 0, 0), neck=(-6, 0, 0), head=(-6, 0, 0), RH=(-0.20, 0.72, 0.36), LH=(0.06, 0.94, 0.26), W=(-10, -40, 0))
     a.step(to - 0.14, to + 0.06, "R", xh - 0.26, zh - 0.42, -40, h=0.06)

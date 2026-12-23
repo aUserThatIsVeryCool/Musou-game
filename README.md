@@ -33,17 +33,20 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | | |
 |---|---|
 | ![Mara Kade at the Foundry](docs/screenshots/mara_foundry.jpg) | ![The Directorate's men come in different builds, with different gear](docs/screenshots/directorate_squad.jpg) |
-| ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Vesna Dray, the third fighter](docs/screenshots/vesna_select.jpg) |
-| ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
+| ![Choose your fighter: there are nine of them](docs/screenshots/fighter_select.jpg) | ![A fighter still to be won over: the card shows how far you are](docs/screenshots/fighter_locked.jpg) |
+| ![August Brand, the Fire Chief: the Water Cannon](docs/screenshots/august_foundry.jpg) | ![Halina Mur, the Wall: her Fury, the Shield Wall](docs/screenshots/halina_kaldor.jpg) |
+| ![No. 307, the Nobody: his old company changes sides](docs/screenshots/nobody_kaldor.jpg) | ![Radek Wolny, the Houndmaster: Chain Sweep, while Nine holds an officer](docs/screenshots/radek_prison.jpg) |
+| ![Runa Lind, the Owl: one shot through a whole row](docs/screenshots/runa_radio.jpg) | ![Finisher: the Wall over Overseer Brask](docs/screenshots/finisher_halina.jpg) |
 | ![Finisher: Tomas brings the hammer down on Colonel Kreutz](docs/screenshots/finisher_kreutz.jpg) | ![Finisher: Mara vaults over Grand Marshal Vorn](docs/screenshots/finisher_vorn.jpg) |
+| ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
+| ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
-| ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Stage clear: results and rank](docs/screenshots/results_rank.jpg) |
-| ![Main menu](docs/screenshots/main_menu.jpg) | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) |
-| ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) | ![Fury attack](docs/screenshots/fury_attack.jpg) |
-| ![A liberated district: the Old Market under the rebels' flag](docs/screenshots/liberated_district.jpg) | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) |
-| ![The prisoner convoy: free it before it reaches the Ministry](docs/screenshots/prisoner_convoy.jpg) | ![Storming the gate of the Ministry](docs/screenshots/ministry_gate.jpg) |
-| ![Grand Marshal Vorn](docs/screenshots/vorn_entrance.jpg) | ![The crowd pulls down Vorn's statue](docs/screenshots/statue_pull.jpg) |
-| ![Kaldor is free](docs/screenshots/kaldor_free.jpg) | ![Choose your fighter](docs/screenshots/fighter_select.jpg) |
+| ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Main menu: all your fighters at the fire](docs/screenshots/main_menu.jpg) |
+| ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) | ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) |
+| ![Fury attack](docs/screenshots/fury_attack.jpg) | ![A liberated district: the Old Market under the rebels' flag](docs/screenshots/liberated_district.jpg) |
+| ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) | ![The prisoner convoy: free it before it reaches the Ministry](docs/screenshots/prisoner_convoy.jpg) |
+| ![Storming the gate of the Ministry](docs/screenshots/ministry_gate.jpg) | ![Grand Marshal Vorn](docs/screenshots/vorn_entrance.jpg) |
+| ![The crowd pulls down Vorn's statue](docs/screenshots/statue_pull.jpg) | ![Kaldor is free](docs/screenshots/kaldor_free.jpg) |
 | ![A watchtower comes down on the Directorate's soldiers](docs/screenshots/tower_collapse.jpg) | ![Touch controls on a phone or tablet](docs/screenshots/touch_controls.jpg) |
 | ![Kaldor's skyline runs on to the hills on the horizon](docs/screenshots/kaldor_skyline.jpg) | ![Past the edge of the map the streets carry on](docs/screenshots/kaldor_street_edge.jpg) |
 | ![Searchlights cut through the night at Blackwater Prison](docs/screenshots/searchlights_fog.jpg) | ![Rain: a burning car and a street lamp mirrored on the wet street](docs/screenshots/wet_streets.jpg) |

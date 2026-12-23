@@ -23,9 +23,13 @@ def sh(x, y, z, yaw=0.0, pitch=0.0, roll=0.0):
     return dict(LH=(x, y, z), WL=(yaw, pitch, roll))
 
 
+THICK = {"brask": 0.18, "general": 0.22}                                              # from the middle of a hammer's head to its side
+
+
 def block(a, b, t, u, hold=0.24, up=0.24, lean=-6.0):
     """The blow lands flat on the shield at t: the shield is turned so that the weapon lies along its face. Returns where her
     pelvis belongs then (x, z) and her heading."""
+    thick = THICK.get(b.rig.name, 0.03)
     def fn(s):
         d = b.ax("weapon", (0, 0, 1), s)
         n = normalize(np.cross(d, v3(0, 1, 0)))
@@ -33,7 +37,7 @@ def block(a, b, t, u, hold=0.24, up=0.24, lean=-6.0):
         n = normalize(n + v3(0, math.sin(rad(-lean)), 0))
         n = normalize(n - d * float(n @ d))
         G = look_matrix(n)
-        return b.wpt(u, s) - G @ v3(0.10, up, 0.105), G
+        return b.wpt(u, s) - G @ v3(0.10, up, 0.105 + thick), G
     g, G = fn(t)
     a.pin_weapon(t, t + hold, fn, a=0.13, b=0.14, bone="shield_L")
     yaw = 18.0
@@ -142,11 +146,17 @@ def boss(victim):
     b.solve()
     # -- Halina -----------------------------------------------------------------------------------------------------------
     xh, zh, yaw = block(a, b, tp, u, hold=0.30)
-    a.pose(0.0, {}, at=(xh, zh - 0.05), yaw=yaw)
+    back = 0.80 if victim == "general" else 0.0     # (his first swing reaches that far; she walks into the second)
+    a.pose(0.0, {}, at=(xh - 0.12 * back, zh - 0.05 - back), yaw=yaw)
     a.key(0.0, **UP_ARM)
     feet = planted(xh, zh, ka, yaw)
-    a.key(tp - 0.34, **feet)
-    a.key(tp - 0.30, pel=(xh, 0.90, zh - 0.02), hips=(6, -10, 0), spine=(8, -4, 0), chest=(2, -4, 0), **sh(0.24, 0.24, 0.32, yaw=30))
+    if back:
+        a.key(0.22, pel=a.at("pel", 0.0))
+        a.step(0.22, 0.46, "L", *feet["fL"], h=0.08)
+        a.step(0.44, tp - 0.06, "R", *feet["fR"], h=0.07)
+    else:
+        a.key(tp - 0.34, **feet)
+    a.key(tp - 0.30, pel=(xh, 0.90, zh - 0.02 - 0.42 * back), hips=(6, -10, 0), spine=(8, -4, 0), chest=(2, -4, 0), **sh(0.24, 0.24, 0.32, yaw=30))
     a.key(tp, "in", pel=(xh, 0.84, zh), hips=(8, -4, 0), spine=(10, 0, 0), chest=(4, 0, 0), **sh(0.22, 0.32, 0.36, yaw=40), **LOW_ARM)
     a.key(tp + 0.07, "out", pel=(xh - 0.01, 0.77, zh - 0.05), hips=(12, 0, 0), spine=(14, 2, 0), neck=(2, 0, 0), head=(4, 0, 0))
     a.key(tp + 0.34, pel=(xh, 0.76, zh - 0.02), hips=(14, 4, 0), spine=(14, 4, 0))
@@ -301,7 +311,7 @@ def mini2(victim):
     b.key(0, breath=1.0)
     b.key(ti, breath=1.0)
     b.key(ti + 0.1, breath=0.0)
-    throw_weapon(b, t1 + 0.12, tg + 0.10, (-0.95, 0.04, -1.15), look_matrix((-0.6, 0.0, -0.8)), top=0.9, turns=1.0, axis=(0.9, 0.2, 0.3))
+    throw_weapon(b, t1 + 0.10, tg - 0.06, (1.30, 0.04, -0.30), look_matrix((0.5, 0.0, 0.85)), top=1.0, turns=1.0, axis=(0.3, 0.2, 0.9))
     b.solve()
     # -- Halina -----------------------------------------------------------------------------------------------------------
     belly = lambda t: b.pt("hips", (0.0, 0.04, 0.13), t)

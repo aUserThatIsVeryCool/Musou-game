@@ -275,7 +275,8 @@ func _fighter(pl: Player, ko_xp: int, bonus: Dictionary) -> VBoxContainer:
 		bar.draw_rect(Rect2(Vector2.ZERO, bar.size), UiKit.INK, false, 1.0))
 	c.add_child(bar)
 	for u in Progression.unlocks_between(pl.char_id, pl.start_level, pl.level):
-		c.add_child(_text("New move: %s" % u, UiKit.RED_DEEP, UiKit.bold_font()))
+		c.add_child(_text("New o%s" % u.substr(1) if u.begins_with("Outfit: ") else "New move: %s" % u, UiKit.RED_DEEP,
+				UiKit.bold_font()))
 	var nxt := Progression.next_unlock(pl.char_id, pl.level)
 	if not nxt.is_empty():
 		c.add_child(_text("Next, at level %d: %s" % nxt, UiKit.INK, UiKit.italic_font(), 15))

@@ -10,7 +10,7 @@ import math
 import numpy as np
 
 import gen_finishers as F
-from finisher_rig import Act, _rot, align, euler_deg, look_matrix, mat_to_quat, normalize, rad, sstep
+from finisher_rig import Act, _rot, align, euler_deg, euler_of, look_matrix, mat_to_quat, normalize, rad, sstep
 from gen_finishers import LIE, fr, last_blow, lie_back, rig, throw_weapon, walk
 from glb import rot_y, v3
 
@@ -43,6 +43,28 @@ def stuck(hit, d, t0, t1, deep, out=0.16, into=0.08):
         s, o = min(1.0, (t - t0) / into), sstep((t - t1) / out)
         return hit(min(t, t1)) + d * (deep * (1 - (1 - s) ** 3) * (1 - o) - 0.10 * o - POINT), look_matrix(d)
     return fn
+
+
+LIMBS = {"arm": (("ua", "upperarm"), ("fa", "forearm"), ("ha", "hand")), "leg": (("th", "thigh"), ("sh", "shin"), ("fo", "foot"))}
+
+
+def limp(b, t, limb, sides="LR"):
+    """From t on his arms or legs hang from his body, and they begin just as they are at that moment."""
+    own = {limb + s: 0 for s in sides}
+    b.key(t, **own)
+    b.solve()
+    L = b.fr[int(t / b.dt + 1e-6)][0]
+    b.key(t - 0.001, **own)
+    b.key(t, **{q: 1 for q in own}, **{q + s: euler_of(L[f"{n}_{s}"]) for s in sides for q, n in LIMBS[limb]})
+
+
+def rises(b, tp):
+    """He gets up for his last blow (at tp) without sliding on his knee, and his free hand comes up well in front of him."""
+    for t in (0.10 * tp / 0.6, 0.14 * tp / 0.6):
+        b.key(t, **{c: b.at(c, 0.0) for c in ("pel", "fL", "liftL", "fR", "liftR")})
+    b.key(tp - 0.34, fL=b.at("fL", 0.0))
+    b.key(0.14 * tp / 0.6, LH=(0.24, 0.06, 0.44))
+    b.key(tp - 0.24, LH=(0.46, 0.44, 0.56))
 
 
 def bolt(a, t):
@@ -154,7 +176,7 @@ def grips(act, s, R, W):
 
 def limb(act, upper, lower, end, s=None):
     """An even course for an arm (s: which) or a leg."""
-    sk, gp, n = act.rig.sk, act.gp, act.n
+    sk, gp = act.rig.sk, act.gp
     ru, rl = normalize(sk.local(lower)), normalize(sk.local(end))
     S, E, W = ([P[b] for _, P in gp] for b in (upper, lower, end))
     R = [G[end].copy() for G, _ in gp]
@@ -213,6 +235,7 @@ def boss(victim):
     tk = fr(tf + 0.93)                              # the bolt
     # -- the boss ---------------------------------------------------------------------------------------------------------
     last_blow(b, tp)
+    rises(b, tp)
     u, gap = STOP[victim]
     # straight down from above: caught on the rifle over the other's brow
     over = lambda dy, dz: v3(0.10, 1.70 + gap + dy, -0.90 * k - u * 0.95 + dz)
@@ -246,10 +269,16 @@ def boss(victim):
     x1, z1 = 0.02 * k, 0.42 * k + 1.25
     p0 = b.at("pel", tf)
     b.path(tf + b.lead * 0.5, tg, lambda s: (x1, p0[1] + (LIE - p0[1]) * s * s + 4 * 0.13 * s * (1 - s), p0[2] + (z1 - p0[2]) * (1 - (1 - s) ** 1.4)))
-    b.key(tf + 0.10, "snap", hips=(-10, 0, 0), spine=(18, 0, 0), chest=(16, 0, 0), neck=(16, 0, 0), head=(20, 0, 0), armL=1, armR=1, legL=1, legR=1, uaL=(-84, 0, 24), faL=(-18, 0, 0),
-          uaR=(-88, 0, -28), faR=(-16, 0, 0), thL=(-52, 0, 10), shL=(50, 0, 0), foL=(20, 0, 0), thR=(-44, 0, -10), shR=(86, 0, 0), foR=(30, 0, 0))
-    b.key(tf + 0.30, hips=(-52, 0, 0), spine=(8, 0, 0), chest=(4, 0, 0), neck=(12, 0, 0), head=(14, 0, 0), uaL=(-104, 0, 34), uaR=(-112, 0, -38), thL=(-50, 0, 12), shL=(56, 0, 0), thR=(-32, 0, -12),
-          shR=(58, 0, 0))
+    b.key(tf + 0.10, "snap", hips=(-10, 0, 0), spine=(18, 0, 0), chest=(16, 0, 0), neck=(16, 0, 0), head=(20, 0, 0), armL=1, uaL=(-84, 0, 24), faL=(-18, 0, 0))
+    b.key(tf + 0.12, "out", uaR=(-88, 0, -28), faR=(-16, 0, 0), haR=(0, 0, 0))
+    b.key(tf + 0.30, hips=(-52, 0, 0), spine=(8, 0, 0), chest=(4, 0, 0), neck=(12, 0, 0), head=(14, 0, 0), uaL=(-104, 0, 34), uaR=(-112, 0, -38), thL=(-50, 0, 12), shL=(56, 0, 0), foL=(20, 0, 0),
+          thR=(-32, 0, -12), shR=(58, 0, 0), foR=(30, 0, 0))
+    # (the front foot is dragged after him, the other one is the last to leave the ground)
+    x, z, yaw = b.at("fL", tf)
+    for s, dz, h, p in ((0.034, 0.10, 0.005, -2), (0.067, 0.20, 0.03, -6), (0.10, 0.27, 0.07, -8), (0.133, 0.31, 0.12, -8)):
+        b.key(tf + s, "lin", fL=(x, z + dz * k, yaw), liftL=(h * k, p, 0))
+    b.key(tf + 0.08, fR=b.at("fR", tf), liftR=(0, 0, 0))
+    b.key(tf + 0.133, "in", fR=b.at("fR", tf), liftR=(0.01, -8, 0))
     lie_back(b, tg, x1, z1, 180, "lin", head=0, thL=(-50, 0, 10), shL=(40, 0, 0), thR=(-36, 0, -10), shR=(44, 0, 0), armL=1, armR=1, uaL=(-26, 0, 60), uaR=(-30, 0, -62), faL=(-10, 0, 0), faR=(-10, 0, 0))
     b.key(tg + 0.10, "out", pel=(x1, 0.20, z1 + 0.10), hips=(-81, 0, 0), thL=(-54, 0, 10), thR=(-42, 0, -10), neck=(-10, 0, 0), head=(-16, 0, 0))
     lie_back(b, tg + 0.30, x1, z1 + 0.18, 180, head=-28, armL=0.0, armR=0.0)
@@ -258,6 +287,8 @@ def boss(victim):
     b.key(tf + 0.1, breath=0.0)
     throw_weapon(b, tu + 0.06, tu + 0.70, (1.45 * k, 0.05 * k, 0.45 * k), look_matrix((0.8, 0.0, 0.5)), top=0.6, turns=1.0, axis=(0.3, 0.2, 0.9))
     b.other = a
+    limp(b, tf + b.lead * 0.5, "arm", "R")
+    limp(b, fr(tf + 0.13), "leg")
     b.solve()
     # -- No. 307 ----------------------------------------------------------------------------------------------------------
     # one: the rifle goes up across, the blow stops on it
@@ -354,7 +385,8 @@ def mini1(victim):
     """No parry, a step aside: the butt in the back of his neck as he stumbles past, and one shot when he turns round."""
     T = 3.1
     tp = fr(0.53)
-    a, b, k = F._mini("nobody", victim, T, tp)
+    a, b, _ = F._mini("nobody", victim, T, tp)
+    rises(b, tp)
     tb, tc = fr(tp + 0.36), fr(tp + 1.17)
     # -- a blow into nothing: he goes after it ------------------------------------------------------------------------------
     b.key(tp - 0.06, RH=(-0.10, 0.60, 0.46), W=(-14, -34, 0))
@@ -426,7 +458,8 @@ def mini2(victim):
     """Parried low; the toe of the butt fetches his front leg, he falls on his back, a short thrust, and out."""
     T = 2.9
     tp = fr(0.47)
-    a, b, k = F._mini("nobody", victim, T, tp)
+    a, b, _ = F._mini("nobody", victim, T, tp)
+    rises(b, tp)
     th = fr(tp + 0.37)
     tg, ti = fr(th + 0.44), fr(th + 0.87)
     tx = fr(ti + 0.42)
@@ -434,6 +467,8 @@ def mini2(victim):
     b.key(tp, "in", RH=(-0.04, 0.28, 0.56), W=(-34, 20, 0))
     b.hold(tp + 0.01, "RH", "W")
     b.key(tp + 0.12, "snap", RH=(-0.22, 0.10, 0.48), W=(-52, 44, 0), hips=(22, 0, 4), spine=(20, -4, 4), chest=(8, -6, 4), pel=(0.03, 0.80, -0.44))
+    # (he draws the sabre back before he lifts it again)
+    b.key(tp + 0.19, "lin", RH=(-0.46, 0.10, 0.24), W=(-84, 12, 0))
     b.key(th - 0.02, RH=(-0.46, 0.46, 0.06), W=(-70, -50, 0), hips=(4, -14, 0), spine=(4, -8, 0), chest=(0, -8, 0), pel=(0.03, 0.86, -0.30), RP=(-1.0, -0.4, -0.3))
     b.hold(th + b.lead)
     # the leg goes from under him, the other one after it
@@ -442,8 +477,9 @@ def mini2(victim):
           RH=(-0.52, 0.46, 0.20), W=(-70, -40, 0))
     b.hold(th + 0.16, "fR", "liftR")
     b.key(tg - 0.10, "in", pel=(0.02, 0.44, z1 - 0.12), hips=(-62, 0, 0), legL=1, thL=(-70, 0, 8), shL=(40, 0, 0), foL=(10, 0, 0), spine=(10, 0, 0), chest=(10, 0, 0), neck=(18, 0, 0), head=(16, 0, 0))
-    b.key(tg - 0.05, "smooth", fR=(0.16, -0.10, 176), liftR=(0.10, 0, 0), legR=0)
-    lie_back(b, tg, 0.02, z1, 180, head=0, thL=(-64, 0, 9), shL=(40, 0, 0), thR=(-64, 0, -8), shR=(98, 0, 0), foR=(0, 0, 0))
+    b.key(tg - 0.05, "smooth", fR=(0.16, -0.10, 176), liftR=(0.10, 0, 0))
+    lie_back(b, tg, 0.02, z1, 180, head=0, thL=(-64, 0, 9), shL=(40, 0, 0))
+    b.key(tg, "out", thR=(-64, 0, -8), shR=(98, 0, 0), foR=(0, 0, 0))
     b.key(tg + 0.09, "out", pel=(0.02, 0.18, z1 + 0.04), hips=(-82, 0, 0), neck=(-4, 0, 0), head=(-10, 0, 0))
     throw_weapon(b, th + 0.12, tg + 0.12, (1.10, 0.04, 1.15), look_matrix((0.8, 0.0, 0.6)), top=0.5, turns=1.0, axis=(0.3, 0.2, 0.9))
     # he is already getting up again
@@ -456,6 +492,8 @@ def mini2(victim):
     b.key(0, breath=1.0)
     b.key(ti, breath=1.0)
     b.key(ti + 0.1, breath=0.0)
+    limp(b, fr(th + 0.13), "leg", "L")
+    limp(b, fr(tg - 0.10), "leg", "R")
     b.solve()
     # -- No. 307 ----------------------------------------------------------------------------------------------------------
     blade = lambda t: b.wpt(0.45, t) + v3(0, 0.04, 0)
@@ -468,8 +506,10 @@ def mini2(victim):
     # the barrel comes down on the blade and takes it out to his left
     q = (xh, 0.84, zh)
     a.key(tp, "in", pel=q, hips=(6, 10, 0), spine=(6, 6, 0), chest=(0, 6, 0), **a.put(0.36, c, q, 0, (56, 14, 0)))
-    a.touch(tp, 0.36, blade, before=0.12, after=0.10, hard=0.05, name="parried low", tol=0.05)
-    a.key(tp + 0.11, "out", pel=(xh, 0.80, zh + 0.04), hips=(8, 22, 0), spine=(8, 8, 0), chest=(2, 8, 0), RH=(-0.08, 0.12, 0.32), W=(66, 32, 0))
+    a.touch(tp, 0.36, blade, before=0.12, after=0.04, name="parried low", tol=0.05)
+    a.key(tp + 0.11, "out", pel=(xh, 0.80, zh + 0.04), hips=(8, 22, 0), spine=(8, 8, 0), chest=(2, 8, 0))
+    for s, u, aim in ((0.033, 0.42, (65, 25, 0)), (0.066, 0.50, (73, 34, 0))):
+        a.key(tp + s, "lin", **a.put(u, blade(tp + s), a.at("pel", tp + s + a.lead), 0, aim))
     # up goes the muzzle, down and forward the butt: past the inside of the leg, until it lies behind the calf
     toe = (0.0, 0.0, -0.35)
     leg = lambda t: b.pt("shin_L", (-0.036, -0.24, -0.067), t)
@@ -477,7 +517,7 @@ def mini2(victim):
     q = reach(leg(th), toe, **low)
     a.step(tp + 0.06, tp + 0.26, "L", q[0] + 0.10, q[2] + 0.34, 4, h=0.04)
     a.step(tp + 0.22, th - 0.01, "R", q[0] - 0.14, q[2] - 0.36, -24, h=0.04)
-    a.key(th - 0.13, "smooth", pel=(q[0], q[1] + 0.10, q[2] - 0.08), hips=(6, -16, 0), spine=(6, -6, 0), chest=(2, -4, 0), RH=(-0.24, -0.02, 0.34), W=(104, -58, -50), RP=(-1.0, -0.8, -0.3), LP=(0.8, -0.8, 0.0))
+    a.key(th - 0.13, "smooth", pel=(q[0], q[1] + 0.10, q[2] - 0.08), hips=(6, -16, 0), spine=(6, -6, 0), chest=(2, -4, 0), RH=(-0.14, -0.02, 0.34), W=(104, -58, -50), RP=(-1.0, -0.8, -0.3), LP=(0.8, -0.8, 0.0))
     a.key(th, "in", pel=q, hips=(6, 30, 0), spine=(4, 10, 0), chest=(0, 8, 0), **low)
     a.key(th - 0.066, "smooth", **a.put(toe, leg(th) + line(*low["W"][:2]) * 0.24, a.at("pel", th - 0.066), 0, low["W"]))
     a.hold(th + a.lead, "pel", "hips", "spine", "chest")
@@ -612,6 +652,11 @@ def hatch(a, s):
     for u, zf, h, heel in LEAP:
         a.key(0.46 + (s.t2 - 0.80) * u, "lin", fR=(x - 0.04, zf, 0), liftR=(h, heel, 0))
     a.key(s.t2 - 0.04, fR=(x - 0.04, LEAP[-1][1], 0))
+    # (his left foot stands until the leg is long, and is drawn up after him)
+    for t, h, heel in ((0.40, 0.0, 0), (0.4264, 0.0, 6), (0.46, 0.0, 34), (0.50, 0.12, 50)):
+        a.key(t, "lin", fL=(x + 0.08, -3.95, 0), liftL=(h, heel, 0))
+    a.key(0.46, legL=0)
+    a.key(0.62, thL=(12, 0, 6), shL=(40, 0, 0))
     # the bayonet goes over the edge before him
     a.hold(s.t2 - 0.70, "RH", "W", "LH")
     a.key(s.t2 - 0.50, RH=(-0.34, 0.06, 0.12), W=(6, -50, 0))
@@ -652,8 +697,9 @@ def throw(a, s):
     a.item(0.0, name, False)
     a.item(t0 + 0.27, name, True)
     # the rifle comes across, in the right hand alone; the left one is at the belt
-    a.key(t0 + 0.12, shaft=(1, FORE), openL=0.0)
-    a.key(t0 + 0.20, shaft=(0, FORE), LH=(0.20, 0.12, 0.20), LP=(0.9, -0.6, -0.4))
+    a.key(t0 + 0.11, shaft=(1, FORE), openL=0.0)
+    a.key(t0 + 0.20, LH=(0.20, 0.12, 0.20), LP=(0.9, -0.6, -0.4))
+    a.key(t0 + 0.27, shaft=(0, FORE))
     a.key(t0 + 0.27, LH=(0.24, -0.06, 0.04), WL=(30, -60, 0))
     a.key(t0 + 0.34, "smooth", pel=(x, up(0.90), z), hips=(6, -4, 0), spine=(8, 0, 0), chest=(2, 0, 0), neck=(4, 0, 0), head=(6, 0, 0), RH=(-0.18, 0.02, 0.24), W=(60, -10, 0), RP=(-1.0, -0.8, -0.4))
     a.hold(tc + 0.06, "RH", "W", "pel")
@@ -683,13 +729,26 @@ def leave(a, s):
     tj, tl, te = F._over_the_tail(a, "nobody", None, CALM, x, s.h0, s.z1, s.tt)
     level(a, s.tt + 0.10, s.tt + 0.28, "L")
     level(a, s.tt + 0.26, s.tt + 0.42, "R")
-    # the last step is on top of the rolled tarpaulin; the other foot stays where it is until then
+    # turned about, he has his left foot at his left, up here as well as down there. The last step is on top of the rolled
+    # tarpaulin; the other foot stays where it is until then
     level(a, s.tt + 0.42, tj, "L", 0.24)
-    a.key(tj - 0.04, fL=(x + 0.08, -2.46, 182), liftL=(F.DECK + 0.24, 0, 0))
-    a.key(tj, fL=(x + 0.08, -2.46, 182), liftL=(F.DECK + 0.24, 0, 0))
-    a.key(tj + 0.06, legL=0, fL=(x + 0.08, -2.46, 182), liftL=(F.DECK + 0.25, 24, 0))
-    a.key(tj - 0.08, legR=0, fR=(x - 0.10, max(s.z1 - 0.46, -2.34), 180), liftR=(F.DECK, 0, 0))
+    roll, zl = (x - 0.08, -2.46, 182), a.at("pel", tl)[2]
+    for t in (s.tt + 0.28, s.tt + 0.42):
+        a.key(t, fL=(x - 0.12, -2.34, 110))
+    a.key(tj - 0.04, fL=roll, liftL=(F.DECK + 0.24, 0, 0))
+    a.key(tj, fL=roll, liftL=(F.DECK + 0.24, 0, 0))
+    a.key(tj + 0.06, legL=0, fL=roll, liftL=(F.DECK + 0.25, 24, 0))
+    for t in (s.tt + 0.42, tj - 0.08):
+        a.key(t, legR=0, fR=(x + 0.10, -2.16, 180), liftR=(F.DECK, 0, 0))
     a.key(tj + 0.02, legR=0.7)
+    for t in (tl - 0.05, te + 0.62):
+        a.key(t, fL=(x - 0.10, zl + 0.46, 180))
+    for t in (tl - 0.05, te + 0.96):
+        a.key(t, fR=(x + 0.10, zl - 0.22, 184))
+    # ... and comes down on the knee of it
+    a.key(tl + 0.10, "out", liftL=(0, 80, 0))
+    a.key(te + 0.12, "out", pel=(x, 0.49, zl - 0.04), liftL=(0, 80, 0))
+    a.key(tl - 0.085, liftR=(0.07, 0, 0), liftL=(0.10, 26, 0))
     a.key(s.tt + 0.36, RH=(-0.34, 0.04, 0.10), W=(8, -6, 0), RP=(-0.8, -0.8, -0.6))
     for t in (s.tt + 0.34, tj + 0.05):                 # (the arm close to his body, until he is past it)
         a.key(t, LH=(0.14, 0.16, 0.24), LP=(0.3, -1.0, -0.3))

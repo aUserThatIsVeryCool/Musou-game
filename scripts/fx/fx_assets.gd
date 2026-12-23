@@ -91,6 +91,18 @@ const PARTICLE_BILLBOARD := "
 	seed = vec2(fract(float(INSTANCE_ID) * 0.6180339), fract(float(INSTANCE_ID) * 0.3819660)) * 17.0;
 "
 
+## How far away the scene is at this pixel (metres), from the depth picture's value there. The Compatibility renderer keeps
+## its depth on another scale than the two others. Put into every shader that asks for it (with_depth).
+const DEPTH_GLSL := "
+float fx_scene_z(float d, vec2 uv, mat4 inv_proj) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	d = d * 2.0 - 1.0;
+#endif
+	vec4 v = inv_proj * vec4(uv * 2.0 - 1.0, d, 1.0);
+	return -v.z / v.w;
+}
+"
+
 const NOISE_GLSL := "
 float fx_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float fx_noise(vec2 p) {
@@ -146,10 +158,9 @@ void fragment() {
 	float erode = 0.3 * age * age;
 	float dens = smoothstep(erode, erode + 0.75, t.a * (0.6 + 0.8 * wisp));
 	dens *= mix(1.0, smoothstep(0.5, 0.05, length(UV - 0.5)), feather);
-	float scene = texture(depth_tex, SCREEN_UV).r;
-	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
+	float scene_z = fx_scene_z(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
 	float z = -VERTEX.z;
-	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
+	float soft_k = clamp((scene_z - z) / soft, 0.0, 1.0);
 	float near_k = smoothstep(fade_near, fade_far, z);
 	float before = 1.0 - smoothstep(hero_z - 1.5, hero_z + 3.0, z);
 	before *= 1.0 - carpet * (1.0 - smoothstep(0.25, 1.3, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y));
@@ -192,9 +203,8 @@ void fragment() {
 	float before = 1.0 - smoothstep(hz - 0.5, hz + 2.5, z);
 	vec2 beside = (VERTEX.xy / z - hero_v.xy / max(hz, 0.05)) * hz;      // metres, at the hero's distance
 	float over = 1.0 - smoothstep(0.7, 2.6, length(beside * vec2(1.0, 0.72)));
-	float scene = texture(depth_tex, SCREEN_UV).r;
-	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
-	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
+	float scene_z = fx_scene_z(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
+	float soft_k = clamp((scene_z - z) / soft, 0.0, 1.0);
 	ALBEDO = COLOR.rgb * t.rgb;
 	ALPHA = clamp(COLOR.a * t.a * soft_k * (1.0 - clear_view * cam_near_fade * before * over), 0.0, 1.0);
 }
@@ -232,9 +242,8 @@ void fragment() {
 	col = mix(col, vec3(1.0, 0.6, 0.14), smoothstep(0.4, 0.75, heat));
 	col = mix(col, vec3(1.0, 0.9, 0.7), smoothstep(0.85, 1.0, heat));
 	float lum = max(max(COLOR.r, COLOR.g), COLOR.b);
-	float scene = texture(depth_tex, SCREEN_UV).r;
-	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
-	float soft_k = clamp((-sv.z / sv.w + VERTEX.z) / 0.35, 0.0, 1.0);
+	float scene_z = fx_scene_z(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
+	float soft_k = clamp((scene_z + VERTEX.z) / 0.35, 0.0, 1.0);
 	ALBEDO = mix(COLOR.rgb, col * lum, 0.8) * energy;
 	ALPHA = clamp(smoothstep(0.02, 0.3, heat) * COLOR.a * soft_k * 0.85, 0.0, 1.0);
 }
@@ -356,10 +365,9 @@ void fragment() {
 	// it tears into strands and drops the further it gets
 	float tear = smoothstep(brk * 0.62 - 0.12, brk * 0.62 + 0.2, n + 0.12 * (1.0 - abs(v)));
 	float foam = clamp((n2 * 0.6 + n3 * 0.7 - 0.42) * 2.2 + (1.0 - abs(v)) * 0.35, 0.0, 1.0);
-	float scene = texture(depth_tex, SCREEN_UV).r;
-	vec4 sv = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene, 1.0);
+	float scene_z = fx_scene_z(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
 	float z = -VERTEX.z;
-	float soft_k = clamp((-sv.z / sv.w - z) / soft, 0.0, 1.0);
+	float soft_k = clamp((scene_z - z) / soft, 0.0, 1.0);
 	float before = (1.0 - smoothstep(hero_z - 1.4, hero_z - 0.1, z)) * cam_near_fade;
 	ALPHA = clamp(body * mix(1.0, tear, smoothstep(0.05, 0.4, brk)) * mix(0.72, 1.0, foam) * COLOR.a, 0.0, 1.0)
 			* soft_k * smoothstep(0.3, 1.6, z) * (1.0 - 0.9 * before);
@@ -643,9 +651,7 @@ void fragment() {
 	float phase = 1.0 + scatter * g4;
 	// seen end-on (looking up the beam at the lamp) the walls are edge-on: the long path through lit air glows
 	float shape = mix(pow(facing, edge), 1.0, g4 * g * g);
-	float depth = texture(depth_tex, SCREEN_UV).r;
-	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
-	float scene_z = -v.z / v.w;
+	float scene_z = fx_scene_z(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
 	float frag_z = -VERTEX.z;
 	float soft = clamp((scene_z - frag_z) / soft_m, 0.0, 1.0);
 	float near = smoothstep(1.0, 9.0, frag_z);
@@ -677,14 +683,19 @@ static func shader(shader_name: String) -> Shader:
 		Plants.register_globals()       # hero_at
 		CameraRig.register_globals()    # cam_near_fade
 		var s := Shader.new()
-		s.code = {"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
+		s.code = with_depth({"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
 			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER,
 			"shot_line": SHOT_LINE_SHADER % NOISE_GLSL, "feather": FEATHER_SHADER, "trip_strip": TRIP_STRIP_SHADER, "owl_eyes": OWL_EYES_SHADER,
 			"water": WATER_SHADER % NOISE_GLSL, "water_drop": WATER_DROP_SHADER, "puddle": PUDDLE_SHADER % NOISE_GLSL,
 			"smoke": SMOKE_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD],
-			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD], "blast": BLAST_SHADER % PARTICLE_BILLBOARD}[shader_name]
+			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD], "blast": BLAST_SHADER % PARTICLE_BILLBOARD}[shader_name])
 		_shaders[shader_name] = s
 	return _shaders[shader_name]
+
+
+## A shader's code with fx_scene_z() in it, if it uses that.
+static func with_depth(code: String) -> String:
+	return code.replace("\nvoid fragment()", DEPTH_GLSL + "\nvoid fragment()") if "fx_scene_z(" in code else code
 
 
 static func mat(mat_name: String) -> Material:

@@ -172,9 +172,7 @@ uniform vec4 color : source_color = vec4(1.0, 0.55, 0.25, 0.45);
 global uniform float cam_near_fade;
 
 void fragment() {
-	float d = texture(depth_tex, SCREEN_UV).r;
-	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
-	float scene = -v.z / v.w;
+	float scene = fx_scene_z(texture(depth_tex, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
 	if (cam_near_fade < 0.5 || -VERTEX.z < scene + 0.25) {
 		discard;   // the hero is in plain view here
 	}
@@ -190,7 +188,7 @@ static func xray_material() -> ShaderMaterial:
 	if _xray == null:
 		register_globals()
 		var sh := Shader.new()
-		sh.code = XRAY_SHADER
+		sh.code = FxAssets.with_depth(XRAY_SHADER)
 		_xray = ShaderMaterial.new()
 		_xray.shader = sh
 	return _xray

@@ -116,15 +116,16 @@ def check(take):
 def main():
     import multiprocessing as mp
     pairs = [n for n, t in F.takes().items() if len(t) == 4 and not n.startswith("wait")]
-    names = sys.argv[1:] or pairs
+    names = [n for n in sys.argv[1:] if n in pairs] or pairs          # (alone with the car there is nobody to run through)
     for w in {w[0] for t in names for w in F.takes()[t][2:]}:
         F.rig(w)
         mesh(w)
     bad = 0
     with mp.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
         for take, rows in pool.imap(check, names):
+            villain = F.takes()[take][3][0]
             for who, t0, t1, cm, where in rows:
-                wrong = who not in F.HEROES
+                wrong = who == villain
                 bad += wrong
                 print(f"  {'!!' if wrong else '  '} {take}: the weapon of {who} in {where}, {t0:.2f}-{t1:.2f} s, {cm:.0f} cm")
     print(f"{len(names)} takes, {bad} times a villain's weapon touches a hero")
