@@ -530,7 +530,7 @@ them the last blow in a short film with its own cameras, slow motion, faces and 
   Nothing can hurt you during a film. If you do nothing, the last blow comes by itself after 2.5 seconds beside
   them; if you stay away, they collapse on their own.
 - **Room to move:** the film looks for clear, level ground nearby, and a camera whose view is blocked by a wall
-  picks another angle.
+  picks another angle. After the armoured car's film your own camera comes back on the side away from the burning wreck.
 - **Skip** it like any cut-scene. A key that also strikes (such as the left mouse button) asks for a second press,
   so the click that won the fight does not skip the film.
 - **Boss finishers** in the settings: *All*, *Bosses only* or *Off*. The films respect the *Blood and gore* setting.
@@ -942,6 +942,8 @@ not made for this game, all of them public domain (CC0, see *Credits*):
 - `tools/gen_finishers.py`: the finishers. Each one is a choreography for two, solved for the bodies that play it, so
   a blade arrives where the shoulder is and a hand closes round a wrist (`tools/finisher_rig.py`);
   `tools/finisher_shots.py` sets the cameras, the slow motion, the faces and the moments that are heard and felt.
+  `tools/finisher_check.py` holds every film against the real models and lists each weapon that goes through a
+  fighter where it should not.
 - `tools/gen_props.py`: the stage buildings (factory halls, blast furnace, smokestacks, rail wagons, prison
   walls and gate, cell blocks, kennels, the broadcasting house and its mast, relay stations, trams, kiosks,
   billboards, the observation balloon and its winch), buildings with plinths, cornices, framed windows with sashes and shutters,

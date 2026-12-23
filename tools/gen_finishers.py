@@ -334,7 +334,7 @@ def mara_boss(victim):
     off = 0.12 if victim == "general" else 0.0       # (his arm is too short to follow that far)
     b.key(td - 0.10 - off, shaft=b.at("shaft", td - 0.10 - off))
     b.key(td + 0.04 - off, shaft=(0, 0.3))
-    b.key(ts + 0.12, "out", fL=(-0.62 * k, -0.40 * k, 150), liftL=(0.34 * k, 30, 0), hips=(40, 10, -14), LH=(0.42, 0.30, 0.42))
+    b.key(ts + 0.12, "out", fL=(-0.62 * k, -0.40 * k, 150), liftL=(0.34 * k, 30, 0), hips=(40, 10, -14), LH=(0.42, 0.30, 0.42), RH=(-0.30, 0.02, 0.48), W=(-76, 24, 0))
     knees(b, t4, 0.0, -0.36 * k, 180, h=0.47, e="in", hips=(66, 0, 0), spine=(8, 0, 0), chest=(2, 0, 0), neck=(-16, 0, 0), head=(-10, 0, 0),
           RH=(-0.22, -0.38, 0.66), W=(26, 2, 0), RP=(-1.0, 0.0, 0.2), LP=(1.0, 0.0, 0.2), LH=(0.22, -0.40, 0.60), shaft=(0, 0.3), armL=0)
     b.key(t4 + 0.08, "out", pel=(0, 0.455, -0.36 * k), spine=(12, 0, 0))
@@ -363,8 +363,10 @@ def mara_boss(victim):
     xh, zh = pc[0] - 0.30, pc[2] - 0.40
     # -- Mara -------------------------------------------------------------------------------------------------------------
     a.pose(0.0, {}, at=(xh, zh - 0.10), yaw=0)
-    # the shaft goes up across his way
-    a.hold(tp - 0.46, "pel", "hips", "RH", "W", "shaft")
+    # the shaft goes up across his way (the point over his head, which is coming up)
+    a.hold(tp - 0.46, "pel", "hips", "RH", "shaft")
+    a.key(tp - 0.50, W=(12, -50, 0))
+    a.key(tp - 0.36, W=(24, -46, 0))
     a.key(tp - 0.24, pel=(xh, 0.90, zh - 0.12), hips=(0, -14, 0), RH=(-0.22, 0.16, 0.30), W=(40, -10, 0), shaft=(1, 0.62))
     a.key(tp, "in", pel=(xh - 0.02, 0.84, zh), hips=(-4, 6, 0), spine=(-6, 0, 0), chest=(-4, 8, 0), RH=(-0.24, pc[1] - 1.03, 0.36), W=(72, -34, 0), shaft=(1, 0.62), RP=(-1.0, -0.6, 0))
     a.touch(tp, 0.32, lambda t: b.wpt(q["u"], t), before=0.2, after=0.14, hard=0.24, name="parry")
@@ -489,15 +491,19 @@ def tomas_boss(victim):
     ts = fr(tg + 0.94)                              # the slam
     last_blow(b, tc)
     # -- the boss ---------------------------------------------------------------------------------------------------------
-    b.key(tc, shaft=(0, 0.3))
+    b.key(tc - 0.10, shaft=(0, 0.3))
+    b.key(tc, RH=(-0.08, 0.50, 0.54), W=(-40, -58, 0))              # caught with the weapon still up, clear of his shoulder
     for i, dz in enumerate((-0.44, -0.40, -0.45, -0.41)):          # he pushes, the arm does not move
         b.key(tc + 0.12 + 0.12 * i, pel=(0.02 * k, 0.81, dz * k), hips=(15 + 2 * (i % 2), 12, 2), spine=(15, 11, 3))
     b.key(tc + 0.34, LH=(0.16, 0.40, 0.44), LP=(1.0, -0.4, 0.0))
-    b.hold(th - 0.12, "pel", "hips", "spine", "chest", "neck", "head", "LH", "RH", "W")
-    # pulled down by the arm, right into it
+    b.hold(th - 0.12, "pel", "hips", "spine", "chest", "neck", "head", "LH")
+    # the arm is wrenched aside and he is pulled down by it, right into it
+    b.hold(th - 0.34, "RH", "W")
+    b.key(th - 0.10, RH=(-0.32, 0.42, 0.46), W=(-98, -38, 0))
     big = k - 1.0
     b.key(th, "in", pel=(0.02 * k, 0.79 - 0.36 * big, -0.52 * k), hips=(24 + 40 * big, 8, 0), spine=(22 + 20 * big, 6, 0), chest=(8 + 10 * big, 4, 0), neck=(-18, 0, 0),
-          head=(-14, 0, 0), RH=(-0.06, 0.26, 0.52))
+          head=(-14, 0, 0), RH=(-0.38, 0.34, 0.42), W=(-120, -36, 0))
+    b.key(th + 0.16, RH=(-0.42, 0.24, 0.28), W=(-96, -10, 0))
     b.key(th + 0.09, "snap", hips=(-8, 6, 0), spine=(-14, 4, 0), chest=(-16, 4, 0), neck=(-20, 0, 0), head=(-30, 6, 0), LH=(0.40, 0.34, 0.20))
     b.step(th + 0.06, th + 0.26, "L", -0.16 * k, 0.30 * k, 176, h=0.05)
     b.step(th + 0.24, th + 0.46, "R", 0.20 * k, 0.66 * k, 158, h=0.05)
@@ -538,7 +544,7 @@ def tomas_boss(victim):
     b.solve()
     # -- Tomas ------------------------------------------------------------------------------------------------------------
     pc = b.pt("forearm_R", (0, -0.17, 0), tc)
-    xh, zh = pc[0] - 0.17, pc[2] - 0.50
+    xh, zh = pc[0] - (0.42 if victim == "general" else 0.24), pc[2] - 0.50
     a.pose(0.0, {}, at=(xh, zh - 0.34), yaw=0)
     low = (-164, 32, 0)                              # the hammer trails behind his right leg, the head on the ground
     a.key(0.0, RH=(-0.30, 0.02, 0.06), W=low, armL=0, LH=(0.26, 0.02, 0.18), shaft=(0, -0.34), RP=(-0.6, -1.0, -0.6))
@@ -947,6 +953,8 @@ def mara_mini1(victim):
     cut = lambda t: b.pt("chest", (0.02, 0.02, 0.13), t)
     xh, zh = pc[0] - 0.26, pc[2] - 0.44
     a.pose(0.0, {}, at=(xh, zh - 0.10), yaw=0)
+    a.key(tp - 0.30, W=(16, -52, 0))
+    a.key(tp - 0.18, W=(30, -50, 0))
     a.key(tp, "in", pel=(xh, 0.88, zh), hips=(-2, 4, 0), spine=(-4, 0, 0), chest=(-4, 6, 0), RH=(-0.24, 0.24, 0.34), W=(66, -36, 0), shaft=(1, 0.60), RP=(-1.0, -0.6, 0))
     a.touch(tp, 0.30, lambda t: b.wpt(0.5, t), before=0.16, after=0.10, name="parry")
     a.step(tp - 0.24, tp - 0.02, "L", xh + 0.12, zh + 0.22, -10, h=0.04)
@@ -1041,8 +1049,9 @@ def tomas_mini1(victim):
     ka = a.rig.k
     tb, tc = fr(tp + 0.20), fr(tp + 0.76)
     tg = fr(tc + 0.70)
-    b.key(tp + 0.10, W=(-50, -20, 0), RH=(-0.16, 0.50, 0.44))
-    b.key(tb, RH=(-0.34, 0.50, 0.34), W=(-70, -40, 0), pel=(0.02, 0.88, -0.34), hips=(6, 0, 0), spine=(6, 0, 0), chest=(2, 0, 0), LH=(0.32, 0.30, 0.30))
+    b.key(tp, W=(-42, -26, 0), RH=(-0.10, 0.48, 0.52))
+    b.key(tp + 0.10, W=(-66, -48, 0), RH=(-0.22, 0.54, 0.40))
+    b.key(tb, RH=(-0.34, 0.50, 0.34), W=(-78, -50, 0), pel=(0.02, 0.88, -0.34), hips=(6, 0, 0), spine=(6, 0, 0), chest=(2, 0, 0), LH=(0.32, 0.30, 0.30))
     b.hold(tb + b.lead)
     b.key(tb + 0.13, "snap", hips=(-8, 0, 0), spine=(-14, 0, 0), chest=(-14, 0, 0), neck=(6, 0, 0), head=(4, 0, 0), pel=(0.02, 0.88, -0.10), LH=(0.48, 0.30, 0.24), RH=(-0.50, 0.40, 0.16))
     b.step(tb + 0.05, tb + 0.22, "L", -0.16, 0.06, 176, h=0.04)
@@ -1102,7 +1111,7 @@ def tomas_mini2(victim):
     tu, td = fr(tg + 0.42), fr(tg + 0.70)           # up, and down on the back
     ts = fr(td + 0.52)
     zf = -0.36
-    b.key(tg - 0.06, W=(-50, 0, 0), RH=(-0.20, 0.30, 0.44), pel=(0.02, 0.86, -0.38), LH=(0.34, 0.20, 0.20))
+    b.key(0.47, W=(-88, -20, 0), RH=(-0.36, 0.40, 0.34), pel=(0.02, 0.86, -0.38), LH=(0.34, 0.20, 0.20))      # (the blow goes wide)
     b.key(tg + 0.08, "out", hips=(-4, 0, 0), spine=(-6, 0, 0), chest=(-6, 0, 0), neck=(12, 0, 0), head=(12, 0, 0), pel=(0.02, 0.88, -0.32))
     b.key(tg + 0.12, legL=0, legR=0)
     b.key(tu, "smooth", pel=(0.0, 1.10, zf), hips=(-6, 0, 0), spine=(-2, 0, 0), chest=(-4, 0, 0), neck=(8, 0, 0), head=(6, 0, 0), legL=1, legR=1, thL=(-24, 0, 10), shL=(44, 0, 0), foL=(34, 0, 0),
@@ -1161,7 +1170,8 @@ def vesna_mini1(victim):
     tp = fr(0.47)
     a, b, k = _mini("vesna", victim, T, tp)
     t1, t2 = fr(tp + 0.23), fr(tp + 0.66)
-    b.key(tp + 0.12, W=(-30, -10, 0), RH=(-0.14, 0.48, 0.48))
+    b.key(tp, W=(-34, -30, 0), RH=(-0.08, 0.46, 0.52))
+    b.key(tp + 0.12, W=(-46, -34, 0), RH=(-0.16, 0.50, 0.46))
     b.hold(t1 + b.lead, "pel", "hips", "spine", "chest")
     b.key(t1 + 0.12, "snap", hips=(30, -8, 0), spine=(30, -4, 0), chest=(14, 0, 0), neck=(-6, 0, 0), head=(-6, 0, 0), pel=(0.0, 0.84, -0.30), LH=(-0.02, 0.10, 0.28), LP=(1.0, -0.6, 0.2),
           RH=(-0.42, 0.16, 0.34), W=(-50, 30, 0))
@@ -1299,7 +1309,7 @@ def ivo_mini1(victim):
     tp = fr(0.47)
     a, b, k = _mini("ivo", victim, T, tp)
     t1, t2 = fr(tp + 0.33), fr(tp + 0.80)
-    b.key(tp + 0.16, W=(-30, -6, 0), RH=(-0.08, 0.44, 0.52), pel=(0.02, 0.83, -0.42))
+    b.key(tp + 0.14, W=(-84, -14, 0), RH=(-0.20, 0.46, 0.46), pel=(0.02, 0.83, -0.42))
     b.hold(t1 + b.lead)
     b.key(t1 + 0.13, "snap", hips=(38, 0, 0), spine=(36, 0, 0), chest=(20, 0, 0), neck=(-4, 0, 0), head=(-10, 0, 0), pel=(0.02, 0.86, -0.16), LH=(0.06, 0.06, 0.30), RH=(-0.44, 0.10, 0.34), W=(-50, 30, 0))
     b.step(t1 + 0.05, t1 + 0.22, "L", -0.16, -0.06, 180, h=0.03)
@@ -1317,7 +1327,7 @@ def ivo_mini1(victim):
     a.pose(0.0, {}, at=(xh, zh - 0.12), yaw=0)
     a.key(0.0, armL=0, LH=(0.24, -0.08, 0.14), WL=(6, 60, 0), LP=(0.7, -1.0, -0.4))
     a.key(tp, "in", pel=(xh, 0.88, zh), hips=(4, -18, 0), spine=(4, -6, 0), chest=(0, -6, 0), RH=(-0.10, 0.42, 0.42), W=(30, -34, 0), RP=(-0.8, -1.0, -0.2))
-    a.touch(tp, 0.50, lambda t: b.wpt(0.5, t), before=0.16, after=0.12, hard=0.16, name="blade on blade", tol=0.05)
+    a.touch(tp, 0.50, lambda t: b.wpt(0.5, t), before=0.16, after=0.14, hard=0.06, name="blade on blade", tol=0.05)
     a.step(tp - 0.24, tp - 0.02, "L", xh + 0.12, zh + 0.28, -8, h=0.05)
     zs = belly(t1)[2] - 0.86
     a.step(tp + 0.06, t1 - 0.03, "R", xh - 0.18, zs - 0.10, -30, h=0.05)

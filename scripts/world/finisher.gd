@@ -1493,6 +1493,8 @@ func _end(skipped: bool) -> void:
 	var e := _e
 	if is_instance_valid(_a):
 		_release_hero()
+	if _car and is_instance_valid(_car):
+		_look_past(_car)
 	if is_instance_valid(battle.cam) and battle.cam.cam:
 		battle.cam.cam.current = true
 	Game.set_cinematic(false)
@@ -1545,6 +1547,31 @@ func _release_hero() -> void:
 		p.safe_t = 1.2
 	if is_instance_valid(battle.cam):
 		battle.cam.global_position = p.global_position + Vector3(0, battle.cam.height, 0)
+
+
+## The hero comes down on the far side of the car: from where the game's camera was, they would now stand behind a burning
+## wreck. It goes round them to the nearest side with a clear view.
+func _look_past(car: Node3D) -> void:
+	var rig: CameraRig = battle.cam
+	if not is_instance_valid(rig):
+		return
+	var inv := car.global_transform.affine_inverse()
+	var fire := AABB(Vector3(-3.2, -4.0, -5.4), Vector3(6.4, 12.0, 10.8))
+	var at := rig.global_position
+	var space := rig.get_world_3d().direct_space_state
+	var second := NAN                          # free of the wreck, but close to a wall
+	for i in 25:
+		var y := rig.yaw + deg_to_rad(15.0 * ((i + 1) >> 1) * (1.0 if i & 1 else -1.0))
+		var to := at + Vector3(sin(y), 0.0, cos(y)) * rig.distance
+		if fire.intersects_segment(inv * at, inv * to) != null:
+			continue
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(at, to, 1)).is_empty():
+			rig.yaw = y
+			return
+		if is_nan(second):
+			second = y
+	if not is_nan(second):
+		rig.yaw = second
 
 
 func _exit_tree() -> void:
