@@ -27,24 +27,24 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 |---|---|
 | ![Mara Kade at the Foundry](docs/screenshots/mara_foundry.jpg) | ![The Directorate's men come in different builds, with different gear](docs/screenshots/directorate_squad.jpg) |
 | ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Vesna Dray, the third fighter](docs/screenshots/vesna_select.jpg) |
-| ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![Overseer Brask throws his shield away and charges](docs/screenshots/foundry_brask.jpg) |
+| ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
+| ![Finisher: Tomas brings the hammer down on Colonel Kreutz](docs/screenshots/finisher_kreutz.jpg) | ![Finisher: Mara vaults over Grand Marshal Vorn](docs/screenshots/finisher_vorn.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
 | ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Stage clear: results and rank](docs/screenshots/results_rank.jpg) |
 | ![Main menu](docs/screenshots/main_menu.jpg) | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) |
 | ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) | ![Fury attack](docs/screenshots/fury_attack.jpg) |
-| ![A liberated district in the rain](docs/screenshots/liberated_district.jpg) | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) |
-| ![Freeing the prisoner convoy](docs/screenshots/prisoner_convoy.jpg) | ![Night at the Ministry gate](docs/screenshots/ministry_gate.jpg) |
+| ![A liberated district: the Old Market under the rebels' flag](docs/screenshots/liberated_district.jpg) | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) |
+| ![The prisoner convoy: free it before it reaches the Ministry](docs/screenshots/prisoner_convoy.jpg) | ![Storming the gate of the Ministry](docs/screenshots/ministry_gate.jpg) |
 | ![Grand Marshal Vorn](docs/screenshots/vorn_entrance.jpg) | ![The crowd pulls down Vorn's statue](docs/screenshots/statue_pull.jpg) |
 | ![Kaldor is free](docs/screenshots/kaldor_free.jpg) | ![Choose your fighter](docs/screenshots/fighter_select.jpg) |
 | ![A watchtower comes down on the Directorate's soldiers](docs/screenshots/tower_collapse.jpg) | ![Touch controls on a phone or tablet](docs/screenshots/touch_controls.jpg) |
 | ![Kaldor's skyline runs on to the hills on the horizon](docs/screenshots/kaldor_skyline.jpg) | ![Past the edge of the map the streets carry on](docs/screenshots/kaldor_street_edge.jpg) |
-| ![Searchlights cut through the night fog at Blackwater Prison (High quality)](docs/screenshots/searchlights_fog.jpg) | ![Street lamps and a burning house mirrored on the wet square](docs/screenshots/wet_streets.jpg) |
+| ![Searchlights cut through the night at Blackwater Prison](docs/screenshots/searchlights_fog.jpg) | ![Rain: a burning car and a street lamp mirrored on the wet street](docs/screenshots/wet_streets.jpg) |
 
-*Screenshots from the automated test, rendered in software (most in the compatibility renderer; the main menu, the
-fighter select, the two pictures of the characters at the top, the searchlights in the fog and the wet square in
-Forward+ at High quality). Most of the others, and the trailer, were taken before the characters were rebuilt and
-still show the old ones. On a real GPU the game uses the Forward+ renderer with shadows, glow, ambient occlusion
-and, at High quality, volumetric fog.*
+*All pictures were taken in the game itself, by automated test runs and a few posed scenes, drawn in software with the
+Forward+ renderer at High quality. The trailers were recorded before the characters and the maps were rebuilt and
+still show the old ones. On a real GPU the game uses the Forward+ renderer with shadows, glow, ambient occlusion and,
+at High quality, volumetric fog.*
 
 ## How to play
 
