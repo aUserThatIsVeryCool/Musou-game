@@ -56,8 +56,12 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
 global uniform vec4 char_rim;        // a: how wet it is (rain)
+varying vec3 at;
+varying vec3 along;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	at = vec3(VERTEX.xy, fract(w.x * 0.37 + w.z * 0.73) * 40.0);
+	along = (MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
 	float hang = clamp(-VERTEX.y / 1.3, 0.0, 1.0);
 	float gust = (0.55 + 0.45 * sin(TIME * 0.43 + w.x * 0.045 + w.z * 0.03)) * (1.0 - 0.6 * char_rim.a);
 	float t = TIME * 1.7 + (w.x + w.z) * 0.9;
@@ -65,13 +69,20 @@ void vertex() {
 	VERTEX.y += (0.5 + 0.5 * sin(t)) * 0.07 * hang * gust;
 }
 void fragment() {
-	ALBEDO = texture(palette, UV).rgb * (1.0 - 0.35 * char_rim.a);
+	// folds that fall from the pegs, creases of the mangle, a weave that only shows close by
+	float hang = clamp(-at.y / 1.3, 0.0, 1.0);
+	float x = at.x + at.z;
+	float s = cos(x * 9.0 + 1.7 * sin(x * 1.9 + at.y * 1.6)) * (0.32 - 0.14 * hang) + cos(x * 21.0 - at.y * 2.6 + 2.0 * sin(x * 3.1)) * 0.1
+			+ cos(x * 4.3 + at.y * 4.1) * 0.2;
+	NORMAL = normalize(NORMAL - normalize(along) * s * (FRONT_FACING ? 1.0 : -1.0));
+	vec3 c = texture(palette, UV).rgb;
+	c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.72) * (0.8 - 0.14 * s);
+	float crease = min(abs(fract(at.y * 2.2) - 0.5), abs(fract(x * 1.9) - 0.5));
+	c *= 0.93 + 0.07 * smoothstep(0.0, 0.05, crease);
+	ALBEDO = c * (1.0 - 0.35 * char_rim.a);
 	BACKLIGHT = ALBEDO * 0.45;
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.15;
-	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
+	ROUGHNESS = 0.92;
+	SPECULAR = 0.12;
 }
 """
 

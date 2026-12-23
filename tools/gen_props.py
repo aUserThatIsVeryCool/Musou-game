@@ -85,6 +85,11 @@ _QF = {  # face key -> (axis, sign)
 }
 
 
+# Dirt on the walls as flat patches of a darker colour. Off: the game's surface shader weathers every wall by itself
+# (scripts/world/surface_shading.gd), and next to photographs the patches look like stickers.
+PAINTED_DIRT = False
+
+
 def qbox(g, c, size, color, mat="stone", faces="xXyYzZ", rot=None, colors=None):
     """Box that only emits the listed faces (X=+x, x=-x, Y=+y, ...): skips faces hidden against a wall."""
     c = v3(c)
@@ -917,8 +922,9 @@ def window(g, dark, rng, x, yb, w, h, lit, sur=0.13, sur_col="concrete_dark", su
                 dx = x + rng.uniform(-w / 2, w / 2)
                 L = rng.uniform(0.4, 1.3)
                 dw = rng.uniform(0.04, 0.11)
-                quad(g, [(dx - dw * 0.15, yb - 0.1 - L, 0.004), (dx + dw * 0.15, yb - 0.1 - L, 0.004),
-                         (dx + dw / 2, yb - 0.1, 0.004), (dx - dw / 2, yb - 0.1, 0.004)], streak, "stone")
+                if PAINTED_DIRT:
+                    quad(g, [(dx - dw * 0.15, yb - 0.1 - L, 0.004), (dx + dw * 0.15, yb - 0.1 - L, 0.004),
+                             (dx + dw / 2, yb - 0.1, 0.004), (dx - dw / 2, yb - 0.1, 0.004)], streak, "stone")
     if state == "box" and sill:  # flower box on the sill
         bw = w + 0.1
         bbox(g, (x, yb + 0.1, 0.16), (bw, 0.2, 0.2), rng.choice(["wood_dark", "brown_dark", "dark_green"]), "cloth",
@@ -2171,7 +2177,7 @@ def ministry():
 def rain_streaks(g, rng, x0, x1, ytop, n, cols, length=(0.8, 3.5), width=(0.05, 0.2), z=0.005, mat="stone",
                  holes=()):
     """Dirt washed down a wall from a coping or ledge (wall frame, surface at z=0): n wavering strips that
-    narrow as they run down, each a few quads. A streak stops short of any opening in `holes`."""
+    narrow as they run down, each a few quads. A streak stops short of any opening in `holes`. (Only rust: see PAINTED_DIRT.)"""
     for _ in range(n):
         L, w0 = rng.uniform(*length), rng.uniform(*width)
         x = rng.uniform(x0 + w0, x1 - w0)
@@ -2179,7 +2185,7 @@ def rain_streaks(g, rng, x0, x1, ytop, n, cols, length=(0.8, 3.5), width=(0.05, 
         for hx0, hy0, hx1, hy1 in holes:
             if hx0 < x + w0 and hx1 > x - w0 and hy1 > ytop - L and hy0 < ytop:
                 L = min(L, ytop - hy1 - 0.03)
-        if L < 0.25:
+        if L < 0.25 or (mat == "stone" and not PAINTED_DIRT and "rust" not in col):
             continue
         seg = 4
         pts = []
@@ -2411,6 +2417,8 @@ def streak(g, top, right, normal, w, L, col, mat="stone", rng=None, off=0.004):
         c = top + down * L * t + right * w * 0.15 * math.sin(t * 5 + rng.uniform(0, 3)) + normal * off
         left_.append(c - right * ww)
         right_.append(c + right * ww)
+    if mat == "stone" and not PAINTED_DIRT and not any(c in col for c in ("rust", "verdigris")):
+        return
     for i in range(k):
         g._oriented([left_[i], right_[i], right_[i + 1], left_[i + 1]], normal, col, 0, mat)
 
@@ -4383,6 +4391,8 @@ def grime_items(rng, x0, x1, y0, y1, n, cols=("brick_dark",), w=(0.4, 1.5), h=(0
 
 
 def draw_grime(g, items, z=0.006, mat="stone"):
+    if mat == "stone" and not PAINTED_DIRT:
+        return
     for x, y, ww, hh, k, col, top in items:
         if _HOLES:  # recessed windows: a streak stops above the opening it runs into, a patch is left out
             hit = [hy1 for hx0, hy0, hx1, hy1 in _HOLES if hx0 < x + ww / 2 and hx1 > x - ww / 2 and
