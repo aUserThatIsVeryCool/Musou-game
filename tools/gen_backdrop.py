@@ -1012,35 +1012,59 @@ def castle():
     add("land_castle", g)
 
 
-def cliff(name, w, h, d, seed, col="rock", steps=5):
-    """A face of a quarry: benches of broken rock, with the hillside running back behind the top edge."""
+def cliff(name, w, h, d, seed, steps=5):
+    """A face of a quarry: benches cut into broken rock, rubble at the foot of every one, and the hillside running back
+    behind the top edge."""
     rng = random.Random(seed)
     g = Geo()
-    nx = max(8, int(w / 5))
-    rows = []
+    nx = int(w / 2.3)
+
+    def blocks():
+        """Where the rock broke: every block stands a little further out or back and is a little higher or lower."""
+        out, x = [], -w / 2 - 2.0
+        while x < w / 2 + 2.0:
+            x += rng.uniform(2.6, 9.0)
+            out.append((x, rng.uniform(-1.3, 1.3), rng.uniform(-1.5, 0.7), rng.uniform(-0.12, 0.12)))
+        return out
+
+    prof = []                                       # (height, depth, row of which bench, how much of the block's offset, what)
+    bh = h / steps
     z = 0.0
-    y = -1.0
-    prof = [(y, z)]
     for k in range(steps):
-        y += h / steps
-        prof.append((y, z - rng.uniform(0.6, 2.0)))
-        z -= rng.uniform(3.0, 6.0)
-        prof.append((y + rng.uniform(-0.3, 0.3), z))
-    prof.append((h + 6.0, z - d))
-    for yy, zz in prof:
+        y = k * bh
+        low = rng.uniform(0.9, 2.2)
+        prof += [(y - (1.0 if k == 0 else 0.0), z + rng.uniform(1.6, 2.6), k, 0.25, "ledge"), (y + low, z + 0.2, k, 0.8, "heap"),
+                 (y + bh * 0.52, z - 0.4, k, 1.0, "face"), (y + bh * 0.82, z - 0.7, k, 1.05, "face"), (y + bh, z - 1.3, k, 0.8, "face")]
+        z -= rng.uniform(4.0, 7.0)
+    prof += [(h + 1.2, z - 2.0, steps - 1, 0.2, "top"), (h + 6.0, z - d * 0.75, steps - 1, 0.0, "top")]
+    cuts = [blocks() for _ in range(steps)]
+    rows = []
+    for yy, zz, k, share, what in prof:
         row = []
         for i in range(nx + 1):
-            turn = abs(2 * i / nx - 1) ** 7        # the ends turn back into the hill
-            row.append(v3(-w / 2 + w * i / nx + rng.uniform(-1.4, 1.4) * (0 < i < nx),
-                          yy * (1.0 if yy < 0 else (0.72 + 0.28 * math.sin(math.pi * (0.12 + 0.76 * i / nx))) * (1 - 0.8 * turn))
-                          + rng.uniform(-0.9, 0.9) * (yy > 0), (zz + rng.uniform(-1.6, 1.6)) * (1 - turn) - (d + 9.0) * turn))
-        rows.append(row)
-    for j, (a, b) in enumerate(zip(rows[:-1], rows[1:])):
-        c = col if j < len(rows) - 2 else "leaf_dark"
-        m = "stone" if j < len(rows) - 2 else "cloth"
+            x = -w / 2 + w * i / nx
+            f = abs(2 * i / nx - 1)
+            turn = f ** 7                           # the ends turn back into the hill
+            _, dz, dy, lean = next(c for c in cuts[k] if x < c[0])
+            hill = (0.72 + 0.28 * math.sin(math.pi * (0.12 + 0.76 * i / nx))) * (1 - 0.8 * turn)
+            jig = 0.0 if what == "top" else 1.0
+            px = x + rng.uniform(-0.7, 0.7) * (0 < i < nx)
+            py = yy if yy < 0 else yy * hill + (dy * share if what == "face" else 0.0) + rng.uniform(-0.45, 0.45) * jig
+            pz = (zz + dz * share + lean * (yy - k * bh) * share + rng.uniform(-0.4, 0.4)) * (1 - turn) - (d + 9.0) * turn
+            row.append(v3(px, py, pz))
+        rows.append((row, what))
+    for (a, _), (b, what) in zip(rows[:-1], rows[1:]):
+        c, m = ("leaf_dark", "cloth") if what == "top" else ("rock", "stone")
         for i in range(nx):
-            g._oriented([a[i], a[i + 1], b[i + 1]], v3(0, 0.5, 1), c, 0, m)
-            g._oriented([a[i], b[i + 1], b[i]], v3(0, 0.5, 1), c, 0, m)
+            if rng.random() < 0.5:
+                tris = ([a[i], a[i + 1], b[i + 1]], [a[i], b[i + 1], b[i]])
+            else:
+                tris = ([a[i], a[i + 1], b[i]], [a[i + 1], b[i + 1], b[i]])
+            for t in tris:
+                g._oriented(t, v3(0, 0.6, 1), c, 0, m)
+    for _ in range(int(w / 5)):                      # what came down lies at the foot
+        r = rng.uniform(0.35, 1.0) if rng.random() < 0.75 else rng.uniform(1.0, 1.7)
+        P.rock_smooth(g, (rng.uniform(-0.4, 0.4) * w, r * 0.22, rng.uniform(1.6, 3.8)), r, "rock", rng, flat=rng.uniform(0.6, 0.85))
     add(name, g)
 
 

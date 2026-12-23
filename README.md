@@ -1047,8 +1047,8 @@ sets blood and gore to Off / Blood / Full.
   brick_wall_001, brown_mud_dry, brown_mud_rocks_01, clay_roof_tiles_03, cobblestone_floor_02, cobblestone_floor_08,
   concrete_floor_02, concrete_layers_02, corrugated_iron_02, damaged_plaster, dry_mud_field_001, floor_pattern_02,
   gravel_floor_02, green_metal_rust, grey_roof_tiles_02, hessian_380, large_grey_tiles, large_square_pattern_01,
-  leafy_grass, medieval_blocks_03, medieval_red_brick, mossy_cobblestone, old_planks_02, painted_plaster_wall,
-  rock_wall_08, rough_wood, rubble, rustic_stone_wall, rusty_metal_04, rusty_metal_05, white_plaster_02
+  leafy_grass, marble_cliff_06, medieval_blocks_03, medieval_red_brick, mossy_cobblestone, old_planks_02,
+  painted_plaster_wall, rough_wood, rubble, rustic_stone_wall, rusty_metal_04, rusty_metal_05, white_plaster_02
 - Skies (HDR panoramas) from Poly Haven, https://polyhaven.com/hdris: belfast_sunset_puresky,
   citrus_orchard_road_puresky, evening_road_01_puresky, kloppenheim_06_puresky, kloppenheim_07_puresky,
   overcast_soil_puresky, the_sky_is_on_fire

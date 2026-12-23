@@ -56,7 +56,7 @@ WALLS = [
     ("white_plaster_02", ""), ("medieval_blocks_03", ""), ("rustic_stone_wall", ""), ("clay_roof_tiles_03", ""),
     ("grey_roof_tiles_02", ""), ("old_planks_02", ""), ("rough_wood", ""), ("green_metal_rust", ""),
     ("rusty_metal_05", ""), ("corrugated_iron_02", ""), ("hessian_380", ""), ("bitumen", ""),
-    ("bark_brown_02", ""), ("rock_wall_08", ""), ("damaged_plaster", "plaster"), ("rusty_metal_04", "rust"),
+    ("bark_brown_02", ""), ("marble_cliff_06", ""), ("damaged_plaster", "plaster"), ("rusty_metal_04", "rust"),
 ]
 
 

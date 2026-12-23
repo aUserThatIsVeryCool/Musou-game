@@ -1194,7 +1194,7 @@ func _ground_hit(at: Vector3, k: float) -> void:
 func _slam(at: Vector3, k: float) -> void:
 	var g := Vector3(at.x, _lift, at.z)
 	Fx.shockwave(g, 5.5 * k, Color(1.0, 0.7, 0.42), 0.5)
-	Fx.dust(g, 2.4 * k)
+	Fx.dust(g, 1.1 * k)                  # (a bigger cloud would hide the two of them)
 	Fx._debris(g, 1.2 * k, Color(0.5, 0.48, 0.45))
 	Fx.hit_spark(at, Color(1.0, 0.85, 0.6), true, Vector3.UP)
 	Sfx.event("hit_blunt_heavy", at, 4.0, 0.8, true)

@@ -25,7 +25,7 @@ const MEANS := [Vector3(0.228, 0.133, 0.088), Vector3(0.140, 0.077, 0.051), Vect
 	Vector3(0.207, 0.197, 0.177), Vector3(0.272, 0.247, 0.199), Vector3(0.189, 0.149, 0.101), Vector3(0.188, 0.137, 0.076),
 	Vector3(0.278, 0.096, 0.041), Vector3(0.194, 0.201, 0.199), Vector3(0.123, 0.092, 0.064), Vector3(0.153, 0.128, 0.101),
 	Vector3(0.050, 0.074, 0.034), Vector3(0.133, 0.055, 0.023), Vector3(0.100, 0.098, 0.083), Vector3(0.437, 0.283, 0.149),
-	Vector3(0.043, 0.038, 0.035), Vector3(0.128, 0.105, 0.063), Vector3(0.086, 0.073, 0.058), Vector3(0.301, 0.233, 0.177),
+	Vector3(0.043, 0.038, 0.035), Vector3(0.128, 0.105, 0.063), Vector3(0.322, 0.222, 0.138), Vector3(0.301, 0.233, 0.177),
 	Vector3(0.106, 0.074, 0.056)]
 
 ## The classes of tools/gen_detail_textures.py, in the order of the shader's CA / CB / CC.
@@ -83,14 +83,14 @@ const vec4 CA[19] = vec4[19](
 	vec4(4.0, 1.7, 0.9, 0.9), vec4(7.0, 2.7, 1.0, 1.2), vec4(9.0, 1.7, 1.0, 1.0), vec4(11.0, 1.7, 0.8, 0.7),
 	vec4(12.0, 1.6, 1.0, 0.9), vec4(13.0, 2.2, 0.8, 1.6), vec4(14.0, 0.45, 0.6, 0.7), vec4(15.0, 7.0, 0.9, 0.6),
 	vec4(1.0, 1.5, 0.9, 1.0), vec4(8.0, 1.8, 1.0, 1.0), vec4(5.0, 2.6, 0.9, 1.0), vec4(6.0, 2.4, 1.0, 1.2),
-	vec4(10.0, 1.3, 1.0, 1.0), vec4(16.0, 1.1, 1.0, 1.2), vec4(17.0, 6.5, 1.0, 1.4));
+	vec4(10.0, 1.3, 1.0, 1.0), vec4(16.0, 1.1, 1.0, 1.2), vec4(17.0, 9.0, 0.75, 1.2));
 // x share of the scan's own colour, y weathering, z share of the scan's own roughness, w drinks rain
 const vec4 CB[19] = vec4[19](
 	vec4(0.0, 0.45, 0.2, 0.5), vec4(0.75, 1.0, 0.9, 1.0), vec4(0.12, 1.0, 0.9, 1.0), vec4(0.3, 0.9, 0.9, 1.0),
 	vec4(0.15, 0.8, 0.9, 0.9), vec4(0.45, 0.6, 0.9, 0.8), vec4(0.35, 0.35, 0.9, 0.9), vec4(0.0, 0.25, 0.5, 0.2),
 	vec4(0.5, 0.3, 0.8, 0.4), vec4(0.25, 0.6, 0.7, 0.3), vec4(0.1, 0.3, 0.9, 1.0), vec4(0.4, 0.3, 0.9, 0.5),
 	vec4(0.75, 1.0, 0.9, 1.0), vec4(0.4, 0.6, 0.9, 0.7), vec4(0.5, 1.0, 0.9, 1.0), vec4(0.6, 1.0, 0.9, 1.0),
-	vec4(0.4, 0.4, 0.9, 0.9), vec4(0.7, 0.5, 0.9, 0.9), vec4(0.6, 0.7, 0.9, 0.9));
+	vec4(0.4, 0.4, 0.9, 0.9), vec4(0.7, 0.5, 0.9, 0.9), vec4(0.2, 0.9, 0.9, 0.9));
 // worn places: x scan (-1 none), y size (m), z from which noise on (lower = more of it), w up the slope (roofs, sheets)
 const vec4 CC[19] = vec4[19](
 	vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0), vec4(18.0, 2.5, 0.8, 0.0), vec4(-1.0, 1.0, 9.0, 0.0),
@@ -98,6 +98,7 @@ const vec4 CC[19] = vec4[19](
 	vec4(-1.0, 1.0, 9.0, 0.0), vec4(19.0, 2.2, 0.74, 1.0), vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0),
 	vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 1.0), vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0),
 	vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0));
+const int ROCK = 18;
 const int GLASS = 19;
 const vec3 PLASTERS[7] = vec3[7](vec3(1.0), vec3(1.14, 0.98, 0.72), vec3(0.84, 0.97, 0.82), vec3(1.12, 0.88, 0.77), vec3(0.82, 0.92, 1.03),
 	vec3(0.74, 0.72, 0.7), vec3(1.16, 1.12, 1.03));
@@ -186,6 +187,13 @@ void fragment() {
 			vec3 up = i == 1 ? vec3(0.0, 0.0, -sign(n.y)) : vec3(0.0, 1.0, 0.0);
 			if (w.w > 0.5 && i != 1) up.y = 1.0 / max(length(n.xz), 0.2);   // up the slope, not up in the air
 			Scan s = lay(int(a.x), opos, dx, dy, t, up, a.y);
+			if (c == ROCK) {                     // a second one, larger and shifted: a cliff shows no repeats
+				Scan o = lay(int(a.x), opos + vec3(3.7, 5.3, 4.1), dx, dy, t, up, a.y * 2.6);
+				float k = smoothstep(0.35, 0.65, mt.r * 0.6 + ms.b * 0.4);
+				s.rgb = mix(s.rgb, o.rgb, k);
+				s.n = mix(s.n, o.n, k);
+				s.rough = mix(s.rough, o.rough, k);
+			}
 			vec3 col = mix(vec3(1.0), s.rgb, a.z) * mix(base.rgb, own, b.x) * tone;
 			if (worn > 0.0) {
 				Scan o = lay(int(w.x), opos, dx, dy, t, up, w.y);
