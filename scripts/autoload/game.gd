@@ -427,6 +427,9 @@ func _setup_input() -> void:
 	_action("sub_3", [KEY_3], [], [], [])
 	_action("sub_4", [KEY_4], [], [], [])
 	_action("skip", [KEY_ENTER, KEY_SPACE, KEY_ESCAPE], [MOUSE_BUTTON_LEFT], [JOY_BUTTON_A, JOY_BUTTON_START], [])
+	# in menus the engine itself knows only the stick and the D-pad of a gamepad: (A) chooses, (B) goes back
+	_action("ui_accept", [], [], [JOY_BUTTON_A], [])
+	_action("ui_cancel", [], [], [JOY_BUTTON_B], [])
 
 
 func _action(action: String, keys: Array, mouse: Array, joy_buttons: Array, joy_axes: Array) -> void:

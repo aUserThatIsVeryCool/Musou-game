@@ -97,6 +97,7 @@ func _fill() -> void:
 	var level := Campaign.fighter_level(fighter)
 	_title.text = Fighters.known_as(fighter).to_upper()
 	_sub.text = "%s      Level %d" % [Fighters.title_of(fighter), level]
+	_about(level)
 	var group := ""
 	for r in MoveList.rows(fighter):
 		if r.group != group:
@@ -113,6 +114,19 @@ func _fill() -> void:
 			_list.add_child(rule)
 		_list.add_child(_row(r, level))
 	_scroll.scroll_vertical = 0
+
+
+## Who they are, and what their level gives them.
+func _about(level: int) -> void:
+	var prog := Progression.progress(Campaign.fighter_xp(fighter))
+	for e in [[String(Fighters.card(fighter).text), UiKit.italic_font()],
+			["Health +%d%%, attack +%d%%%s" % [roundi((Progression.hp_mult(level) - 1.0) * 100.0),
+			roundi((Progression.atk_mult(level) - 1.0) * 100.0),
+			"      %d / %d experience to level %d" % [prog.x, prog.y, level + 1] if prog.y > 0 else ""], UiKit.bold_font()]]:
+		var l := UiKit.label(e[0], 20, Color(UiKit.INK, 0.85), 0, e[1])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(940, 0)
+		_list.add_child(l)
 
 
 func _row(r: Dictionary, level: int) -> Control:

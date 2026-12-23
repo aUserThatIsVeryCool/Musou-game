@@ -11,15 +11,19 @@ const RANK_POINTS := {"S": 4, "A": 3, "B": 2, "C": 1}
 const STAGES := [
 	{"id": "foundry", "scene": "res://scenes/stage_foundry.tscn", "chapter": "STAGE 1", "title": "THE FOUNDRY",
 		"place": "Ironworks District  -  morning", "boss": "Overseer Brask", "par_time": 1200.0, "ko_target": 700,
+		"short": "Free the six workshops and stop the sappers before they blow up the blast furnace.",
 		"briefing": "The morning before the uprising. The Directorate has put the ironworks under military guard and drives the workers through forced shifts under Overseer Brask.\n\nLiberate the six workshops - from the coke ovens to the ore yard and the workers' quarter - stop the sappers before they blow up the blast furnace, and the workers of Kaldor will forge the weapons of the revolution."},
 	{"id": "prison", "scene": "res://scenes/stage_prison.tscn", "chapter": "STAGE 2", "title": "BLACKWATER PRISON",
 		"place": "Blackwater  -  night", "boss": "Warden Ilse Marr", "par_time": 1080.0, "ko_target": 500,
+		"short": "Knock out the searchlights, open the cells and lead the prisoners out along the quarry road.",
 		"briefing": "Ilya Sorn, the voice of the underground, is held in Blackwater Prison with hundreds of political prisoners.\n\nKnock out the searchlight towers, break into the compound, smash open the cell blocks and get Ilya out. Then lead the prisoners through the work gate and down the quarry road, where Warden Marr waits at the quarry halt."},
 	{"id": "radio", "scene": "res://scenes/stage_radio.tscn", "chapter": "STAGE 3", "title": "RADIO KALDOR",
 		"place": "Boulevard of Unity  -  dusk", "boss": "Colonel Anton Kreutz", "par_time": 1200.0, "ko_target": 650,
+		"short": "Take the relay stations, then hold the transmitter hall while the call to rise goes out.",
 		"briefing": "The whole city must hear the call to rise. Fight down the Boulevard of Unity, take the two relay stations and the Arcades, the Press House and the Tram Depot that guard them, then hold the transmitter hall while Dana puts Ilya's broadcast on the air.\n\nColonel Kreutz, the Iron Guard's champion duelist, guards the station himself."},
 	{"id": "kaldor", "scene": "res://scenes/battle.tscn", "chapter": "STAGE 4", "title": "THE BATTLE OF KALDOR",
 		"place": "Kaldor  -  dusk to dawn", "boss": "Grand Marshal Vorn", "par_time": 1500.0, "ko_target": 1000,
+		"short": "Cross the river, break the outposts, open the Ministry gate and bring down the Grand Marshal.",
 		"briefing": "The whole city heard the broadcast. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."},
 ]
 

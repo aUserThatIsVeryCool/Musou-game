@@ -1,11 +1,16 @@
 extends Node3D
-## Title screen: a small 3D scene of the rebel camp at dusk behind the menu.
+## The main menu. Behind it a square at night: the fighter who was played last stands in the light, the others
+## gather round a fire. In front of it one page at a time, always in the same column on the left: the front page
+## (with "Extras" in the same place), the campaign, the fighter select, and a page for longer texts. On every page
+## one thing stands out, the line that has the focus (MenuEntry); what is not needed to choose is one step further.
 
 const STORY := """Kaldor, the fourteenth year of the Directorate.
 
 The Supreme Director's statue watches over a city of curfews, informants and labor camps. Grand Marshal Vorn's Iron Guard rules the streets; dissent ends in the camps or on the gallows.
 
-The uprising begins with a handful of people: Mara Kade - the Red Banner - a foundry worker whose brother vanished into Labor Camp 7; Tomas Varga - the Anvil - the blacksmith who forged the uprising's weapons in secret; Vesna Dray - the Wildcat - a railway saboteur the Iron Guard has hunted for years; Ivo Raszek - the Deserter - a lieutenant who would not fire on strikers; and August Brand - the Fire Chief - who was told to let the workers' quarter burn. Others are still on the wrong side of the barricades. Fight well enough, and they will come over.
+The uprising begins with a handful of people. Mara Kade, a foundry worker whose brother vanished into Labor Camp 7. Tomas Varga, the blacksmith who forged their weapons in secret. Vesna Dray, a railway saboteur the Iron Guard has hunted for years. Ivo Raszek, a lieutenant who would not fire on strikers. August Brand, the fire chief who was told to let the workers' quarter burn.
+
+Others are still on the wrong side of the barricades. Fight well enough, and they will come over.
 
 Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call the city to rise. Then bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
 
@@ -56,56 +61,81 @@ All characters, places and organizations are fictional."""
 
 const DIFFS := [["Easy", 0.7], ["Normal", 1.0], ["Hard", 1.4]]
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
-const BEST_SHOWN := 4         # so many of the best results stand under a stage's briefing
-# the fighter select: the chosen fighter runs forward to this spot, where a light waits, and the camera comes close
+const LEFT := 96.0            # the column every page is set in: its left edge ...
+const COLUMN := 620.0         # ... its width ...
+const MARGIN := 72.0          # ... and how far it keeps from the top and the bottom of the screen
+const BIG := 42               # the lines that lead somewhere, and the smaller ones under them
+const SMALL := 30
+## The fighter in the light stands here, in the middle of what is right of PANEL_EDGE. The camera looks YAW degrees
+## to the right of the street, so that their wanted poster is in the picture: from a few steps away on the front
+## page and the campaign page (WIDE), head to foot in the fighter select (CLOSE).
 const FRONT := Vector3(4.6, 0.0, 2.6)
-const CLOSE_YAW := 12.0       # degrees to the right of the street: their wanted poster stays in view
-const CLOSE_DIST := 4.5
-const CLOSE_FOV := 30.0
+const PANEL_EDGE := 840.0
+const YAW := 12.0
+const WIDE := {"dist": 5.9, "fov": 32.0, "eye": 1.05, "at": 1.42}
+const CLOSE := {"dist": 4.5, "fov": 30.0, "eye": 1.3, "at": 1.02}
 const RUN_UP := 5.6           # m/s
-const COLUMN := 640.0
-const PANEL_EDGE := 750.0     # right edge of the menu column; the fighter stands in the middle of the rest
-## Where they stand by the fire (position, turned by so many degrees). Mara, Tomas, Vesna and Ivo have always been
-## there; the others come walking up once their models are loaded, if they have been won over.
+## The fire, and where the others stand round it (from its middle). The side towards the camera stays open.
+const FIRE := Vector3(4.4, 0.0, -4.6)
 const HOMES := {
-	"mara": [Vector3(3.0, 0, 0), 20.0], "tomas": [Vector3(4.9, 0, -1.3), -12.0],
-	"vesna": [Vector3(1.2, 0, 0.3), 32.0], "ivo": [Vector3(6.6, 0, 0.9), -32.0],
-	"august": [Vector3(3.95, 0, -2.6), 8.0], "halina": [Vector3(-0.35, 0, -0.9), 30.0],
-	"nobody": [Vector3(8.7, 0, -1.7), -40.0], "radek": [Vector3(6.35, 0, -1.9), -20.0],
-	"runa": [Vector3(1.9, 0, -1.75), 14.0],
+	"mara": Vector3(-1.35, 0, 0.35), "tomas": Vector3(1.9, 0, -0.6), "vesna": Vector3(1.25, 0, 0.3),
+	"ivo": Vector3(-1.85, 0, -0.45), "august": Vector3(-1.15, 0, -1.25), "halina": Vector3(-1.75, 0, -2.2),
+	"nobody": Vector3(1.6, 0, -2.1), "radek": Vector3(0.85, 0, -1.5), "runa": Vector3(-0.4, 0, -1.9),
 }
-const OLD_HANDS := ["mara", "tomas", "vesna", "ivo"]
-const ENTRY := Vector3(12.5, 0.0, 3.4)     # where newcomers come from (outside the picture)
+const FIRE_ROOM := 1.1        # nobody runs through the flames
+const FROM_THE_DARK := Vector3(-7.0, 0.0, -5.0)   # whoever is late comes from over there (from the fire)
 const NINE_AT := Vector3(0.66, 0.0, 0.12)  # Radek's dog sits at his left hand (as RadekKit.celebrate has it)
-const TAP := 160      # ms: a card has to have been shown for so long before pressing it starts the battle
+const TAP := 400              # ms: a portrait has to have been shown for so long before a second tap starts the battle
+const WAKE := 0.9             # s: the picture comes up out of the dark
 
+static var _free := "mara"    # the last fighter looked at who can be played (kept while a stage or the yard runs)
 var cam: Camera3D
 var _t := 0.0
-var _menu: VBoxContainer
-var _panel: Control
-var _panel_text: Label
-var _panel_buttons: HBoxContainer
-var _diff_button: Button
-var _diff_i := 1
-var _col: VBoxContainer
+# the pages, each full screen with one column; only one of them is there at a time
+var _front: Control
+var _stages: Control
 var _select: Control
+var _panel: Control            # longer texts: the story, how to play, the credits
+# front page
+var _menu: VBoxContainer
+var _extras: VBoxContainer
+var _campaign_line: MenuEntry
+var _photos_line: MenuEntry
+var _settings_line: MenuEntry
+var _extras_line: MenuEntry
+# campaign
+var _stage_buttons: Array = []
+var _stage_place: Label
+var _stage_info: Label
+var _stage_more: Label
+var _diff_line: MenuEntry
+var _stage_i := 0
+# fighter select
 var _cards: Dictionary = {}    # fighter -> their FighterCard
 var _sel_name: Label
 var _sel_title: Label
-var _sel_level: Label
-var _sel_hint: Label
-var _sel_outfit: Button
 var _sel_desc: Label
 var _sel_stats: Array = []
-var _moves: MoveListPanel     # the move list while it is open
-var _training_pick := false   # the fighter select leads to the training yard, not a stage
+var _sel_goal: Control         # what it takes to win over somebody who is not with us yet
+var _sel_goal_text: Label
+var _sel_goal_bar: ProgressBar
+var _sel_goal_done: Label
+var _sel_go: MenuEntry
+var _sel_outfit: MenuEntry
+var _moves: MoveListPanel      # the move list while it is open
+var _training_pick := false    # the fighter select leads to the training yard, not a stage
+# long texts
+var _panel_head: Label
+var _panel_scroll: ScrollContainer
+var _panel_back: MenuEntry
+var _panel_from: MenuEntry     # the line that opened the page
+# the scene
 var _heroes: Dictionary = {}
 var _homes: Dictionary = {}    # fighter -> their place by the fire (position, turn)
 var _doing: Dictionary = {}    # fighter -> the animation they play
-var _shown := ""               # the fighter whose sheet is shown
+var _shown := ""               # the fighter in the light
 var _shown_at := 0             # since when (ms)
-var _ready_press := false      # the card being pressed was already shown before
-var _free := "mara"            # the last fighter looked at who can be played
+var _ready_press := false      # the portrait being pressed was already shown before
 var _coming: Array = []        # models being loaded in the background
 var _nine: Node3D              # Radek's dog
 var _nine_doing := ""
@@ -115,17 +145,9 @@ var _flare := 0.0              # 0..1: their light flares up as the stage starts
 var _spot: SpotLight3D
 var _back: SpotLight3D
 var _blur: CameraAttributesPractical
-var _settings_button: Button
-var _news: NewsTag             # "NEW FIGHTER" beside the Campaign button
-var _photos_button: Button
-var _stages: Control
-var _stage_buttons: Array = []
-var _stage_info: Label
-var _stage_head: Label
-var _stage_i := 0
 var _leaving := false
-var _leave := 0.0      # 0..1: the camera pushing in on the chosen fighter as the stage starts
-var _wanted: WantedPoster   # the wanted poster on the wall: shows the fighter in the spotlight
+var _leave := 0.0              # 0..1: the camera pushing in on the chosen fighter as the stage starts
+var _wanted: WantedPoster      # the wanted poster on the wall: shows the fighter in the light
 
 
 func _ready() -> void:
@@ -133,9 +155,10 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	Game.reset()
 	Fx.clear()
-	_diff_i = DIFFS.map(func(d): return d[1]).find(Game.difficulty)
-	if _diff_i < 0:
-		_diff_i = 1
+	if Fighters.locked(Game.character) or not Fighters.exists(Game.character):   # only tried in the training yard
+		Game.character = _free
+	_free = Game.character
+	_shown = Game.character
 	_scene()
 	_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -145,11 +168,13 @@ func _ready() -> void:
 	if Campaign.open_select:
 		Campaign.open_select = false
 		_show_stages()
-	for id in Fighters.ready_to_play():   # those who joined later come walking up to the fire
+	else:
+		_show_front(_campaign_line)
+	for id in Fighters.ready_to_play():   # the others gather round the fire as soon as their models are there
 		_call_up(id)
 
 
-func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0) -> Node3D:
+func _model(n: String, pos: Vector3, rot: float, anim_name := "", speed := 1.0) -> Node3D:
 	var m: Node3D = Game.model(n).instantiate()
 	if m.find_child("Skeleton3D", true, false):
 		CharShading.apply(m)
@@ -171,7 +196,7 @@ func _model(n: String, pos: Vector3, rot: float, anim_name: String, speed := 1.0
 
 func _scene() -> void:
 	# night over the city: a deep blue sky with the last of the dusk low behind the houses, cool moonlight
-	# from behind, the warm fire and the street lamp as the only strong lights (the red is in the banners)
+	# from behind, the warm fire and the street lamp as the only strong lights (the red is in the banner)
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := StageSky.new()
@@ -229,42 +254,26 @@ func _scene() -> void:
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 
-	# Mara, Tomas and their comrades around the fire, the regime's city behind them
-	for id in OLD_HANDS:
-		_join(id, HOMES[id][0])
-	_model("flag_rebel", Vector3(6.4, 0, -3.4), 0.0, "wave")
-	_model("rebel_a", Vector3(0.6, 0, -2.0), 15.0, "idle", 0.9)
-	_model("rebel_b", Vector3(7.8, 0, -3.2), -25.0, "cheer")
-	_model("rebel_a", Vector3(-0.6, 0, -4.6), 20.0, "cheer", 0.85)
-	_model("rebel_b", Vector3(7.6, 0, -0.2), -40.0, "idle", 1.1)
-	_model("barricade", Vector3(-3.2, 0, 1.0), 55.0, "")
-	_model("sandbags", Vector3(9.0, 0, 1.6), -60.0, "")
-	_model("car_wreck", Vector3(-5.5, 0, -2.5), 70.0, "")
-	_model("crate", Vector3(8.4, 0, -3.4), 25.0, "")
-	_model("campfire", Vector3(2.4, 0, -3.6), 0.0, "")
-	_model("bld_block_b", Vector3(-14, 0, -22), 0.0, "")
-	_model("bld_block_a", Vector3(4, 0, -26), 0.0, "")
-	_model("bld_house_b", Vector3(20, 0, -18), -30.0, "")
-	_model("ministry", Vector3(0, 0, -70), 0.0, "")
-	_model("watchtower", Vector3(-24, 0, -30), 0.0, "")
-	_model("lamp", Vector3(8, 0, -6), 0.0, "")
-	_model("wall", Vector3(12.6, 0, -8.6), -36.0, "")
-	# the street behind the fighters: trees, a lorry with their supplies, a bicycle against the lamp
-	_model("tree_yellow", Vector3(-1.6, 0, -12.5), 30.0, "")
-	_model("tree_c", Vector3(9.8, 0, -13.5), 200.0, "")
-	_model("tree_c", Vector3(-8.0, 0, -14.0), 80.0, "")
-	_model("lorry_open", Vector3(5.4, 0, -11.0), 98.0, "")
-	_model("bicycle", Vector3(7.5, 0, -6.2), 12.0, "")
-	_model("coal_sacks", Vector3(10.6, 0, -6.0), 144.0, "")
-	_model("bins", Vector3(-3.4, 0, -21.2), 0.0, "")
-	_posters(Vector3(12.6, 0, -8.6), -36.0)
+	# whoever was played last stands in the light; behind them a fire, their banner and a quiet street
+	_join(_shown, FRONT)
+	_model("campfire", FIRE, 0.0)
+	_model("flag_rebel", Vector3(7.1, 0, -7.5), 0.0, "wave")
+	_model("bld_block_b", Vector3(-14, 0, -22), 0.0)
+	_model("bld_block_a", Vector3(4, 0, -26), 0.0)
+	_model("bld_house_b", Vector3(20, 0, -18), -30.0)
+	_model("ministry", Vector3(0, 0, -70), 0.0)
+	_model("lamp", Vector3(12.65, 0, -6.95), 0.0)
+	_model("wall", Vector3(12.6, 0, -8.6), -36.0)
+	_model("tree_yellow", Vector3(-1.6, 0, -12.5), 30.0)
+	_model("tree_c", Vector3(9.8, 0, -13.5), 200.0)
+	_wanted_poster(Vector3(12.6, 0, -8.6), -36.0)
 	var fire := OmniLight3D.new()
 	fire.light_color = Color(1.0, 0.52, 0.22)
 	fire.light_energy = 3.4
 	fire.omni_range = 13.0
 	fire.shadow_enabled = true
 	fire.shadow_bias = 0.08
-	fire.position = Vector3(2.4, 1.2, -3.6)
+	fire.position = FIRE + Vector3(0, 1.2, 0)
 	fire.light_volumetric_fog_energy = Atmosphere.FIRE_FOG
 	add_child(fire)
 	var tw := fire.create_tween().set_loops()
@@ -275,18 +284,11 @@ func _scene() -> void:
 	lamp.light_color = Color(1.0, 0.76, 0.48)
 	lamp.light_energy = 2.2
 	lamp.omni_range = 11.0
-	lamp.position = Vector3(8.0, 4.9, -5.1)
+	lamp.position = Vector3(12.3, 4.9, -6.2)
 	lamp.light_volumetric_fog_energy = Atmosphere.LAMP_FOG
 	add_child(lamp)
-	# a warm rim from the fire side, so the fighters stand out from the night
-	var rim := OmniLight3D.new()
-	rim.light_color = Color(1.0, 0.45, 0.25)
-	rim.light_energy = 1.1
-	rim.omni_range = 8.0
-	rim.position = Vector3(5, 3, 3)
-	add_child(rim)
 	_light_windows()
-	# the lights of the fighter select, dark until it opens: a warm one from the front, the fire's from behind
+	# the lights on the fighter in front: a warm one from the front, the fire's from behind
 	_spot = _light_on(FRONT + Vector3(-2.6, 3.3, 3.2), FRONT + Vector3(0, 0.95, 0), Color(1.0, 0.9, 0.76), 20.0)
 	_spot.shadow_enabled = true
 	_back = _light_on(FRONT + Vector3(2.4, 2.7, -2.4), FRONT + Vector3(0, 1.25, 0), Color(1.0, 0.5, 0.28), 24.0)
@@ -296,13 +298,13 @@ func _scene() -> void:
 	CharShading.set_fill(Color(0.075, 0.07, 0.075), 0.03)
 
 	var embers := CPUParticles3D.new()
-	embers.amount = 60
+	embers.amount = 22
 	embers.lifetime = 4.0
 	embers.preprocess = 4.0
 	embers.mesh = FxAssets.quad("glow", 0.06)
 	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	embers.emission_box_extents = Vector3(6, 0.5, 6)
-	embers.position = Vector3(2.4, 0.5, -3)
+	embers.emission_box_extents = Vector3(0.8, 0.3, 0.8)
+	embers.position = FIRE + Vector3(0, 0.8, 0)
 	embers.direction = Vector3.UP
 	embers.spread = 25.0
 	embers.initial_velocity_min = 0.6
@@ -312,9 +314,7 @@ func _scene() -> void:
 	add_child(embers)
 
 	cam = Camera3D.new()
-	cam.fov = 50.0
 	_blur = CameraAttributesPractical.new()
-	_blur.dof_blur_far_distance = CLOSE_DIST + 0.9
 	_blur.dof_blur_far_transition = 3.5
 	cam.attributes = _blur
 	add_child(cam)
@@ -336,29 +336,18 @@ func _light_on(pos: Vector3, at: Vector3, col: Color, angle: float) -> SpotLight
 	return l
 
 
-## Posters on the old wall at the edge of the square: the Directorate's, one half torn away, and a wanted
-## poster of the fighter in the spotlight (WantedPoster; the reward grows with their level).
-func _posters(at: Vector3, rot: float) -> void:
-	var b := Basis(Vector3.UP, deg_to_rad(rot))
-	var front := b * Vector3(0, 0, 0.47)   # just off the panel face (the pilasters stand out to 0.56)
-	var right := b * Vector3(1, 0, 0)
-	# one poster per wall panel (the pilasters are 2 m apart, 1.58 m clear between them), above the
-	# heads of the people in the square, so the wanted poster can be read
-	var list := [["poster_1", -2.0, 3.35, 0.0], ["wanted", 0.0, 3.25, 0.0], ["poster_3", 2.0, 3.4, 0.05]]
-	for e in list:
-		var s := Sprite3D.new()
-		if e[0] == "wanted":
-			s.texture = WantedPoster.texture_for(self, false)
-			s.pixel_size = 0.0039
-			_wanted_level()
-		else:
-			s.texture = load("res://assets/textures/%s.png" % e[0])
-			s.pixel_size = 0.00185
-		s.shaded = true
-		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		s.position = at + front + right * float(e[1]) + Vector3(0, float(e[2]), 0)
-		s.rotation = Vector3(0, deg_to_rad(rot), float(e[3]))
-		add_child(s)
+## On the old wall at the edge of the square hangs a wanted poster of the fighter in the light (WantedPoster; the
+## reward grows with their level): one poster, above the heads of the people, so it can be read.
+func _wanted_poster(at: Vector3, rot: float) -> void:
+	var s := Sprite3D.new()
+	s.texture = WantedPoster.texture_for(self, false)
+	s.pixel_size = 0.0039
+	s.shaded = true
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	s.position = at + Basis(Vector3.UP, deg_to_rad(rot)) * Vector3(0, 0, 0.47) + Vector3(0, 3.25, 0)   # just off the panel
+	s.rotation.y = deg_to_rad(rot)
+	add_child(s)
+	_wanted_level()
 
 
 func _wanted_level() -> void:
@@ -389,22 +378,18 @@ func _light_windows() -> void:
 
 
 func _update_cam() -> void:
-	var a := -0.2 + sin(_t * 0.12) * 0.18
-	var pos := Vector3(2.0 + sin(a) * 7.8, 1.45, cos(a) * 7.8 + 0.5)
-	var look := Vector3(1.6, 2.0, -1.2)
-	cam.fov = 50.0
-	if _close > 0.0:
-		# the fighter select: head to foot, in the middle of the space beside the menu
-		var c := smoothstep(0.0, 1.0, _close)
-		var yaw := deg_to_rad(CLOSE_YAW)
-		var ahead := Vector3(sin(yaw), 0.0, -cos(yaw))
-		var right := Vector3(cos(yaw), 0.0, sin(yaw))
-		var view := get_viewport().get_visible_rect().size
-		var half := CLOSE_DIST * tan(deg_to_rad(CLOSE_FOV * 0.5)) * view.x / maxf(view.y, 1.0)
-		var eye := FRONT - ahead * CLOSE_DIST - right * (half * PANEL_EDGE / maxf(view.x, 1.0) + sin(_t * 0.3) * 0.05)
-		pos = pos.lerp(eye + Vector3(0, 1.3, 0), c)
-		look = look.lerp(eye + ahead * CLOSE_DIST + Vector3(0, 1.02, 0), c)
-		cam.fov = lerpf(50.0, CLOSE_FOV, c)
+	var c := smoothstep(0.0, 1.0, _close)
+	var dist := lerpf(WIDE.dist, CLOSE.dist, c)
+	cam.fov = lerpf(WIDE.fov, CLOSE.fov, c)
+	var yaw := deg_to_rad(YAW)
+	var ahead := Vector3(sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3(cos(yaw), 0.0, sin(yaw))
+	var view := get_viewport().get_visible_rect().size
+	var half := dist * tan(deg_to_rad(cam.fov * 0.5)) * view.x / maxf(view.y, 1.0)
+	var sway := sin(_t * 0.2) * lerpf(0.12, 0.05, c)
+	var foot := FRONT - ahead * dist - right * (half * PANEL_EDGE / maxf(view.x, 1.0) + sway)
+	var pos := foot + Vector3(0, lerpf(WIDE.eye, CLOSE.eye, c), 0)
+	var look := foot + ahead * dist + Vector3(0, lerpf(WIDE.at, CLOSE.at, c), 0)
 	if _leave > 0.0 and _heroes.has(Game.character):
 		# leaving for a stage: the camera pushes in on the chosen fighter, to head and shoulders
 		var hero: Node3D = _heroes[Game.character]
@@ -414,18 +399,18 @@ func _update_cam() -> void:
 		look = look.lerp(hero.position + Vector3(0.0, 1.45, 0.0), k)
 	cam.position = pos
 	cam.look_at(look, Vector3.UP)
+	_blur.dof_blur_far_enabled = Settings.quality >= 1
+	_blur.dof_blur_far_distance = dist + 0.9
+	_blur.dof_blur_amount = 0.07
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	_close = move_toward(_close, 1.0 if _select.visible else 0.0, delta / 0.9)
-	var c := smoothstep(0.0, 1.0, _close)
 	_lit = move_toward(_lit, 0.06 if _kept_away(_shown) else 1.0, delta * 2.5)
-	_spot.light_energy = c * (5.0 + 3.5 * _flare) * _lit
-	_back.light_energy = c * lerpf(9.0, 6.0, _lit)
+	_spot.light_energy = (5.0 + 3.5 * _flare) * _lit
+	_back.light_energy = lerpf(9.0, 6.0, _lit)
 	_fetch()
-	_blur.dof_blur_far_enabled = c > 0.02 and Settings.quality >= 1
-	_blur.dof_blur_amount = 0.07 * c
 	for id in _heroes:
 		_move_hero(id, delta)
 	_move_nine(delta)
@@ -434,21 +419,24 @@ func _process(delta: float) -> void:
 
 ## Whoever is looked at in the fighter select but has not been won over (and this is not for the training yard).
 func _kept_away(id: String) -> bool:
-	return id != "" and not _training_pick and Fighters.locked(id)
+	return not _training_pick and Fighters.locked(id)
 
 
-# --- the fighters by the fire --------------------------------------------------------------------------
+# --- the fighters ---------------------------------------------------------------------------------------
 
-## Puts a fighter into the scene; whoever does not start by the fire walks there.
+## Puts a fighter into the scene; whoever does not start at their place walks there.
 func _join(id: String, at: Vector3) -> void:
-	var h := _model(String(Player.CHARS[id].model), at, float(HOMES[id][1]), "idle")
+	var off: Vector3 = HOMES[id]
+	var h := _model(String(Player.CHARS[id].model), at, rad_to_deg(atan2(-off.x, -off.z)), "idle")   # facing the fire
 	_heroes[id] = h
-	_homes[id] = [HOMES[id][0], h.rotation.y]
+	_homes[id] = [FIRE + off, h.rotation.y]
+	if id == _shown:
+		h.rotation.y = _facing(id)
 	_doing[id] = "idle"
 	Outfits.apply(h, id, Outfits.chosen(id))
 	if id == "radek":
-		_nine = _model("nine", at + Vector3(0.8, 0, -0.6), 0.0, "idle")
-		_nine_doing = "idle"
+		_nine = _model("nine", h.global_transform * NINE_AT, rad_to_deg(h.rotation.y), "sit")
+		_nine_doing = "sit"
 
 
 func _model_path(n: String) -> String:
@@ -465,7 +453,7 @@ func _call_up(id: String) -> void:
 		ResourceLoader.load_threaded_request(_model_path("nine"))
 
 
-## Those whose models are loaded by now come in from the side, one per frame.
+## Those whose models are loaded by now join, one per frame.
 func _fetch() -> void:
 	for id in _coming:
 		var names := [String(Player.CHARS[id].model)] + (["nine"] if id == "radek" else [])
@@ -475,27 +463,34 @@ func _fetch() -> void:
 			if ResourceLoader.load_threaded_get_status(_model_path(n)) == ResourceLoader.THREAD_LOAD_LOADED:
 				ResourceLoader.load_threaded_get(_model_path(n))   # Game.model finds it in the cache now
 		_coming.erase(id)
-		# the chosen one comes straight into the light; the others walk to their place by the fire
-		_join(id, FRONT + Vector3(3.4, 0, 0.4) if id == _shown else ENTRY)
+		# the chosen one comes straight into the light; the others are at the fire already when the picture comes up,
+		# or come out of the dark if they are late
+		var at: Vector3 = FIRE + (HOMES[id] if _t < WAKE * 0.5 else FROM_THE_DARK)
+		_join(id, FRONT + Vector3(3.4, 0, 0.4) if id == _shown else at)
 		return
 
 
 ## The chosen fighter runs forward into the light, faces the camera and raises their weapon once; the others go
-## back to their places by the fire.
+## back to their places by the fire. Whoever is not with us (yet) goes back into the dark.
 func _move_hero(id: String, delta: float) -> void:
 	var h: Node3D = _heroes[id]
-	var chosen := _select.visible and id == _shown
-	var to: Vector3 = (FRONT if chosen else _homes[id][0] as Vector3) - h.position
+	var chosen := id == _shown
+	var away := not chosen and Fighters.locked(id)
+	var goal: Vector3 = FRONT if chosen else (FIRE + FROM_THE_DARK if away else _homes[id][0])
+	var to := goal - h.position
 	var left := to.length()
+	h.visible = not away or left > 0.5
 	if left > 0.02:
 		h.position += to * minf(1.0, RUN_UP * delta / left)
+		var off := h.position - FIRE
+		if off.length() < FIRE_ROOM:
+			h.position = FIRE + off.normalized() * FIRE_ROOM
 		if left > 0.35:
 			h.rotation.y = lerp_angle(h.rotation.y, atan2(to.x, to.z), 1.0 - exp(-14.0 * delta))
 			var run: Dictionary = AssetMeta.ANIMS[Player.CHARS[id].model].run
 			_hero_anim(id, "run", 0.12, RUN_UP / float(run.ground_speed))   # the feet do not slide
 			return
-	var turn: float = atan2(cam.position.x - FRONT.x, cam.position.z - FRONT.z) + float(Fighters.STANCE[id]) if chosen else _homes[id][1]
-	h.rotation.y = lerp_angle(h.rotation.y, turn, 1.0 - exp(-9.0 * delta))
+	h.rotation.y = lerp_angle(h.rotation.y, _facing(id) if chosen else float(_homes[id][1]), 1.0 - exp(-9.0 * delta))
 	if _doing[id] == "run":
 		_hero_anim(id, "victory" if chosen else "idle")
 	elif _doing[id] == "victory":
@@ -506,11 +501,28 @@ func _move_hero(id: String, delta: float) -> void:
 		_hero_anim(id, "idle", 0.35)
 
 
+## How the fighter in the light is turned: past the camera a little, each in their own way.
+func _facing(id: String) -> float:
+	var at := cam.position if cam else FRONT + Vector3(-2.3, 0, 5.6)
+	return atan2(at.x - FRONT.x, at.z - FRONT.z) + float(Fighters.STANCE[id])
+
+
+func _hero_anim(id: String, an: String, blend := 0.3, speed := 1.0) -> void:
+	if _doing[id] == an:
+		return
+	_doing[id] = an
+	var ap := (_heroes[id] as Node3D).find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ap.has_animation(an):
+		ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+		ap.play(an, blend, speed)
+
+
 ## Nine runs with Radek and sits down at his left hand.
 func _move_nine(delta: float) -> void:
 	if _nine == null:
 		return
 	var h: Node3D = _heroes["radek"]
+	_nine.visible = h.visible
 	var seat := h.global_transform * NINE_AT
 	var to := seat - _nine.position
 	to.y = 0.0
@@ -537,7 +549,7 @@ func _nine_anim(an: String, blend: float, speed := 1.0) -> void:
 		ap.play(an, blend, speed)
 
 
-# --- UI ----------------------------------------------------------------------------------------------
+# --- the pages ------------------------------------------------------------------------------------------
 
 func _ui() -> void:
 	var layer := CanvasLayer.new()
@@ -545,230 +557,358 @@ func _ui() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	var shade := TextureRect.new()
+	# the left side of the picture lies in the dark: the words stand on it without any boxes
 	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	grad.colors = PackedColorArray([Color(0, 0, 0, 0.85), Color(0, 0, 0, 0.35), Color(0, 0, 0, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	grad.colors = PackedColorArray([Color(0, 0, 0, 0.9), Color(0, 0, 0, 0.66), Color(0, 0, 0, 0.0)])
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(1, 0)
+	var shade := TextureRect.new()
 	shade.texture = gt
 	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	shade.offset_right = 900.0
+	shade.offset_right = 1100.0
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
+	_build_front(root)
+	_build_stages(root)
+	_build_select(root)
+	_build_panel(root)
+	# the picture comes up out of the dark (while the others gather round the fire)
+	var dark := ColorRect.new()
+	dark.color = Color.BLACK
+	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(dark)
+	var tw := dark.create_tween()
+	tw.tween_property(dark, "color:a", 0.0, WAKE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(dark.queue_free)
 
-	# the title block, top left: the emblem beside the poster-style title, the tagline under both
-	var col := VBoxContainer.new()
-	_col = col
-	col.position = Vector2(84, 56)
-	col.add_theme_constant_override("separation", 8)
-	root.add_child(col)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 18)
-	col.add_child(head)
-	var emblem := TextureRect.new()
-	emblem.texture = load("res://assets/textures/icon_rebel.png")
-	emblem.custom_minimum_size = Vector2(118, 118)
-	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(emblem)
-	var titles := VBoxContainer.new()
-	titles.add_theme_constant_override("separation", 6)
-	head.add_child(titles)
-	# the title as a poster: cream letters knocked out of a red block, the subtitle on a paper strip
-	var title_block := PaperPanel.create(PaperPanel.Look.RED, Vector4(30, 0, 48, 4), 3)
-	title_block.slant = 22.0
-	title_block.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	title_block.add_child(UiKit.label("RED BANNER", 88, UiKit.CREAM, 0, UiKit.display_font()))
-	titles.add_child(title_block)
-	var sub_strip := PaperPanel.create(PaperPanel.Look.PAPER, Vector4(22, 2, 26, 4), 4)
-	sub_strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	sub_strip.add_child(UiKit.label("U P R I S I N G", 32, UiKit.INK, 0, UiKit.display_font()))
-	titles.add_child(sub_strip)
-	var tag := UiKit.label("One fighter. One city. A thousand soldiers of the Directorate.", 20, UiKit.CREAM, 4,
-			UiKit.italic_font())
-	col.add_child(tag)
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 22)
-	col.add_child(spacer)
-	_menu = VBoxContainer.new()
-	_menu.add_theme_constant_override("separation", 8)
-	col.add_child(_menu)
-	var start := Hud.make_button("Campaign", func():
+
+## A new page; returns its column.
+func _page(root: Control) -> VBoxContainer:
+	var page := Control.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.visible = false
+	root.add_child(page)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	v.offset_left = LEFT
+	v.offset_right = LEFT + COLUMN
+	v.offset_top = MARGIN
+	v.offset_bottom = -MARGIN
+	v.add_theme_constant_override("separation", 0)
+	page.add_child(v)
+	return v
+
+
+## Air between the parts of a page: so many pixels, or (0) all there is to spare.
+func _air(v: VBoxContainer, px := 0.0) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = px
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if px <= 0.0:
+		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(c)
+
+
+func _heading(v: VBoxContainer, t: String, px := UiKit.HEADLINE) -> Label:
+	var l := UiKit.label(t, px, UiKit.CREAM, 5, UiKit.display_font())
+	v.add_child(l)
+	return l
+
+
+## A few lines of text, as wide as the column.
+func _words(v: Container, px: int, col: Color, font: Font = null) -> Label:
+	var l := UiKit.label("", px, col, 5, font if font else UiKit.body_font())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = COLUMN
+	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(l)
+	return l
+
+
+## Turns to a page: it fades in with the focus on one of its lines, the others are gone.
+func _turn_to(page: Control, line: Control) -> void:
+	for p in [_front, _stages, _select, _panel]:
+		(p as Control).visible = p == page
+	(page.get_child(0) as Control).show()
+	page.modulate.a = 0.0
+	page.create_tween().tween_property(page, "modulate:a", 1.0, 0.2)
+	line.grab_focus()
+
+
+## The settings, the photo album or a move list lies over a page: its lines are gone until the sheet is closed
+## (`done`), so nothing shines through and the focus cannot stray to them.
+func _cover(page: Control, sheet: Control, done: Callable) -> void:
+	(page.get_child(0) as Control).hide()
+	sheet.closed.connect(done)
+
+
+# --- front page -----------------------------------------------------------------------------------------
+
+func _build_front(root: Control) -> void:
+	var v := _page(root)
+	_front = v.get_parent()
+	# the title as a poster: cream letters knocked out of a red block, the subtitle on a strip of paper
+	var block := PaperPanel.create(PaperPanel.Look.RED, Vector4(30, 0, 50, 4), 3)
+	block.slant = 22.0
+	block.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	block.add_child(UiKit.label("RED BANNER", 96, UiKit.CREAM, 0, UiKit.display_font()))
+	v.add_child(block)
+	var strip := PaperPanel.create(PaperPanel.Look.PAPER, Vector4(22, 2, 26, 4), 4)
+	strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	strip.add_child(UiKit.label("U P R I S I N G", 32, UiKit.INK, 0, UiKit.display_font()))
+	v.add_child(strip)
+	_air(v)
+	# the menu, and in the same place what is behind "Extras"
+	var both := MarginContainer.new()
+	both.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(both)
+	_menu = _lines(both)
+	_campaign_line = _line(_menu, "Campaign", func():
 		_training_pick = false
 		_show_stages())
-	_menu.add_child(start)
-	_news = NewsTag.new()
-	start.add_child(_news)
-	_menu.add_child(Hud.make_button("Training Yard", func():
+	_line(_menu, "Training Yard", func():
 		_training_pick = true
-		_show_select()))
-	_menu.add_child(Hud.make_button("The Story", _show_story))
-	_diff_button = Hud.make_button("", _cycle_difficulty)
-	_menu.add_child(_diff_button)
-	_update_diff()
-	_settings_button = Hud.make_button("Settings", _open_settings)
-	_menu.add_child(_settings_button)
-	_menu.add_child(Hud.make_button("Controls", func(): _show_panel("CONTROLS", Hud.controls_text(), false)))
-	_photos_button = Hud.make_button("", _open_photos)
-	_menu.add_child(_photos_button)
-	_update_photos_button()
-	_menu.add_child(Hud.make_button("Credits", func(): _show_panel("CREDITS", CREDITS, false)))
-	_menu.add_child(Hud.make_button("Quit", Loader.leave))
-	for b in _menu.get_children():
-		(b as Button).custom_minimum_size = Vector2(380, 47)
-	start.grab_focus()
-	_update_news()
+		_show_select())
+	_photos_line = _line(_menu, "Photos", _open_photos)
+	_extras_line = _line(_menu, "Extras", _open_extras)
+	_settings_line = _line(_menu, "Settings", _open_settings)
+	_line(_menu, "Quit", Loader.leave)
+	_extras = _lines(both)
+	_line(_extras, "The Story", _show_story)
+	_line(_extras, "How to Play", _show_how_to_play)
+	_line(_extras, "Credits", _show_credits)
+	_line(_extras, "Back", _close_extras)
+	both.custom_minimum_size.y = _menu.get_combined_minimum_size().y   # "The Story" stands where "Campaign" was
 
-	var ver := Hud.make_label("Godot 4.8  -  fictional setting", 13, Color(1, 1, 1, 0.5), 3)
-	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver.position = Vector2(-260, -30)
-	root.add_child(ver)
 
-	# overlay panel for story / controls / credits
-	_panel = ColorRect.new()
-	(_panel as ColorRect).color = Color(UiKit.INK, 0.9)
-	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_panel.visible = false
-	root.add_child(_panel)
-	var pv := VBoxContainer.new()
-	pv.set_anchors_preset(Control.PRESET_CENTER)
-	pv.grow_horizontal = Control.GROW_DIRECTION_BOTH   # stays in the middle however long the text is
-	pv.grow_vertical = Control.GROW_DIRECTION_BOTH
-	pv.custom_minimum_size = Vector2(960, 660)
-	pv.alignment = BoxContainer.ALIGNMENT_CENTER
-	pv.add_theme_constant_override("separation", 18)
-	_panel.add_child(pv)
-	var ph := Hud.make_label("", 48, UiKit.RED_BRIGHT, 5)
-	ph.label_settings.font = Hud.heading_font()
-	ph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ph.name = "Heading"
-	pv.add_child(ph)
-	_panel_text = Hud.make_label("", 19, Color(0.95, 0.9, 0.85), 4)
-	_panel_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_panel_text.custom_minimum_size = Vector2(960, 0)
-	_panel_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pv.add_child(_panel_text)
-	_panel_buttons = HBoxContainer.new()
-	_panel_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	_panel_buttons.add_theme_constant_override("separation", 20)
-	pv.add_child(_panel_buttons)
-	_build_select(root)
-	_build_stages(root)
+func _lines(parent: Control) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	parent.add_child(v)
+	return v
+
+
+func _line(v: VBoxContainer, words: String, cb: Callable, px := BIG) -> MenuEntry:
+	var e := MenuEntry.create(words, cb, px)
+	v.add_child(e)
+	return e
+
+
+func _show_front(line: Control) -> void:
+	_menu.visible = not _extras.is_ancestor_of(line)
+	_extras.visible = not _menu.visible
+	var n := Campaign.unseen.size()
+	_campaign_line.tag = "" if n == 0 else ("NEW FIGHTER" if n == 1 else "%d NEW FIGHTERS" % n)
+	var shots := PhotoGallery.count()
+	_photos_line.value = str(shots) if shots > 0 else ""
+	_turn_to(_front, line)
+
+
+func _open_extras() -> void:
+	_menu.visible = false
+	_extras.visible = true
+	(_extras.get_child(0) as Control).grab_focus()
+
+
+func _close_extras() -> void:
+	_extras.visible = false
+	_menu.visible = true
+	_extras_line.grab_focus()
+
+
+func _open_settings() -> void:
+	var sheet := SettingsPanel.new()
+	_front.get_parent().add_child(sheet)
+	_cover(_front, sheet, _show_front.bind(_settings_line))
+
+
+## The photo album: every picture taken in photo mode, with the folder one click away.
+func _open_photos() -> void:
+	var sheet := PhotoGallery.new()
+	_front.get_parent().add_child(sheet)
+	_cover(_front, sheet, _show_front.bind(_photos_line))
+
+
+# --- campaign -------------------------------------------------------------------------------------------
+
+func _build_stages(root: Control) -> void:
+	var v := _page(root)
+	_stages = v.get_parent()
+	_heading(v, "CAMPAIGN")
+	_air(v, 26)
+	for i in Campaign.STAGES.size():
+		var e := _line(v, _plain(Campaign.STAGES[i].title), _stage_chosen.bind(i))
+		e.lead = str(i + 1)
+		e.reach = COLUMN
+		e.focus_entered.connect(_stage_pick.bind(i))
+		_stage_buttons.append(e)
+	_air(v, 34)
+	_stage_place = _words(v, 24, UiKit.GOLD)
+	_air(v, 4)
+	_stage_info = _words(v, 26, UiKit.CREAM)
+	_air(v, 12)
+	_stage_more = _words(v, 22, UiKit.CREAM_DIM)
+	_air(v)
+	_diff_line = MenuEntry.setting("Difficulty", _change_difficulty, SMALL)
+	v.add_child(_diff_line)
+	_line(v, "Back", _leave_stages, SMALL)
+
+
+## A title out of the stage data ("THE BATTLE OF KALDOR") as it reads best among other lines.
+func _plain(title: String) -> String:
+	return title.capitalize().replace(" Of ", " of ")
+
+
+func _show_stages() -> void:
+	for i in _stage_buttons.size():
+		var e: MenuEntry = _stage_buttons[i]
+		e.closed = not Campaign.is_unlocked(i)
+		e.value = Campaign.best_rank(Campaign.STAGES[i].id)
+	_change_difficulty(0)
+	_stage_i = clampi(_stage_i, 0, Campaign.unlocked - 1)
+	_turn_to(_stages, _stage_buttons[_stage_i])
+	_stage_pick(_stage_i)
+
+
+func _leave_stages() -> void:
+	_show_front(_campaign_line)
+
+
+## What the stage under the focus is about: where, one sentence, who waits at the end and the best run so far (the
+## whole briefing is on the loading card).
+func _stage_pick(i: int) -> void:
+	if not Campaign.is_unlocked(i):
+		return
+	_stage_i = i
+	var st: Dictionary = Campaign.STAGES[i]
+	_stage_place.text = String(st.place).replace("  -  ", ", ")
+	_stage_info.text = st.short
+	var best := {}
+	var who := ""
+	for id in Fighters.ORDER:
+		var r := Campaign.record(st.id, id)
+		if not r.is_empty() and int(r.get("score", 0)) > int(best.get("score", -1)):
+			best = r
+			who = Fighters.known_as(id)
+	_stage_more.text = "Boss: %s%s" % [st.boss,
+			"\nBest run: %s, %d points" % [who, int(best.get("score", 0))] if who != "" else ""]
+
+
+func _stage_chosen(i: int) -> void:
+	if not Campaign.is_unlocked(i):
+		return
+	_stage_i = i
+	_show_select()
+
+
+func _change_difficulty(by: int) -> void:
+	var now := maxi(0, DIFFS.map(func(d): return d[1]).find(Game.difficulty))
+	var i := posmod(now + by, DIFFS.size())
+	_diff_line.value = DIFFS[i][0]
+	if by != 0:
+		Game.difficulty = DIFFS[i][1]
+		Settings.save_settings()
 
 
 # --- fighter select ------------------------------------------------------------------------------------
 
 func _build_select(root: Control) -> void:
-	_select = Control.new()
-	_select.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_select.visible = false
-	root.add_child(_select)
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	v.position = Vector2(76, -478)
-	v.custom_minimum_size = Vector2(COLUMN, 0)
-	v.add_theme_constant_override("separation", 9)
-	_select.add_child(v)
-	var h := Hud.make_label("CHOOSE YOUR FIGHTER", 50, UiKit.RED_BRIGHT, 5)
-	h.label_settings.font = Hud.heading_font()
-	v.add_child(h)
-	# their cards, three in a row
-	var cards := GridContainer.new()
-	cards.columns = 3
-	cards.add_theme_constant_override("h_separation", 8)
-	cards.add_theme_constant_override("v_separation", 6)
-	v.add_child(cards)
+	var v := _page(root)
+	_select = v.get_parent()
+	_heading(v, "CHOOSE YOUR FIGHTER", UiKit.L)
+	_air(v, 18)
+	# everybody's portrait, in one row
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
 	for id in Fighters.ORDER:
 		var c := FighterCard.create(id)
 		c.focus_entered.connect(_pick.bind(id))
-		c.button_down.connect(func(): _ready_press = _shown == id and Time.get_ticks_msec() - _shown_at > TAP)
+		# a click or a tap on somebody else only shows them; a second one starts, as Enter or (A) always does
+		c.button_down.connect(func(): _ready_press = Input.is_action_just_pressed("ui_accept") \
+				or (_shown == id and Time.get_ticks_msec() - _shown_at > TAP))
 		c.pressed.connect(func():
-			if _ready_press:   # on a touch screen the first tap only shows them
+			if _ready_press:
 				_try_start())
-		cards.add_child(c)
+		row.add_child(c)
 		_cards[id] = c
-	# the one in the light
-	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 14)
-	v.add_child(row1)
-	_sel_name = UiKit.label("", 40, UiKit.CREAM, 5, UiKit.display_font())
-	row1.add_child(_sel_name)
-	_sel_title = UiKit.label("", 24, UiKit.GOLD, 4, UiKit.italic_font())
-	_sel_title.size_flags_vertical = Control.SIZE_SHRINK_END
-	row1.add_child(_sel_title)
-	_sel_level = Hud.make_label("", 18, Hud.C_GOLD, 4)
-	_sel_level.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sel_level.custom_minimum_size = Vector2(COLUMN, 76)
-	v.add_child(_sel_level)
-	_sel_desc = Hud.make_label("", 18, Color(0.95, 0.9, 0.85), 4)
-	_sel_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sel_desc.custom_minimum_size = Vector2(COLUMN, 126)
-	v.add_child(_sel_desc)
+	_air(v, 40)
+	# the one in the light: who, how they fight, four numbers
+	_sel_name = _words(v, 88, UiKit.CREAM, UiKit.display_font())
+	_sel_title = _words(v, 28, UiKit.GOLD, UiKit.italic_font())
+	_air(v, 16)
+	_sel_desc = _words(v, 26, UiKit.CREAM)
+	_sel_desc.custom_minimum_size.y = 68.0   # room for two lines: what is below does not jump
+	_air(v, 22)
 	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 2)
 	v.add_child(grid)
 	for n in STAT_NAMES:
-		var l := Hud.make_label(n, 17, Color(0.9, 0.85, 0.8), 4)
-		l.custom_minimum_size = Vector2(92, 0)
-		grid.add_child(l)
-		var bar := Hud.make_bar(Color(0.85, 0.2, 0.12), Color(0.05, 0.04, 0.04, 0.85), 13)
-		bar.custom_minimum_size = Vector2(200, 13)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		grid.add_child(bar)
-		_sel_stats.append(bar)
-	_sel_hint = Hud.make_label("", 16, Color(0.8, 0.75, 0.7, 0.9), 3)
-	v.add_child(_sel_hint)
-	_sel_outfit = Hud.make_button("Outfit", _next_outfit)
-	_sel_outfit.custom_minimum_size = Vector2(COLUMN - 12, 44)
+		grid.add_child(UiKit.label(n, 22, UiKit.CREAM_DIM, 4, UiKit.body_font()))
+		var p := Pips.new()
+		grid.add_child(p)
+		_sel_stats.append(p)
+	_air(v)
+	_build_goal(v)
+	_sel_go = _line(v, "Start", _go)
+	_sel_go.strong = true
+	_air(v, 10)
+	_sel_outfit = MenuEntry.setting("Outfit", _next_outfit, SMALL)
 	v.add_child(_sel_outfit)
+	_line(v, "Move List", _open_moves, SMALL)
+	_line(v, "Back", _back_to_stages, SMALL)
+	# the row goes round, and down from it always leads to the start button
+	for i in Fighters.ORDER.size():
+		var c: FighterCard = _cards[Fighters.ORDER[i]]
+		c.focus_neighbor_left = c.get_path_to(_cards[Fighters.ORDER[i - 1]])
+		c.focus_neighbor_right = c.get_path_to(_cards[Fighters.ORDER[(i + 1) % Fighters.ORDER.size()]])
+		c.focus_neighbor_bottom = c.get_path_to(_sel_go)
+
+
+## In place of a start: what it takes to win over somebody who is not with us yet, and how far it is.
+func _build_goal(v: VBoxContainer) -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	v.add_child(box)
+	_sel_goal = box
+	_sel_goal_text = _words(box, 24, UiKit.GOLD, UiKit.bold_font())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	v.add_child(row)
-	for b in [Hud.make_button("Move List", _open_moves), Hud.make_button("Back", _back_to_stages)]:
-		b.custom_minimum_size = Vector2((COLUMN - 26) * 0.5, 48)
-		row.add_child(b)
+	box.add_child(row)
+	_sel_goal_bar = Hud.make_bar(UiKit.GOLD, Color(UiKit.CREAM, 0.18), 10)
+	_sel_goal_bar.custom_minimum_size = Vector2(320, 10)
+	_sel_goal_bar.max_value = 1.0
+	_sel_goal_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_sel_goal_bar)
+	_sel_goal_done = UiKit.label("", 22, UiKit.CREAM, 4, UiKit.body_font())
+	row.add_child(_sel_goal_done)
+	_air(box, 8)
 
 
 func _show_select() -> void:
-	_panel.visible = false
-	_col.visible = false
-	_stages.visible = false
-	_select.visible = true
-	var id := Game.character if Fighters.exists(Game.character) else "mara"
-	if _kept_away(id):   # last tried in the training yard
-		id = _free
-	for c in _cards:
-		(_cards[c] as FighterCard).open_to_all = _training_pick
-		(_cards[c] as FighterCard).queue_redraw()
+	var id := Game.character if not Fighters.locked(Game.character) else _free
+	for c in _cards.values():
+		(c as FighterCard).open_to_all = _training_pick
 	_shown = ""
-	(_cards[id] as FighterCard).grab_focus()
+	_turn_to(_select, _cards[id])
 	_pick(id)
 
 
 func _back_to_stages() -> void:
-	_hide_select()
-	if _training_pick:
-		_training_pick = false
-	else:
-		_show_stages()
-
-
-func _hide_select() -> void:
-	if _select.visible and Fighters.locked(Game.character):   # looked at, but not won over
+	if Fighters.locked(_shown):   # looked at, but not won over: whoever was here before comes back
+		_shown = _free
 		Game.character = _free
 		_wanted_level()
-	_select.visible = false
-	_stages.visible = false
-	_col.visible = true
-	_update_news()
-	_menu.get_child(0).grab_focus()
+	if _training_pick:
+		_training_pick = false
+		_show_front(_menu.get_child(1))
+	else:
+		_show_stages()
 
 
 func _pick(id: String) -> void:
@@ -784,32 +924,66 @@ func _pick(id: String) -> void:
 		(_cards[c] as FighterCard).chosen = c == id
 	Campaign.seen(id)
 	var f: Dictionary = Fighters.card(id)
+	var away := _kept_away(id)
 	_sel_name.text = f.name
-	_sel_title.text = f.title
-	_sel_desc.text = f.text
-	var lv := Campaign.fighter_level(id)
-	if _kept_away(id):
-		var done := Fighters.progress_text(id)
-		_sel_level.text = "Not with us yet. To win %s over:\n%s%s" % [Fighters.pronoun(id), Fighters.how(id),
-				("\nSo far: %s" % done) if done != "" else ""]
-		_sel_hint.text = "You can try %s in the Training Yard already." % Fighters.pronoun(id)
-	else:
-		var prog := Progression.progress(Campaign.fighter_xp(id))
-		var nxt := Progression.next_unlock(id, lv)
-		_sel_level.text = "Level %d   %s\nHealth +%d%%   Attack +%d%%   %d-hit combo, %d charge attacks%s" % [lv,
-			("XP %d / %d" % [prog.x, prog.y]) if prog.y > 0 else "(highest level)",
-			roundi((Progression.hp_mult(lv) - 1.0) * 100.0), roundi((Progression.atk_mult(lv) - 1.0) * 100.0),
-			Progression.lights(id, lv), Progression.charges(id, lv),
-			("\nNext at Lv %d: %s" % nxt) if not nxt.is_empty() else ""]
-		_sel_hint.text = "Select a fighter to %s." % ("start training" if _training_pick else "raise the banner")
+	_sel_title.text = String(f.title) if away else "%s, level %d" % [f.title, Campaign.fighter_level(id)]
+	_sel_desc.text = f.short
 	for i in _sel_stats.size():
-		var bar: ProgressBar = _sel_stats[i]
-		bar.create_tween().tween_property(bar, "value", f.stats[i] / 5.0, 0.25)
+		(_sel_stats[i] as Pips).show_value(f.stats[i])
+	_sel_goal.visible = away
+	if away:
+		var need := int(Fighters.LOCKS[id].need)
+		_sel_goal_text.text = "To win %s over: %s" % [Fighters.pronoun(id), Fighters.how(id)]
+		_sel_goal_bar.get_parent().visible = need > 1
+		_sel_goal_bar.value = float(Fighters.progress(id)) / float(need)
+		_sel_goal_done.text = Fighters.progress_short(id)
+	_sel_go.reach = 0.0 if away else 300.0
+	_sel_go.words = "Try in the Training Yard" if away else ("Start Training" if _training_pick else "Start")
+	_sel_go.focus_neighbor_top = _sel_go.get_path_to(_cards[id])
 	_outfit_text(id)
 	_wanted_level()
 
 
-## A card was pressed: off to the stage, or the card shakes its head (somebody not won over yet).
+## The next (or the one before) of the unlocked outfits of the fighter in the light, shown on the model at once.
+func _next_outfit(by: int) -> void:
+	var id := _shown
+	var n := Outfits.count(id)
+	if n == 0:
+		return
+	var i := Outfits.chosen(id)
+	for k in n:
+		i = posmod(i + by, n)
+		if Outfits.unlocked(id, i):
+			break
+	Outfits.choose(id, i)
+	if _heroes.has(id):
+		Outfits.apply(_heroes[id], id, i)
+	_outfit_text(id)
+
+
+func _outfit_text(id: String) -> void:
+	var more := range(1, Outfits.count(id)).filter(func(i): return Outfits.unlocked(id, i))
+	_sel_outfit.visible = not _kept_away(id)
+	_sel_outfit.closed = more.is_empty()
+	_sel_outfit.value = Outfits.outfit_name(id, Outfits.chosen(id)) if not more.is_empty() else "from level %d" % Outfits.LEVELS[1]
+
+
+func _open_moves() -> void:
+	var back := get_viewport().gui_get_focus_owner()
+	_moves = MoveListPanel.open(self, _shown)
+	_cover(_select, _moves, func():
+		_moves = null
+		_turn_to(_select, back))
+
+
+## The start button. For somebody who is not with us yet it leads to the training yard, where anybody can be tried.
+func _go() -> void:
+	if _kept_away(_shown):
+		_training_pick = true
+	_start()
+
+
+## Enter, or a second tap, on a portrait: off to the stage, or it shakes its head (somebody not won over yet).
 func _try_start() -> void:
 	if _leaving:
 		return
@@ -820,222 +994,113 @@ func _try_start() -> void:
 	_start()
 
 
-func _open_moves() -> void:
-	var back := get_viewport().gui_get_focus_owner()
-	_moves = MoveListPanel.open(self, Game.character)
-	_moves.closed.connect(func():
-		_moves = null
-		if is_instance_valid(back):
-			back.grab_focus())
+# --- longer texts ---------------------------------------------------------------------------------------
+
+func _build_panel(root: Control) -> void:
+	var v := _page(root)
+	_panel = v.get_parent()
+	var dark := ColorRect.new()
+	dark.color = Color(UiKit.INK, 0.8)
+	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel.add_child(dark)
+	_panel.move_child(dark, 0)
+	_panel_head = _heading(v, "")
+	_air(v, 26)
+	_panel_scroll = ScrollContainer.new()
+	_panel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_panel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(_panel_scroll)
+	_air(v, 26)
+	_panel_back = _line(v, "Back", _hide_panel, SMALL)
 
 
-# --- stage select -------------------------------------------------------------------------------------
-
-func _build_stages(root: Control) -> void:
-	_stages = Control.new()
-	_stages.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_stages.visible = false
-	root.add_child(_stages)
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	v.position = Vector2(90, -350)
-	v.custom_minimum_size = Vector2(640, 700)
-	v.add_theme_constant_override("separation", 12)
-	_stages.add_child(v)
-	var h := Hud.make_label("THE CAMPAIGN", 52, UiKit.RED_BRIGHT, 5)
-	h.label_settings.font = Hud.heading_font()
-	v.add_child(h)
-	for i in Campaign.STAGES.size():
-		var b := Hud.make_button("", _stage_chosen.bind(i))
-		b.custom_minimum_size = Vector2(620, 54)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var dis := StyleBoxFlat.new()
-		dis.bg_color = Color(0.06, 0.05, 0.05, 0.7)
-		dis.border_color = Color(0.25, 0.1, 0.09)
-		dis.set_border_width_all(2)
-		dis.set_corner_radius_all(3)
-		b.add_theme_stylebox_override("disabled", dis)
-		b.add_theme_color_override("font_disabled_color", Color(0.55, 0.5, 0.48))
-		b.focus_entered.connect(_stage_pick.bind(i))
-		b.mouse_entered.connect(_stage_pick.bind(i))
-		v.add_child(b)
-		_stage_buttons.append(b)
-	_stage_head = Hud.make_label("", 22, Color(1.0, 0.82, 0.45), 5)
-	_stage_head.custom_minimum_size = Vector2(620, 0)
-	v.add_child(_stage_head)
-	_stage_info = Hud.make_label("", 17, Color(0.95, 0.9, 0.85), 4)
-	_stage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stage_info.custom_minimum_size = Vector2(620, 190)
-	v.add_child(_stage_info)
-	v.add_child(Hud.make_button("Back", _hide_select))
-
-
-func _show_stages() -> void:
-	_panel.visible = false
-	_col.visible = false
-	_select.visible = false
-	_stages.visible = true
-	for i in _stage_buttons.size():
-		var st: Dictionary = Campaign.STAGES[i]
-		var b: Button = _stage_buttons[i]
-		var open := Campaign.is_unlocked(i)
-		var best := Campaign.best_rank(st.id)
-		b.text = "%s   %s%s" % [st.chapter, st.title if open else "- locked -", ("     [ %s ]" % best) if best != "" else ""]
-		b.disabled = not open
-	_stage_i = clampi(_stage_i, 0, Campaign.unlocked - 1)
-	(_stage_buttons[_stage_i] as Button).grab_focus()
-	_stage_pick(_stage_i)
-
-
-func _stage_pick(i: int) -> void:
-	if not Campaign.is_unlocked(i):
-		return
-	_stage_i = i
-	var st: Dictionary = Campaign.STAGES[i]
-	_stage_head.text = "%s  -  %s\nBoss: %s" % [st.title, st.place, st.boss]
-	var runs := []
-	for id in Fighters.ORDER:
-		var r := Campaign.record(st.id, id)
-		if not r.is_empty():
-			runs.append([int(r.get("score", 0)), id, r])
-	runs.sort_custom(func(a, b): return a[0] > b[0])
-	var lines := PackedStringArray()
-	for e in runs.slice(0, BEST_SHOWN):
-		var t := float(e[2].get("time", 0.0))
-		lines.append("%s:  rank %s,  %d points,  %02d:%02d" % [Fighters.known_as(e[1]), e[2].get("rank", "-"), e[0],
-				int(t) / 60, int(t) % 60])
-	if runs.size() > BEST_SHOWN:
-		lines.append("... and won with %d more" % (runs.size() - BEST_SHOWN))
-	var best := "\n\nBest results\n" + "\n".join(lines) if not lines.is_empty() else ""
-	_stage_info.text = String(st.briefing) + best
-
-
-## The next unlocked outfit of the fighter in the spotlight (see Outfits), shown on the model at once.
-func _next_outfit() -> void:
-	var id := Game.character
-	var n := Outfits.count(id)
-	if n == 0:
-		return
-	var i := Outfits.chosen(id)
-	for k in range(1, n + 1):
-		if Outfits.unlocked(id, (i + k) % n):
-			i = (i + k) % n
-			break
-	Outfits.choose(id, i)
-	if _heroes.has(id):
-		Outfits.apply(_heroes[id], id, i)
-	_outfit_text(id)
-
-
-func _outfit_text(id: String) -> void:
-	var n := Outfits.count(id)
-	var have := 0
-	var next_lv := 0
-	for i in n:
-		if Outfits.unlocked(id, i):
-			have += 1
-		elif next_lv == 0:
-			next_lv = Outfits.LEVELS[i]
-	_sel_outfit.text = "Outfit:  %s      %s" % [Outfits.outfit_name(id, Outfits.chosen(id)),
-		("%d / %d  -  next at Lv %d" % [have, n, next_lv]) if next_lv > 0 else "%d / %d" % [have, n]]
-
-
-func _stage_chosen(i: int) -> void:
-	if not Campaign.is_unlocked(i):
-		return
-	_stage_i = i
-	Sfx.event("ui_confirm")
-	_show_select()
-
-
-func _hero_anim(id: String, an: String, blend := 0.3, speed := 1.0) -> void:
-	if _doing[id] == an:
-		return
-	_doing[id] = an
-	var ap := (_heroes[id] as Node3D).find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if ap and ap.has_animation(an):
-		ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
-		ap.play(an, blend, speed)
-
-
-func _open_settings() -> void:
-	var sp := SettingsPanel.new()
-	_panel.get_parent().add_child(sp)
-	sp.closed.connect(func(): _settings_button.grab_focus())
-
-
-## The photo album: every picture taken in photo mode, with the folder one click away.
-func _open_photos() -> void:
-	var g := PhotoGallery.new()
-	_panel.get_parent().add_child(g)
-	g.closed.connect(func():
-		_update_photos_button()
-		_photos_button.grab_focus())
-
-
-## A tag on the Campaign button while somebody new has not been looked at.
-func _update_news() -> void:
-	_news.visible = not Campaign.unseen.is_empty()
-	_news.words = "NEW FIGHTER" if Campaign.unseen.size() < 2 else "%d NEW FIGHTERS" % Campaign.unseen.size()
-	_news.queue_redraw()
-
-
-func _update_photos_button() -> void:
-	var n := PhotoGallery.count()
-	_photos_button.text = "Photos  (%d)" % n if n > 0 else "Photos"
-
-
-func _show_panel(heading: String, text: String, story: bool) -> void:
-	_panel.visible = true
-	(_panel.get_child(0).get_node("Heading") as Label).text = heading
-	_panel_text.text = text
-	var credits := heading == "CREDITS"   # the credits are long: smaller and wider
-	if _panel_text.label_settings:
-		_panel_text.label_settings.font_size = 15 if credits else 19
-	_panel_text.custom_minimum_size.x = 1240.0 if credits else 960.0
-	for c in _panel_buttons.get_children():
-		c.queue_free()
-	var back := Hud.make_button("Back", _hide_panel)
-	if story:
-		var go := Hud.make_button("Campaign", _show_stages)
-		_panel_buttons.add_child(go)
-		_panel_buttons.add_child(back)
-		go.grab_focus()
-	else:
-		_panel_buttons.add_child(back)
-		back.grab_focus()
+func _show_panel(heading: String, body: Control) -> void:
+	_panel_from = get_viewport().gui_get_focus_owner() as MenuEntry
+	_panel_head.text = heading
+	for c in _panel_scroll.get_children():
+		if not c is ScrollBar:
+			c.free()
+	_panel_scroll.add_child(body)
+	_panel_scroll.scroll_vertical = 0
+	_turn_to(_panel, _panel_back)
 
 
 func _hide_panel() -> void:
-	_panel.visible = false
-	_menu.get_child(0).grab_focus()
+	_show_front(_panel_from if _panel_from else _campaign_line)
+
+
+func _long_text(t: String, px: int, width: float) -> Label:
+	var l := UiKit.label(t, px, UiKit.CREAM, 0, UiKit.body_font())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = width
+	return l
 
 
 func _show_story() -> void:
-	_show_panel("THE CITY OF KALDOR", STORY, true)
+	_show_panel("THE CITY OF KALDOR", _long_text(STORY, 26, 1000.0))
 
 
-func _cycle_difficulty() -> void:
-	_diff_i = (_diff_i + 1) % DIFFS.size()
-	_update_diff()
+func _show_credits() -> void:
+	_show_panel("CREDITS", _long_text(CREDITS, 20, 1640.0))
 
 
-func _update_diff() -> void:
-	Game.difficulty = DIFFS[_diff_i][1]
-	_diff_button.text = "Difficulty: %s" % DIFFS[_diff_i][0]
+## The buttons as they are set now, and the three things to know.
+func _show_how_to_play() -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 60)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
+	var rows := [["", "Keyboard and mouse", "Gamepad"],
+		["Move", " ".join(["move_forward", "move_left", "move_back", "move_right"].map(func(a): return Bindings.label(a, "key"))), "Left stick"],
+		["Look around", "Mouse", "Right stick"]]
+	for a in [["Attack", "attack"], ["Charge attack", "charge"], ["Fury", "musou"], ["Dodge", "dodge"],
+			["Guard (hold)", "guard"], ["Lock on", "lock_on"], ["Throw item", "subweapon"], ["Next item", "sub_next"],
+			["Map", "map"], ["Photo mode", "photo_mode"], ["Pause", "pause"]]:
+		rows.append([a[0], _buttons_of(a[1], "kb"), _buttons_of(a[1], "pad")])
+	for i in rows.size():
+		for k in 3:
+			var l := UiKit.label(rows[i][k], 24, UiKit.GOLD if i == 0 or k == 0 else UiKit.CREAM, 0,
+					UiKit.bold_font() if i == 0 or k == 0 else UiKit.body_font())
+			l.custom_minimum_size.x = [200.0, 340.0, 200.0][k]
+			grid.add_child(l)
+	_air(box, 12)
+	for t in ["Attack a few times, then charge: every number of attacks has a finisher of its own.",
+			"A red flash means that the blow breaks through your guard. Dodge it.",
+			"Attack right after you have stopped a blow with your guard: a counter."]:
+		box.add_child(UiKit.label(t, 24, UiKit.CREAM, 0, UiKit.body_font()))
+	_show_panel("HOW TO PLAY", box)
 
+
+## The button the game's own hints name, and one more if there is one.
+func _buttons_of(action: String, slot: String) -> String:
+	var names := [Bindings.label(action, slot)]
+	for e in Bindings.events(action, slot):
+		if not names.has(Bindings.event_label(e)):
+			names.append(Bindings.event_label(e))
+	return " or ".join(names.slice(0, 2)) if names[0] != "-" else "in the pause menu"
+
+
+# --- back, and off to a stage -----------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(_moves):
+	if is_instance_valid(_moves) or _leaving:
 		return
-	if _leaving or not (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
-		return
-	if _panel.visible:
-		_hide_panel()
-	elif _select.visible:
-		_back_to_stages()
-	elif _stages.visible:
-		_hide_select()
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+		if _panel.visible:
+			_hide_panel()
+		elif _select.visible:
+			_back_to_stages()
+		elif _stages.visible:
+			_leave_stages()
+		elif _extras.visible:
+			_close_extras()
+	elif _panel.visible:
+		for way in [["ui_down", 90], ["ui_up", -90]]:   # the only line there is "Back": up and down turn the text
+			if event.is_action_pressed(way[0], true):
+				_panel_scroll.scroll_vertical += way[1]
 
 
 ## The fighter is chosen: the menu slides away, the light on the fighter flares, the camera pushes in on
@@ -1044,10 +1109,11 @@ func _start() -> void:
 	if _leaving:
 		return
 	_leaving = true
+	Game.character = _free         # (somebody who is only tried in the yard is not remembered)
 	Settings.save_settings()
+	Game.character = _shown
 	Sfx.stop_music(3.0)
 	Sfx.play("cinematic_boom", null, -9.0, 1.15, 0.0)
-	_select.mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := _select.get_child(0) as Control
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_select, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1061,17 +1127,27 @@ func _start() -> void:
 			Campaign.start_stage(_stage_i))
 
 
-## A small gold tag, a little askew, to the right of a button's words.
-class NewsTag extends Control:
-	const SIZE := 22
-	var words := ""
+## A number out of five as five short strokes.
+class Pips extends Control:
+	const N := 5
+	const STROKE := Vector2(34, 10)
+	var _value := 0.0: set = _set_value
 
-	func _ready() -> void:
+	func _init() -> void:
+		custom_minimum_size = Vector2(N * (STROKE.x + 5.0), 30)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	func show_value(v: float) -> void:
+		create_tween().tween_property(self, "_value", v, 0.25)
+
+	func _set_value(v: float) -> void:
+		_value = v
+		queue_redraw()
+
 	func _draw() -> void:
-		var w := UiKit.text_width(words, SIZE) + 28.0
-		draw_set_transform(Vector2(436, 25), deg_to_rad(-3.0))
-		UiKit.draw_print(self, UiKit.slanted(Rect2(4, -13, w, 33), 6.0), Color(UiKit.INK, 0.55), 0.0)
-		UiKit.draw_print(self, UiKit.slanted(Rect2(0, -17, w, 33), 6.0), UiKit.GOLD, 0.15)
-		UiKit.text(self, Vector2(14, 8), words, SIZE, UiKit.INK)
+		for i in N:
+			var r := Rect2(Vector2(i * (STROKE.x + 5.0), (size.y - STROKE.y) * 0.5), STROKE)
+			draw_colored_polygon(UiKit.slanted(r, 4.0), Color(UiKit.CREAM, 0.16))
+			var part := clampf(_value - i, 0.0, 1.0)
+			if part > 0.15:
+				draw_colored_polygon(UiKit.slanted(Rect2(r.position, Vector2(STROKE.x * part, STROKE.y)), 4.0), UiKit.RED_BRIGHT)

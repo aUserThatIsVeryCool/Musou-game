@@ -108,6 +108,7 @@ const OUTFITS := [
 ]
 
 const CARD := {"name": "RADEK WOLNY", "title": "the Houndmaster",
+	"short": "Five metres of chain that nobody gets past, and a dog that listens to you.",
 	"text": "Kennel master of Blackwater Prison. He raised its guard dogs by hand; when he was told to let them loose on the runaways, he opened the kennels and the cells instead and took Nine with him. You fight as two: five metres of chain that nobody gets past, and a dog that listens to you.",
 	"stats": [4, 3, 5, 3]}
 

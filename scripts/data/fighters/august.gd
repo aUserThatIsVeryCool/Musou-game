@@ -113,6 +113,7 @@ const OUTFITS := [
 ]
 
 const CARD := {"name": "AUGUST BRAND", "title": "the Fire Chief",
+	"short": "His axe splits shields, his hose sweeps whole rows off their feet. Nobody he has soaked fires a shot.",
 	"text": "Thirty years at the head of Kaldor's fire brigade. When the workers' quarter burned, the Directorate told him to let it burn; he rang the bell and drove out. His axe is slow and splits shields, his hose sweeps whole rows off their feet, and nobody he has soaked fires a shot.",
 	"stats": [2, 5, 4, 4]}
 

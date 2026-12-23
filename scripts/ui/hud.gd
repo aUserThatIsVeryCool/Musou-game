@@ -81,6 +81,7 @@ var _map_title: Label
 var _legend: Control
 var _map_fade := 0.0              # the small map gives way to the full one
 var _pause_row: HBoxContainer
+var _back_down := false         # (B) went down on the pause menu itself, not on a sheet over it
 var _bars: Array[ColorRect] = []  # cinematic letterbox
 var _title_box: VBoxContainer
 var _title: Label
@@ -1690,6 +1691,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_pause()
 		get_viewport().set_input_as_handled()
+	elif pause_layer.visible and event is InputEventJoypadButton and event.is_action("ui_cancel"):
+		if event.pressed:   # (B) goes on with the fight as it is let go: going down it would set off the Fury
+			_back_down = true
+		elif _back_down:
+			_resume()
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and not pause_layer.visible \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1719,6 +1726,7 @@ func _pause() -> void:
 
 
 func _resume() -> void:
+	_back_down = false
 	get_tree().paused = false
 	pause_layer.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1781,5 +1789,8 @@ func show_end(victory: bool) -> void:
 	for b in page.buttons.get_children():
 		(b as Button).custom_minimum_size = Vector2(230, 50)
 	page.first_button = first if first else retry
-	page.first_button.grab_focus()
+	# not at once: whoever is still hammering the dodge button would be off to the next stage
+	get_tree().create_timer(1.0, true, false, true).timeout.connect(func():
+		if is_instance_valid(page) and get_viewport().gui_get_focus_owner() == null:
+			page.first_button.grab_focus())
 	page.play()

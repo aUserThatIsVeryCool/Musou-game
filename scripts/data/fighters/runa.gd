@@ -111,6 +111,7 @@ const OUTFITS := [
 ]
 
 const CARD := {"name": "RUNA LIND", "title": "the Owl",
+	"short": "Shoots whole rows from far away and strings tripwires behind her. Weak up close.",
 	"text": "The Directorate's best tower sniper, until they told her to shoot the woman at the microphone. There are 41 notches in her rifle, and she scratches one out for every officer. She shoots whole rows from far away, strings tripwires for whoever comes after her, and marks the one everybody should go for. Up close she is weak.",
 	"stats": [3, 4, 5, 2]}
 

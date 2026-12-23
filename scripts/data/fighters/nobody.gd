@@ -110,6 +110,7 @@ const OUTFITS := [
 ]
 
 const CARD := {"name": "NO. 307", "title": "the Nobody",
+	"short": "Hides among the enemy and strikes from inside. His Fury brings his old company over to your side.",
 	"text": "One of the thousand soldiers you knock down. He was told to burn the letters of the dead, read one, and tore off his badge. Stand still and they lose you among their own; march through their ranks and strike from inside. Bayonet, rifle and grenades, and a Fury that brings his old company over to your side.",
 	"stats": [4, 3, 4, 3]}
 

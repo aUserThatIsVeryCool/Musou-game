@@ -171,7 +171,7 @@ func _say(t: String) -> void:
 	_status.text = t
 
 
-## Everybody's card: here even those can be tried who have not been won over yet.
+## Everybody's portrait: here even those can be tried who have not been won over yet.
 func _switch_fighter() -> void:
 	if is_instance_valid(_choice):
 		return
@@ -190,15 +190,19 @@ func _switch_fighter() -> void:
 	var h := _heading("SWITCH FIGHTER")
 	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(h)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	var who := UiKit.label("", UiKit.L, UiKit.CREAM, 0, UiKit.display_font())
+	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(who)
 	for id in Fighters.ORDER:
 		var c := FighterCard.create(id, true)
+		c.mouse_entered.connect(c.grab_focus)
 		c.focus_entered.connect(func():
-			for o in grid.get_children():
+			who.text = "%s, %s" % [Fighters.known_as(id), Fighters.title_of(id)]
+			for o in row.get_children():
 				(o as FighterCard).chosen = o == c)
 		c.pressed.connect(func():
 			Sfx.event("ui_confirm")
@@ -206,7 +210,7 @@ func _switch_fighter() -> void:
 			Settings.save_settings()
 			closed.emit()
 			Campaign.restart())
-		grid.add_child(c)
+		row.add_child(c)
 		if id == Game.character:
 			c.grab_focus.call_deferred()
 	_choice_back = func():

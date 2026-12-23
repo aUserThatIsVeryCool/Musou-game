@@ -220,6 +220,30 @@ static func key_cap(ci: CanvasItem, pos: Vector2, key: String, size := S, col :=
 	return w
 
 
+## A small gold tag, a little askew ("NEW"); `at` is the middle of its left end.
+static func tag(ci: CanvasItem, at: Vector2, words: String, size := 20) -> void:
+	ci.draw_set_transform(at, deg_to_rad(-3.0))
+	draw_print(ci, slanted(Rect2(0, -size * 0.75, tag_width(words, size), size * 1.5), size * 0.25), GOLD, 0.15)
+	text(ci, Vector2(size * 0.55, size * 0.36), words, size, INK)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+static func tag_width(words: String, size := 20) -> float:
+	return text_width(words, size) + size * 1.1
+
+
+## A padlock round the point `c`, about 30 * `s` pixels high.
+static func padlock(ci: CanvasItem, c: Vector2, s := 1.0, col := GOLD) -> void:
+	var body := Rect2(c + Vector2(-13, -6) * s, Vector2(26, 21) * s)
+	for e in [[Color(INK, col.a), 8.0, 0.0], [col, 4.0, -2.0]]:
+		ci.draw_arc(c + Vector2(0, -7) * s, 8.5 * s, PI, TAU, 16, e[0], e[1] * s)
+		for x in [-8.5, 8.5]:
+			ci.draw_line(c + Vector2(x, -8) * s, c + Vector2(x, float(e[2])) * s, e[0], e[1] * s)
+		ci.draw_rect(body.grow(2.0 * s) if e[1] > 5.0 else body, e[0])
+	ci.draw_circle(c + Vector2(0, 2) * s, 3.2 * s, Color(INK, col.a))
+	ci.draw_line(c + Vector2(0, 2) * s, c + Vector2(0, 10) * s, Color(INK, col.a), 2.6 * s)
+
+
 # --- motion -------------------------------------------------------------------------------------------------
 
 ## Shows a CanvasItem with a fade, and a slide in from `from` (relative to where it rests) if it was hidden.

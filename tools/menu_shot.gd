@@ -9,25 +9,28 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(menu)
 	await get_tree().create_timer(2.5).timeout
 	await _shot(out + "/menu.png")
-	menu._show_story()
+	menu._open_extras()
 	await get_tree().create_timer(0.5).timeout
-	await _shot(out + "/story.png")
-	menu._show_panel("CREDITS", menu.CREDITS, false)
-	await get_tree().create_timer(0.5).timeout
-	await _shot(out + "/credits.png")
-	menu._hide_panel()
+	await _shot(out + "/extras.png")
+	for page in ["story", "how_to_play", "credits"]:
+		menu.call("_show_" + page)
+		await get_tree().create_timer(0.5).timeout
+		await _shot(out + "/%s.png" % page)
+		menu._hide_panel()
+	menu._close_extras()
 	menu._show_stages()
 	await get_tree().create_timer(0.8).timeout
 	await _shot(out + "/stages.png")
-	(menu._stage_buttons[1] as Button).grab_focus()
-	await get_tree().create_timer(0.5).timeout
-	await _shot(out + "/stages_2.png")
+	if Campaign.is_unlocked(1):
+		(menu._stage_buttons[1] as Button).grab_focus()
+		await get_tree().create_timer(0.5).timeout
+		await _shot(out + "/stages_2.png")
 	menu._stage_chosen(0)
 	for id in Fighters.ORDER:   # the first look at a fighter waits for the model
 		(menu._cards[id] as Button).grab_focus()
 		await get_tree().create_timer(4.0).timeout
 		await _shot(out + "/select_%s.png" % id)
-	menu._hide_select()
+	menu._show_front(menu._settings_line)
 	menu._open_settings()
 	await get_tree().create_timer(0.5).timeout
 	await _shot(out + "/settings.png")

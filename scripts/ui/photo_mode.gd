@@ -264,6 +264,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				open_gallery()
 			JOY_BUTTON_B, JOY_BUTTON_START:
 				close()
+		get_viewport().set_input_as_handled()   # (the pause menu under it would take the same button for itself)
 
 
 # --- look -----------------------------------------------------------------------------------------

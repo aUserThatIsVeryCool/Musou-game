@@ -29,18 +29,23 @@ const LOCKS := {
 		"unit": "snipers"},
 }
 
-## Their cards: name, title, a few lines about them, and stats out of five (speed, power, reach, toughness).
+## Their cards: name, title, how they fight in a sentence or two (fighter select), a few lines about them (move
+## list), and stats out of five (speed, power, reach, toughness).
 const CARDS := {
 	"mara": {"name": "MARA KADE", "title": "the Red Banner",
+		"short": "Fast and far-reaching: one whirl of her glaive clears the street all round her.",
 		"text": "A foundry worker whose brother vanished into Labor Camp 7. Her glaive is fast and far-reaching: a combo of up to seven hits, whirling spins and dashing charge attacks that clear whole streets.",
 		"stats": [5, 3, 4, 3]},
 	"tomas": {"name": "TOMAS VARGA", "title": "the Anvil",
+		"short": "Slow and crushing: his sledgehammer shakes the ground. Very hard to bring down.",
 		"text": "The blacksmith who forged the uprising's weapons in secret. His sledgehammer is slow but crushing: a combo of up to six hits, ground pounds, an earthquake leap and the Forge Breaker. Very hard to bring down.",
 		"stats": [3, 5, 4, 5]},
 	"vesna": {"name": "VESNA DRAY", "title": "the Wildcat",
+		"short": "Twin machetes, the fastest hands in the city and a satchel of dynamite. She cannot take much.",
 		"text": "A railway saboteur the Iron Guard has hunted for years. Her twin machetes strike fast and often: a combo of up to eight hits, an untouchable dash slash, a satchel of dynamite and the Wildcat Frenzy. Hits often critically, but cannot take much.",
 		"stats": [5, 3, 3, 2]},
 	"ivo": {"name": "IVO RASZEK", "title": "the Deserter",
+		"short": "A cavalry sabre with a long reach, and a revolver that finishes what it starts.",
 		"text": "An Iron Guard lieutenant who would not fire on a crowd of strikers and went over to them. His cavalry sabre reaches far and his revolver finishes what it starts: a combo of up to seven hits with shots worked in, the Six Shooter, the Lancer's Charge and the Deserter's Fury.",
 		"stats": [4, 4, 5, 3]},
 	"august": August.CARD,

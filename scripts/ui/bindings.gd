@@ -77,9 +77,9 @@ static func label(action: String, device: String) -> String:
 	var evs := events(action, "pad" if device == "pad" else "kb")
 	if evs.is_empty():
 		return "-"
-	if device != "pad":   # a mouse button reads better than a far-off key for attack / charge
-		for e in evs:
-			if e is InputEventMouseButton:
+	if device != "pad":   # a mouse button reads better than a far-off key for attack / charge (not every mouse has
+		for e in evs:         # more than three, though)
+			if e is InputEventMouseButton and (e as InputEventMouseButton).button_index <= MOUSE_BUTTON_MIDDLE:
 				return event_label(e)
 	return event_label(evs[0])
 

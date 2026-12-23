@@ -106,6 +106,7 @@ const OUTFITS := [
 ]
 
 const CARD := {"name": "HALINA MUR", "title": "the Wall",
+	"short": "Her shield throws blows and bullets back and pushes a whole squad along in front of her.",
 	"text": "Fifteen years a sergeant of the riot police, until they told her to clear the bread queue. She turned her shield around instead. Slow and very hard to move: a perfectly timed guard throws blows and bullets back, a whole squad is pushed along in front of her, and whoever stands behind her is safe.",
 	"stats": [2, 4, 2, 5]}
 
