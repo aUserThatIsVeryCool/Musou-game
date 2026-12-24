@@ -1,28 +1,31 @@
-"""The edit of the second trailer: Ivo Raszek, the new enemies and the outfits.
-Read by build_trailer.py. All times are trailer seconds.
+"""The edit of the third trailer: the whole game - five stages, nine fighters, five bosses. Read by build_trailer.py.
 
-Music: "Nerves" by Kevin MacLeod (135 BPM, a bar is 1.778 s; 140 BPM from the drop, a bar is 1.714 s).
-The trailer plays the track's quiet opening (0 - 28.45 s of the track), then jumps to the stabs
-before its breakdown (95.15 s of the track, which lands on the opening's last downbeat) and plays on
-to the end. On the trailer's clock:
+Music: "Vanguard" by Scott Buckley, 133 1/3 BPM: a beat is 0.45 s and a new section begins every 10.8 s (24 beats).
+Its first 114.9 s are used without one quiet section, then its last 55 s; both cuts lie on section starts, where the
+harmony closes, so they are not heard. The trailer's clock:
 
-Intro      (0 - 28.45)   Ivo's story in two shots, then the training yard and the new enemies.
-Stabs      (28.45 - 35.6) The four fighters in new outfits, one stab each.
-Breakdown  (35.6 - 41.8) Flank the machine gun.
-Riser      (41.8 - 47.1) Ivo draws on his Fury; his name.
-Drop       (47.1 - 99.9) The blast, his moves, the cavalry, the other fighters, the bosses, the statue.
-Close      (99.9 - 110.4) Logo on the last hit, credits.
-"""
-import titles
+  0.0 -  12.3  They took the city         the deep hit at 1.5
+ 12.3 -  23.1  ... not its people         the strings begin
+ 23.1 -  50.1  the five stages            5.4 s each
+ 50.1 -  58.2  the five who rule          one bar each, Vorn two
+ 58.2 -  60.9  silence                    one against a thousand
+ 60.9 -  87.9  THE DROP                   the nine fighters
+ 87.9 - 104.1  what you do                strongpoints, KOs, Fury
+104.1 - 141.9  the climax                 the cruiser, the last blows, the statue; its crash is the last note
+141.9 - 145.5  dawn
+145.5 - 159.0  the title on the last hits, credits
+
+beat(k) is k beats after the first deep hit; the drop is beat(132)."""
+import cards
 
 FPS = 30
-GAME_DB_DEFAULT = -12.0     # the game's own sound sits under the music...
+MEGABYTES = 72               # GitHub takes files up to 100 MB
+GRADE = "eq=contrast=1.045:saturation=1.07:gamma=0.99,vignette=angle=PI/6.2:mode=forward"
+GAME_DB_DEFAULT = -11.0      # the game's own sound sits under the music
 
-INTRO_BAR = 60.0 / 135.0 * 4        # 1.778 s
-DROP_BAR = 60.0 / 140.0 * 4         # 1.714 s
-JUMP = 28.45                        # the trailer time where the track jumps to 95.15 s
-DROP = 47.10                        # the drop (113.8 s of the track)
-END_HIT = 99.925                    # the track's last hit (166.625 s)
+
+def beat(k):
+    return 1.5 + 0.45 * k
 
 
 def _timeline(items, end):
@@ -44,107 +47,181 @@ def black(**kw):
     return dict(kind="black", **kw)
 
 
-def bar(k):
-    """The start of bar k of the drop."""
-    return round(DROP + k * DROP_BAR, 3)
+DROP = 132
+END_HIT = beat(312)          # 141.9: the climax's last note
+TAG = beat(320)              # 145.5: the title
+END = 159.0
 
-
-STAB = INTRO_BAR    # one outfit per stab pair (4 beats)
-END = 110.4
 SEGMENTS = _timeline([
-    # --- intro: the officer who would not fire ---------------------------------------------------------
-    (0.00, clip("ivo", "ivo_reveal", 0.0, fade_in=1.8, label="open")),
-    (4 * INTRO_BAR, clip("ivo", "army", 0.15)),                     # 7.11: the Iron Guard marches on him
-    (8 * INTRO_BAR, clip("yard", "yard_dummy", 0.6, label="yard")),  # 14.22: the training yard
-    (10 * INTRO_BAR, clip("ivo", "nest_night", 0.3, gamma=1.12, label="enemies")),   # 17.78
-    (12 * INTRO_BAR, clip("ivo", "grenade", 0.5)),                  # 21.33
-    (14 * INTRO_BAR, clip("cavalry", "cav_rear", 0.4)),             # 24.89
-    # --- stabs: the outfits ------------------------------------------------------------------------------
-    (JUMP, clip("mara_o", "pose", 0.6, label="outfits")),
-    (JUMP + STAB, clip("tomas_o", "pose", 0.6)),
-    (JUMP + 2 * STAB, clip("vesna_o", "pose", 0.6)),
-    (JUMP + 3 * STAB, clip("ivo", "ivo_coat", 0.6)),
-    # --- breakdown: flank the gun ------------------------------------------------------------------------
-    (JUMP + 4 * STAB, clip("ivo", "flank_wide", 0.5, gamma=1.12, label="flank")),   # 35.56
-    (38.68, clip("ivo", "flank_kill", "kill-2.6", gamma=1.12, label="execution")),
-    # --- riser: the Fury -----------------------------------------------------------------------------------
-    (41.775, clip("ivo", "ivo_fury", "fury-3.3", label="riser")),
-    # --- drop ----------------------------------------------------------------------------------------------
-    (bar(1), clip("ivo", "six_shooter", 0.15, label="drop")),
-    (bar(3), clip("ivo", "lancer", 0.0)),
-    (bar(5), clip("cavalry", "cav_charge", 0.8)),
-    (bar(7), clip("cavalry", "unhorse", "unhorse-0.35")),
-    (bar(8), clip("ivo", "grenades", 1.6)),
-    (bar(9), clip("mara_o", "fight", 0.4)),
-    (bar(11), clip("tomas_o", "fight", 0.4)),
-    (bar(13), clip("vesna_o", "fight", 0.4)),
-    (bar(15), clip("ivo", "iron_rain", 0.1)),
-    (bar(17), clip("foundry", "brask_fight", 3.4)),
-    (bar(18), clip("prison", "marr_fight", 1.2, gamma=1.15)),
-    (bar(19), clip("radio", "kreutz_fight", 3.0)),
-    (bar(20), clip("kaldor", "vorn_fight", 1.6)),
-    (bar(21), clip("ivo", "nest_kill", "kill-1.0", gamma=1.12)),
-    (bar(22), clip("cavalry", "cav_wheel", 0.8)),
-    (bar(24), clip("ivo", "verdict", 0.1)),
-    (bar(26), clip("foundry", "tomas_fury", 1.9)),
-    (bar(27), clip("prison", "vesna_fury", 0.8, gamma=1.08)),
-    # the statue of Vorn comes down at sunrise
-    (bar(28), clip("kaldor", "ending", 8.6, label="fall", game_db=-4.0)),
-    # --- close ---------------------------------------------------------------------------------------------
-    (END_HIT, black(label="logo")),
-    (END_HIT + 6.0, black(label="credits")),
+    # --- they took the city -------------------------------------------------------------------------------------------
+    (0.0, clip("mara", "ministry", 0.0, fade_in=1.6, label="open")),
+    (beat(12), clip("mara", "guards", 0.3)),
+    (beat(18), clip("mara", "wanted", 0.55)),
+    (beat(24), clip("mara", "people", 0.2, label="people")),
+    (beat(36), clip("mara", "reveal", 0.6, label="reveal")),
+    # --- the five stages ------------------------------------------------------------------------------------------------
+    (beat(48), clip("tomas", "works", 0.9, label="stage1")),
+    (beat(54), clip("tomas", "fire", 0.9)),
+    (beat(57), clip("tomas", "mortars", 1.2)),
+    (beat(60), clip("radek", "walls", 0.6, gamma=1.12, label="stage2")),
+    (beat(66), clip("radek", "beam", 0.6, gamma=1.08)),
+    (beat(69), clip("radek", "cells", 2.1, gamma=1.14)),
+    (beat(72), clip("ivo", "boulevard", 0.6, label="stage3")),
+    (beat(78), clip("vesna", "cavalry", 1.6)),
+    (beat(81), clip("runa", "billboard", 0.8)),
+    (beat(84), clip("halina", "cruise", 0.4, label="stage4")),
+    (beat(87), clip("halina", "docks", 1.0)),
+    (beat(90), clip("halina", "salvo", 0.5, label="salvo")),
+    (beat(96), clip("mara", "clash", 0.4, label="stage5")),
+    (beat(102), clip("mara", "free", 0.6)),
+    # --- the five who rule ----------------------------------------------------------------------------------------------
+    (beat(108), clip("tomas", "brask", 0.5, punch=0.07, label="brask")),
+    (beat(111), clip("radek", "marr", 0.5, punch=0.07, gamma=1.12, label="marr")),
+    (beat(114), clip("ivo", "kreutz", 0.5, punch=0.07, label="kreutz")),
+    (beat(117), clip("halina", "skarn", 0.25, punch=0.07, label="skarn")),
+    (beat(120), clip("mara", "vorn", 0.5, punch=0.07, label="vorn")),
+    # --- silence --------------------------------------------------------------------------------------------------------
+    (beat(126), clip("mara", "army", 0.2, label="silence")),
+    # --- the drop: nine fighters ------------------------------------------------------------------------------------------
+    (beat(DROP), clip("mara", "charge", 0.3, label="drop")),
+    (beat(DROP + 8), clip("mara", "whirl", 0.6)),
+    (beat(144), clip("tomas", "look", 0.6, punch=0.05, label="tomas")),
+    (beat(146), clip("tomas", "quake", 1.0)),
+    (beat(150), clip("vesna", "look", 0.6, punch=0.05, label="vesna")),
+    (beat(152), clip("vesna", "tornado", 0.55)),
+    (beat(156), clip("ivo", "look", 0.6, punch=0.05, label="ivo")),
+    (beat(158), clip("ivo", "rain", 0.55)),
+    (beat(162), clip("august", "look", 0.7, punch=0.05, label="august")),
+    (beat(164), clip("august", "water", 0.6)),
+    (beat(168), clip("halina", "look", 0.6, punch=0.05, label="halina")),
+    (beat(170), clip("halina", "ram", 0.7)),
+    (beat(174), clip("nobody", "look", 0.8, punch=0.05, gamma=1.06, label="nobody")),
+    (beat(176), clip("nobody", "ranks", 1.75, gamma=1.1)),
+    (beat(180), clip("radek", "look", 0.9, punch=0.05, gamma=1.1, label="radek")),
+    (beat(182), clip("radek", "chain", 0.6, gamma=1.12)),
+    (beat(186), clip("runa", "look", 0.8, punch=0.05, label="runa")),
+    (beat(188), clip("runa", "through", 0.5)),
+    # --- what you do ----------------------------------------------------------------------------------------------------------
+    (beat(192), clip("mara", "play", "thousand-1.75", whole=True, label="play")),
+    (beat(199), clip("menu", "fighters", 0.25, label="menu")),
+    (beat(207), clip("mara", "tower", 1.3, label="tower")),
+    (beat(212), clip("nobody", "mutiny", 0.6, gamma=1.1, label="fury")),
+    (beat(215), clip("radek", "pack", 0.6, gamma=1.12)),
+    (beat(218), clip("august", "hydrant", 1.2)),
+    (beat(222), clip("halina", "gun", 0.03, label="gun")),
+    (beat(225), clip("halina", "hit", 0.2)),
+    # --- the climax --------------------------------------------------------------------------------------------------------------
+    (beat(228), clip("halina", "blow_up", 0.72, punch=0.05, label="climax")),       # her magazine goes up on the beat
+    (beat(234), clip("halina", "sink", 1.6)),
+    (beat(240), clip("august", "brask_last", "blow-1.9", label="last1")),
+    (beat(246), clip("radek", "marr_last", "bite-0.2", gamma=1.1, label="last2")),      # Nine first ...
+    (beat(248), clip("radek", "marr_last", "blow-0.75", gamma=1.1)),                    # ... then he
+    (beat(252), clip("ivo", "kreutz_last", "disarm-0.15", label="last3")),
+    (beat(254), clip("ivo", "kreutz_last", "shot2-0.85")),                                # over his shoulder, without looking
+    (beat(258), clip("halina", "skarn_last", "blow-2.13", label="last4")),
+    (beat(264), clip("runa", "officer_last", "blow-1.05")),
+    (beat(267), clip("vesna", "rider_last", "hook-0.1")),
+    (beat(271), clip("nobody", "officer_last", "blow-0.45", gamma=1.1)),
+    (beat(273), clip("tomas", "car_last", "hatch-0.28", label="car")),
+    (beat(283), clip("mara", "vorn_last", 0.1, label="last5")),
+    (beat(294), clip("mara", "heave", 0.2, label="statue")),
+    (beat(299), clip("mara", "pull", 0.0)),
+    (beat(304), clip("mara", "fall", "crash-3.6", label="fall", game_db=-5.0)),      # it lands on the climax's last note
+    (beat(314), clip("mara", "dawn", 0.9, label="dawn", fade_out=0.6)),
+    # --- close --------------------------------------------------------------------------------------------------------------------
+    (TAG, black(label="logo")),
+    (TAG + 7.6, black(label="credits")),
 ], END)
 
-GAME_DB = [                 # ...except where it tells the story
-    ("enemies", "enemies+3.5", -7.0),       # the machine gun
-    ("flank", "riser", -8.0),               # the breakdown is quiet: the gun and the shot come through
-    ("fall", "logo", -6.0),
+GAME_DB = [
+    ("open", "people", -8.0),
+    ("silence", "drop", -4.0),       # her steps, the wind, somebody's rifle
+    ("gun", "last1", -7.0),
+    ("fall", "logo", -4.0),
 ]
 
 MUSIC = [
-    # the opening, up to the downbeat where the track is cut
-    dict(file="music_4.flac", **{"from": 0.0}, to=JUMP + 0.02, at=0.0, db=0.0, fade_at=JUMP - 0.03, fade=0.05),
-    # the stabs, the breakdown, the riser, the drop and the end
-    dict(file="music_4.flac", **{"from": 95.15}, at=JUMP, db=0.0, fade_in=0.02),
+    dict(file="music_5.flac", **{"from": 0.0}, to=12.3, at=0.0, db=0.0, fade_at=12.27, fade=0.03),
+    dict(file="music_5.flac", **{"from": 23.1}, to=114.9, at=12.3, db=0.0, fade_in=0.01, fade_at=104.07, fade=0.03),
+    dict(file="music_5.flac", **{"from": 179.7}, at=104.1, db=0.0, fade_in=0.01),
 ]
 
 SFX = [
-    ("yard", "metal_hit_1.flac", -9.0),
-    ("enemies", "impact_2.flac", -8.0),
-    ("outfits", "impact_2.flac", -6.0),
-    ("flank", "boom_1.flac", -5.0),
+    ("open+1.5", "boom_1.flac", -9.0),
+    ("stage1", "metal_hit_1.flac", -9.0),
+    ("stage2", "metal_hit_1.flac", -9.0),
+    ("stage3", "metal_hit_1.flac", -9.0),
+    ("stage4", "metal_hit_1.flac", -9.0),
+    ("stage5", "metal_hit_1.flac", -9.0),
+    ("brask", "impact_2.flac", -6.0),
+    ("marr", "impact_2.flac", -6.0),
+    ("kreutz", "impact_2.flac", -6.0),
+    ("skarn", "impact_2.flac", -6.0),
+    ("vorn", "impact_1.flac", -3.0),
+    ("silence", "heartbeat.flac", -5.0),
+    ("drop-1.4", "riser_1.flac", -9.0, 6.6),       # the last moments of a cymbal's swell
     ("drop", "impact_1.flac", -1.0),
-    ("fall+0.7", "impact_2.flac", -3.0),
-    ("logo", "impact_1.flac", -2.0),
+    ("tomas-0.12", "whoosh_1.flac", -12.0),
+    ("vesna-0.12", "whoosh_2.flac", -12.0),
+    ("ivo-0.12", "whoosh_1.flac", -12.0),
+    ("august-0.12", "whoosh_2.flac", -12.0),
+    ("halina-0.12", "whoosh_1.flac", -12.0),
+    ("nobody-0.12", "whoosh_2.flac", -12.0),
+    ("radek-0.12", "whoosh_1.flac", -12.0),
+    ("runa-0.12", "whoosh_2.flac", -12.0),
+    ("climax-2.2", "riser_2.flac", -9.0, 5.73),    # a gong, over the join in the music
+    ("climax", "boom_1.flac", -3.0),
+    ("fall+3.6", "impact_1.flac", -2.0),
+    ("fall+3.7", "crowd_roar.flac", -11.0),
+    ("logo", "impact_1.flac", -1.0),
 ]
 
-NAME = dict(fade_in=0.3, fade_out=0.45)
+C = cards
+
+
+def _at(label, dur, make, off=0.0):
+    return dict(make=make, at=f"{label}+{off}" if off else label, dur=dur)
+
+
+BAR = 1.35                   # three beats
 TITLES = [
-    dict(make=lambda: titles.statement(["HE WAS AN OFFICER", "OF THE IRON GUARD"], sub="Lieutenant Ivo Raszek"),
-         at=1.4, dur=4.9),
-    dict(make=lambda: titles.statement(["THEY ORDERED HIM", "TO FIRE ON THE STRIKERS"], y=150),
-         at=7.5, dur=4.3),
-    dict(make=lambda: titles.statement(["MASTER EVERY MOVE"], sub="the training yard"), at="yard+0.3", dur=3.0),
-    dict(make=lambda: titles.statement(["FACE NEW ENEMIES"], y=150), at="enemies+0.3", dur=3.0),
-    dict(make=lambda: titles.statement(["NEW OUTFITS"], sub="unlocked at levels 10, 20 and 30", y=150),
-         at="outfits+0.2", dur=6.6, fade_in=0.2),
-    dict(make=lambda: titles.statement(["FLANK THE GUNS"], y=150), at="flank+0.4", dur=2.6),
-    dict(make=lambda: titles.statement(["A NEW FIGHTER", "JOINS THE UPRISING"]), at="riser+0.2", dur=2.5,
-         fade_in=0.25, fade_out=0.3),
-    dict(make=lambda: titles.name_card("IVO RASZEK", "The Deserter"), at="riser+2.9", dur=2.3, **NAME),
-    dict(make=lambda: titles.logo(footer="Made with Godot 4.8"), at="logo", dur=6.04, fade_in=0.04,
-         fade_out=0.6),
-    dict(make=lambda: titles.credits_card([
+    _at("open", 4.6, lambda: C.statement("THEY TOOK THE CITY"), 2.0),
+    _at("people", 4.2, lambda: C.statement("NOT ITS PEOPLE"), 0.6),
+    _at("stage1", 4.9, lambda: C.stage(1, "THE FOUNDRY", "Ironworks, sunrise"), 0.1),
+    _at("stage2", 4.9, lambda: C.stage(2, "BLACKWATER PRISON", "Deep night"), 0.1),
+    _at("stage3", 4.9, lambda: C.stage(3, "RADIO KALDOR", "Boulevard of Unity, dusk"), 0.1),
+    _at("stage4", 4.9, lambda: C.stage(4, "THE HARBOUR", "Docks of Kaldor, noon"), 0.1),
+    _at("stage5", 4.9, lambda: C.stage(5, "THE BATTLE OF KALDOR", "The whole city, dusk to dawn"), 0.1),
+    _at("brask", BAR, lambda: C.tyrant("BRASK", "OVERSEER")),
+    _at("marr", BAR, lambda: C.tyrant("MARR", "WARDEN")),
+    _at("kreutz", BAR, lambda: C.tyrant("KREUTZ", "COLONEL")),
+    _at("skarn", BAR, lambda: C.tyrant("SKARN", "COMMODORE")),
+    _at("vorn", 2 * BAR, lambda: C.tyrant("VORN", "GRAND MARSHAL")),
+    _at("silence", 2.1, lambda: C.whisper("ONE AGAINST A THOUSAND"), 0.5),
+    _at("drop", 3.4, lambda: C.fighter("MARA KADE", "The Red Banner"), 1.8),
+    _at("tomas", 2.6, lambda: C.fighter("TOMAS VARGA", "The Anvil")),
+    _at("vesna", 2.6, lambda: C.fighter("VESNA DRAY", "The Wildcat")),
+    _at("ivo", 2.6, lambda: C.fighter("IVO RASZEK", "The Deserter")),
+    _at("august", 2.6, lambda: C.fighter("AUGUST BRAND", "The Fire Chief")),
+    _at("halina", 2.6, lambda: C.fighter("HALINA MUR", "The Wall")),
+    _at("nobody", 2.6, lambda: C.fighter("NO. 307", "The Nobody")),
+    _at("radek", 2.6, lambda: C.fighter("RADEK WOLNY", "The Houndmaster")),
+    _at("runa", 2.6, lambda: C.fighter("RUNA LIND", "The Owl")),
+    _at("play", 2.9, lambda: C.shout("CUT THROUGH HUNDREDS", y=905), 0.1),
+    _at("menu", 3.4, lambda: C.shout("NINE WAYS TO FIGHT", y=930, px=76), 0.1),
+    _at("tower", 2.1, lambda: C.shout("TAKE BACK THE CITY", y=905), 0.05),
+    _at("fury", 4.3, lambda: C.shout("UNLEASH THEIR FURY", y=905), 0.05),
+    _at("last1", 4.6, lambda: C.shout("BRING THEM DOWN", y=905), 0.1),
+    dict(make=lambda: C.logo("FIVE STAGES.   NINE FIGHTERS.   ONE UPRISING.", "Made with Godot 4.8"), at="logo", dur=7.6),
+    dict(make=lambda: C.credits([
         "# MUSIC",
-        "“Nerves” Kevin MacLeod (incompetech.com)",
-        "Licensed under Creative Commons: By Attribution 4.0 License",
-        "http://creativecommons.org/licenses/by/4.0/",
+        "'Vanguard' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au",
         "# SOUND",
         "Versilian Studios VSCO 2 CE and freesound.org recordists (CC0)",
         "In-game sounds and their authors: assets/sfx/CREDITS.md",
         "# TYPE",
-        "Bebas Neue, Oswald (SIL Open Font License)",
-    ]), at="credits", dur=4.4, fade_in=0.5, fade_out=0.8),
+        "Oswald (SIL Open Font License)",
+    ]), at="credits", dur=5.8),
 ]
 
-POSTER = "drop+1.0"    # the frame used for the README thumbnail: the Six Shooter
+POSTER = "car+2.3"           # the frame for the README's thumbnail

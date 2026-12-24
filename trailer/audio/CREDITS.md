@@ -11,6 +11,7 @@ Resampling used ffmpeg soxr (precision 28). Mono sources were copied to both cha
 |---|---|---|---|---|---|
 | music_3.flac | Five Armies | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100875 (MP3: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Five%20Armies.mp3) | Source MP3 320 kbps, 44.1 kHz. Resampled to 48 kHz, peak normalized (−1.72 dB gain). No trim, no other edits. Length 2:35.8. |
 | music_4.flac | Nerves | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100698 (MP3: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Nerves.mp3) | Source MP3 320 kbps, 48 kHz stereo. Decoded and peak normalized (−1.12 dB gain); no resampling needed. No trim, no other edits. Length 2:52.2. |
+| music_5.flac | Vanguard | Scott Buckley (scottbuckley.com.au) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://www.scottbuckley.com.au/library/vanguard/ (MP3: https://www.scottbuckley.com.au/library/wp-content/uploads/2023/07/Vanguard.mp3) | Source MP3 320 kbps, 44.1 kHz. Resampled to 48 kHz, peak normalized (+0.60 dB gain). No other edits to the file (the trailer's edit leaves out two passages). Length 3:54.5. |
 
 ## Sound effects
 
@@ -43,9 +44,11 @@ Put these in the trailer description or end credits:
   "Nerves" Kevin MacLeod (incompetech.com)
   Licensed under Creative Commons: By Attribution 4.0 License
   http://creativecommons.org/licenses/by/4.0/
+- **music_5.flac** (the exact attribution from the composer's page; on YouTube it has to stand in the video's description):
+  'Vanguard' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
 - **impact_3.flac:** "taiko1.aif" by whatsanickname4u (https://freesound.org/s/95624/), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Trimmed and normalized.
 
-Each file that a trailer cut uses must be credited on its end card: music_3 and impact_3 in the first trailer (`edit_first.py`), music_4 in the second (`edit.py`, which uses no other CC BY file).
+Each file that a trailer cut uses must be credited on its end card: music_3 and impact_3 in the first trailer (`edit_first.py`), music_4 in the second (`edit_second.py`) and music_5 in the current one (`edit.py`); the last two use no other CC BY file.
 
 Optional courtesy credits (CC0, not required): Versilian Studios / Sam Gossner & Simon Dalzell – VSCO 2: Community Edition (http://vis.versilstudios.net/vsco-community.html), as their README asks. Also Dave Welsh, Sadiquecat, Dalesome, Danjocross, Duasun, itmightgetloud and Garuda1982 (freesound.org).
 
