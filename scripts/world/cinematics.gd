@@ -408,7 +408,6 @@ func climb_entrance(boss: Enemy) -> void:
 		0.1: func(): Sfx.event("chain_run", edge + Vector3(0, -1.5, 0), -5.0),
 		UP: func():
 			boss.visible = true
-			CharShading.set_soaked(boss.meshes, 1.0)
 			boss.play("rise_in", 0.0, 1.0, true),
 		UP + 0.05: func():
 			Fx.splash(edge - f * 1.3 + Vector3(0, -1.2, 0), Vector3.UP, 1.6)
@@ -445,9 +444,6 @@ func climb_entrance(boss: Enemy) -> void:
 	boss.visible = true
 	boss.puppet = false
 	boss.play("idle", 0.15 if not _skipped else 0.0)
-	var dry := boss.create_tween()             # his coat dries slowly in the sun
-	dry.tween_method(func(v: float): CharShading.set_soaked(boss.meshes, v), 1.0, 0.5, 4.0)
-	dry.tween_method(func(v: float): CharShading.set_soaked(boss.meshes, v), 0.5, 0.0, 60.0)
 	battle.audio.set_mode("boss")
 	if info.has("line") and not _skipped:
 		Game.talk(info.get("speaker", "skarn"), info.line)

@@ -11,6 +11,7 @@ const HEADLINES := {
 	"foundry": ["THE IRONWORKS RISE", "ORDER RESTORED AT THE IRONWORKS"],
 	"prison": ["BLACKWATER FALLS", "BLACKWATER BREAKOUT FOILED"],
 	"radio": ["KALDOR HEARS THE CALL", "TRAITORS' BROADCAST SILENCED"],
+	"harbour": ["THE OBEDIENCE IS SUNK", "THE FLEET HAS LANDED"],
 	"kaldor": ["KALDOR RISES", "THE UPRISING IS CRUSHED"],
 }
 const RANK_TITLES := {"S": "Legend of the Revolution", "A": "Hero of the Uprising", "B": "Banner Bearer",
