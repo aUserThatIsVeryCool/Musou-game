@@ -26,7 +26,8 @@ const GUNS := {"nobody": "rifle_shot", "runa": "owl_shot_heavy"}      # what the
 const HATCH := Vector3(-0.5, 2.39, -1.4)      # the armoured car's rear hatch, in the car's space
 const HATCH_R := 0.31
 const CAR_BOX := Vector3(1.6, 2.6, 3.2)       # half its width, its height, half its length
-const VOICES := {"warden": ["fem", 0.94], "brask": ["male", 0.8], "general": ["male", 0.76], "kreutz": ["male", 0.92]}
+const VOICES := {"warden": ["fem", 0.94], "brask": ["male", 0.8], "general": ["male", 0.76], "kreutz": ["male", 0.92],
+	"commodore": ["male", 0.72]}
 
 ## Ways round a blocked camera: the shot mirrored, turned about the point it looks at (degrees), nearer, higher, and
 ## how much we would rather not.
@@ -1611,6 +1612,11 @@ func _boom() -> void:
 
 ## Cracks in the ground under the hammer: a decal that stays for a while.
 func _crack(at: Vector3, size: float) -> void:
+	crack(battle, at, size, 25.0)
+
+
+## The same for anybody whose blow splits the stones (Skarn's anchor).
+static func crack(parent: Node, at: Vector3, size: float, secs: float) -> void:
 	var d := Decal.new()
 	d.texture_albedo = _cracks()
 	d.size = Vector3(size, 1.2, size)
@@ -1618,11 +1624,11 @@ func _crack(at: Vector3, size: float) -> void:
 	d.modulate = Color(1, 1, 1, 0.9)
 	d.upper_fade = 0.1
 	d.lower_fade = 0.1
-	battle.add_child(d)
+	parent.add_child(d)
 	d.global_position = at
 	d.rotation.y = randf() * TAU
 	var t := d.create_tween()
-	t.tween_interval(25.0)
+	t.tween_interval(secs)
 	t.tween_property(d, "modulate:a", 0.0, 4.0)
 	t.tween_callback(d.queue_free)
 
