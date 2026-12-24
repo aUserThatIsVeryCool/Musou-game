@@ -239,9 +239,12 @@ func stay() -> void:
 		state = STAYING
 
 
-## Puts it further along its lane (0..1), under way.
+## Puts it somewhere on its lane (0: out in the roads, 1: at the quay), under way.
 func skip_to(k: float) -> void:
-	_s = maxf(_s, k * _curve.get_baked_length())
+	state = COMING
+	_s = k * _curve.get_baked_length()
+	if _ramp:
+		_ramp.rotation.z = 0.0
 	_ride()
 	_carry()
 	for e: Enemy in _aboard():

@@ -117,6 +117,7 @@ const LINES := {
 	"foundry": [["player", "Hot iron and coal smoke. She can't smell a thing in here. Then I'll listen for the both of us."]],
 	"prison": [["player", "Twenty years I had the keys to this place. Tonight I'm only here to open doors."]],
 	"radio": [["player", "They'll call us strays on every loudspeaker. Good. Strays look after each other."]],
+	"harbour": [["player", "She can't stand the water, my Nine. Funny. The marines won't like it either. Stay off the edge, girl."]],
 	"prison_boss": [["player", "You taught them to bite, Warden. I taught them to come when I call."]],
 	"ending": [["player", "The cells are empty, the kennels are empty. Come on, girl. Let's go home."]],
 }

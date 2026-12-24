@@ -76,7 +76,7 @@ const BERTHS := {
 }
 const MARINES := [1.0, 0.35, 0.35, 0.06, 0.0, 0.0, 0.12]
 const DUEL_AT := Vector3(0, 0, 14)
-const SWIM := 20                 # soldiers to throw into the harbour (bonus)
+const SWIM := 30                 # soldiers to throw into the harbour (bonus)
 const ANCHORAGE := Vector3(6, 0, -238)
 const LANDFALL := Vector3(2, 0, -130)       # where Skarn comes ashore
 
@@ -157,7 +157,7 @@ func _setup_stage() -> void:
 	# a machine-gun nest on the pier road, looking south to the Long Quay.
 	# Flank it: the gunner is open from the sides and the back.
 	MgNest.create(level, units_root, Vector3(0, 0, -15), 0.0)
-	audio.use_tracks("music_harbour_calm", "music_harbour" if Sfx.stream("music_harbour") else "music_battle2")
+	audio.use_tracks("music_harbour_calm", "music_harbour" if Sfx.stream("music_harbour") else "music_battle2", "music_skarn")
 	for b in POINTS:
 		_raise(b).captured.connect(_on_point_captured)
 	for s in SQUADS:
@@ -184,7 +184,7 @@ func intro_done() -> void:
 	audio.set_mode("auto")
 	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
 	_first_words()
-	_radio("Tova here, from the dockers' hall. We heard Ilya last night. Every one of us did.")
+	_radio("Bram here, dockers' union. We heard Ilya last night. Every one of us did.")
 	_radio("Their reserves are coming in by ship. Take the six strongpoints, and my people will shut this harbour berth by berth.")
 	Game.say("Free the six strongpoints of the docks.", Game.COL_GOLD)
 	cruiser.firing = true
@@ -225,7 +225,7 @@ func objective_spot() -> Vector3:
 
 
 func radio_speaker() -> String:
-	return "tova"
+	return "bram"
 
 
 func reinforce_active() -> bool:
@@ -392,7 +392,7 @@ func _drop() -> void:
 	await _film("crane", 6.4, func(t: float):
 		var e := smoothstep(0.0, 1.0, t)
 		var drop := smoothstep(0.42, 0.66, t)
-		var at: Vector3 = docks.load.global_position if docks.load.visible else HarbourLevel.BERTH_E
+		var at: Vector3 = docks.cargo.global_position if docks.cargo.visible else HarbourLevel.BERTH_E
 		return [Vector3(lerpf(106, 104, e), lerpf(2.4, 4.4, e), lerpf(-68, -66, e)), Vector3(92, 1.0, -82).lerp(at, 0.75 * (1.0 - drop) + 0.2)],
 		{3.75: _crash.bind(prey)})
 	if ended:
@@ -468,16 +468,15 @@ func _send_barge(berth: String) -> LandingBarge:
 	return b
 
 
-## The barge that a film needs on its way into `berth`: the one that is there anyway, or a new one. `k`: how far it has come.
+## The barge that a film needs on its way into `berth`: the one that is on the water anyway, or a new one. `k`: where on
+## its lane. (One that lies at the quay already stays there for good.)
 func _barge_on(berth: String, k: float) -> LandingBarge:
-	for b in _barges:
-		if is_instance_valid(b) and b.berth == berth and b.state == LandingBarge.COMING:
-			b.skip_to(k)
-			return b
-	for b in _barges:
-		if is_instance_valid(b) and b.berth == berth:
-			return null                # one lies at the quay: it stays there for good
-	var b := _send_barge(berth)
+	var b: LandingBarge = null
+	for a: LandingBarge in _barges:
+		if is_instance_valid(a) and a.berth == berth and a.state in [LandingBarge.COMING, LandingBarge.LEAVING]:
+			b = a
+	if b == null:
+		b = _send_barge(berth)
 	b.skip_to(k)
 	return b
 
@@ -510,7 +509,18 @@ func _on_battery_captured(o: Outpost) -> void:
 	cruiser.gap = Vector2(11.0, 14.0)
 	cruiser.zone = Rect2(-60, -140, 120, 70)
 	cruiser.hold_fire(9.0)
-	_barge_t = 5.0
+	_storm(0.12)
+
+
+## They come for the gun from both sides at once: two barges, `k` of their way behind them already, and a column over the
+## bridge.
+func _storm(k: float) -> void:
+	for side in ["east", "west"]:
+		if enemy_room() >= 12 and not _barges.any(func(b): return is_instance_valid(b) and b.berth == side and b.state != LandingBarge.LEAVING):
+			_send_barge(side).skip_to(k)
+			k -= 0.1
+	_barge_t = 18.0
+	_column_t = minf(_column_t, 3.0)
 
 
 ## While the dockers load, everything the Directorate has left comes for the gun: barges on both sides of the island and
@@ -520,11 +530,11 @@ func _gun_tick(delta: float) -> void:
 		return
 	_column_t -= delta
 	if _column_t <= 0.0:
-		_column_t = randf_range(26.0, 32.0) / Game.difficulty
-		var n := mini(12, enemy_room())
+		_column_t = randf_range(17.0, 22.0) / Game.difficulty
+		var n := mini(int(round(13 * clampf(Game.difficulty, 0.7, 1.25))), enemy_room())
 		if n >= 5:
 			_side += 1
-			march(Vector3(0, 0, -30) if _side % 2 else Vector3(-8, 0, 8), n, [1.0, 0.25, 0.35, 0.05, 0.25, 0.15, 0.08], HarbourLevel.GUN + Vector3(-6, 0, 11))
+			march(Vector3(0, 0, -62) if _side % 2 else Vector3(-4, 0, -40), n, [1.0, 0.25, 0.35, 0.05, 0.25, 0.15, 0.08], HarbourLevel.GUN + Vector3(-6, 0, 11))
 			Game.say("Soldiers are coming over the bridge!", Game.COL_BAD)
 	_stall_t = _stall_t + delta if coast.stalled and coast.loaded < 1.0 else 0.0
 	if _stall_t > 5.0:
@@ -561,7 +571,6 @@ func _on_gun_fired(n: int) -> void:
 			cruiser.gap = Vector2(9.0, 12.0)
 		3:
 			cruiser.firing = false
-			Engine.time_scale = 1.0
 			await _film("shot_3", 12.0, func(t: float):
 				var s := t * 12.0
 				if s < CUT:
@@ -576,6 +585,7 @@ func _on_gun_fired(n: int) -> void:
 			return
 	coast.reload()
 	cruiser.hold_fire(5.0)
+	_storm(0.55)
 	_set_objective()
 
 

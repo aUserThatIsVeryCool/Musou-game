@@ -14,7 +14,7 @@ const SPEAKERS := {
 	"ilya": {"name": "Ilya Sorn", "portrait": "ilya", "side": "rebel"},
 	"dana": {"name": "Dana, rebel radio", "portrait": "dana", "side": "rebel"},
 	"vorn": {"name": "Grand Marshal Vorn", "portrait": "vorn", "side": "regime"},
-	"tova": {"name": "Tova, dockers' union", "portrait": "tova", "side": "rebel"},
+	"bram": {"name": "Bram, dockers' union", "portrait": "bram", "side": "rebel"},
 	"officer": {"name": "Directorate officer", "portrait": "officer", "side": "regime"},
 	"prisoner": {"name": "Freed prisoner", "portrait": "prisoner", "side": "people"},
 	"rebel": {"name": "Rebel fighter", "portrait": "rebel", "side": "rebel"},

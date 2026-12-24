@@ -76,13 +76,13 @@ void fragment() {
 	float breathe = 0.5 + 0.5 * sin(now * 0.9 + texture(noise, w / 60.0).r * 9.0);
 #endif
 	float edge = smoothstep(0.24, 0.62, wall + breathe * 0.08);
-	float foam = smoothstep(0.62, 0.9, ragged * 0.55 + fine * 0.3 + edge * 0.52);
-	foam *= smoothstep(0.1, 0.3, wall);
+	float foam = smoothstep(0.66, 0.96, ragged * 0.5 + fine * 0.36 + edge * 0.46);
+	foam *= smoothstep(0.16, 0.36, wall) * 0.86;
 	float crest = smoothstep(0.62, 0.86, a.x * 0.5 + 0.5) * smoothstep(0.55, 0.85, gust) * (1.0 - smoothstep(0.02, 0.2, near_land));
 	foam = max(foam, crest * smoothstep(0.55, 0.8, ragged) * 0.75 * (1.0 - smoothstep(90.0, 230.0, dist)));
 
 	// the air between: the same as over the hills
-	float far = max(1.0 - exp(-density * dist), smoothstep(240.0, 366.0, dist));
+	float far = max(1.0 - exp(-density * dist), smoothstep(90.0, 366.0, dist));
 	far = max(far - 0.03, 0.0) / 0.97;
 	vec3 far_sea = vec3(0.0);
 	if (far > 0.0) {
@@ -101,7 +101,7 @@ void fragment() {
 ## The air over the horizon at an angle round it, as over the hills (Backdrop), and the colour the sea has in it: shared by
 ## the sheet and the rim.
 const AIR := """
-const vec3 FAR_TINT = vec3(0.6, 0.71, 0.78);
+const vec3 FAR_TINT = vec3(0.47, 0.61, 0.71);
 vec3 air_at(float az) {
 	vec3 air = haze * 0.5;
 #ifdef LITE

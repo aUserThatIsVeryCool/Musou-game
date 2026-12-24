@@ -27,6 +27,7 @@ var _barrel: Node3D
 var _tube: Node3D
 var _muzzle: Node3D
 var _tube_rest := Vector3.ZERO
+var _flash: Array = []           # [quad, metres ahead of the muzzle]
 var _crew: Array = []            # [node, AnimationPlayer, model]
 var _trolley: Node3D
 var _shell: Node3D
@@ -57,6 +58,9 @@ func _rig() -> void:
 	_muzzle = gun.find_child("muzzle*", true, false) as Node3D
 	if _tube:
 		_tube_rest = _tube.position
+	for f in [["flash", 9.0, 0.4, Color(3.4, 2.4, 1.3)], ["glow", 9.0, 1.6, Color(2.6, 1.5, 0.6)], ["glow", 6.0, 4.4, Color(2.8, 1.8, 0.8)],
+			["glow", 4.0, 6.8, Color(2.2, 1.2, 0.5)]]:
+		_flash.append(_glow(f[0], f[1], f[2], f[3]))
 	for i in range(1, WAY.size()):
 		_way_len.append(float(_way_len[-1]) + (WAY[i] as Vector3).distance_to(WAY[i - 1]))
 	_ring = MeshInstance3D.new()
@@ -70,12 +74,29 @@ func _rig() -> void:
 	add_child(_ring)
 
 
+## A part of the flash: a quad of light that stands ahead of the muzzle while the gun goes off.
+func _glow(what: String, size: float, ahead: float, light: Color) -> Array:
+	var q := MeshInstance3D.new()
+	q.mesh = FxAssets.quad(what, size)
+	var mat := (FxAssets.mat(what) as StandardMaterial3D).duplicate() as StandardMaterial3D
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = false
+	mat.albedo_color = light
+	q.material_override = mat
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	q.visible = false
+	(_muzzle if _muzzle else gun).add_child(q)
+	q.position = Vector3(0, 0, ahead)
+	return [q, light]
+
+
 ## The dockers take the gun over. The first shell is in it already: the crew was about to use it.
 func take_over() -> void:
 	if manned:
 		return
 	manned = true
-	for c in [["worker_a", Vector3(-1.9, 0, 4.4), 150.0], ["worker_b", Vector3(9.6, 0, 9.6), -100.0], ["worker_a", Vector3(9.4, 0, 8.4), -90.0]]:
+	for c in [["worker_b", Vector3(-1.9, 0, 4.4), 150.0], ["worker_a", Vector3(9.6, 0, 9.6), -100.0], ["worker_a", Vector3(9.4, 0, 8.4), -90.0]]:
 		_crew.append(_hand(c[0], c[1], c[2]))
 	_trolley = level.place("shell_trolley", WAY[0], 0.0, false, self)
 	_shell = level.place("heavy_shell", Vector3(0, 0.75, 0), 0.0, false, self)
@@ -192,8 +213,8 @@ func _serve(delta: float) -> void:
 			continue
 		n.position = n.position.move_toward(want, 3.2 * delta)
 		n.rotation.y = lerp_angle(n.rotation.y, yaw, 1.0 - exp(-8.0 * delta))
-		_act(_crew[i], "walk" if moving else ("pull" if loaded < 0.12 else "idle"))
-	_act(_crew[0], "cower" if stalled else ("pull" if loaded > 0.6 and loaded < 1.0 else ("wave" if ready_to_fire() else "idle")))
+		_act(_crew[i], "walk" if moving else ("pull" if loaded < 0.12 else ("cheer" if shots >= 3 else "idle")))
+	_act(_crew[0], "cower" if stalled else ("pull" if loaded > 0.6 and loaded < 1.0 else ("wave" if ready_to_fire() else ("cheer" if shots >= 3 else "idle"))))
 	# the shell: on the trolley, up onto the tray, into the breech
 	_shell.visible = loaded < 0.92
 	var on_top := at + Vector3(0, 0.78, 0)
@@ -221,8 +242,17 @@ func report() -> void:
 	if _barrel:
 		way = _barrel.global_basis.z.normalized()
 	Sfx.event("coast_gun", mz)
-	for i in 3:
-		Fx.muzzle_flash(mz + way * (0.6 + 1.1 * i), way)
+	for f in _flash:
+		var q: MeshInstance3D = f[0]
+		var mat := q.material_override as StandardMaterial3D
+		q.visible = true
+		q.scale = Vector3.ONE * 0.7
+		mat.albedo_color = f[1]
+		var out := create_tween()
+		out.tween_property(q, "scale", Vector3.ONE * 1.25, 0.05)
+		out.tween_property(mat, "albedo_color", Color(0, 0, 0, 0), 0.13)
+		out.tween_callback(q.hide)
+	Fx.muzzle_flash(mz + way * 0.6, way)
 	Fx.flash_light(mz + way * 1.5, Color(1.0, 0.78, 0.48), 14.0, 34.0, 0.22)
 	Fx.dust(global_position + Vector3(0, 0.1, -6), 2.4)
 	_smoke(mz, way)
@@ -240,14 +270,14 @@ func _smoke(at: Vector3, way: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.local_coords = false
-	p.amount = 12
-	p.lifetime = 2.6
+	p.amount = 24
+	p.lifetime = 3.0
 	p.explosiveness = 0.92
-	p.mesh = FxAssets.quad("smoke", 3.0)
+	p.mesh = FxAssets.quad("smoke", 3.8)
 	p.direction = way
 	p.spread = 14.0
-	p.initial_velocity_min = 6.0
-	p.initial_velocity_max = 24.0
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 27.0
 	p.damping_min = 10.0
 	p.damping_max = 15.0
 	p.gravity = Vector3(1.2, 0.8, -1.0)
@@ -255,8 +285,8 @@ func _smoke(at: Vector3, way: Vector3) -> void:
 	p.scale_amount_min = 0.5
 	p.scale_amount_max = 1.2
 	p.scale_amount_curve = FxAssets.curve([Vector2(0, 0.3), Vector2(0.3, 0.9), Vector2(1, 1.7)])
-	p.color_ramp = FxAssets.grad([0.0, 0.05, 0.4, 1.0], [Color(1.0, 0.85, 0.6, 0.0), Color(0.86, 0.82, 0.76, 0.7),
-		Color(0.8, 0.8, 0.8, 0.35), Color(0.85, 0.87, 0.9, 0.0)])
+	p.color_ramp = FxAssets.grad([0.0, 0.05, 0.4, 1.0], [Color(1.0, 0.85, 0.6, 0.0), Color(0.9, 0.84, 0.76, 0.9),
+		Color(0.84, 0.83, 0.82, 0.5), Color(0.88, 0.9, 0.93, 0.0)])
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.global_position = at + way

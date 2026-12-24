@@ -120,6 +120,7 @@ const LINES := {
 	"foundry": [["player", "I watched this gate through a scope for three winters. I know when they blink."]],
 	"prison": [["player", "From that tower I was told: shoot whatever runs. Run tonight. I have you covered."]],
 	"radio": [["player", "I had her in my sights, right at that microphone. I never pulled the trigger. Let her speak."]],
+	"harbour": [["player", "Clear air, hardly any wind, and a view right out to the horizon. They should have come at night."]],
 	"radio_boss": [["player", "You gave me an order, Colonel: the woman at the microphone. She's still talking."]],
 	"kaldor_boss": [["player", "Forty-one notches, Marshal. Every one of them was your order."]],
 	"ending": [["player", "No notch for him. I sanded the stock down this morning. It's only a piece of wood now."]],

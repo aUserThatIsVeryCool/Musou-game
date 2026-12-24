@@ -420,7 +420,7 @@ func _move(delta: float) -> void:
 	# came down on the ground, or on something standing on it (sandbags, a crate, a tower platform).
 	# Floating motion never reports a floor, so look for a collision that faces up.
 	var on_thing := false
-	if vy < 0.0 and position.y > floor_y + 0.02:
+	if vy < 0.0 and position.y > floor_y + 0.001:
 		for i in get_slide_collision_count():
 			if get_slide_collision(i).get_normal().y > 0.6:
 				on_thing = true

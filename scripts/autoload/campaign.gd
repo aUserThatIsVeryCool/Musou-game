@@ -1,5 +1,5 @@
 extends Node
-## The campaign: four stages played in order, which stages are unlocked, the best results per
+## The campaign: five stages played in order, which stages are unlocked, the best results per
 ## stage and fighter, each fighter's experience, and the deeds that win further fighters over
 ## (Fighters.LOCKS). Saved to user://progress.cfg.
 
@@ -28,8 +28,11 @@ const STAGES := [
 	{"id": "kaldor", "scene": "res://scenes/battle.tscn", "chapter": "STAGE 5", "title": "THE BATTLE OF KALDOR",
 		"place": "Kaldor  -  dusk to dawn", "boss": "Grand Marshal Vorn", "par_time": 1500.0, "ko_target": 1000,
 		"short": "Cross the river, break the outposts, open the Ministry gate and bring down the Grand Marshal.",
-		"briefing": "The whole city heard the broadcast. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."},
+		"briefing": "The whole city heard the broadcast, and the harbour is shut: no help is coming for the Grand Marshal. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."},
 ]
+
+## The stages there were when a save did not name them yet.
+const FIRST_FOUR := ["foundry", "prison", "radio", "kaldor"]
 
 ## The training yard: not a campaign stage (no results, no experience), loaded the same way.
 const TRAINING := {"id": "yard", "scene": "res://scenes/training_yard.tscn", "chapter": "PRACTICE",
@@ -41,6 +44,7 @@ var training := false     # the training yard is being played (Campaign.stage() 
 var open_select := false   # the main menu opens on the stage select (after "Stage Select" on the results)
 var current := 0          # index of the stage being played
 var unlocked := 1         # stages 0 .. unlocked-1 can be played
+var fresh: Array = []     # stages (ids) that came with an update, open already and not looked at yet
 var records: Dictionary = {}   # "stage_id:fighter" -> {rank, score, time, ko, combo}
 var xp: Dictionary = {}        # fighter -> total experience (see Progression)
 ## What has been done over all battles, by whoever was playing: blows stopped with the guard, soldiers knocked
@@ -150,6 +154,13 @@ func is_unlocked(i: int) -> bool:
 	return i < unlocked
 
 
+## The player has had a look at a stage that came with an update: no "NEW" on it any more.
+func saw_stage(id: String) -> void:
+	if fresh.has(id):
+		fresh.erase(id)
+		save_progress()
+
+
 func record(id: String, fighter: String) -> Dictionary:
 	return records.get("%s:%s" % [id, fighter], {})
 
@@ -217,8 +228,8 @@ func load_progress() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(PATH) != OK:
 		return
-	unlocked = clampi(int(cf.get_value("campaign", "unlocked", 1)), 1, STAGES.size())
-	current = clampi(int(cf.get_value("campaign", "current", 0)), 0, STAGES.size() - 1)
+	_find_place(cf.get_value("campaign", "stages", FIRST_FOUR), int(cf.get_value("campaign", "unlocked", 1)),
+			int(cf.get_value("campaign", "current", 0)), cf.get_value("campaign", "fresh", []))
 	records = cf.get_value("campaign", "records", {})
 	xp = cf.get_value("fighters", "xp", {})
 	if not cf.has_section_key("fighters", "xp"):
@@ -236,6 +247,20 @@ func load_progress() -> void:
 		Game.character = "mara"
 
 
+## A save counts stages in the order they had when it was written (`known`: their ids). Where the player is in today's
+## order: the last stage reached stays open, and with it every stage that has been put in before it since then.
+func _find_place(known: Array, open: int, at: int, new_ones: Array) -> void:
+	var ids := STAGES.map(func(s): return s.id)
+	unlocked = 1
+	for i in mini(open, known.size()):
+		unlocked = maxi(unlocked, ids.find(known[i]) + 1)
+	current = clampi(ids.find(known[clampi(at, 0, known.size() - 1)]) if not known.is_empty() else 0, 0, unlocked - 1)
+	fresh = new_ones.filter(func(id): return ids.has(id))
+	for i in unlocked:
+		if not known.has(ids[i]) and not fresh.has(ids[i]):
+			fresh.append(ids[i])
+
+
 ## Saves from before fighter levels existed: every stage a fighter already cleared counts as experience.
 func _veteran_xp() -> void:
 	for k in records:
@@ -251,7 +276,9 @@ func _veteran_xp() -> void:
 
 func save_progress() -> void:
 	var cf := ConfigFile.new()
+	cf.set_value("campaign", "stages", STAGES.map(func(s): return s.id))
 	cf.set_value("campaign", "unlocked", unlocked)
+	cf.set_value("campaign", "fresh", fresh)
 	cf.set_value("campaign", "current", current)
 	cf.set_value("campaign", "records", records)
 	cf.set_value("fighters", "xp", xp)

@@ -119,6 +119,7 @@ const LINES := {
 	"foundry": [["player", "I stood guard at this gate for two winters. They still leave the key under the same brick."]],
 	"prison": [["player", "I carried the letters out of here. To the stove. Tonight the people who wrote them walk out."]],
 	"radio": [["player", "They read out numbers on that radio, never names. Let's change the programme."]],
+	"harbour": [["player", "Somebody over there counts the men who get off the boats. Nobody counts the ones who don't."]],
 	"prison_boss": [["player", "I burned their letters for you, Warden. The last one I read."]],
 	"kaldor_boss": [["player", "I saluted you every morning for two years, Marshal. You never once looked down."]],
 	"ending": [["citizen", "You there, with the number on your helmet! We're writing down everyone who was here. What's your name?"],

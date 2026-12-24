@@ -195,21 +195,36 @@ func _shoot(delay: float) -> void:
 
 # --- hit by the coastal gun ---------------------------------------------------------------------------------------
 
-## Two shells short of her, two over: columns as high as her bridge.
+## The shell goes down just short of her: a column as high as her bridge.
 func near_miss() -> void:
-	for c in [[Vector3(-16, 0, 21), 1.0, 0.0], [Vector3(10, 0, 26), 0.8, 0.12]]:
-		_later(c[2], func(): fountain(model.global_position + model.global_basis * (c[0] as Vector3), 24.0 * float(c[1]), 7.0))
+	fountain(model.global_transform * Vector3(4, 0, 17), 25.0)
 
 
-## A column of water far out, big enough to be seen from the quays.
-func fountain(at: Vector3, high: float, wide: float) -> void:
-	var g := Water.Geyser.new()
-	g.high = high
-	g.wide = wide
-	g.hold = 0.35
-	g.position = Vector3(at.x, Sea.LEVEL, at.z)
-	_root().add_child(g)
-	Sfx.event("water_blast", g.position, 6.0, 0.8)
+## A column of water far out, big enough to be seen from the quays: it shoots up, spreads at the top and comes down again
+## as a curtain of spray, over a ring of foam.
+func fountain(at: Vector3, high: float) -> void:
+	var p := Vector3(at.x, Sea.LEVEL, at.z)
+	var up := sqrt(2.0 * 15.0 * high)
+	var white := [Color(0.93, 0.97, 1.0, 0.0), Color(0.93, 0.97, 1.0, 0.95), Color(0.88, 0.93, 0.97, 0.75), Color(0.85, 0.91, 0.95, 0.0)]
+	for k in [[26, 5.0, 4.0, 0.25, 1.05, 2.4, 2.0], [22, 3.6, 13.0, 0.1, 0.6, 1.9, 2.6], [16, 6.0, 78.0, 0.12, 0.34, 2.4, 5.0]]:
+		var s := Water.emitter(_root(), "mist", k[1], float(k[1]) * 1.25, k[0], k[5])      # core, spray, foot
+		s.position = p
+		s.one_shot = true
+		s.explosiveness = 0.86
+		s.lifetime_randomness = 0.15
+		s.emission_sphere_radius = k[6]
+		s.spread = k[2]
+		s.gravity = Vector3(0.6, -15.0 if float(k[2]) < 60.0 else -4.0, 0)
+		s.damping_min = 0.0
+		s.damping_max = 0.5
+		s.initial_velocity_min = up * float(k[3])
+		s.initial_velocity_max = up * float(k[4])
+		s.scale_amount_curve = FxAssets.curve([Vector2(0, 0.45), Vector2(0.35, 0.8), Vector2(1, 1.7)])
+		s.color_ramp = FxAssets.grad([0.0, 0.05, 0.55, 1.0], white)
+		s.visibility_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 70, 80))
+		s.emitting = true
+		_later(4.0, s.queue_free)
+	Sfx.event("water_blast", p, 6.0, 0.8)
 
 
 ## A shell goes in under the after turret: she burns aft, and that turret is silent.
@@ -266,7 +281,8 @@ func blow_up() -> void:
 	Fx.flash_light(at + Vector3(0, 6, 0), Color(1.0, 0.75, 0.45), 16.0, 180.0, 0.9)
 	for i in 5:
 		_later(0.18 + 0.22 * i, func(): Fx.explosion(model.global_transform * Vector3(33 - 13 * i, 7, randf_range(-3, 3)), randf_range(2.5, 4.5)))
-	_burn(Vector3(28, 7.0, 0), Vector3(9, 0.5, 3.0), 6.0)
+	_burn(Vector3(28, 7.0, 0), Vector3(10, 0.8, 3.0), 9.0)
+	_burn(Vector3(6, 8.0, 0), Vector3(8, 1.0, 3.0), 6.0)
 	Game.shake(0.9)
 	Game.rumble(0.9, 1.0, 1.0)
 
@@ -293,13 +309,19 @@ func sink(time := 15.0) -> void:
 		return
 	Sfx.event("ship_sink", model.global_position + Vector3(0, 5, 0))
 	var foam: Array = []
-	for i in 7:
-		var m := Water.emitter(_root(), "mist", 11.0, 7.0, 12, 2.4)
-		m.global_position = model.global_transform * Vector3(-48 + 16 * i, 0, 7) + Vector3(0, 1, 0)
+	for i in 6:             # the water boils along her side
+		var m := Water.emitter(_root(), "mist", 7.0, 3.2, 34, 1.7)
+		m.global_transform = Transform3D(rest.basis.orthonormalized(), rest * Vector3(-45 + 18 * i, 0, 8.0))
+		m.angle_max = 40.0
+		m.angle_min = -40.0
 		m.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		m.emission_box_extents = Vector3(8, 0.5, 3)
-		m.initial_velocity_min = 2.0
-		m.initial_velocity_max = 7.0
+		m.emission_box_extents = Vector3(10, 0.2, 1.6)
+		m.spread = 50.0
+		m.gravity = Vector3(0, -3.0, 0)
+		m.initial_velocity_min = 1.0
+		m.initial_velocity_max = 4.5
+		m.color_ramp = FxAssets.grad([0.0, 0.15, 0.55, 1.0], [Color(0.93, 0.97, 1.0, 0.0), Color(0.93, 0.97, 1.0, 0.62),
+			Color(0.9, 0.95, 0.98, 0.36), Color(0.88, 0.93, 0.97, 0.0)])
 		m.visibility_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 50, 80))
 		m.emitting = true
 		foam.append(m)

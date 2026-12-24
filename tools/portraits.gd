@@ -29,6 +29,7 @@ const LIST := [
 	["marr", "warden", 30.0, 14.0, {"wide": 1.10, "hat": 0.07}],
 	["kreutz", "kreutz", 34.0, 16.0, {"wide": 1.10, "hat": 0.07}],
 	["worker", "worker_a", 30.0, 14.0, {"hat": 0.02}],
+	["bram", "worker_b", 30.0, 14.0, {"hat": 0.02}],
 ]
 const SIZE := 384
 const FRAME := 192

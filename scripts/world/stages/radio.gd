@@ -388,7 +388,7 @@ func _on_boss_died(_u: Unit) -> void:
 	phase = Phase.WON
 	_update_bonus()
 	level.liberate_everything()
-	stage_won("Colonel Kreutz has fallen!", "Radio Kaldor is free. Tonight the whole city rises!")
+	stage_won("Colonel Kreutz has fallen!", "Radio Kaldor is free, and the whole city has heard us!")
 
 
 func _on_player_died(u: Unit) -> void:

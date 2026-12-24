@@ -115,6 +115,7 @@ const LINES := {
 	"foundry": [["player", "Last time I stood at this gate, my orders were to keep the workers in. Orders change."]],
 	"prison": [["player", "I brought people to this door. Tonight I hold it open until the last of them is out."]],
 	"radio": [["player", "The radio says I stole this shield. It's the one true thing I ever heard on it."]],
+	"harbour": [["player", "Fifteen years I was paid to push people back. Today I push for nothing. Mind the edge."]],
 	"kaldor_boss": [["player", "You gave me this shield to keep them away from you, Marshal. Look which way it faces now."]],
 	"ending": [["player", "There will be a queue for bread tomorrow. I'll be standing in it."]],
 }

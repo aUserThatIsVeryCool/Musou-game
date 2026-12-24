@@ -71,7 +71,7 @@ var freighter: Node3D
 var boats: Array[Node3D] = []
 var quay_free: Array = []                       # [Rect2]: quay edges to keep clear of bollards (barges land there)
 var fleet: Array[Node3D] = []                   # the cutters that bar the way to the Coal Pier
-var load: Node3D                                # what hangs from the crane over the freighter
+var cargo: Node3D                               # what hangs from the crane over the freighter
 var _rope: MeshInstance3D
 var _slip_body: StaticBody3D
 var _raster := PackedByteArray()
@@ -438,7 +438,7 @@ func crane_pose(c: Node3D, at: Vector3) -> Array:
 func hang(c: Node3D, high: float) -> void:
 	var tip := c.find_child("tip*", true, false) as Node3D
 	var top := tip.global_position if tip else c.global_position + Vector3(0, 24, 0)
-	load.global_position = Vector3(top.x, high, top.z)
+	cargo.global_position = Vector3(top.x, high, top.z)
 	var d := maxf(top.y - high, 0.1)
 	_rope.transform = Transform3D(Basis.from_scale(Vector3(1, d, 1)), Vector3(top.x, high + d * 0.5, top.z))
 
@@ -461,13 +461,13 @@ func drop_load(time := 4.0) -> void:
 		await t.finished
 		_rope.visible = false
 		var fall := create_tween()
-		fall.tween_property(load, "position", Vector3(load.position.x, 1.6, load.position.z), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		fall.parallel().tween_property(load, "rotation:z", 0.35, 0.72)
+		fall.tween_property(cargo, "position", Vector3(cargo.position.x, 1.6, cargo.position.z), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		fall.parallel().tween_property(cargo, "rotation:z", 0.35, 0.72)
 		await fall.finished
 	else:
 		_pose_crane(c, pose[0], pose[1])
 		_rope.visible = false
-	load.visible = false
+	cargo.visible = false
 	# what is left of it bars the edge of the quay
 	for p in [["crate_stack", Vector3(-4.0, 0, 3.0), 12.0], ["steel_beams", Vector3(1.0, 0, 2.2), 8.0], ["crate_stack", Vector3(5.6, 0, 3.4), -20.0], ["rubble", Vector3(0.6, 0, 4.8), 40.0]]:
 		place(p[0], BERTH_E + (p[1] as Vector3), p[2])
@@ -622,7 +622,7 @@ func _h_crane_quay() -> void:
 		_rail(Vector3(x, 0, -77), Vector3(x, 0, 4))
 	_crane(Vector3(80, 0, -68), true, -94.0, 12.0)
 	_crane(Vector3(80, 0, -4), true, -150.0, -6.0)
-	load = place("crane_load", Vector3.ZERO, 0.0, false)
+	cargo = place("crane_load", Vector3.ZERO, 0.0, false)
 	_rope = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.05

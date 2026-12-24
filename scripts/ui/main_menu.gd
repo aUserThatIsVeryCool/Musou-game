@@ -12,7 +12,7 @@ The uprising begins with a handful of people. Mara Kade, a foundry worker whose 
 
 Others are still on the wrong side of the barricades. Fight well enough, and they will come over.
 
-Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call the city to rise. Then bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."""
+Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call the city to rise. Shut the harbour before Vorn's reserves come ashore. Then bring down the Grand Marshal himself. One fighter. One city. A thousand soldiers of the regime."""
 
 const CREDITS := """RED BANNER: UPRISING  -  a Musou-style action game made with Godot 4.8.
 All 3D models, animations, textures and portraits were made procedurally for this game (tools/ folder).
@@ -715,7 +715,8 @@ func _show_front(line: Control) -> void:
 	_menu.visible = not _extras.is_ancestor_of(line)
 	_extras.visible = not _menu.visible
 	var n := Campaign.unseen.size()
-	_campaign_line.tag = "" if n == 0 else ("NEW FIGHTER" if n == 1 else "%d NEW FIGHTERS" % n)
+	_campaign_line.tag = "NEW STAGE" if not Campaign.fresh.is_empty() \
+			else "" if n == 0 else ("NEW FIGHTER" if n == 1 else "%d NEW FIGHTERS" % n)
 	var shots := PhotoGallery.count()
 	_photos_line.value = str(shots) if shots > 0 else ""
 	_turn_to(_front, line)
@@ -780,7 +781,9 @@ func _show_stages() -> void:
 	for i in _stage_buttons.size():
 		var e: MenuEntry = _stage_buttons[i]
 		e.closed = not Campaign.is_unlocked(i)
-		e.value = Campaign.best_rank(Campaign.STAGES[i].id)
+		e.value = "NEW" if Campaign.fresh.has(Campaign.STAGES[i].id) else Campaign.best_rank(Campaign.STAGES[i].id)
+	if not Campaign.fresh.is_empty():
+		_stage_i = Campaign.index_of(Campaign.fresh[0])
 	_change_difficulty(0)
 	_stage_i = clampi(_stage_i, 0, Campaign.unlocked - 1)
 	_turn_to(_stages, _stage_buttons[_stage_i])
@@ -798,6 +801,7 @@ func _stage_pick(i: int) -> void:
 		return
 	_stage_i = i
 	var st: Dictionary = Campaign.STAGES[i]
+	Campaign.saw_stage(st.id)
 	_stage_place.text = String(st.place).replace("  -  ", ", ")
 	_stage_info.text = st.short
 	var best := {}

@@ -1471,6 +1471,8 @@ func _run_stage() -> void:
 			await _prison()
 		"radio":
 			await _radio()
+		"harbour":
+			await _harbour()
 	await _boss_steps()
 
 
@@ -1492,8 +1494,10 @@ func _capture_all() -> void:
 
 
 func _stage_hook_after_capture() -> void:
-	if stage == "foundry" and battle._duel_state == 0:
-		teleport(battle.CROSSING + Vector3(0, 0, 6), 0.0)
+	while Game.cinematic:
+		await wait(0.5)
+	if stage in ["foundry", "harbour"] and battle._duel_state == 0:
+		teleport((battle.CROSSING if stage == "foundry" else battle.DUEL_AT) + Vector3(0, 0, 6), 0.0)
 		await wait(1.5)
 		log_line("duel: state=%d" % battle._duel_state)
 		if battle._duel_state == 1:
@@ -1657,6 +1661,60 @@ func _radio() -> void:
 				kill(u)
 		await wait(0.5)
 	log_line("broadcast done: phase=%d dana=%d" % [battle.phase, battle._dana_state])
+
+
+func _harbour() -> void:
+	var pl: Player = Game.player
+	var gun: CoastGun = battle.coast
+	await _capture_all()
+	log_line("docks: berths shut=%s barges landed=%d sunk=%d salvos=%d in the harbour=%d" % [battle._shut.keys(), battle.barges_landed,
+		battle.barges_lost, battle.cruiser.salvos, battle.swept])
+	var t0 := 0.0
+	while battle.phase == 0 or battle.outposts.size() < 7 or not Game.level.bridge_down:
+		await wait(0.5)
+		t0 += 0.5
+		if t0 > 30.0:
+			break
+	var way: PackedVector3Array = Game.level.find_path(HarbourLevel.PIER, HarbourLevel.BATTERY)
+	log_line("bridge: down=%s after %.1f s, path over it=%d points, %.0f m" % [Game.level.bridge_down, t0, way.size(), _length(way)])
+	var o: Outpost = battle.outposts[-1]
+	teleport(open_near(o.global_position + Vector3(0, 0, 8)), 0.0)
+	await wait(1.0)
+	var ko0: int = Game.ko_count
+	await brawl(o.global_position, 45.0, func(): return o.team != Game.TEAM_REGIME or o.strength <= 0)
+	log_line("brawl at %s: %d KOs, strength %d/%d" % [o.title, Game.ko_count - ko0, o.strength, o.strength_max])
+	await force_capture(o)
+	await wait(1.5)
+	log_line("battery: team=%d phase=%d gun manned=%s loaded=%.2f" % [o.team, battle.phase, gun.manned, gun.loaded])
+	for i in 3:
+		t0 = Game.battle_time
+		ko0 = Game.ko_count
+		var idle := 0
+		while gun.loaded < 1.0 and Game.battle_time - t0 < 80.0:      # keep the dockers' backs free
+			await brawl(HarbourLevel.GUN + Vector3(0, 0, 8), 4.0, func(): return gun.loaded >= 1.0, 24.0)
+			idle += 1 if gun.stalled else 0
+			pl.hp = pl.max_hp
+		log_line("loading %d: %.0f s, held up in %d of the checks, %d KOs, allies=%d" % [i + 1, Game.battle_time - t0, idle, Game.ko_count - ko0,
+			Game.count_team(Game.TEAM_REBEL)])
+		var shot0 := gun.shots
+		for k in 40:
+			teleport(gun.ring_pos(), PI)
+			await wait(0.25)
+			if gun.shots > shot0:
+				break
+		await wait(1.6)
+		await shot("gun_%d" % (i + 1))
+		while Game.cinematic:
+			await wait(0.5)
+		await wait(1.0)
+		log_line("shot %d: fired=%s cruiser hits=%d down=%s phase=%d" % [i + 1, gun.shots > shot0, battle.cruiser.hits, battle.cruiser.down, battle.phase])
+
+
+func _length(way: PackedVector3Array) -> float:
+	var out := 0.0
+	for i in range(1, way.size()):
+		out += way[i].distance_to(way[i - 1])
+	return out
 
 
 func _boss_steps() -> void:
