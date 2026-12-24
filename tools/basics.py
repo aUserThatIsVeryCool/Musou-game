@@ -164,10 +164,10 @@ def flinch(st, name, L, yaw, power=1.0, travel=(3.0, 16.0), low=0.0):
     return a
 
 
-def dodge(st, L, back=False, dist=(17.0, 0.36)):
+def dodge(st, L, back=False, dist=(17.0, 0.36), kind=Move):
     """A dash close to the ground (the game moves the figure: speed that runs out over dist[1] seconds)."""
     v, T = dist
-    a = Move("dodge_back" if back else "dodge", L, st, tail=0.22)
+    a = kind("dodge_back" if back else "dodge", L, st, tail=0.22)
     sg = -1.0 if back else 1.0
     a.travel = lambda t: (0.0, sg * v * (min(t, T) - min(t, T) ** 2 / (2 * T)))
     return a

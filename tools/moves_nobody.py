@@ -11,18 +11,17 @@ import math
 import numpy as np
 
 import basics
-import clearance
 from gen_characters import LEGS_NEUTRAL, merge
 from gen_nobody import STANCE as S
-from glb import Anim, align, mat_to_quat, quat_to_mat, slerp, v3
-from moves import Fall, Gait, Move, Rise, Style, _Arm, _pose, smooth
+from glb import Anim, v3
+from moves import Fall, Gait, Move, Style, _Arm, _pose, lay, smooth
 from sprint import Sprint
 
 NOBODY = Style(S, hold=0.42, follow=(0.62, 0.40), weight=0.35, tip=1.0, lead=(0.036, 0.018))
 BOTH = Style(S, hold=0.42, follow=(0.62, 0.40), weight=0.35, tip=1.0, lead=(0.036, 0.018), second="weapon_L")       # a grenade in the left hand
 
 TUCK = {"thigh_L": (-108, 0, 8), "shin_L": (126, 0, 0), "foot_L": (24, 0, 0), "thigh_R": (-96, 0, -8), "shin_R": (128, 0, 0), "foot_R": (28, 0, 0)}
-HOP = {"thigh_L": (-54, 0, 6), "shin_L": (52, 0, 0), "foot_L": (-4, 0, 0), "thigh_R": (-10, 0, -6), "shin_R": (50, 0, 0), "foot_R": (14, 0, 0)}
+KNEEL = {"thigh_L": (-86, 0, 8), "shin_L": (92, 0, 0), "foot_L": (0, 0, 0), "thigh_R": (-20, 0, -8), "shin_R": (100, 0, 0), "foot_R": (20, 0, 0)}
 
 HOME = {"L": (0.212, 0.285, 0), "R": (-0.181, -0.226, -44)}     # where his feet stand on guard, seen from the pelvis
 
@@ -36,7 +35,7 @@ class Rifle(Sprint):
         if "grip" not in tr and "bolt" not in tr:
             return frames
         at = lambda n, t: np.array(Anim.sample(tr[n], min(float(t), self.length)), float) if n in tr else np.zeros(3)
-        arm, home, out = _Arm(sk), np.array(sk.local("weapon")), []
+        arm, out = _Arm(sk), []
         for (L, off), t in zip(frames, times):
             d, b = float(at("grip", t)[0]), at("bolt", t)
             if abs(d) > 1e-3 or np.abs(b).max() > 1e-3:
@@ -48,33 +47,9 @@ class Rifle(Sprint):
                     arm(L, G, P, "R", palm + Gw @ (b * k), ("shaft", Gw[:, 2], False), v3(-1.0, -0.6, -0.2))
                     G, P = _pose(sk, L, off)
                     L["weapon"] = G["hand_R"].T @ Gw
-                L["at:weapon"] = G["hand_R"].T @ (o - Gw[:, 2] * d * k - P["hand_R"]) if np.abs(b).max() > 1e-3 or abs(d) > 1e-3 else home
+                L["at:weapon"] = G["hand_R"].T @ (o - Gw[:, 2] * d * k - P["hand_R"])
             out.append((L, off))
         return out
-
-
-_aside = clearance.apply
-
-
-def _apply(skel, frames, an, body, hidden=None):
-    """clearance.apply looks for the rifle where the hand usually holds it; for these clips it is shown where it is."""
-    if not isinstance(an, Rifle) or not any("at:weapon" in L for L, _ in frames):
-        return _aside(skel, frames, an, body, hidden)
-    plain = clearance._pose
-
-    def shifted(sk, L, off):
-        G, P = plain(sk, L, off)
-        if "at:weapon" in L:
-            P["weapon"] = P["hand_R"] + G["hand_R"] @ L["at:weapon"]
-        return G, P
-    clearance._pose = shifted
-    try:
-        return _aside(skel, frames, an, body, hidden)
-    finally:
-        clearance._pose = plain
-
-
-clearance.apply = _apply
 
 
 def way(pace, until):
@@ -364,10 +339,12 @@ def attacks():
     a = Rifle("musou", 2.70, NOBODY, tail=0.5)
     a.travel = way(lambda t: 9.0 if 2.02 < t < 2.24 else 0.0, 2.24)
     for h, y in ((0.28, 26), (0.58, -30), (0.88, 0)):                   # to those on the left, to those on the right, to all of them
-        a.k(h - 0.13, "smooth" if h > 0.3 else "out", pel=(0.0, -0.13, -0.01), hip=(0.4 * y, 4, 0), che=(0.7 * y - 6, 8, 0), look=(y, 2), r=(-40 + 0.5 * y, 0.32, 0.12), aim=(y - 10, -66), on=(0, 0.42),
-            l=(40 + 0.7 * y, 0.46, -0.06), openL=0.6)
-        a.k(h - 0.005, "in", pel=(0.0, 0.03, 0.02), hip=(0.4 * y, -4, 0), che=(0.8 * y - 10, -14, -3), look=(y, -14), r=(-30 + 0.6 * y, 0.16, 0.62), aim=(y - 6, -84), on=(0, 0.42), l=(30 + 0.8 * y, 0.28, 0.02), openL=0.1)
-        a.k(h + 0.07, "out", pel=(0.0, 0.0, 0.01), hip=(0.4 * y, -3, 0), che=(0.8 * y - 10, -12, -3), look=(y, -12), r=(-30 + 0.6 * y, 0.17, 0.59), aim=(y - 6, -80), on=(0, 0.42), l=(30 + 0.8 * y, 0.27, 0.0), openL=0.1)
+        a.k(h - 0.13, "smooth" if h > 0.3 else "out", pel=(0.0, -0.13, -0.01), hip=(0.4 * y, 4, 0), che=(0.7 * y - 6, 8, 0), look=(y, 2),
+            r=(-40 + 0.5 * y, 0.32, 0.12), aim=(y - 10, -66), on=(0, 0.42), l=(40 + 0.7 * y, 0.46, -0.06), openL=0.6)
+        a.k(h - 0.005, "in", pel=(0.0, 0.03, 0.02), hip=(0.4 * y, -4, 0), che=(0.8 * y - 10, -14, -3), look=(y, -14),
+            r=(-30 + 0.6 * y, 0.16, 0.62), aim=(y - 6, -84), on=(0, 0.42), l=(30 + 0.8 * y, 0.28, 0.02), openL=0.1)
+        a.k(h + 0.07, "out", pel=(0.0, 0.0, 0.01), hip=(0.4 * y, -3, 0), che=(0.8 * y - 10, -12, -3), look=(y, -12),
+            r=(-30 + 0.6 * y, 0.17, 0.59), aim=(y - 6, -80), on=(0, 0.42), l=(30 + 0.8 * y, 0.27, 0.0), openL=0.1)
     volley = shouldered(pel=(-0.01, -0.13, -0.02))
     a.k(1.22, "out", openL=0.0, **volley)
     shot(a, 1.40, volley)
@@ -383,6 +360,9 @@ def attacks():
                      ("R", 2.03, 2.15, -0.10, 0.10, -20, 0.09), ("L", 2.12, 2.24, 0.12, 0.74, 0, 0.09), ("R", 2.17, 2.33, -0.12, -0.62, -36, 0.08)], ("R", 2.80, 2.93), ("L", 2.92, 3.06))
     a.hit(0.28, 0.58, 0.88, 1.40, 1.82, 2.27)
     A.append(a)
+    for a in A:
+        if a.name not in ("atk2", "atk3", "atk4", "charge3", "charge5"):
+            a.fps = 60                                  # hands and feet are too quick there for thirty pictures a second
     return A
 
 
@@ -436,13 +416,14 @@ def others():
     a.k(0.06, "out", pel=(0.0, -0.24, 0.10), hip=(-6, 40, 0), che=(-8, 74, 0), look=(0, 0, 0.3), legs=basics.LEAP, **hug)
     a.k(0.14, "lin", pel=(0.0, -0.50, 0.16), hip=(-6, 118, 0), che=(-10, 172, 0), look=(0, 0, 0.0), legs=TUCK, **hug)
     a.k(0.25, "lin", pel=(0.0, -0.62, 0.20), hip=(-4, 262, 0), che=(-8, 318, 0), look=(0, 0, 0.0), legs=TUCK, **hug)
-    a.k(0.36, "out", pel=(0.0, -0.44, 0.12), hip=(-8, 376, 0), che=(-14, 406, 0), look=(0, 0, 0.6), r=(-60, 0.28, -0.24), aim=(16, -18), on=(1, 0.42), legs={"thigh_L": (-86, 0, 8), "shin_L": (92, 0, 0), "foot_L": (0, 0, 0), "thigh_R": (-20, 0, -8), "shin_R": (100, 0, 0), "foot_R": (20, 0, 0)})
+    a.k(0.36, "out", pel=(0.0, -0.44, 0.12), hip=(-8, 376, 0), che=(-14, 406, 0), look=(0, 0, 0.6), r=(-60, 0.28, -0.24), aim=(16, -18), on=(1, 0.42), legs=KNEEL)
     a.k(0.50, pel=(0.0, -0.20, 0.04), hip=(-14, 366, 0), che=(-24, 376, 0), look=(0, 0), r=(-80, 0.25, -0.32), aim=(6, -20), on=(1, 0.42))
     a.k(0.72, pose=S)
     a.stand = [(0.0, 0.55, 0.26)]
     a.front = [(0.0, "L")]
     a.free = [(0.03, 0.37)]
     a.steps = steps([], ("R", 0.44, 0.56), ("L", 0.56, 0.68))
+    a.fps = 60
     A.append(a)
     # a spring back, the point stays on them
     a = basics.dodge(NOBODY, 0.50, back=True)
@@ -452,6 +433,7 @@ def others():
     a.k(0.34, "out", pel=(0.0, -0.29, 0.03), hip=(-26, 14, 0), che=(-36, 28, 0), look=(0, 0), r=(-74, 0.32, -0.28), aim=(3, -4), on=(1, 0.42))
     a.k(0.72, pose=S)
     a.steps = steps([("R", 0.015, 0.19, -0.11, -0.30, -38, 0.17), ("L", 0.04, 0.245, 0.12, 0.08, 0, 0.17), ("R", 0.25, 0.37, -0.11, -0.36, -38, 0.06)], ("L", 0.46, 0.58), ("R", 0.57, 0.69))
+    a.fps = 60
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
         A.append(basics.flinch(NOBODY, n, 0.45, yaw, 1.05, travel=(2.6, 16.0)))
@@ -533,62 +515,12 @@ def runs():
     return A
 
 
-TIP, HEEL = 1.04, -0.42                 # the ends of the rifle, seen from the wrist of its stock
-
-
-def lay(sk, frames, held=lambda i: 1.0):
-    """The rifle of a man who lies on the ground lies on it too, not in it: it turns in his fist, and his wrist gives a little. held: fn(number
-    of the frame) -> 1 while he has it in his hand, 0 once he has let go of it."""
-    k = float(sk.gpos["head"][1]) / 1.57
-    home, out = np.array(sk.local("weapon")), []
-    for i, (L, off) in enumerate(frames):
-        L = dict(L)
-        for _ in range(3):
-            G, P = _pose(sk, L, off)
-            Gh, Gw = G["hand_R"], G["weapon"]
-            at = P["hand_R"] + Gh @ L.get("at:weapon", home)
-            z, y = Gw[:, 2], at[1] / k - 0.028                     # (so thick is it)
-            up = min(max(z[1], -y / TIP), max(y, 0.0) / -HEEL)
-            flat = math.hypot(z[0], z[2])
-            if abs(up - z[1]) < 0.004 or flat < 1e-3:
-                break
-            s = math.sqrt(1.0 - up * up) / flat
-            R = align(z, v3(z[0] * s, up, z[2] * s))
-            q = mat_to_quat(R)
-            ang = 2.0 * math.degrees(math.acos(min(1.0, abs(float(q[3])))))
-            Gw = R @ Gw
-            Gn = quat_to_mat(slerp(np.array([0.0, 0.0, 0.0, 1.0]), q, min(1.0, 26.0 / max(ang, 1e-6)) * held(i))) @ Gh
-            L["hand_R"] = G["forearm_R"].T @ Gn
-            L["weapon"] = Gn.T @ Gw
-            if held(i) < 1.0:
-                L["at:weapon"] = Gn.T @ (Gh @ L.get("at:weapon", home) * (1.0 - held(i)) + Gn @ L.get("at:weapon", home) * held(i))
-        out.append((L, off))
-    return out
-
-
-class Down(Fall):
-    """A fall with the rifle in his hand (or, at the end, out of it)."""
-
-    def solve(self, sk, times):
-        frames = super().solve(sk, times)
-        gone = self.drop
-        return lay(sk, frames, (lambda i: 1.0) if gone is None else lambda i: 1.0 - smooth(float(times[i]), gone, gone + 0.25))
-
-
-class Up(Rise):
-    """Getting up again with it."""
-
-    def solve(self, sk, times):
-        return lay(sk, super().solve(sk, times))
-
-
 def falls():
     A = basics.falls(S, rise=0.9)
     for a in A:
-        a.__class__ = {Fall: Down, Rise: Up}.get(type(a), type(a))
         if a.name in ("knockdown", "knockdown_f"):              # he stays down as long as he always did
             a.length, a.tail = 0.7, a.length + a.tail - 0.7
-    return A
+    return [a if a.name == "air" else lay(a) for a in A]
 
 
 def moves():

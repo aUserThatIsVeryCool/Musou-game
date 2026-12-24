@@ -497,21 +497,23 @@ def others():
     a.k(0.74, pose=S, elL=(0.6, -1.0, 0.0))
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.56, 0.30), (0.05, 0.94, 0.32), (0.56, 0.44, 0.30)]
-    a.free = [(0.02, 0.255)]
+    a.free = [(0.0, 0.255)]
+    a.fps = 60
     A.append(a)
     # and back out of reach, the sleeve still up
     a = basics.dodge(RADEK, 0.50, back=True)
-    off = {"thigh_L": (-66, 16, 10), "shin_L": (48, 0, 0), "foot_L": (20, 0, 0), "thigh_R": (-44, 12, -10), "shin_R": (90, 0, 0), "foot_R": (30, 0, 0)}
+    off = {"thigh_L": (-66, 16, 10), "shin_L": (48, 0, 0), "foot_L": (20, 0, 0), "thigh_R": (-68, 12, -10), "shin_R": (104, 0, 0), "foot_R": (0, 0, 0)}
     up = dict(l=(-6, 0.42, 0.14), elL=SLEEVE, r=(-126, 0.46, -0.30), look=(0, 0))
     a.k(0.05, "out", pel=(0.0, -0.13, -0.02), hip=(-28, 10, -2), che=(-42, 24, -4), legs=off, **up)
     a.k(0.14, "smooth", pel=(0.0, -0.08, -0.08), hip=(-28, -2, -2), che=(-42, 8, -4), legs=off, **up)
-    a.k(0.23, "smooth", pel=(0.0, -0.17, -0.08), hip=(-28, 2, -2), che=(-42, 14, -4), legs={**off, "thigh_L": (-56, 16, 10), "shin_L": (32, 0, 0), "foot_L": (6, 0, 0), "thigh_R": (-12, 12, -10), "shin_R": (56, 0, 0), "foot_R": (8, 0, 0)}, **up)
+    a.k(0.23, "smooth", pel=(0.0, -0.17, -0.08), hip=(-28, 2, -2), che=(-42, 14, -4), legs={**off, "thigh_L": (-56, 16, 10), "shin_L": (32, 0, 0), "foot_L": (6, 0, 0), "thigh_R": (-34, 12, -10), "shin_R": (84, 0, 0), "foot_R": (0, 0, 0)}, **up)
     a.k(0.36, "out", pel=(0.0, -0.42, -0.06), hip=(-28, 15, -2), che=(-44, 33, -4), **up)
     a.k(0.50, pel=(0.0, -0.33, -0.02), hip=(-26, 10, 0), che=(-40, 22, -2), l=(0, 0.45, 0.04), elL=(0.8, -0.5, 0.0), r=(-114, 0.46, -0.38), look=(0, 0))
     a.k(0.74, pose=S, elL=(0.6, -1.0, 0.0))
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.50, 0.32), (0.18, 0.86, 0.38), (0.56, 0.44, 0.30)]
-    a.free = [(0.02, 0.25)]
+    a.free = [(0.0, 0.25)]
+    a.fps = 60
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
         A.append(basics.flinch(RADEK, n, 0.45, yaw, 0.92, travel=(2.2, 14.0)))
@@ -522,7 +524,7 @@ def others():
     a.soft = False
     basics.live(a, 3.6, breath=1.2, look=0.0, sway=0.35, grip=0.2)
     stroke = lambda t: 0.5 - 0.5 * math.cos(w * t / 1.2)
-    a.touch = lambda t: (v3(0.59, 0.855 - 0.115 * stroke(t), 0.185 - 0.165 * stroke(t)), 1.0)
+    a.touch = lambda t: (v3(0.63, 0.910 - 0.215 * stroke(t), 0.160 - 0.110 * stroke(t)), 1.0)       # from behind her ears down to the withers
     a.extra += [("look", lambda t: (-58.0 * (smooth(t, 1.75, 2.10) - smooth(t, 2.85, 3.25)), -20.0 * (smooth(t, 1.75, 2.10) - smooth(t, 2.85, 3.25)), 0.0))]
     a.steps = []
     a.begin = {"L": (0.33, 0.44, 26.0), "R": (-0.06, -0.26, -20.0)}

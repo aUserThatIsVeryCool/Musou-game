@@ -1,7 +1,7 @@
 """Runa Lind, "the Owl": the Directorate's best tower sniper, until they told her to shoot the woman at the microphone. Her
-body (the cloak of feathers cut from sacking, the hood with its two tufts, the long scoped rifle with 41 notches in the
-stock) and all her moves. The cloak hangs from the chains cape_a1 ... cape_d3 and swings by itself (tools/cloth_anim.py);
-every feather bends with the cloth it is sewn to."""
+body: the cloak of feathers cut from sacking, the hood with its two tufts, the long scoped rifle with 41 notches in the
+stock. The cloak hangs from the chains cape_a1 ... cape_d3 and swings by itself (tools/cloth_anim.py); every feather bends
+with the cloth it is sewn to. How she moves is written in tools/moves_runa.py."""
 import math
 
 import numpy as np

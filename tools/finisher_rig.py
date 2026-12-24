@@ -480,6 +480,9 @@ class Act:
         f = normalize(target - S)
         Gfa = align(rf, f)
         R, tw = None, 0.0
+        start = getattr(self, "start", {}).get(s)       # (moves.py: which of two possible answers is meant)
+        if start is not None:
+            f, how = Gp @ start[0], (how[0], how[1] * start[1], False)
         for _ in range(6):
             if how is None:
                 W = target - f * g
@@ -506,7 +509,7 @@ class Act:
             T = S + n * d
             Gua = align(Gp @ ru, E - S) @ Gp
             Gfa = align(Gua @ rf, T - E) @ Gua
-            f = normalize(T - E)
+            f = normalize(T - E) if start is None else normalize(f + normalize(T - E))
         L2 = dict(L)
         L2[ua], L2[fa] = Gp.T @ Gua, Gua.T @ Gfa
         G2 = dict(G)

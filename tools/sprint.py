@@ -15,7 +15,7 @@ import math
 import numpy as np
 
 import footwork
-from glb import mat_to_quat, quat_to_mat, slerp, v3
+from glb import mat_to_quat, normalize, quat_to_mat, slerp, v3
 from moves import Move, smooth
 
 LEGS = ("thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R")
@@ -81,7 +81,25 @@ class Sprint(Move):
         if rows and self.span:
             done = strides(sk, frames, done, self, [float(t) for t in times], *self.span)
         self.footwork = False                        # (the feet are where they belong)
-        return done
+        return above_ground(sk, done, times, getattr(self, "free", None) or ())
+
+
+def above_ground(sk, frames, times, free=()):
+    """New frames in which no foot goes through the floor, whatever the rest of him does (a roll, a fall on one's own shield); where the legs are
+    free (from, to) it does not drag over it either."""
+    k, out = float(sk.gpos["head"][1]) / 1.57, []
+    for (L, off), t in zip(frames, times):
+        L, t = dict(L), float(t)
+        room = max([0.0] + [0.025 * k * smooth(t, q[0], q[0] + 0.04) * (1.0 - smooth(t, q[1] - 0.04, q[1])) for q in free])
+        for s in "LR":
+            G, P = footwork.legs_only(sk, L, off)
+            foot = f"foot_{s}"
+            low = min(float((P[foot] + G[foot] @ v3(0, -float(sk.gpos[foot][1]), z * k))[1]) for z in (footwork.HEEL, footwork.TOE))
+            if low < room - 0.004:
+                knee = P[f"shin_{s}"] - 0.5 * (P[f"thigh_{s}"] + P[foot])
+                footwork.bend(sk, L, G, P, s, P[foot] + v3(0, room - low, 0), G[foot], normalize(knee) if np.linalg.norm(knee) > 0.02 else G["hips"][:, 2], 1.0)
+        out.append((L, off))
+    return out
 
 
 def strides(sk, frames, done, an, times, t0, t1, high):

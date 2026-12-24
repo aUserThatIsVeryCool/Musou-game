@@ -1,7 +1,7 @@
 """Radek Wolny, "the Houndmaster": kennel master of Blackwater Prison until the night he opened the kennels. His body (the
-sheepskin coat, the trapper hat, the jute bite sleeve on his left arm), his dogs, and all his moves. His weapon is a kennel
-chain, almost five metres of it with a studded collar at the end: what he does not need is wound round his fist
-(tools/chain_anim.py)."""
+sheepskin coat, the trapper hat, the jute bite sleeve on his left arm) and his dogs with all their moves; his own are in
+tools/moves_radek.py. His weapon is a kennel chain, almost five metres of it with a studded collar at the end: what he does
+not need is wound round his fist (tools/chain_anim.py)."""
 import math
 
 import numpy as np

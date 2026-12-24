@@ -5,10 +5,11 @@ import math
 import numpy as np
 
 import basics
+import footwork
 from gen_characters import LEGS_NEUTRAL, merge
 from gen_recruits import IS, IVO_STANCE
-from glb import Anim, Track, _set_hand, align, evaluate_pose, mat_to_quat, normalize, quat_to_mat, rot_x, slerp, v3
-from moves import Gait, Move, Style, _Arm, _pose, smooth, turn_of, ypr
+from glb import Anim, Track, _set_hand, align, euler_deg, evaluate_pose, mat_to_quat, normalize, quat_to_mat, rot_x, slerp, v3
+from moves import Gait, Move, Style, _Arm, _pose, elbow, smooth, turn_of, ypr
 from moves_vesna import lay
 
 S = {                           # en garde: side-on, the point at their eyes
@@ -80,7 +81,10 @@ class Gun(Move):
             hand = 0.5 * (P[ua] + P["upperarm_R"]) + v3(math.sin(a) * c[1], c[2], math.cos(a) * c[1]) * k
             hand = hand * (1.0 - w) + (P[ua] + A[:, 2] * reach * k) * w
             up = A @ rot_x(math.radians(-90))
-            arm(L, G, P, "L", hand, ("hand", up), at("elL", t, ELBOW))
+            pole = at("elL", t, ELBOW)
+            if float(np.linalg.norm(pole - v3(ELBOW))) < 0.02:      # (nothing special: it turns with the arm)
+                pole = elbow(G["chest"].T @ (hand - P[ua]), 1.0)
+            arm(L, G, P, "L", hand, ("hand", up), pole)
             # the hand on that arm: turned as the arm has turned it, or level
             G, P = _pose(sk, L, off)
             Gp = G[sk.parent[ua]]
@@ -364,6 +368,7 @@ def fury():
             q = dict(pel=(0.02, -0.20, 0.12), r=(64, 0.44, -0.34), aim=(118, 22), gun=(0, 0), arm=(1, 0.52, 1), che=(16, 12, 3), hip=(18, 6, 1), look=(0, 2))
             a.k(h - 0.045, "out", **q)
             a.k(h + 0.005, "lin", **q)
+            a.k(h + 0.035, "in", arm=(0.62, 0.48, 0.6), gun=(24, 8))       # (he does not snatch it back)
         else:                                   # side-on behind it
             q = dict(pel=(0.0, -0.18, 0.12), r=(-122, 0.62, -0.18), aim=(-156, 12), gun=(0, 0), arm=(1, 0.565, 1), che=(-60, 3, -3), hip=(-42, 2, -1), look=(0, 2))
             a.k(h - 0.045, "out", **q)
@@ -410,7 +415,7 @@ def others():
     A.append(basics.brake(IVO, v=6.8))
 
     # a slide under it on one thigh, the coat flying, the sabre along the ground behind him, and up again
-    a = basics.dodge(IVO, 0.50)
+    a = basics.dodge(IVO, 0.50, kind=Slide)
     a.k(0.09, "out", pel=(0.02, -0.65, -0.02), r=(-104, 0.60, -0.36), aim=(-150, 12), l=(48, 0.44, -0.20), che=(-26, -16, -8), hip=(-20, -22, -6), look=(0, 6), legs=SLIDE)
     a.k(0.25, pel=(0.02, -0.72, -0.02), r=(-108, 0.62, -0.32), aim=(-156, 4), l=(52, 0.46, -0.14), che=(-30, -20, -10), hip=(-24, -26, -8), look=(0, 8), legs=SLIDE)
     a.k(0.40, "out", pel=(0.0, -0.34, 0.02), r=(-84, 0.52, -0.30), aim=(-90, -6), l=(84, 0.40, -0.40), che=(-2, 16, -2), hip=(4, 8, -1), look=(0, 0))
@@ -436,6 +441,32 @@ def others():
             ch.setdefault("elL", ELBOW)
     A += [waiting(), victory(), throw()]
     return A
+
+
+class Slide(Move):
+    """The leg he slides on lies folded on the ground, its foot under the other knee."""
+
+    def solve(self, sk, times):
+        k, out = float(sk.gpos["head"][1]) / 1.57, []
+        for (L, off), t in zip(super().solve(sk, times), times):
+            w = smooth(float(t), 0.03, 0.10) * (1.0 - smooth(float(t), 0.24, 0.36))
+            if w > 0.0:
+                L = dict(L)
+                G, P = footwork.legs_only(sk, L, off)
+                H, low = P["thigh_L"], 0.075 * k
+                T = v3(P["thigh_R"][0] + 0.03 * k, low, H[2] + 0.18 * k)
+                l1, l2, d = float(np.linalg.norm(sk.local("shin_L"))), float(np.linalg.norm(sk.local("foot_L"))), float(np.linalg.norm(T - H))
+                n = (T - H) / d
+                x = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
+                h = math.sqrt(max(l1 * l1 - x * x, 1e-6))
+                up = normalize(v3(0, 1, 0) - n * n[1])
+                side = normalize(np.cross(up, v3(0, 0, 1)))                                 # to his left
+                side = normalize(side - n * float(side @ n) - up * float(side @ up))
+                s = max(-1.0, min(1.0, (low - H[1] - n[1] * x) / (h * up[1])))               # the knee is on the ground as well
+                footwork.bend(sk, L, G, P, "L", T, G["foot_L"], side * math.sqrt(1.0 - s * s) + up * s, w)
+                L["foot_L"] = quat_to_mat(slerp(mat_to_quat(L["foot_L"]), mat_to_quat(euler_deg(48, 0, 0)), w))
+            out.append((L, off))
+        return out
 
 
 SLIDE = {"thigh_R": (-59, 0, -6), "shin_R": (9, 0, 0), "foot_R": (-12, 0, 0), "thigh_L": (-52, 34, 34), "shin_L": (128, 0, 0), "foot_L": (24, 0, 0)}

@@ -256,6 +256,9 @@ class Plan:
                 j = i
                 while j < n and not turning[j] and not any(self.free[s][j] for s in "LR"):
                     j += 1
+                if j < n and turning[j] and (j - i) * dt < 0.09:                # no time for a step before the spin: it begins with this one
+                    i = self._spin(i, next(q for q in spins if q[0] - 1 <= j <= q[1] + 1), at)
+                    continue
                 self._ground(i, j, at)
                 i = j
         for f in self.feet.values():
@@ -331,14 +334,18 @@ class Plan:
         f = self.feet[s]
         ya = at[s][1]
         yb = ya if turn_to is None else ya + wrap(turn_to - ya)
+        y0 = ya                                                         # (hips that turn too far take it along: it goes on from there)
         for q in range(i, min(j, self.n)):
             u = (q - i) / max(1, j - i)
-            y = ya + (yb - ya) * smooth(u, 0.05, 0.9)
+            e = smooth(u, 0.05, 0.9)
+            y = y0 if turn_to is None else y0 + (y0 + wrap(yb - y0) - y0) * e
             rel = wrap(y - self.yaw[q]) * (1 if s == "L" else -1)       # + turned outwards
             if rel > OUT:
                 y -= (rel - OUT) * (1 if s == "L" else -1)
             elif rel < -IN:
                 y += (-IN - rel) * (1 if s == "L" else -1)
+            if turn_to is None:
+                y0 = y
             f.pos[q], f.yaw[q] = at[s][0], y
             if abs(yb - ya) > 12.0:                                     # the heel comes off the ground to turn
                 f.pitch[q] = max(f.pitch[q], min(16.0, abs(yb - ya) * 0.4) * math.sin(math.pi * u))
@@ -575,7 +582,10 @@ class Plan:
             if float(np.linalg.norm(to - at[stay][0])) > 0.07 * k:    # it is put where the body will be over it
                 on = max(q, up - max(quick, int(round(0.12 / dt))))
                 self._turning(stay, q, on, at, own)
+                y0 = self.yaw[on] + wrap(at[stay][1] - self.yaw[on])
                 self._put(stay, on, up, at, to, self.yaw[min(n - 1, up)] + own, lift=0.035 * k)
+                for x in range(on, min(up, n)):                      # (it goes on turning with the body, the long way round)
+                    fs.yaw[x] = y0 + (self.yaw[x] + own - y0) * smooth((x - on) * dt, 0.0, 0.05)
                 q = up
             self._turning(stay, q, down, at, own)
             q = down
@@ -590,19 +600,23 @@ class Plan:
             self._put(go, up, down, at, self.hip[down, [0, 2]] + np.array([o[0], o[2]]), y + sg * 12.0, lift=0.06 * k)
             f = self.feet[go]
             c0, p0 = self.hip[up, [0, 2]], f.pos[up].copy()
-            for x in range(up, min(down, n)):                         # on an arc round the body, not through the other leg
+            y0 = self.yaw[up] + wrap(f.yaw[up] - self.yaw[up])           # (it lags behind the body when it leaves the ground, and catches up)
+            p1 = at[go][0]
+            v0, v1 = p0 - c0, p1 - self.hip[down, [0, 2]]
+            a0, a1 = math.atan2(v0[0], v0[1]), math.atan2(v1[0], v1[1])
+            sweep = (a1 - a0) * d % (2 * math.pi) * d
+            turn = np.radians(self.yaw[up:down + 1] - self.yaw[up])
+            r0, r1 = float(np.linalg.norm(v0)), float(np.linalg.norm(v1))
+            for x in range(up, min(down, n)):                         # on an arc round the body, not through the other leg: the body takes it along
                 u = (x - up) / max(1, down - up)
-                e = jerk((u - 0.10) / 0.84)
-                c = self.hip[x, [0, 2]]
-                v0, v1 = p0 - c0, at[go][0] - self.hip[down, [0, 2]]
-                a0, a1 = math.atan2(v0[0], v0[1]), math.atan2(v1[0], v1[1])
-                sweep = (a1 - a0) * d % (2 * math.pi) * d
-                r = np.linalg.norm(v0) * (1 - e) + np.linalg.norm(v1) * e
-                ang = a0 + sweep * e
-                w = smooth(u, 0.0, 0.25)
-                q0 = c + r * np.array([math.sin(ang), math.cos(ang)])
-                f.pos[x] = p0 * (1 - w) + q0 * w if u < 0.25 else q0
-                f.yaw[x] = self.yaw[x] + sg * 12.0 + d * 24.0 * e if u > 0.2 else f.yaw[x]
+                e = smooth(u, 0.0, 1.0)
+                r = (r0 + (r1 - r0) * smooth(u, 0.0, 0.40)) * (1.0 - 0.22 * math.sin(math.pi * u))      # (drawn in: that is what makes a spin fast)
+                ang = a0 + turn[x - up] + (sweep - turn[-1]) * e
+                q0 = self.hip[x, [0, 2]] + r * np.array([math.sin(ang), math.cos(ang)])
+                w0, w1 = smooth(u, 0.0, 0.30), smooth(u, 0.72, 1.0)
+                q0 = p0 * (1.0 - w0) + q0 * w0
+                f.pos[x] = q0 * (1.0 - w1) + p1 * w1
+                f.yaw[x] = y0 + (self.yaw[x] + sg * 12.0 + d * 24.0 * e - y0) * smooth(u, 0.0, 0.55)
             q = down
         self._stand(go, q, end, at)
         return end
@@ -660,7 +674,14 @@ def bend(skel, local, G, P, s, A, Rf, pole, w):
     l1, l2 = float(np.linalg.norm(skel.local(sh))), float(np.linalg.norm(skel.local(fo)))
     v = A - H
     far = float(np.linalg.norm(v))
-    d = min(max(far, abs(l1 - l2) + 0.02), (l1 + l2) * 0.9985)
+    near = math.sqrt(l1 * l1 + l2 * l2 - 2.0 * l1 * l2 * math.cos(math.radians(25.0)))         # (a knee bends no further than this)
+    if far < near:                                      # the foot goes aside, not up or down
+        flat = v3(v[0], 0.0, v[2])
+        if np.linalg.norm(flat) < 0.02:
+            flat = -v3(pole[0], 0.0, pole[2])
+        v = normalize(flat) * math.sqrt(max(near * near - v[1] * v[1], 0.0)) + v3(0, v[1], 0)
+        far = float(np.linalg.norm(v))
+    d = min(max(far, near), (l1 + l2) * 0.9985)
     n = v / max(far, 1e-9)
     x = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
     h = math.sqrt(max(l1 * l1 - x * x, 0.0))
@@ -668,10 +689,9 @@ def bend(skel, local, G, P, s, A, Rf, pole, w):
     out = normalize(out) if np.linalg.norm(out) > 1e-4 else normalize(np.cross(n, v3(1, 0, 0)))
     K = H + n * x + out * h
     y1, y2 = -normalize(K - H), -normalize(H + n * d - K)
-    X = normalize(np.cross(y1, out - y1 * float(out @ y1)))
+    X = np.cross(out, n)                                # the axis of the knee
     G1 = np.column_stack([X, y1, np.cross(X, y1)])
-    X2 = normalize(X - y2 * float(X @ y2))
-    G2 = np.column_stack([X2, y2, np.cross(X2, y2)])
+    G2 = np.column_stack([X, y2, np.cross(X, y2)])
     want = {th: G[skel.parent[th]].T @ G1, sh: G1.T @ G2, fo: G2.T @ Rf}
     for b, M in want.items():
         local[b] = M if w >= 0.999 else quat_to_mat(slerp(mat_to_quat(local[b]), mat_to_quat(M), w))
@@ -742,6 +762,7 @@ def apply(skel, frames, an):
             for q in range(i, j + 1):
                 off = 1.0 - smooth((q - i + 1) * plan.dt, 0.0, 0.07) if i > 0 else 0.0
                 down = smooth((q - j - 1) * plan.dt, -0.13, 0.0) if j < plan.n - 1 else 0.0
+                down *= smooth(plan.up[q], 0.25, 0.75) if q < j else 1.0         # (not while it is still head over heels)
                 g[q] = max(off, down)
             i = j + 1
         hold[s] = np.interp(np.arange(F) * dt, plan.t, g)

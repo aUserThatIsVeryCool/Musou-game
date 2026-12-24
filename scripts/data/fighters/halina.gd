@@ -33,7 +33,7 @@ const ATK := {
 	"atk7": {"cancel": 0.92, "lunge": 4.0, "lunge_t": 0.5, "lunge_from": 0.1, "hits": [
 		{"radius": 5.4, "arc": 360, "offset": 1.3, "damage": 118, "kind": "blast", "lift": 7.5, "force": 10.0,
 			"radial": true, "guard_break": true, "with": "shield", "fx": "wave", "stop": true}]},
-	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
+	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "lunge_from": 0.08, "armor": true, "hits": [
 		{"radius": 3.6, "arc": 160, "offset": 0.8, "damage": 54, "kind": "launch", "lift": 11.0, "force": 2.0,
 			"guard_break": true, "with": "shield", "fx": "small_wave"}]},
 	# Battering Ram: whoever stands in the way is pushed along in front of the shield and thrown off at the end
@@ -42,7 +42,7 @@ const ATK := {
 			"guard_break": true, "with": "shield", "times": 5},
 		{"special": "ram_end", "radius": 4.4, "arc": 180, "offset": 1.2, "damage": 78, "kind": "blast", "lift": 8.0,
 			"force": 15.0, "guard_break": true, "with": "shield", "fx": "wave", "stop": true}]},
-	"charge3": {"cancel": 0.8, "lunge": 4.0, "lunge_t": 0.45, "lunge_from": 0.12, "armor": true, "hits": [
+	"charge3": {"cancel": 0.8, "lunge": 4.0, "lunge_t": 0.45, "lunge_from": 0.16, "armor": true, "hits": [
 		{"radius": 5.8, "arc": 360, "launch_arc": 220, "offset": 0.4, "damage": 80, "kind": "launch", "lift": 8.5,
 			"force": 6.0, "radial": true, "guard_break": true, "with": "shield", "fx": "wave", "stop": true}]},
 	# Shield Throw: out and back again, through everybody on the way

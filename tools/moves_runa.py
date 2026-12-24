@@ -10,7 +10,7 @@ from basics import jolt
 from gen_characters import LEGS_NEUTRAL, merge
 from gen_runa import STANCE as S
 from glb import Anim, Track, align, mat_to_quat, normalize, quat_to_mat, rot_x, rot_z, slerp, v3
-from moves import Gait, Move, Style, _Arm, _pose, smooth, turn_of, ypr
+from moves import Gait, Move, Style, _Arm, _pose, lay, smooth, turn_of, ypr
 
 RUNA = Style(S, hold=0.40, follow=(0.60, 0.40), weight=0.35, tip=1.2)
 
@@ -538,16 +538,17 @@ def others():
     # a leap back, the rifle at the hip and on them
     a = basics.dodge(RUNA, 0.50, back=True)
     hipshot = dict(r=(-82, 0.24, -0.30), aim=(6, 0), on=(1, 0.40), look=(0, 0))
-    off = {"thigh_L": (-70, 20, 10), "shin_L": (46, 0, 0), "foot_L": (20, 0, 0), "thigh_R": (-46, 16, -10), "shin_R": (94, 0, 0), "foot_R": (30, 0, 0)}
-    a.k(0.05, "out", pel=(0.0, -0.11, -0.02), hip=(-26, 10, 0), che=(-34, 26, 0), legs=off, **hipshot)
+    off = {"thigh_L": (-70, 20, 10), "shin_L": (46, 0, 0), "foot_L": (20, 0, 0), "thigh_R": (-68, 16, -10), "shin_R": (104, 0, 0), "foot_R": (0, 0, 0)}
+    a.k(0.05, "out", pel=(0.0, -0.09, -0.02), hip=(-26, 10, 0), che=(-34, 26, 0), legs=off, **hipshot)
     a.k(0.14, "smooth", pel=(0.0, -0.05, -0.08), hip=(-26, -4, 0), che=(-34, 8, 0), legs=off, **hipshot)
-    a.k(0.23, "smooth", pel=(0.0, -0.14, -0.08), hip=(-26, 0, 0), che=(-34, 14, 0), legs={**off, "thigh_L": (-58, 20, 10), "shin_L": (30, 0, 0), "foot_L": (6, 0, 0), "thigh_R": (-10, 16, -10), "shin_R": (52, 0, 0), "foot_R": (10, 0, 0)}, **hipshot)
+    a.k(0.23, "smooth", pel=(0.0, -0.14, -0.08), hip=(-26, 0, 0), che=(-34, 14, 0), legs={**off, "thigh_L": (-58, 20, 10), "shin_L": (30, 0, 0), "foot_L": (6, 0, 0), "thigh_R": (-34, 16, -10), "shin_R": (84, 0, 0), "foot_R": (0, 0, 0)}, **hipshot)
     a.k(0.35, "out", pel=(0.0, -0.40, -0.06), hip=(-26, 14, 0), che=(-36, 32, 0), **hipshot)
     a.k(0.50, pel=(0.0, -0.32, -0.02), hip=(-26, 10, 0), che=(-34, 22, 0), **hipshot)
     a.k(0.72, pose=S)
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.50, 0.28), (0.18, 0.86, 0.34), (0.54, 0.56, 0.26)]
-    a.free = [(0.02, 0.25)]
+    a.free = [(0.0, 0.25)]
+    a.fps = 60
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
         a = basics.flinch(RUNA, n, 0.45, yaw, 1.05, travel=(2.4, 15.0))
@@ -599,7 +600,7 @@ def moves():
     base = merge(S, LEGS_NEUTRAL, {"root": (0, -0.05, 0), "hips": (6, 0, 0), "spine": (18, 0, 0), "chest": (4, 0, 0), "neck": (0, 0, 0), "head": (-20, 0, 0),
                                    "upperarm_R": (2, 6, -18), "forearm_R": (-84, 0, 0), "weapon@aim": (54, -30, 0)})
     A += basics.runs(base, 0.55, 7.2, amp=61, knee=110, arm=0, sway=("weapon@aim", 4.0), twist=11, bob=0.05)
-    A += basics.falls(S, rise=0.9)
+    A += [a if a.name == "air" else lay(a) for a in basics.falls(S, rise=0.9)]             # (the rifle lies on the ground with her)
     for a in A:
         if isinstance(a, Move):
             a.limbs = left

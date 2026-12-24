@@ -12,7 +12,7 @@ import footwork
 from gen_characters import LEGS_NEUTRAL, merge
 from gen_halina import HALINA_STANCE, SHIELD_HH, SHIELD_OFF, sh
 from glb import Anim, _rot, mat_to_quat, normalize, quat_to_mat, slerp, v3
-from moves import Fall, Gait, Move, Rise, Style, _Arm, _pose, smooth, turn_of
+from moves import Fall, Gait, Move, Rise, Style, _Arm, _pose, lay, smooth, turn_of
 from sprint import Sprint
 
 S = HALINA_STANCE
@@ -22,7 +22,6 @@ TUCK = {"thigh_L": (-92, 0, 10), "shin_L": (106, 0, 0), "foot_L": (20, 0, 0), "t
 APART = {"thigh_L": (-62, 0, 34), "shin_L": (74, 0, 0), "foot_L": (-10, 0, 0), "thigh_R": (-62, 0, -34), "shin_R": (74, 0, 0), "foot_R": (-10, 0, 0)}
 DIVE = {"thigh_L": (-30, 0, 12), "shin_L": (74, 0, 0), "foot_L": (40, 0, 0), "thigh_R": (8, 0, -12), "shin_R": (52, 0, 0), "foot_R": (40, 0, 0)}
 KNEEL = {"thigh_L": (-64, 0, 20), "shin_L": (104, 0, 0), "foot_L": (34, 0, 0), "thigh_R": (-46, 0, -22), "shin_R": (88, 0, 0), "foot_R": (34, 0, 0)}
-HOP = {"thigh_L": (-50, 0, 8), "shin_L": (50, 0, 0), "foot_L": (-6, 0, 0), "thigh_R": (-14, 0, -8), "shin_R": (56, 0, 0), "foot_R": (12, 0, 0)}
 DOWN = {"thigh_L": (-74, 0, 10), "shin_L": (88, 0, 0), "foot_L": (-10, 0, 0), "thigh_R": (-14, 0, -12), "shin_R": (84, 0, 0), "foot_R": (-30, 0, 0)}
 
 
@@ -202,9 +201,9 @@ def swing(sk, frames, T, firm, start=None, ground=True):
     return out
 
 
-def carry(sk, frames, times, T, path, own=None):
+def carry(sk, frames, times, T, path, own=None, ground=True):
     """New frames in which the left hand holds the shield where swing() has brought it; own: fn(t) -> how far she carries it as she was told."""
-    arm = _Arm(sk)
+    arm, k = _Arm(sk), float(sk.gpos["head"][1]) / 1.57
     new = []
     for (L, off), t in zip(frames, times):
         x = min(max(float(np.interp(float(t), T, np.arange(len(T)))), 0.0), len(T) - 1.0)
@@ -216,6 +215,8 @@ def carry(sk, frames, times, T, path, own=None):
         if own:
             u = own(float(t))
             R, g = quat_to_mat(slerp(mat_to_quat(R), mat_to_quat(G["shield_L"]), u)), g * (1 - u) + P["shield_L"] * u
+        if ground:
+            g = g + v3(0, max(0.0, low(R, k) - g[1]), 0)
         el = P["forearm_L"] - 0.5 * (P["upperarm_L"] + P["hand_L"])
         pole = G["chest"].T @ (normalize(el) if np.linalg.norm(el) > 0.02 else G["chest"][:, 0] - G["chest"][:, 1])
         to = g
@@ -244,7 +245,7 @@ class Toppled(Fall):
         frames = super().solve(sk, times)
         if "shield_L" not in sk.parent:
             return frames
-        return carry(sk, frames, [float(t) * self.rate + self.at for t in times], *self.path(sk))
+        return carry(sk, frames, [float(t) * self.rate + self.at for t in times], *self.path(sk), ground=not self.clip.startswith("air"))
 
 
 class Risen(Rise):
@@ -388,15 +389,14 @@ def attacks():
     A.append(a)
 
     # C1  Heave: down behind the shield until its rim is under them, then everything up
-    a = Wall("charge1", 0.88, HALINA, tail=0.45)
-    a.k(0.155, "out", pel=(0.0, -0.38, -0.02), hip=(-4, 20, 0), che=(-4, 44, 0), l=(18, 0.46, -0.56), aimL=(2, -18), r=(-94, 0.44, -0.34), aim=(-146, 12), look=(0, -8))
+    a = Ram("charge1", 0.88, HALINA, tail=0.45)
+    a.k(0.155, "out", pel=(0.0, -0.36, -0.02), hip=(-4, 20, 0), che=(-4, 44, 0), l=(18, 0.46, -0.56), aimL=(2, -18), r=(-94, 0.44, -0.34), aim=(-146, 12), look=(0, -8))
     a.k(0.275, "in", pel=(0.0, -0.02, 0.20), hip=(-22, -6, 0), che=(-30, -12, -3), l=(2, 0.60, 0.30), aimL=(0, -54), r=(-110, 0.48, -0.30), aim=(-170, 6), look=(0, -10))
     a.k(0.36, "out", pel=(0.0, 0.07, 0.22), hip=(-24, -10, 0), che=(-34, -24, -4), l=(0, 0.46, 0.49), aimL=(0, -76), r=(-114, 0.48, -0.24), aim=(-176, 0), look=(0, -20))
     a.k(0.56, pel=(0.0, -0.01, 0.17), hip=(-22, -6, 0), che=(-32, -14, -4), l=(2, 0.48, 0.40), aimL=(0, -62), r=(-112, 0.48, -0.26), aim=(-170, -4), look=(0, -14))
     a.k(0.88, pel=(0.0, -0.10, 0.08), hip=(-18, 0, 0), che=(-26, 2, -2), l=(18, 0.47, -0.10), aimL=(6, -14), r=(-92, 0.44, -0.18), aim=(-100, -64), look=(0, -4))
     a.k(1.33, pose=S)
-    a.front = [(0.0, "="), (0.16, "L"), (0.92, "=")]
-    a.stand = [(0.16, 0.72, 0.32), (0.92, None)]
+    a.steps = strides([("R", 0.03, 0.165, -0.13, 0.08, -34, 0.07), ("L", 0.15, 0.28, 0.19, 0.34, -4, 0.11), ("R", 0.24, 0.36, -0.15, -0.36, -48, 0.05)], ("L", 0.93, 1.06), ("R", 1.07, 1.20))
     a.hit(0.28)
     A.append(a)
 
@@ -538,6 +538,9 @@ def attacks():
                          ("L", 2.20, 2.24, 0.16, 0.42, 0, 0.02), ("R", 2.20, 2.26, -0.16, -0.44, -34, 0.02)], ("R", 2.72, 2.86), ("L", 2.86, 3.00))
     a.hit(0.24, 0.46, 0.68, 1.36, 1.64, 1.92, 2.24)
     A.append(a)
+    for a in A:
+        if a.name not in ("atk2", "atk3", "atk4"):
+            a.fps = 60                                  # her feet are too quick there for thirty pictures a second
     return A
 
 
@@ -602,6 +605,7 @@ def others():
     a.k(0.72, pose=S)
     a.steps = strides([("L", 0.0, 0.13, 0.14, 0.42, 0, 0.12), ("R", 0.04, 0.225, -0.12, 0.16, -20, 0.2), ("L", 0.17, 0.32, 0.16, 0.44, 0, 0.14)], ("R", 0.46, 0.57), ("L", 0.58, 0.69))
     a.sprint(0.0, 0.33, 0.22)
+    a.fps = 60
     A.append(a)
     # a hop back behind it, and the feet dig in
     a = basics.dodge(HALINA, 0.50, back=True)
@@ -611,7 +615,8 @@ def others():
     a.k(0.225, "in", pel=(0.0, -0.17, -0.02), hip=(-20, 16, 0), che=(-26, 34, 0), l=(14, 0.46, -0.16), aimL=(4, 8), r=(-86, 0.44, -0.06), aim=(-44, -92), look=(0, 0))
     a.k(0.35, "out", pel=(0.0, -0.35, 0.02), hip=(-20, 18, 0), che=(-26, 36, 0), l=(16, 0.42, -0.24), aimL=(4, 10), r=(-82, 0.40, -0.12), aim=(-36, -100), look=(0, 0))
     a.k(0.72, pose=S)
-    a.steps = strides([("R", 0.015, 0.19, -0.13, -0.30, -40, 0.15), ("L", 0.04, 0.25, 0.16, 0.10, 0, 0.15), ("R", 0.255, 0.38, -0.12, -0.40, -42, 0.06)], ("L", 0.50, 0.62))
+    a.steps = strides([("R", 0.015, 0.19, -0.13, -0.30, -40, 0.15), ("L", 0.04, 0.25, 0.16, 0.10, 0, 0.15), ("R", 0.255, 0.38, -0.12, -0.40, -42, 0.06)], ("L", 0.46, 0.58), ("R", 0.58, 0.69))
+    a.fps = 60
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
         a = basics.flinch(HALINA, n, 0.45, yaw, 0.9, travel=(1.8, 16.0))
@@ -668,7 +673,7 @@ def falls():
         a.__class__ = {Fall: Toppled, Rise: Risen}.get(type(a), type(a))
         if a.name in ("knockdown", "knockdown_f"):              # she stays down as long as she always did
             a.length, a.tail = 0.7, a.length + a.tail - 0.7
-    return A
+    return [a if a.name == "air" else lay(a) for a in A]
 
 
 def moves():

@@ -72,9 +72,13 @@ class _Arm:
 
     def __init__(self, sk):
         self.rig = type("Rig", (), {"sk": sk, "k": 1.0})()
+        self.start = {}             # {side: (which way the forearm points, seen from the chest, 1 | -1 the shaft the other way round)}: see _paths
+        self.asked = {}             # what an arm was asked for last
 
     def __call__(self, L, G, P, s, target, how, pole, w=1.0):
         import finisher_rig
+        if how is not None and how[0] == "shaft":
+            self.asked[s] = G[self.rig.sk.parent[f"upperarm_{s}"]], P[f"upperarm_{s}"], target, how, v3(pole)
         return finisher_rig.Act._arm(self, L, G, P, s, target, how, pole, w)
 
 
@@ -91,6 +95,171 @@ def _pose(sk, L, off, only=None):
 
 
 BODY = ("hips", "spine", "chest", "neck", "head", "upperarm_L", "upperarm_R")
+ARMS = ("hips", "spine", "chest", "upperarm_L", "upperarm_R", "forearm_L", "forearm_R", "hand_L", "hand_R")
+
+
+def _glide(x, hold, near, dt, slow):
+    """The values x (rows) without the jumps at the places `near` (0..1): between those they stay what they are."""
+    n = len(x)
+    A = np.zeros((n, n))
+    A[np.arange(n), np.arange(n)] = hold
+    for i in range(n - 1):
+        lam = (slow / dt) ** 2 * smooth(max(near[i], near[i + 1]), 0.0, 0.6) + 1e-4
+        A[i, i] += lam
+        A[i + 1, i + 1] += lam
+        A[i, i + 1] -= lam
+        A[i + 1, i] -= lam
+    return np.linalg.solve(A, hold[:, None] * x)
+
+
+def _near(jumps, n, dt, reach):
+    """1 at the places of the jumps, down to 0 so many seconds away from them."""
+    return np.array([max(0.0, 1.0 - float(np.abs(jumps + 0.5 - i).min()) * dt / reach) for i in range(n)])
+
+
+def elbow(n, side):
+    """Which way an elbow points when nobody says, for a hand in the direction n from its shoulder (both seen from the chest; side: 1 the
+    left arm). It turns with the arm: down for a hand in front, back when the arm hangs, ahead when it is up, out for a hand on the back."""
+    return align(v3(0, 0, 1), normalize(n)) @ v3(0.46 * side, -0.89, 0.0)
+
+
+def _swivel(a, b, side):
+    """How far the elbow a is turned about the line from the shoulder to the wrist b (0: away from the body), how far it is from
+    that line, and the two directions this is measured in."""
+    n = normalize(b)
+    e0 = align(v3(0, 0, 1), n) @ v3(side, 0, 0)
+    e1 = np.cross(n, e0)
+    e = a - n * float(a @ n)
+    return math.atan2(float(e @ e1), float(e @ e0)), float(np.linalg.norm(e)), e0, e1
+
+
+def _answers(sk, s, asked):
+    """All the ways an arm can take hold of a shaft there: [(which way the forearm points, 1 | -1, elbow, wrist, twist)], seen from the chest."""
+    Gp, S, target, how, pole = asked
+    fa, hd, g = f"forearm_{s}", f"hand_{s}", sk.grip
+    l1, l2 = float(np.linalg.norm(sk.local(fa))), float(np.linalg.norm(sk.local(hd)))
+    ru, rf = normalize(sk.local(fa)), normalize(sk.local(hd))
+    T, axis = Gp.T @ (target - S), Gp.T @ how[1]
+    out = []
+    for sg in (1.0, -1.0) if how[2] else (1.0,):
+        for f in (normalize(T), v3(0, 1, 0), v3(0, -1, 0), v3(1, 0, 0), v3(-1, 0, 0), v3(0, 0, 1), v3(0, 0, -1)):
+            Gfa = align(rf, f)
+            for _ in range(40):
+                R, tw = glb._hand_on(f, axis * sg, Gfa)
+                W = T + R[:, 1] * g
+                d = min(max(float(np.linalg.norm(W)), abs(l1 - l2) + 0.02), (l1 + l2) * 0.997)
+                n = normalize(W)
+                a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+                q = pole - n * float(pole @ n)
+                q = normalize(q) if np.linalg.norm(q) > 1e-3 else normalize(np.cross(n, v3(0, 0, 1)))
+                E = n * a + q * math.sqrt(max(0.0, l1 * l1 - a * a))
+                new = normalize(n * d - E)
+                Gua = align(ru, E)
+                Gfa = align(Gua @ rf, new) @ Gua
+                done = float(np.linalg.norm(new - f)) < 2e-4
+                f = normalize(f + new)
+                if done:
+                    break
+            if done and not any(np.linalg.norm(E - o[2]) + np.linalg.norm(n * d - o[3]) < 0.04 and sg == o[1] for o in out):
+                out.append((f, sg, E, n * d, tw))
+    return out
+
+
+def _paths(sk, frames, times, loop, asked, most=9.0):
+    """A hand can take hold of a shaft in two ways, now and then: where the arm jumps between them from one picture to the next, it is
+    looked for the way through the whole clip with the fewest jumps that still is what it was wherever possible.
+    {side: [which answer in every frame (as for _Arm.start)]}."""
+    dt = float(times[1] - times[0])
+    rows = [_pose(sk, L, off, ARMS) for L, off in frames]
+    N = len(rows) - 1 if loop else len(rows)
+    out = {}
+    for s, calls in asked.items():
+        if len(calls) < len(rows):                      # (not on the shaft all the time)
+            continue
+        E = np.array([G["chest"].T @ (P[f"forearm_{s}"] - P[f"upperarm_{s}"]) for G, P in rows])
+        W = np.array([G["chest"].T @ (P[f"hand_{s}"] - P[f"upperarm_{s}"]) for G, P in rows])
+        if np.linalg.norm(np.diff(E, axis=0), axis=1).max() < most * dt:
+            continue
+        cand = [_answers(sk, s, calls[i]) for i in range(N)]
+        if min(len(c) for c in cand) == 0 or max(len(c) for c in cand) < 2:
+            continue
+        order = list(range(N)) * (3 if loop else 1)
+        cost, back = None, []
+        for m, i in enumerate(order):
+            own = np.array([min(0.3, float(np.linalg.norm(c[2] - E[i]) + np.linalg.norm(c[3] - W[i]))) * 13.0 + 3.0 * (c[4] / 1.75) ** 2 for c in cand[i]]) * dt
+            if not loop and m in (0, len(order) - 1):
+                own *= 40.0                             # it begins and ends as it was: there other clips go on
+            if cost is None:
+                cost = own
+                continue
+            p = cand[order[m - 1]]
+            go = np.array([[6.0 * (float(np.linalg.norm(c[2] - b[2])) + float(np.linalg.norm(c[3] - b[3]))) for b in p] for c in cand[i]]) + cost
+            back.append(go.argmin(1))
+            cost = go.min(1) + own
+        at = int(cost.argmin())
+        way = [at]
+        for b in reversed(back):
+            at = int(b[at])
+            way.append(at)
+        way = way[::-1]
+        way = way[N:2 * N] + way[N:N + 1] if loop else way
+        out[s] = [cand[i % N][j][:2] for i, j in enumerate(way)]
+    return out
+
+
+def _calm_elbows(sk, frames, times, loop, most=5.5, slow=0.065):
+    """Where a hand passes the way its elbow points to, the elbow jumps to the other side (faster than `most` metres a second). It should
+    swing round instead, outside the body, and preferably while the arm is stretched. {side: which way it has to point for that}."""
+    dt = float(times[1] - times[0])
+    rows = [_pose(sk, L, off, ARMS) for L, off in frames]
+    N = len(rows) - 1 if loop else len(rows)
+    out = {}
+    for s, sg in (("L", 1.0), ("R", -1.0)):
+        q = [_swivel(G["chest"].T @ (P[f"forearm_{s}"] - P[f"upperarm_{s}"]), G["chest"].T @ (P[f"hand_{s}"] - P[f"upperarm_{s}"]), sg) for G, P in rows]
+        phi, bend = np.array([x[0] for x in q]), np.array([x[1] for x in q])
+        if loop:
+            phi, bend = np.tile(phi[:N], 3), np.tile(bend[:N], 3)
+        d = np.diff(phi)
+        plain = (d + math.pi) % (2 * math.pi) - math.pi
+        jump = 2.0 * np.sin(0.5 * np.abs(plain)) * np.minimum(bend[1:], bend[:-1]) > most * dt
+        if not jump.any():
+            continue
+        phi = phi[0] + np.r_[0.0, np.cumsum(np.where(jump, d, plain))]          # (as numbers from -180 to 180 a jump leads past the outside)
+        new = _glide(phi[:, None], (bend / 0.10) ** 2 + 0.02, _near(np.nonzero(jump)[0], len(phi), dt, 0.16), dt, slow)[:, 0]
+        if loop:
+            new = np.r_[new[N:2 * N], new[N]]
+        out[s] = [x[2] * math.cos(a) + x[3] * math.sin(a) for a, x in zip(new, q)]
+    return out
+
+
+def _calm_hand(sk, frames, times, loop, firm, arm, most=13.0, slow=0.045):
+    """A left hand that reaches for a shaft that flies past, or lets go of it, takes the short way: no faster than `most` metres a second."""
+    dt = float(times[1] - times[0])
+    rows = [_pose(sk, L, off, ARMS) for L, off in frames]
+    C = [G["chest"].T for G, _ in rows]
+    W = np.array([c @ (P["hand_L"] - P["upperarm_L"]) for c, (G, P) in zip(C, rows)])
+    f, n = np.asarray(firm, float), len(rows)
+    jump = np.linalg.norm(np.diff(W, axis=0), axis=1) > most * dt
+    jump &= (f[1:] < 0.98) | (f[:-1] < 0.98)
+    if not jump.any():
+        return frames
+    near = _near(np.nonzero(jump)[0], n, dt, 0.12)
+    q = np.array([mat_to_quat(c @ G["hand_L"]) for c, (G, _) in zip(C, rows)])
+    for i in range(1, n):
+        q[i] *= 1.0 if float(q[i] @ q[i - 1]) >= 0.0 else -1.0
+    e = np.array([c @ (P["forearm_L"] - P["upperarm_L"]) for c, (G, P) in zip(C, rows)])
+    e = np.array([normalize(a - normalize(b) * float(a @ normalize(b))) for a, b in zip(e, W)])
+    way = _glide(np.concatenate([W, q, e], 1), np.where(f >= 0.98, 1e4, 1.0 + 60.0 * (1.0 - near) ** 4), near, dt, slow)
+    out = []
+    for i, (L, off) in enumerate(frames):
+        if near[i] > 0.0 and f[i] < 0.98:
+            L = dict(L)
+            G, P = rows[i]
+            Gc = G["chest"]
+            R = Gc @ quat_to_mat(way[i, 3:7] / np.linalg.norm(way[i, 3:7]))
+            arm(L, *_pose(sk, L, off), "L", P["upperarm_L"] + Gc @ way[i, :3] - R[:, 1] * sk.grip, ("hand", R), way[i, 7:])
+        out.append((L, off))
+    return out
 
 
 class Move(Anim):
@@ -209,7 +378,8 @@ class Move(Anim):
                     c["che"] = (fc * a, 11.0, 0.10 * a)
                 if "hip" not in ch:
                     c["hip"] = (fh * a, 4.0, 0.04 * a)
-            if "legs" not in ch and "pose" not in ch:          # on the ground the legs are worked out from the feet (footwork.py)
+            if "legs" not in ch and "pose" not in ch and any(n in ch for n in ("pel", "hip", "che", "r", "l")):
+                # on the ground the legs are worked out from the feet (footwork.py); a key that is only about the hands leaves them alone
                 c.update({b: tuple(float(x) for x in self.style.stance.get(b, (0, 0, 0))) for b in LEGS})
             if "look" in c and len(ch.get("look", (0, 0, 0))) < 3:
                 c["look"] = (c["look"][0], c["look"][1], 1.0)
@@ -258,11 +428,29 @@ class Move(Anim):
 
     def solve(self, sk, times):
         """[(local rotations, root offset)] for the times."""
+        self._seen = {}
+        frames = self._solve(sk, times)
+        if len(times) < 4:
+            return frames
+        calm = {"start": _paths(sk, frames, times, self.loop, self._asked)}
+        if calm["start"]:
+            frames = self._solve(sk, times, calm)
+        calm.update(_calm_elbows(sk, frames, times, self.loop))
+        if len(calm) > 1:
+            frames = self._solve(sk, times, calm)
+        if self.loop or self.style.left or self.style.second in sk.parent:
+            return frames
+        return _calm_hand(sk, frames, times, self.loop, [self._seen.get(i, (0.0,))[0] for i in range(len(times))], _Arm(sk))
+
+    def _solve(self, sk, times, calm=None):
+        """calm: {side: which way the elbow points in every frame, seen from the chest}, for a second go (_calm_elbows); "start": see _paths."""
         k = float(sk.gpos["head"][1]) / 1.57
         tr = self._tr = self._tracks(sk)
         soft = self._soften(tr, times) if self.soft and self.length > 0.2 else {}
         L_, st = self.length, self.style
         arm = _Arm(sk)
+        if not calm:
+            self._asked = {"R": {}, "L": {}}
         second = st.second if st.second in sk.parent else None
         ident = {b: np.eye(3) for b in sk.names}
 
@@ -281,7 +469,7 @@ class Move(Anim):
             return v
         frames = []
         lo = getattr(sk, "slide", None) or 0.14 * k
-        for t in times:
+        for i, t in enumerate(times):
             t = float(t)
             w = 1.0 if self.loop else smooth(t, 0.0, 0.08) * smooth(L_ - t, 0.0, 0.12)
             tp, tc = t + st.lead[0] * w, t + st.lead[1] * w
@@ -317,12 +505,28 @@ class Move(Anim):
             def place(c):
                 a = math.radians(c[0] + tn)
                 return mid + v3(math.sin(a) * c[1], c[2], math.cos(a) * c[1]) * k
+            def beside(q, s):
+                """A free hand on its way from the front to the back goes round the shoulder, down past the hip, not through the armpit."""
+                v = Gc.T @ (q - P[f"upperarm_{s}"])
+                least, m = 0.36 * k * (1.0 - smooth(v[2] / k, 0.02, 0.16)), float(np.linalg.norm(v))
+                if m >= least:
+                    return q
+                v = v + v3(0.10 if s == "L" else -0.10, -0.12, 0.0) * k * (1.0 - m / least)
+                return P[f"upperarm_{s}"] + Gc @ normalize(v) * least
             armed = "weapon" in sk.parent
             rc = at("r", t)
             g = place(rc)
             high = smooth(rc[2], -0.10, 0.35)
             rp = at("elR", t)
+            own = np.any(np.abs(rp) > 1e-3)
             rp = rp if np.any(np.abs(rp) > 1e-3) else v3(-0.75 - 0.15 * high, -1.0 + 1.1 * high, -0.55 + 1.1 * high)
+            if calm and "R" in calm:
+                rp = calm["R"][i]
+            arm.start = {s: way[i] for s, way in calm["start"].items()} if calm else {}
+            arm.asked = {}
+            seen = self._seen.get(i) if calm else None
+            if seen and seen[0] > 0.01:
+                g = seen[1]
             if armed:
                 ay, ap, ar = at("aim", t)
                 Gw = turn_of(ay + tn, ap, ar)
@@ -332,12 +536,16 @@ class Move(Anim):
                 G, P = _pose(sk, L, off)
                 L["weapon"] = G["hand_R"].T @ Gw
             else:
-                arm(L, G, P, "R", g, None, rp)
+                g = beside(g, "R")
+                arm(L, G, P, "R", g, None, rp if own or calm and "R" in calm else elbow(Gc.T @ (g - P["upperarm_R"]), -1.0))
             G, P = _pose(sk, L, off)
             lc = at("l", t)
             hl = smooth(lc[2], -0.10, 0.35)
             lpole = at("elL", t)
+            own = np.any(np.abs(lpole) > 1e-3)
             lpole = lpole if np.any(np.abs(lpole) > 1e-3) else v3(0.75 + 0.15 * hl, -1.0 + 1.1 * hl, -0.50 + 1.1 * hl)
+            if calm and "L" in calm:
+                lpole = calm["L"][i]
             on = at("on", t)
             wl = min(1.0, max(0.0, on[0])) if armed else 0.0
             if st.left:
@@ -350,27 +558,45 @@ class Move(Anim):
                 G, P = _pose(sk, L, off)
                 L[second] = G["hand_L"].T @ Gl
             elif wl < 0.999:
-                arm(L, G, P, "L", place(lc), None, lpole)
+                q = beside(place(lc), "L")
+                if not own and not (calm and "L" in calm):
+                    e = elbow(Gc.T @ (q - P["upperarm_L"]), 1.0)
+                    lpole = normalize(normalize(lpole) * wl + e * (1.0 - wl))
+                arm(L, G, P, "L", q, None, lpole)
                 G, P = _pose(sk, L, off)
-            if wl > 0.01:
+            free = P["hand_L"], G["hand_L"]
+            if wl > 0.01 and seen:
+                arm(L, G, P, "L", P["weapon"] + G["weapon"][:, 2] * seen[2] * k, ("shaft", G["weapon"][:, 2], True), lpole)
+            elif wl > 0.01:
                 for _ in range(3):
                     best = None
                     sg = 1.0 if on[1] >= 0 else -1.0
                     for q in np.linspace(abs(on[1]), min(abs(on[1]), lo / k), 8):
                         L3 = dict(L)
-                        e, back = arm(L3, G, P, "L", P["weapon"] + G["weapon"][:, 2] * sg * q * k, ("shaft", G["weapon"][:, 2], True), lpole, wl)
+                        e, back = arm(L3, G, P, "L", P["weapon"] + G["weapon"][:, 2] * sg * q * k, ("shaft", G["weapon"][:, 2], True), lpole)
                         if best is None or e < best[0] - 1e-4:
-                            best = (e, back, L3)
+                            best = (e, back, L3, sg * q, arm.asked["L"])
                         if e <= 1e-4:
                             break
-                    if best[0] < 0.004 or wl < 0.6:
+                    if best[0] < 0.004 or wl < 0.55:
                         break
-                    g = g + best[1] * best[0] * wl
+                    g = g + best[1] * best[0] * smooth(wl, 0.55, 0.95)
                     arm(L, G, P, "R", g, ("shaft", Gw[:, 2], False), rp)
                     G, P = _pose(sk, L, off)
                     L["weapon"] = G["hand_R"].T @ Gw
                     G, P = _pose(sk, L, off)
                 L.update({b: best[2][b] for b in ("upperarm_L", "forearm_L", "hand_L")})
+                arm.asked["L"] = best[4]
+                if not calm:
+                    self._seen[i] = (wl, g, best[3])
+            if 0.01 < wl < 0.999:                                       # part of the way there
+                G, P = _pose(sk, L, off)
+                R = quat_to_mat(slerp(mat_to_quat(free[1]), mat_to_quat(G["hand_L"]), wl))
+                arm.start = {}
+                arm(L, G, P, "L", free[0] + (P["hand_L"] - free[0]) * wl - R[:, 1] * sk.grip, ("hand", R), lpole)
+            if not calm:
+                for s, c in arm.asked.items():
+                    self._asked[s][i] = c
             frames.append((L, off))
         if st.edge:
             self._edges(sk, frames, times, "weapon", st.edge, k)
@@ -743,8 +969,10 @@ class Rise(Anim):
             tr["root"] = Track([(0.0, tuple(float(x) * k for x in q.get("root", (0, 0, 0))), "smooth")])
             L, off = glb.evaluate_pose(sk, tr, (), 0.0)
             return L, np.asarray(off, float)
-        # which foot stands in front, and where both stand in the end
+        # which foot stands in front, and where both stand in the end: just as they do when he stands there (footwork.py)
         S = posed({})
+        L, off = footwork.apply(sk, [(dict(S[0]), S[1].copy()) for _ in range(5)], Anim("stand", 0.4, self.base))[0]
+        S = {**S[0], **{b: L[b] for b in LEGS if b in L}}, np.asarray(off, float)
         G, P = footwork.legs_only(sk, *S)
         ball = {s: P[f"foot_{s}"] + G[f"foot_{s}"] @ v3(0, -float(sk.gpos[f"foot_{s}"][1]), footwork.BALL * k) for s in "LR"}
         front = "L" if ball["L"][2] >= ball["R"][2] else "R"
@@ -785,10 +1013,11 @@ class Rise(Anim):
                 v = (K - H) - n * float((K - H) @ n)
                 q.append((A, mat_to_quat(G[f"foot_{s}"]), normalize(v) if np.linalg.norm(v) > 0.01 else normalize(G[f"thigh_{s}"][:, 2])))
             G, P = footwork.legs_only(sk, *S)
-            yaw = footwork.yaw_of(G[f"foot_{s}"])
-            A, Rf = footwork.ankle_at(sk, k, np.array([ball[s][0], ball[s][2]]), yaw, 0.0, 0.0, s)
-            a = math.radians(yaw)
-            q.append((A, mat_to_quat(Rf), normalize(v3(math.sin(a), 0.12, math.cos(a)))))
+            H, K, A = P[f"thigh_{s}"], P[f"shin_{s}"], P[f"foot_{s}"]
+            n = normalize(A - H)
+            v = (K - H) - n * float((K - H) @ n)
+            a = math.radians(footwork.yaw_of(G[f"foot_{s}"]))
+            q.append((A, mat_to_quat(G[f"foot_{s}"]), normalize(v) if np.linalg.norm(v) > 0.02 else normalize(v3(math.sin(a), 0.12, math.cos(a)))))
             off_, down = (0.62, 0.88) if s == front else (0.40, 0.72)
             ways[s] = q, max(t1, off_ * self.length), down * self.length
         done = []
