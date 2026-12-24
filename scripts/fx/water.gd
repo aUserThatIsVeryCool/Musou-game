@@ -219,6 +219,23 @@ static func douse(at: Vector3, r: float, amount := 1.0) -> void:
 		(bt.fires as Fires).douse(at, r, amount)
 
 
+## Soaked to the skin for `secs` seconds: they drip, and slowly dry again. Soldiers can't shoot meanwhile (Enemy.soak).
+static func drench(u: Unit, secs := 9.0) -> void:
+	if u is Enemy and (u as Enemy).kind != Enemy.Kind.BOSS:
+		(u as Enemy).soak(secs)
+		return
+	CharShading.set_soaked(u.meshes, 1.0)
+	drip(u, minf(secs, 6.0))
+	if u.has_meta("drying"):
+		var old = u.get_meta("drying")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var t := u.create_tween()
+	t.tween_interval(secs * 0.4)
+	t.tween_method(func(v: float): CharShading.set_soaked(u.meshes, v), 1.0, 0.0, secs * 0.6)
+	u.set_meta("drying", t)
+
+
 ## Drops running off a soaked soldier for a while.
 static func drip(u: Node3D, secs: float) -> void:
 	if _far(u.global_position, 26.0):

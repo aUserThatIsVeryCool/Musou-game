@@ -64,6 +64,8 @@ const FALLBACK := {
 	"mask_ko": ["male2_ko", 0.9, -2.0],
 	"owl_shot": ["sniper_shot", 1.0, 0.0], "bolt_cycle": ["revolver_cock", 0.8, 0.0], "wire_snap": ["parry", 1.4, -6.0],
 	"swing_chain": ["swing_polearm", 1.1, 0.0], "hit_chain": ["hit_blunt", 1.1, 0.0], "chain_handle": ["gear_rattle", 1.0, 0.0],
+	"anchor_slam": ["ground_slam", 0.84, 4.0], "anchor_drag": ["hit_chain", 0.62, 2.0], "swing_anchor": ["swing_heavy_blunt", 0.82, 2.0],
+	"chain_run": ["swing_chain", 0.80, 4.0], "wave_surge": ["water_burst", 0.72, 5.0],
 	"nine_bark": ["dog_bark", 0.95, 0.0], "nine_growl": ["dog_growl", 1.0, 0.0], "nine_whine": ["dog_yelp", 1.1, -6.0],
 	"pack_bark": ["dog_bark", 0.9, 2.0], "axe_chop": ["hit_blade", 0.8, 2.0], "metal_split": ["clang", 0.7, 0.0],
 	"water_hit": ["blood_splat", 0.8, 0.0], "water_burst": ["explosion", 1.3, -8.0], "steam_hiss": ["gas_hiss", 1.2, -4.0],
@@ -165,6 +167,17 @@ const EVENTS := {
 	"hit_chain": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [{"g": "hit_chain", "v": 4.0, "p": [0.96, 1.07]}]},
 	"hit_chain_heavy": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
 		{"g": "hit_chain", "v": 6.0, "p": [0.85, 0.94]}, {"g": "hit_blunt", "v": 4.0, "p": [0.8, 0.9]}]},
+	# Commodore Skarn's anchor and the wave he calls up
+	"swing_anchor": {"cat": "swing", "max": 2, "cd": 0.12, "layers": [
+		{"g": "swing_anchor", "v": 2.0, "p": [0.94, 1.04]}, {"g": "swing_chain", "v": -7.0, "p": [0.72, 0.82]}]},
+	"anchor_slam": {"cat": "blast", "max": 2, "cd": 0.2, "layers": [
+		{"g": "anchor_slam", "v": 5.0, "p": [0.95, 1.04]}, {"g": "hit_chain", "v": -5.0, "p": [0.66, 0.76], "d": 0.06},
+		{"g": "debris", "v": -8.0, "p": [0.92, 1.06], "d": 0.12, "c": 0.7}]},
+	"anchor_drag": {"cat": "impact", "max": 2, "cd": 0.12, "layers": [{"g": "anchor_drag", "v": 2.0, "p": [0.94, 1.05]}]},
+	"chain_run": {"cat": "misc", "max": 2, "cd": 0.12, "layers": [{"g": "chain_run", "v": 1.0, "p": [0.95, 1.05]}]},
+	"hit_anchor": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [
+		{"g": "hit_chain", "v": 5.0, "p": [0.74, 0.84]}, {"g": "hit_blunt", "v": 5.0, "p": [0.78, 0.88]}]},
+	"wave_surge": {"cat": "blast", "max": 2, "cd": 0.2, "layers": [{"g": "wave_surge", "v": 3.0, "p": [0.95, 1.04]}]},
 	"chain_handle": {"cat": "foley", "max": 2, "cd": 0.15, "layers": [{"g": "chain_handle", "v": -4.0, "p": [0.95, 1.05]}]},
 	"dog_command": {"cat": "effort", "max": 1, "cd": 0.3, "layers": [
 		{"g": "dog_command", "v": -1.0, "p": [0.98, 1.02], "fb": "male2_attack", "fbp": 1.1, "fbv": -4.0}]},
@@ -389,6 +402,7 @@ const WEAPONS := {
 	"rifle": {"swing": "swing_blade", "hit": ["hit_blunt", "hit_blade"]},   # rifle butt or bayonet
 	"baton": {"swing": "swing_blunt", "hit": "hit_blunt"},
 	"mace": {"swing": "swing_blunt", "hit": "hit_blunt"},
+	"anchor": {"swing": "swing_anchor", "hit": "hit_anchor"},
 	"shield": {"swing": "swing_blunt", "hit": "hit_blunt"},
 	"bite": {"swing": "", "hit": "hit_bite"},
 	"club": {"swing": "swing_blade", "hit": ["hit_blunt", "hit_blade"]},

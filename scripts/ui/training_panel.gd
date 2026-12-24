@@ -33,7 +33,7 @@ const SOLDIERS := [
 	["Duelist", "DUELIST", 1], ["Five Soldiers", "GRUNT", 5],
 ]
 const BOSSES := [["Overseer Brask", "brask"], ["Warden Marr", "marr"], ["Colonel Kreutz", "kreutz"],
-	["Marshal Vorn", "vorn"]]
+	["Commodore Skarn", "skarn"], ["Marshal Vorn", "vorn"]]
 
 
 func _ready() -> void:

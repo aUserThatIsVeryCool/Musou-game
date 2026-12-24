@@ -10,6 +10,7 @@ const SPEAKERS := {
 	"brask": {"name": "Overseer Brask", "portrait": "brask", "side": "regime"},
 	"marr": {"name": "Warden Ilse Marr", "portrait": "marr", "side": "regime"},
 	"kreutz": {"name": "Colonel Anton Kreutz", "portrait": "kreutz", "side": "regime"},
+	"skarn": {"name": "Commodore Skarn", "portrait": "skarn", "side": "regime"},
 	"worker": {"name": "Foundry worker", "portrait": "worker", "side": "people"},
 	"ilya": {"name": "Ilya Sorn", "portrait": "ilya", "side": "rebel"},
 	"dana": {"name": "Dana, rebel radio", "portrait": "dana", "side": "rebel"},
