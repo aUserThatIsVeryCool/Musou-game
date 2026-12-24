@@ -668,7 +668,7 @@ void fragment() {
 		float in_ = step(0.3, f.x) * step(f.x, 0.72) * step(0.25, f.y) * step(f.y, 0.75);
 		c += vec3(1.0, 0.62, 0.3) * in_ * step(0.9, h) * lights * 0.5 * fract(h * 37.0);
 	}
-	ALBEDO = clamp(c, vec3(0.0), vec3(14.0));
+	ALBEDO = as_shown(clamp(c, vec3(0.0), vec3(14.0)));
 }
 """
 

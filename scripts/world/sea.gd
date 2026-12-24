@@ -94,7 +94,7 @@ void fragment() {
 	ROUGHNESS = mix(mix(0.07, 0.3, smoothstep(15.0, 260.0, dist)), 0.85, foam);
 	SPECULAR = 0.5 * (1.0 - far);
 	METALLIC = 0.0;
-	EMISSION = far_sea * far;
+	EMISSION = as_shown(far_sea) * far;
 }
 """
 
@@ -136,7 +136,7 @@ void fragment() {
 	vec3 air = air_at(atan(dir.x, -dir.z) / TAU);
 	// the last strip below the horizon already lies in the haze
 	float el = degrees(atan(dir.y, length(dir.xz)));
-	ALBEDO = clamp(mix(air * FAR_TINT, air, smoothstep(-1.1, 0.0, el) * 0.35), vec3(0.0), vec3(14.0));
+	ALBEDO = as_shown(clamp(mix(air * FAR_TINT, air, smoothstep(-1.1, 0.0, el) * 0.35), vec3(0.0), vec3(14.0)));
 }
 """
 

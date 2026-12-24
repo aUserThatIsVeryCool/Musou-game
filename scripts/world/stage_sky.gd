@@ -66,6 +66,15 @@ vec3 sky_at(float az, float el, float lod) {
 	c += fetch(photo_r, az + map_r.x, map_r.y + (90.0 - map_r.y) * (1.0 - pow(t, map_r.z)), lod) * gain_r;
 	return mix(c, haze_air.rgb, haze_air.a * exp(-max(el, 0.0) / haze_height));
 }
+
+// linear light as this renderer wants it: Compatibility takes the colours a shader works out as sRGB, the others as linear
+vec3 as_shown(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	c = max(c, vec3(0.0));
+	c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+#endif
+	return c;
+}
 """
 
 const SHADER := """
@@ -106,11 +115,7 @@ void sky() {
 	if (!AT_CUBEMAP_PASS) {   // a breath of grain: smooth night skies would show steps otherwise
 		c *= 1.0 + (fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03;
 	}
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	// this renderer takes the colours of a sky as sRGB, the others as linear light
-	c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-#endif
-	COLOR = c;
+	COLOR = as_shown(c);
 }
 """
 
