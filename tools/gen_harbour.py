@@ -1,6 +1,6 @@
-"""The docks of the harbour stage: the coastal gun and its emplacement, bridges, cranes, sheds, the Customs House, the
-granary, the lighthouse and everything that lies about on a quay. Ships and boats: tools/gen_ships.py. The same palette and
-parts as tools/gen_props.py.
+"""The harbour stage: the coastal battery, bridges, locks and the slipway's scaffolding, and the build of all its models.
+Ships and boats: tools/gen_ships.py; buildings and cranes: tools/gen_docks.py. The same palette and parts as
+tools/gen_props.py.
 
 Fronts and guns look along +z; the origin is on the ground in the middle of the footprint unless a model says otherwise.
 """
@@ -14,9 +14,9 @@ import numpy as np
 import gen_props as P
 import gen_ships as S
 from gen_props import (UP, bbox, beam, curve_tube, extrude, fillet_poly, frame, handwheel, ibeam, ladder, lettering, local_geo, loft, plank,
-                       polygonal, qbox, quad, rivets, sbox, sweep, tessellation, torus, weather, wheel, wire)
-from gen_ships import (DARK, LIGHT, RUST, SHIP, lathe, oriented, plate, rails, rod, save, scuttle, slab, soft_streak, stain, steel_door, tint, worn)
-from glb import Geo, euler_deg, normalize, rot_x, rot_y, rot_z, v3
+                       polygonal, qbox, rivets, tessellation, torus)
+from gen_ships import DARK, LIGHT, SHIP, lathe, oriented, plate, rails, rod, save, soft_streak, tint, worn
+from glb import Geo, normalize, rot_x, rot_y, v3
 
 
 def side_frame(g, x=0.0):
@@ -372,7 +372,6 @@ def gun_pit():
             h = 0.25 * (i + 1)
             g.rbox(d * (r0 - 0.9 + i * 0.3 + 0.15) + v3(0, h / 2, 0), (1.0, h, 0.32), "concrete_light" if i % 2 else "concrete", 0, "stone", bevel=0.025, rot=Rm)
     # floor: paving in rings, a painted circle, a drain, oil under the gun
-    fl = [(0.0, 5.32)]
     for i, (ra, rb) in enumerate(((0.0, 1.8), (1.8, 3.4), (3.4, 5.32))):
         m = (8, 16, 24)[i]
         for k in range(m):
@@ -500,11 +499,9 @@ def drawbridge_frame():
             with side_frame(g, s * X + dx - 0.045):
                 extrude(g, [tuple(p) for p in fillet_poly(pts, [0.02, 0.02, 0.12, 0.12], 3)], 0.0, 0.09, C, "cloth")
         rails(g, [(s * (X - 0.8), H + 0.12, -0.25), (s * (X + 0.8), H + 0.12, -0.25), (s * (X + 0.8), H + 0.12, 2.25), (s * (X - 0.8), H + 0.12, 2.25)], h=0.95, step=1.3, col=LIGHT, wires=1, r=0.024, closed=True)
-        ladder(g, s * (X + 0.7), 1.2, 0.7, H + 0.9, (s, 0, 0), 0.44, "steel_dark", cage_from=2.6 if s < 0 else None, standoff=0.12)
+        ladder(g, s * (X + 0.7), 1.2, 0.7, H + 0.9, (s, 0, 0), 0.44, "steel_dark", standoff=0.12)
         # the pinion that turns the leaf's rack, on a bracket at the hinge line, its gear train and shaft
         py = RACK_R + 0.12 + 0.34
-        for dz in (-0.0, 0.0):
-            pass
         px = s * 4.86
         pc = v3(px, py, -1.0)
         S.lathe(g, pc, [(0.0, -0.17), (0.3, -0.17), (0.3, 0.17), (0.0, 0.17)], "steel_dark", "metal", sides=14, axis=(1, 0, 0), crease=30)
@@ -1107,20 +1104,25 @@ MODELS = [heavy_shell, shell_rack, shell_trolley, coast_gun, gun_pit, drawbridge
           pontoon_bridge, lock_bridge, lock_gates, slip_scaffold]
 
 
+def models():
+    """All model functions of the harbour stage."""
+    import gen_docks                                                              # (uses this module's parts)
+    return S.MODELS + MODELS + gen_docks.MODELS
+
+
 def _build(job):
     """One model in a process of its own: (what to print, its collision boxes)."""
     out, name = job
     boxes = []
     S.OUT, S._collide = out, lambda n, *b: boxes.append((n, b))
     S.TRIS.clear()
-    fn = next(f for f in S.MODELS + MODELS if f.__name__ == name)
-    fn()
+    next(f for f in models() if f.__name__ == name)()
     return ", ".join(f"{n}: {t} tris" for n, t in S.TRIS.items()), boxes
 
 
 def build_all(out, collide, only=None):
     """Every ship and every piece of the docks, several at a time. collide(name, *boxes) takes their collision boxes."""
-    names = [f.__name__ for f in S.MODELS + MODELS if only is None or f.__name__ in only]
+    names = [f.__name__ for f in models() if only is None or f.__name__ in only]
     with ProcessPoolExecutor(max_workers=min(os.cpu_count() or 2, len(names))) as pool:
         for line, boxes in pool.map(_build, [(out, n) for n in names]):
             print(line, flush=True)

@@ -187,9 +187,9 @@ PALETTE.update({
     "steel_ship": (98, 105, 113), "steel_ship_lt": (122, 129, 134), "steel_ship_dk": (64, 70, 77),       # the cruiser's greys
     "steel_boot": (98, 42, 34), "steel_weed": (52, 54, 42),                                             # red-brown bottom paint, slime
     "steel_hull": (36, 38, 42), "steel_buff": (190, 156, 100), "steel_white": (204, 202, 192),           # merchant ships
-    "steel_lead": (140, 63, 46),                                                                          # red lead primer
+    "steel_lead": (140, 63, 46), "steel_green": (66, 92, 80), "asbestos_teal": (84, 108, 104), "steel_red": (142, 38, 32),                                                                          # red lead primer
     "wood_deck": (150, 130, 102), "wood_tar": (52, 43, 36),                                               # scrubbed planks, tarred piles
-    "wood_teal": (50, 88, 92), "wood_ox": (124, 42, 36), "wood_white": (206, 202, 188), "wood_green": (50, 80, 60),   # painted boats
+    "wood_teal": (50, 88, 92), "wood_ox": (108, 40, 34), "wood_white": (206, 202, 188), "wood_green": (50, 80, 60),   # painted boats
     "weed": (58, 70, 40), "canvas_sail": (116, 66, 42), "canvas_tarp": (92, 98, 82)})
 for _n in ("wood", "wood_dark", "wood_deck", "wood_tar", "wood_teal", "wood_ox", "wood_white"):
     PALETTE[_n + "_x"] = PALETTE[_n]                  # the same boards lying: hull planks, decks, cases (gen_detail_textures.py)

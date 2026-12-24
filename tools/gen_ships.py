@@ -13,9 +13,9 @@ import numpy as np
 
 import gen_props as P
 import prop_ao
-from gen_props import (UP, bar, bbox, beam, curve_tube, fillet_poly, frame, handwheel, ladder, lettering, local_geo, loft, plank,
+from gen_props import (UP, bbox, beam, curve_tube, fillet_poly, frame, handwheel, ladder, lettering, local_geo, loft, plank,
                        polygonal, qbox, quad, rivets, sbox, tessellation, torus, weather)
-from glb import GLTF, PALETTE, Geo, euler_deg, normalize, rot_x, rot_y, rot_z, v3
+from glb import GLTF, PALETTE, Geo, euler_deg, normalize, rot_x, rot_y, v3
 
 OUT = ""
 _collide = None
@@ -239,9 +239,15 @@ def rails(g, pts, h=1.05, step=2.2, col="steel_ship_lt", wires=2, r=0.03, closed
         p = pts[k] + (pts[k + 1] - pts[k]) * t
         with polygonal():
             g.tube(p, p + v3(0, h, 0), r * 1.2, r, col, 0, "cloth", sides=3, caps=False, smooth=False)
+    runs = [[pts[0]]]                                                        # a new wire at every sharp corner (one tube bent there goes flat)
+    for i in range(1, len(pts)):
+        runs[-1].append(pts[i])
+        if i < len(pts) - 1 and np.dot(normalize(pts[i] - pts[i - 1]), normalize(pts[i + 1] - pts[i])) < 0.94:
+            runs.append([pts[i]])
     for w in range(wires + 1):
         y = h * (1 - w / (wires + 1))
-        curve_tube(g, [p + v3(0, y, 0) for p in pts], r if w == 0 else r * 0.75, col, "cloth", sides=3, smooth=False, caps=False)
+        for run in runs:
+            curve_tube(g, [p + v3(0, y, 0) for p in run], r if w == 0 else r * 0.75, col, "cloth", sides=3, smooth=False, caps=False)
 
 
 def vent(g, p, r=0.32, h=0.9, col="steel_ship_lt"):
@@ -1642,7 +1648,8 @@ def landing_barge():
         torus(r, (-0.02, H - 0.05, s * (W - 0.02)), (0, 0, 1), 0.08, 0.022, "iron", "cloth", seg=8, sides=4)
         for z in (0.5, 1.4):
             lathe(r, (0, -0.02, s * z), [(0.085, -0.16), (0.085, 0.16)], "steel_dark", "cloth", sides=8, axis=(0, 0, 1))
-    with frame(r, (0.05, 1.12, 0), (0, 0, -1), (1, 0, 0)):
+    lathe(r, (0.03, 1.12, 0), [(0.0, 0.0), (0.76, 0.0), (0.76, 0.1), (0.745, 0.112), (0.0, 0.112)], D, "cloth", sides=24, crease=40, axis=(1, 0, 0))      # a round plate over the stiffeners
+    with frame(r, (0.118, 1.12, 0), (0, 0, -1), (1, 0, 0)):
         r.push(np.diag([1.0, 1.0, 0.45]), (0, 0, 0))
         P.emblem(r, (0, 0, 0.06), 0.72, (0, 0, 1), False)
         r.pop()
@@ -1699,11 +1706,6 @@ def turn(g, R, offset=(0, 0, 0)):
             m["nrm"] = list(np.asarray(m["nrm"], float) @ R.T) if isinstance(m["nrm"], list) else np.asarray(m["nrm"], np.float32) @ R.T.astype(np.float32)
 
 
-def soft(fn):
-    """Turns a function (point) -> grey factor into a stain function for Hull.skin."""
-    return lambda p, side, i, j, c: tint(fn(p))
-
-
 def winch_deck(g, c, yaw=0.0, col="steel_dark"):
     """A steam deck winch: two warping drums on a shaft, a barrel, cylinders on a bedplate."""
     g.push(rot_y(yaw), v3(c))
@@ -1741,8 +1743,6 @@ def hatch(g, x0, x1, hw, y, open_=0.0, col="steel_buff", cover="canvas_tarp", rn
             rows.append([v3(x, top - 0.36, hw + 0.13), v3(x, top + 0.02, hw + 0.1), v3(x, top + 0.09 + sag, hw * 0.5), v3(x, top + 0.13 + sag * 0.5, 0), v3(x, top + 0.09 - sag, -hw * 0.5), v3(x, top + 0.02, -hw - 0.1), v3(x, top - 0.36, -hw - 0.13)])
         loft(g, rows, cover, "cloth", smooth=True, close=False, crease=50, flip=not _faces_up([r[2:5] for r in rows]))
         for x in np.arange(x0 + 0.7, xm - 0.2, 1.4):
-            for a, b in ((0, 2), (2, 4)):
-                pass
             g.rbox((x, top + 0.13, 0), (0.12, 0.05, hw * 1.9), "wood_tar", 0, "cloth", bevel=0.015)
     if open_ > 0:
         oriented(g, [(xm, y + 0.35, -hw), (xm, y + 0.35, hw), (x1, y + 0.35, hw), (x1, y + 0.35, -hw)], UP, "black", "cloth")
@@ -1932,8 +1932,6 @@ def freighter():
             for dx in (-1.1, 0.0, 1.1):                                                              # shrouds
                 rod(g, (x, top - 5.4, sz * 0.2), (x + dx, RAIL, sz * (h.half(x + dx, 3.3) - 0.12)), 0.022, "steel_dark", "cloth", sides=3)
             for q, reach, up in ((1, 7.4, 3.2), (-1, 6.8, 2.4)):
-                if x < 0 and q > 0 and False:
-                    continue
                 head = v3(x + q * reach, WELL + 2.4 + up + (0.8 if sz > 0 else 0), sz * (1.1 if q > 0 else 1.5))
                 derrick(g, (x + q * 0.35, WELL + 2.15, sz * 0.85), head, F, 1.3, (x, top - 5.7, sz * 1.4))
         for q in (-1, 1):
