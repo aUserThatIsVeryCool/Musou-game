@@ -10,11 +10,13 @@ import os
 import random
 
 import numpy as np
+from PIL import Image, ImageDraw
 
 import gen_props as P
 import prop_ao
 from gen_props import (UP, bbox, beam, curve_tube, fillet_poly, frame, handwheel, ladder, lettering, local_geo, loft, plank,
                        polygonal, qbox, quad, rivets, sbox, tessellation, torus, weather)
+from gen_textures import png_bytes
 from glb import GLTF, PALETTE, Geo, euler_deg, normalize, rot_x, rot_y, v3
 
 OUT = ""
@@ -2174,8 +2176,65 @@ def furled(g, a, b, r, col="canvas_sail", ties=7, sag=0.0, rng=None, drop=0.5):
         torus(g, c, d, r * 0.72, 0.016, "rope", "cloth", seg=8, sides=3)
 
 
-def net_heap(g, c, L, W, H, col="canvas_jute_dark", rng=None, floats="wood_deck"):
-    """A fishing net thrown in a heap, with its corks along the edge."""
+def net_png(seed=1, col=(74, 58, 40), cell=16, size=256, w=5):
+    """Fishing net: knotted diamonds, a little uneven; repeats in both directions. The holes are not quite clear (alpha 0.3, cut
+    off at 0.5), so that from afar, where they blur with the twine, the net closes up instead of dissolving."""
+    rng = random.Random(seed)
+    k = 3
+    im = Image.new("RGBA", (size * k, size * k), (*[int(c * 0.8) for c in col], 78))
+    d = ImageDraw.Draw(im)
+    n = size // cell
+    knot = {(i, j): (rng.uniform(-1.6, 1.6), rng.uniform(-1.6, 1.6)) for i in range(n) for j in range(n)}
+    at = lambda i, j: tuple((q * cell + o) * k for q, o in zip((i, j), knot[(i % n, j % n)]))
+    for i in range(-1, n + 1):
+        for j in range(-1, n + 1):
+            if (i + j) % 2:
+                continue
+            for di in (-1, 1):
+                sh = rng.uniform(0.72, 1.18)
+                d.line([at(i, j), at(i + di, j + 1)], fill=(*[min(int(c * sh), 255) for c in col], 255), width=int(w * k * rng.uniform(0.85, 1.1)))
+    for i in range(-1, n + 1):
+        for j in range(-1, n + 1):
+            if (i + j) % 2 == 0:
+                x, y = at(i, j)
+                r = w * k * 0.72
+                d.ellipse([x - r, y - r, x + r, y + r], fill=(*[int(c * 0.72) for c in col], 255))
+    return png_bytes(im.resize((size, size), Image.LANCZOS))
+
+
+def netting(g, rows, m_per_tile=0.96, mat="net", shade=1.0):
+    """A net over rows of points (seen from both sides, cut out of its texture)."""
+    rows = [[v3(p) for p in r] for r in rows]
+    first = len(g.mats[mat]["pos"]) if mat in g.mats else 0
+    nr, n = len(rows), len(rows[0])
+    u = np.zeros((nr, n))
+    v = np.zeros((nr, n))
+    for i in range(nr):
+        for j in range(n):
+            u[i, j] = u[i, j - 1] + np.linalg.norm(rows[i][j] - rows[i][j - 1]) if j else 0.0
+            v[i, j] = v[i - 1, j] + np.linalg.norm(rows[i][j] - rows[i - 1][j]) if i else 0.0
+    u = np.repeat(u.mean(0)[None], nr, 0)                                          # the meshes hang straight, folds close them up
+    nrm = [[None] * n for _ in range(nr)]
+    for i in range(nr):
+        for j in range(n):
+            a = rows[i][min(j + 1, n - 1)] - rows[i][max(j - 1, 0)]
+            b = rows[min(i + 1, nr - 1)][j] - rows[max(i - 1, 0)][j]
+            c = np.cross(a, b)
+            nrm[i][j] = normalize(c) if np.linalg.norm(c) > 1e-9 else v3(0, 1, 0)
+    for i in range(nr - 1):
+        for j in range(n - 1):
+            q = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
+            pts = [rows[a][b] for a, b in q]
+            if np.linalg.norm(np.cross(pts[2] - pts[0], pts[3] - pts[1])) < 1e-9:
+                continue
+            g.poly(pts, None, 0, mat, uvs=[(u[a, b] / m_per_tile, v[a, b] / m_per_tile) for a, b in q], normals=[nrm[a][b] for a, b in q])
+    if shade != 1.0:
+        worn(g, mat, first, shade)
+
+
+def net_heap(g, c, L, W, H, col="canvas_jute_dark", rng=None, floats="wood_deck", net="net"):
+    """A fishing net thrown in a heap, with its corks along the edge; net: the cut-out material of its loose upper layers (the
+    model needs net_png() as a texture of that name)."""
     c = v3(c)
     rng = rng or random.Random(5)
     rows = []
@@ -2191,7 +2250,10 @@ def net_heap(g, c, L, W, H, col="canvas_jute_dark", rng=None, floats="wood_deck"
         rows.append(row)
     first = len(g.mats["cloth"]["pos"])
     loft(g, rows, col, "cloth", smooth=True, close=False, crease=60, flip=not _faces_up(rows))
-    worn(g, "cloth", first, 0.5)
+    worn(g, "cloth", first, 0.32 if net else 0.5)
+    if net:
+        for k, sh in ((1.05, 0.85), (1.11, 1.0)):
+            netting(g, [[c + (p - c) * v3(k, 1.0, k) + v3(0, (k - 1) * 0.55 + 0.012 * math.sin(i * 2.1 + j * 1.3 + k * 50), 0) for j, p in enumerate(r)] for i, r in enumerate(rows)], 0.55, net, sh)
     for k in range(9):
         a = rng.uniform(0, 2 * math.pi)
         p = c + v3(math.cos(a) * L * 0.42, H * 0.25 + 0.03, math.sin(a) * W * 0.42)
@@ -2361,7 +2423,7 @@ def _cutter(name, hull, strake, house, bottom, number, ncol, seed, layout):
             beam(g, (-4.75, deck(-4.7), sz), (-4.75, deck(-4.7) + 0.62, sz), 0.1, 0.12, "wood_dark", "cloth", up=(0, 0, 1), bevel=0.01)
     for sz, x in ((1, -1.7), (-1, -1.5)):                                                          # an oar and a boat hook along the bulwark
         rod(g, (x - 1.2, deck(x) + 0.42, sz * (h.half(x, 1.0) - 0.28)), (x + 1.6, deck(x) + 0.5, sz * (h.half(x + 1.6, 1.0) - 0.28)), 0.025, "wood_deck_x", "cloth", sides=5, caps=True)
-    save(name, g, shade=dict(voxel=0.07, reach=1.6, floor=0.42, strength=0.95, mottle=0.16))
+    save(name, [("mesh", g, (0, 0, 0), [], {"net": net_png(seed)})], shade=dict(voxel=0.07, reach=1.6, floor=0.42, strength=0.95, mottle=0.16))
 
 
 @tessellation(0.09, 14)
