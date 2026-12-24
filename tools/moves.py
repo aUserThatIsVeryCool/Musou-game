@@ -215,39 +215,82 @@ def _calm_elbows(sk, frames, times, loop, most=5.5, slow=0.065):
     N = len(rows) - 1 if loop else len(rows)
     out = {}
     for s, sg in (("L", 1.0), ("R", -1.0)):
-        q = [_swivel(G["chest"].T @ (P[f"forearm_{s}"] - P[f"upperarm_{s}"]), G["chest"].T @ (P[f"hand_{s}"] - P[f"upperarm_{s}"]), sg) for G, P in rows]
-        phi, bend = np.array([x[0] for x in q]), np.array([x[1] for x in q])
+        a = [G["chest"].T @ (P[f"forearm_{s}"] - P[f"upperarm_{s}"]) for G, P in rows]
+        n = [normalize(G["chest"].T @ (P[f"hand_{s}"] - P[f"upperarm_{s}"])) for G, P in rows]
+        phi = np.array([_swivel(p, q, sg)[0] for p, q in zip(a, n)])            # (from outside the body, for the way round)
+        e = [p - q * float(p @ q) for p, q in zip(a, n)]
+        bend = np.array([float(np.linalg.norm(q)) for q in e])
         if loop:
-            phi, bend = np.tile(phi[:N], 3), np.tile(bend[:N], 3)
-        d = np.diff(phi)
-        plain = (d + math.pi) % (2 * math.pi) - math.pi
-        jump = 2.0 * np.sin(0.5 * np.abs(plain)) * np.minimum(bend[1:], bend[:-1]) > most * dt
+            n, e, phi, bend = n[:N] * 3, e[:N] * 3, np.tile(phi[:N], 3), np.tile(bend[:N], 3)
+        m = len(n)
+        # the direction of the elbow is carried along from picture to picture; how far is it turned against that?
+        base, psi, jump = [normalize(e[0]) if bend[0] > 1e-6 else elbow(n[0], sg)], np.zeros(m), np.zeros(m - 1, bool)
+        for i in range(1, m):
+            base.append(align(n[i - 1], n[i]) @ base[-1])
+            if bend[i] < 1e-4:
+                psi[i] = psi[i - 1]
+                continue
+            q = math.atan2(float(np.cross(base[i], e[i]) @ n[i]), float(e[i] @ base[i]))
+            d = (q - psi[i - 1] + math.pi) % (2 * math.pi) - math.pi
+            if 2.0 * math.sin(0.5 * abs(d)) * min(bend[i - 1], bend[i]) > most * dt:
+                jump[i - 1] = True
+                if min(n[i - 1][2], n[i][2]) > -0.92 and abs(phi[i] - phi[i - 1] - d) > math.pi:      # (the short way leads through the body)
+                    d -= math.copysign(2 * math.pi, d)
+            psi[i] = psi[i - 1] + d
         if not jump.any():
             continue
-        phi = phi[0] + np.r_[0.0, np.cumsum(np.where(jump, d, plain))]          # (as numbers from -180 to 180 a jump leads past the outside)
-        new = _glide(phi[:, None], (bend / 0.10) ** 2 + 0.02, _near(np.nonzero(jump)[0], len(phi), dt, 0.16), dt, slow)[:, 0]
-        if loop:
-            new = np.r_[new[N:2 * N], new[N]]
-        out[s] = [x[2] * math.cos(a) + x[3] * math.sin(a) for a, x in zip(new, q)]
+        psi = _glide(psi[:, None], (bend / 0.10) ** 2 + 0.02, _near(np.nonzero(jump)[0], m, dt, 0.16), dt, slow)[:, 0]
+        way = [glb._rot(q, float(x)) @ b for q, x, b in zip(n, psi, base)]
+        out[s] = way[N:2 * N] + way[2 * N:2 * N + 1] if loop else way
     return out
 
 
-def _calm_hand(sk, frames, times, loop, firm, arm, most=13.0, slow=0.045):
-    """A left hand that reaches for a shaft that flies past, or lets go of it, takes the short way: no faster than `most` metres a second."""
+def calm(sk, frames, times, loop):
+    """The same for a finished clip, however it was made: the elbows go round, the hands stay exactly where and how they are."""
+    if len(times) < 4 or "hand_L" not in sk.parent:
+        return frames
+    s = getattr(getattr(sk, "chain", None), "leads", None)              # (a hand that a chain drags along, see anchor_anim.py)
+    if s and not loop:
+        frames = _calm_hand(sk, frames, times, np.zeros(len(times)), _Arm(sk), s, most=17.0)
+    want = _calm_elbows(sk, frames, times, loop, most=6.5)
+    if not want:
+        return frames
+    out = []
+    for i, (L, off) in enumerate(frames):
+        L = dict(L)
+        G, P = _pose(sk, L, off, ARMS)
+        C = G["chest"]
+        for s, way in want.items():
+            ua, fa, hd = f"upperarm_{s}", f"forearm_{s}", f"hand_{s}"
+            n = normalize(P[hd] - P[ua])
+            e, w = P[fa] - P[ua], C @ way[i]
+            e, w = e - n * float(e @ n), w - n * float(w @ n)
+            if np.linalg.norm(e) < 0.004 or np.linalg.norm(w) < 1e-6:
+                continue
+            R = glb._rot(n, math.atan2(float(np.cross(e, w) @ n), float(e @ w)))
+            Gu, Gf = R @ G[ua], R @ G[fa]
+            L[ua], L[fa], L[hd] = G[sk.parent[ua]].T @ Gu, Gu.T @ Gf, Gf.T @ G[hd]
+        out.append((L, off))
+    return out
+
+
+def _calm_hand(sk, frames, times, firm, arm, s="L", most=13.0, slow=0.045):
+    """A hand that reaches for a shaft that flies past, or lets go of it, takes the short way: no faster than `most` metres a second.
+    firm: how firmly it holds on (0..1) in every frame: there it stays where it is."""
     dt = float(times[1] - times[0])
     rows = [_pose(sk, L, off, ARMS) for L, off in frames]
     C = [G["chest"].T for G, _ in rows]
-    W = np.array([c @ (P["hand_L"] - P["upperarm_L"]) for c, (G, P) in zip(C, rows)])
+    W = np.array([c @ (P[f"hand_{s}"] - P[f"upperarm_{s}"]) for c, (G, P) in zip(C, rows)])
     f, n = np.asarray(firm, float), len(rows)
     jump = np.linalg.norm(np.diff(W, axis=0), axis=1) > most * dt
     jump &= (f[1:] < 0.98) | (f[:-1] < 0.98)
     if not jump.any():
         return frames
     near = _near(np.nonzero(jump)[0], n, dt, 0.12)
-    q = np.array([mat_to_quat(c @ G["hand_L"]) for c, (G, _) in zip(C, rows)])
+    q = np.array([mat_to_quat(c @ G[f"hand_{s}"]) for c, (G, _) in zip(C, rows)])
     for i in range(1, n):
         q[i] *= 1.0 if float(q[i] @ q[i - 1]) >= 0.0 else -1.0
-    e = np.array([c @ (P["forearm_L"] - P["upperarm_L"]) for c, (G, P) in zip(C, rows)])
+    e = np.array([c @ (P[f"forearm_{s}"] - P[f"upperarm_{s}"]) for c, (G, P) in zip(C, rows)])
     e = np.array([normalize(a - normalize(b) * float(a @ normalize(b))) for a, b in zip(e, W)])
     way = _glide(np.concatenate([W, q, e], 1), np.where(f >= 0.98, 1e4, 1.0 + 60.0 * (1.0 - near) ** 4), near, dt, slow)
     out = []
@@ -257,7 +300,7 @@ def _calm_hand(sk, frames, times, loop, firm, arm, most=13.0, slow=0.045):
             G, P = rows[i]
             Gc = G["chest"]
             R = Gc @ quat_to_mat(way[i, 3:7] / np.linalg.norm(way[i, 3:7]))
-            arm(L, *_pose(sk, L, off), "L", P["upperarm_L"] + Gc @ way[i, :3] - R[:, 1] * sk.grip, ("hand", R), way[i, 7:])
+            arm(L, *_pose(sk, L, off), s, P[f"upperarm_{s}"] + Gc @ way[i, :3] - R[:, 1] * sk.grip, ("hand", R), way[i, 7:])
         out.append((L, off))
     return out
 
@@ -440,7 +483,7 @@ class Move(Anim):
             frames = self._solve(sk, times, calm)
         if self.loop or self.style.left or self.style.second in sk.parent:
             return frames
-        return _calm_hand(sk, frames, times, self.loop, [self._seen.get(i, (0.0,))[0] for i in range(len(times))], _Arm(sk))
+        return _calm_hand(sk, frames, times, [self._seen.get(i, (0.0,))[0] for i in range(len(times))], _Arm(sk))
 
     def _solve(self, sk, times, calm=None):
         """calm: {side: which way the elbow points in every frame, seen from the chest}, for a second go (_calm_elbows); "start": see _paths."""

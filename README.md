@@ -1110,6 +1110,9 @@ not made for this game, all of them public domain (CC0, see *Credits*):
   - `basics.py`: what everybody does, each in their own stance (standing, guarding, braking, dodging, being hit).
     `moves_mara.py`, `moves_tomas.py` and so on: the moves of each fighter; `moves_soldiers.py`, `moves_bosses.py`,
     `moves_people.py`, `moves_animals.py`: everybody else's.
+  - `haft.py`: a heavy tool in both hands. The right hand slides along the haft, the iron rests on the ground or sticks in
+    it, falls by itself when its owner falls, and serves as a crutch for getting up. `arms.py`: free arms; `sprint.py`:
+    running strides in the middle of a move.
   - `falls.py`: the falls. A jointed body with an adult's masses and joint limits is struck in the physics library
     [MuJoCo](https://mujoco.org) (Apache 2.0; only a tool here, nothing of it is in the game), 96 times for each fall with
     slightly different blows, once with a pack on its back and once without; the most natural ones go into

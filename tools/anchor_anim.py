@@ -99,6 +99,8 @@ class Tackle:
     anchor; coil: where on the left forearm the chain comes off (figure at rest, metres); carry: (rotation, place) of the anchor on
     his shoulder, seen from the chest; solids: see rope_anim.Rope."""
 
+    leads = "R"                 # the hand that it drags along (moves.calm)
+
     def __init__(self, long, link_long, slack, link_slack, anchor, coil, carry, k, hang, solids=()):
         self.long, self.ll, self.slack, self.ls, self.anchor = list(long), link_long, list(slack), link_slack, anchor
         self.coil, self.carry, self.k, self.hang, self.solids = np.asarray(coil, float), carry, k, hang, list(solids)

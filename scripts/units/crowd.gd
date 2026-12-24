@@ -13,7 +13,7 @@ extends Node3D
 ## Commanders, bosses, officers, duelists, snipers on towers, the armored car and anything scripted
 ## never leave the full simulation (Unit._crowd_allowed).
 ##
-## Drawing. For every soldier model an idle / march / cheer / attack flipbook is baked when the
+## Drawing. For every soldier model an idle / march / walk / cheer / attack flipbook is baked when the
 ## battle loads (MeshInstance3D.bake_mesh_from_current_skeleton_pose) into vertex animation
 ## textures; a model first seen in mid-battle is baked a little each frame (its units stay fully
 ## simulated meanwhile). A crowd unit is one instance of the model's MultiMesh: its shader plays the flipbook
@@ -34,8 +34,8 @@ const LOD_SHARE := 0.12        # coarsest mesh LOD that keeps at least this shar
 const LOD_SHARE_FAR := 0.05    # ... and beyond MESH_FAR from the camera
 const MESH_FAR := 70.0
 const BAKE_BUDGET := 2500      # microseconds per frame for baking a model first seen in mid-battle
-## Baked animations (frames per cycle). The march is "run" (paced to the ground like the full model).
-const ANIMS := {"idle": 10, "run": 12, "cheer": 10, "attack": 12}
+## Baked animations (frames per cycle). The march is "run"; it and "walk" are paced to the ground like the full model.
+const ANIMS := {"idle": 16, "run": 12, "walk": 12, "cheer": 10, "attack": 14}
 
 ## Switch for tests and benchmarks: off, everybody stays fully simulated (with the old far-off
 ## dormancy of Unit._update_lod).
@@ -119,7 +119,7 @@ class Batch:
 ## its batches: near the camera with and without shadows, far off (coarser mesh).
 class Model:
 	var anims := {}
-	var ground_speed := 0.0
+	var ground_speed := {"run": 0.0, "walk": 0.0}      # metres a second at the tempo of the clip
 	var shadow: Batch
 	var plain: Batch
 	var far: Batch
@@ -259,7 +259,7 @@ func demote(u: Unit) -> void:
 	var an := "idle"
 	var ph := randf()
 	if u.anim:
-		if (u.cur_anim == "run" or u.cur_anim == "cheer") and m.anims.has(u.cur_anim):
+		if u.cur_anim in ["run", "walk", "cheer"] and m.anims.has(u.cur_anim):
 			an = u.cur_anim
 		var l := u.anim.current_animation_length
 		if an == u.cur_anim and l > 0.0:
@@ -297,7 +297,7 @@ func promote(u: Unit) -> void:
 		var an := u.crowd_anim
 		if not u.has_anim(an) or an == "attack":
 			an = "idle"
-		if an != "run" and u.state == Unit.State.MOVE:
+		if an != "run" and an != "walk" and u.state == Unit.State.MOVE:
 			u.state = Unit.State.IDLE
 		u.cur_anim = an
 		u.anim.play(an, 0.0)
@@ -421,7 +421,7 @@ func _visit(u: Unit) -> void:
 	# the animation it shows, at the tempo of the full model
 	var an := "idle"
 	if speed > 0.05:
-		an = "run"
+		an = "walk" if speed < u.walks_up_to and m.anims.has("walk") else "run"
 	elif u.state == Unit.State.GUARD:
 		an = "cheer"
 	elif u.crowd_fight:
@@ -431,10 +431,11 @@ func _visit(u: Unit) -> void:
 	var length: float = m.anims[an][2]
 	var cps := 1.0 / length
 	match an:
-		"run":
+		"run", "walk":
 			var rate := clampf(speed / 4.6, 0.5, 1.4)
-			if m.ground_speed > 0.0:
-				rate = clampf(speed / (m.ground_speed * u.model.scale.x), 0.45, 1.6)
+			var gs: float = m.ground_speed[an]
+			if gs > 0.0:
+				rate = clampf(speed / (gs * u.model.scale.x), 0.45, 1.6)
 			cps = rate / length
 		"idle":
 			cps = u.anim_rate / length
@@ -635,7 +636,7 @@ class BakeJob:
 	var usec := 0
 
 
-## Bakes the model's idle / march / cheer / attack cycles into vertex animation textures and builds
+## Bakes the model's idle / march / walk / cheer / attack cycles into vertex animation textures and builds
 ## its batched mesh (reduced detail, the crowd shader with the model's own material values).
 func _bake_start(mname: String) -> BakeJob:
 	var t0 := Time.get_ticks_usec()
@@ -658,7 +659,8 @@ func _bake_start(mname: String) -> BakeJob:
 	job.ap = ap
 	job.skel = skel
 	job.model = Model.new()
-	job.model.ground_speed = float(Game.anim_meta(mname, "run").get("ground_speed", 0.0))
+	for an in job.model.ground_speed:
+		job.model.ground_speed[an] = float(Game.anim_meta(mname, an).get("ground_speed", 0.0))
 	# without a renderer (headless runs) there is no skinning to bake from, and nothing is drawn:
 	# the bookkeeping stays the same
 	job.draw = DisplayServer.get_name() != "headless"

@@ -2270,6 +2270,8 @@ def _finish(skel, an, times, scaled, scales, frames, feet, solid):
         for b in getattr(an, "lost", ()):               # (a weapon that is falling by itself keeps out of nobody's way)
             shown[b] = [0.001] * len(times)
         frames = (getattr(an, "clear", None) or clearance.apply)(skel, frames, an, solid, shown)     # (haft.py: hands that slide along a haft)
+        import moves
+        frames = moves.calm(skel, frames, times, an.loop)
         frames = cloth_anim.apply(skel, frames, an, ground_speed)
         frames = steady_arms(skel, frames, an.loop)
         frames = rope_anim.apply(skel, frames, an, shown)
