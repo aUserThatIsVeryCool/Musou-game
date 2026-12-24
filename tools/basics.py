@@ -12,10 +12,10 @@ LEAP = {"thigh_L": (-86, 0, 6), "shin_L": (78, 0, 0), "foot_L": (6, 0, 0), "thig
 REACH = {"thigh_L": (-84, 0, 6), "shin_L": (34, 0, 0), "foot_L": (-6, 0, 0), "thigh_R": (18, 0, -6), "shin_R": (52, 0, 0), "foot_R": (34, 0, 0)}
 
 
-def live(a, L, breath=1.0, look=1.0, sway=1.0, grip=1.0):
+def live(a, L, breath=1.0, look=1.0, sway=1.0, grip=1.0, breaths=None):
     """Somebody who stands and is alive: breathes, shifts the weight from foot to foot, glances about, the weapon never quite still."""
     w = TAU / L
-    n = max(1, round(L / 2.9))                      # breaths
+    n = breaths or max(1, round(L / 2.9))
     b = lambda t: math.sin(w * n * t)
     shift = lambda t: math.sin(w * t + 0.4) + 0.35 * math.sin(2 * w * t + 1.9) - 0.35 * math.sin(1.9) - math.sin(0.4)
     glance = lambda t: smooth(math.sin(w * t - 0.9), 0.55, 0.95) - 0.8 * smooth(math.sin(w * t + 2.1), 0.60, 0.95)
@@ -37,6 +37,18 @@ def idle(st, L=6.0, name="idle", pose=None, **kw):
     a.k(0.0, pose=pose or {})
     a.soft = False
     return live(a, L, **kw)
+
+
+def spent(st):
+    """Badly hurt: bent over, the weapon sinks, the shoulders heave with every breath, the feet are far apart so as not to fall."""
+    a = idle(st, 4.2, "idle_low", breath=2.6, look=0.35, sway=1.5, grip=1.8, breaths=3)
+    w = TAU / 4.2
+    heave = lambda t: math.sin(3 * w * t - 0.7)
+    a.extra += [("pel", lambda t: (0.0, -0.085 - 0.008 * heave(t), -0.03)), ("hip", lambda t: (0.0, 7.0, 0.0)), ("che", lambda t: (2.0, 17.0 - 1.6 * heave(t), 2.5)),
+                ("look", lambda t: (3.0 * math.sin(w * t), 15.0 - 3.0 * heave(t) - 13.0 * smooth(math.sin(w * t - 0.6), 0.72, 0.96), 0.0)),
+                ("r", lambda t: (0.0, -0.02, -0.055 - 0.010 * heave(t))), ("aim", lambda t: (0.0, 11.0 + 2.0 * heave(t), 0.0)), ("l", lambda t: (0.0, -0.02, -0.055 - 0.010 * heave(t))),
+                ("aimL", lambda t: (0.0, 9.0 + 2.0 * heave(t), 0.0))]
+    return a
 
 
 def guarded(st, G, speed=2.6):

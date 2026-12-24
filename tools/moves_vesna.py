@@ -56,6 +56,7 @@ class Tumble(Move):
     """A Move that goes head over heels. One more channel, on top of all the others, which are keyed as if it stayed upright:
 
         flip    over, wheel    degrees: over the head (+ forwards), then round the line it flies along (+ to its left: a wheel)
+        tilt    degrees        the head leans over to its left
 
     floor = [(t0, t1)]: meanwhile it rolls over the ground, with whatever part of it is the lowest."""
 
@@ -65,10 +66,13 @@ class Tumble(Move):
     def solve(self, sk, times):
         frames = super().solve(sk, times)
         k = float(sk.gpos["head"][1]) / 1.57
-        tr = self._tr.get("flip")
+        tr, lean = self._tr.get("flip"), self._tr.get("tilt")
         out = []
         for (L, off), t in zip(frames, times):
             L = dict(L)
+            if lean:
+                a = math.radians(float(Anim.sample(lean, float(t))[0]))
+                L["neck"], L["head"] = L["neck"] @ rot_z(0.45 * a), L["head"] @ rot_z(0.55 * a)
             x, z, _ = Anim.sample(tr, float(t)) if tr else (0.0, 0.0, 0.0)
             R = rot_x(math.radians(x)) @ rot_z(math.radians(z))
             c = L["hips"] @ v3(0, self.pivot * k, 0)
@@ -118,26 +122,24 @@ def attacks():
     # 1  the right blade from over the shoulder down to the left hip, a step with it, the other arm flung back
     a = Move("atk1", 0.42, VESNA, tail=0.36)
     a.k(0.055, "out", pel=(-0.05, -0.17, -0.10), r=(-76, 0.40, 0.34), aim=(-140, -56), l=(34, 0.50, -0.14), aimL=(30, -22), che=(-56, -3, -9), hip=(-34, 2, -3))
-    a.k(0.120, "in", pel=(0.0, -0.24, 0.13), r=(-2, 0.62, -0.03), aim=(-4, 12), l=(84, 0.52, -0.20), aimL=(104, 6), che=(16, 27, 4), hip=(18, 12, 2))
-    a.k(0.165, "lin", pel=(0.04, -0.27, 0.19), r=(46, 0.56, -0.38), aim=(60, 42), l=(112, 0.62, -0.14), aimL=(132, -4), che=(50, 32, 10), hip=(36, 13, 5))
+    a.k(0.120, "in", pel=(0.0, -0.19, 0.12), r=(-2, 0.62, -0.03), aim=(-4, 12), l=(84, 0.52, -0.20), aimL=(104, 6), che=(16, 27, 4), hip=(18, 12, 2))
+    a.k(0.165, "lin", pel=(0.04, -0.25, 0.18), r=(46, 0.56, -0.38), aim=(60, 42), l=(112, 0.62, -0.14), aimL=(132, -4), che=(50, 32, 10), hip=(36, 13, 5))
     a.k(0.240, "out", pel=(0.05, -0.26, 0.18), r=(74, 0.46, -0.50), aim=(112, 46), l=(130, 0.68, -0.05), aimL=(148, -14), che=(62, 30, 11), hip=(42, 12, 5))
     a.k(0.42, pel=(0.05, -0.24, 0.14), r=(74, 0.45, -0.50), aim=(114, 44), l=(126, 0.64, -0.08), aimL=(144, -8), che=(60, 28, 10), hip=(40, 11, 5))
     a.k(0.78, pose=S)
-    a.front = [(0.0, "="), (0.02, "R"), (0.46, "=")]
-    a.stand = [(0.0, 0.50, 0.28), (0.03, 0.80, 0.30), (0.48, 0.66, 0.32)]
+    a.steps = [("R", 0.0, 0.130, -0.15, 0.44, 12), ("R", 0.46, 0.62, -0.17, -0.33, -44), ("L", 0.60, 0.73, 0.15, 0.33, 2)]
     a.hit(0.12)
     A.append(a)
 
     # 2  the left blade answers from far behind, flat and rising; the left foot comes through
     a = Move("atk2", 0.42, VESNA, tail=0.36)
     a.k(0.050, "out", pel=(0.05, -0.27, -0.02), l=(122, 0.62, -0.18), aimL=(146, 4), r=(56, 0.42, -0.42), aim=(90, 40), che=(62, 22, 9), hip=(42, 10, 4))
-    a.k(0.120, "in", pel=(0.0, -0.25, 0.13), l=(10, 0.62, -0.14), aimL=(12, 2), r=(-50, 0.48, -0.34), aim=(-70, 34), che=(-8, 22, -2), hip=(-8, 9, 0))
+    a.k(0.120, "in", pel=(0.0, -0.20, 0.12), l=(10, 0.62, -0.14), aimL=(12, 2), r=(-50, 0.48, -0.34), aim=(-70, 34), che=(-8, 22, -2), hip=(-8, 9, 0))
     a.k(0.165, "lin", pel=(-0.04, -0.25, 0.20), l=(-42, 0.60, 0.04), aimL=(-66, -16), r=(-96, 0.58, -0.20), aim=(-118, 6), che=(-48, 22, -10), hip=(-34, 10, -4))
     a.k(0.240, "out", pel=(-0.05, -0.25, 0.19), l=(-72, 0.50, 0.18), aimL=(-120, -36), r=(-128, 0.70, -0.04), aim=(-148, -14), che=(-64, 20, -13), hip=(-44, 9, -5))
     a.k(0.42, pel=(-0.05, -0.24, 0.15), l=(-70, 0.48, 0.15), aimL=(-118, -31), r=(-124, 0.66, -0.07), aim=(-144, -9), che=(-61, 20, -12), hip=(-42, 9, -5))
     a.k(0.78, pose=S)
-    a.front = [(0.0, "="), (0.02, "L")]
-    a.stand = [(0.0, 0.62, 0.30), (0.03, 0.80, 0.30), (0.48, 0.66, 0.32)]
+    a.steps = [("L", 0.0, 0.130, 0.15, 0.44, -10), ("R", 0.50, 0.62, -0.17, -0.33, -44), ("L", 0.61, 0.71, 0.15, 0.33, 2)]
     a.hit(0.12)
     A.append(a)
 
@@ -241,8 +243,10 @@ def attacks():
     a.k(0.730, "out", pel=(0.0, -0.48, -0.36), r=(-96, 0.66, -0.20), aim=(-118, 4), l=(96, 0.66, -0.20), aimL=(118, 4), che=(0, 50, 0), hip=(0, 21, 0), look=(0, -6), flip=(-360, 0))
     a.k(1.00, pel=(0.0, -0.36, -0.26), r=(-90, 0.60, -0.24), aim=(-104, 10), l=(78, 0.56, -0.28), aimL=(86, 12), che=(-10, 38, 0), hip=(-8, 16, 0), look=(0, -2))
     a.k(1.45, pose=S)
-    a.front = [(0.0, "="), (0.03, "R"), (0.15, "L"), (0.27, "R"), (0.50, "L")]
-    a.stand = [(0.0, 0.62, 0.30), (0.36, 0.40, 0.36), (0.50, 0.56, 0.48), (1.06, 0.66, 0.32)]
+    a.front = [(0.0, "="), (0.50, "L")]
+    a.stand = [(0.0, 0.62, 0.30), (0.36, 0.20, 0.36), (0.50, 0.56, 0.48), (1.06, 0.66, 0.32)]
+    a.steps = [("R", 0.0, 0.125, -0.14, 0.38, 10), ("L", 0.115, 0.255, 0.14, 0.42, -8), ("R", 0.245, 0.375, -0.17, 0.10, 14), ("L", 0.335, 0.41, 0.17, 0.04, -14),
+               ("R", 1.10, 1.24, -0.17, -0.33, -44), ("L", 1.23, 1.35, 0.15, 0.33, 2)]
     a.hit(0.12, 0.19, 0.26, 0.33, 0.46)
     A.append(a)
     return A
@@ -280,8 +284,8 @@ def charges():
     a.k(0.92, "out", pel=(-0.03, -0.31, 0.27), r=(-100, 0.68, -0.08), aim=(-126, -6), l=(-66, 0.50, 0.12), aimL=(-112, -20), che=(-62, 19, -10), hip=(-42, 9, -5))
     a.k(1.00, pel=(-0.03, -0.29, 0.24), r=(-102, 0.67, -0.09), aim=(-128, -4), l=(-66, 0.49, 0.11), aimL=(-112, -18), che=(-62, 18, -10), hip=(-42, 9, -5))
     a.k(1.42, pose=S)
-    a.front = [(0.0, "="), (0.04, "R"), (0.17, "L"), (0.30, "R"), (0.43, "L"), (0.56, "R"), (0.70, "L")]
-    a.stand = [(0.0, 0.62, 0.28), (0.70, 0.96, 0.30), (1.06, 0.66, 0.32)]
+    a.steps = [("R" if i % 2 == 0 else "L", max(0.0, h - 0.145), h, -0.14 if i % 2 == 0 else 0.14, 0.40, 10 if i % 2 == 0 else -8) for i, h in enumerate(hits[:5])]
+    a.steps += [("L", 0.655, 0.795, 0.15, 0.50, -10), ("R", 0.80, 0.88, -0.14, -0.46, -40), ("R", 1.06, 1.20, -0.17, -0.33, -44), ("L", 1.19, 1.31, 0.15, 0.33, 2)]
     a.hit(*hits)
     A.append(a)
 
@@ -305,8 +309,8 @@ def charges():
     a = Move("charge4", 0.80, VESNA, tail=0.50)
     a.k(0.035, "smooth", pel=(0.0, -0.28, -0.06), r=(20, 0.42, -0.34), aim=(46, 14), l=(-14, 0.42, -0.28), aimL=(-50, 8), che=(-10, 34, 0), hip=(-10, 14, 0))
     a.k(0.080, "out", pel=(0.0, -0.44, -0.08), r=(62, 0.40, -0.34), aim=(136, 6), l=(-62, 0.40, -0.26), aimL=(-136, 0), che=(0, 54, 0), hip=(0, 26, 0), look=(0, -8))
-    a.k(0.170, "lin", pel=(0.0, -0.34, 0.10), r=(58, 0.42, -0.32), aim=(128, 4), l=(-58, 0.42, -0.24), aimL=(-128, -2), che=(0, 56, 0), hip=(0, 34, 0), look=(0, -10), legs=basics.LEAP)
-    a.k(0.235, "in", pel=(0.0, -0.40, 0.20), r=(-30, 0.66, -0.10), aim=(-34, 0), l=(30, 0.66, -0.04), aimL=(34, -4), che=(0, 40, 0), hip=(0, 22, 0), look=(0, -8), legs=basics.REACH)
+    a.k(0.160, "lin", pel=(0.0, -0.20, 0.12), r=(58, 0.42, -0.32), aim=(128, 4), l=(-58, 0.42, -0.24), aimL=(-128, -2), che=(0, 56, 0), hip=(0, 34, 0), look=(0, -10), legs=basics.LEAP)
+    a.k(0.235, "in", pel=(0.0, -0.34, 0.20), r=(-30, 0.66, -0.10), aim=(-34, 0), l=(30, 0.66, -0.04), aimL=(34, -4), che=(0, 40, 0), hip=(0, 22, 0), look=(0, -8), legs=basics.REACH)
     a.k(0.280, "lin", pel=(0.0, -0.46, 0.24), r=(-92, 0.74, 0.02), aim=(-110, -8), l=(92, 0.74, 0.06), aimL=(110, -12), che=(0, 38, 0), hip=(0, 18, 0), look=(0, -8))
     a.k(0.360, "out", pel=(0.0, -0.50, 0.25), r=(-128, 0.72, 0.08), aim=(-152, -14), l=(128, 0.72, 0.12), aimL=(152, -18), che=(0, 44, 0), hip=(0, 20, 0), look=(0, -10))
     a.k(0.56, pel=(0.0, -0.49, 0.24), r=(-130, 0.71, 0.06), aim=(-154, -12), l=(130, 0.71, 0.10), aimL=(154, -16), che=(0, 42, 0), hip=(0, 19, 0), look=(0, -10))
@@ -390,15 +394,14 @@ def fury():
     a.k(0.24, "in", pel=(0.0, -0.10, 0.02), r=(-70, 0.72, 0.18), aim=(-86, -20), l=(70, 0.72, 0.22), aimL=(86, -24), che=(0, -20, 0), hip=(0, -9, 0), look=(0, -12))
     a.k(0.33, "out", pel=(0.0, -0.12, 0.0), r=(-96, 0.70, 0.14), aim=(-120, -20), l=(96, 0.70, 0.18), aimL=(120, -24), che=(-6, -16, 0), hip=(-4, -7, 0), look=(0, -10))
     hits = [round(0.5 + DASH * i, 3) for i in range(10)]
-    fly = [basics.LEAP, M(legs=basics.LEAP)["legs"]]
+    leg = M(legs=basics.LEAP)["legs"]                             # with the right blade the right leg goes ahead, with the left one the left
     for i, h in enumerate(hits):
         side = (lambda **q: q) if i % 2 == 0 else M
         t0 = h - 0.10
-        leg = fly[1 - i % 2]                                      # (with the right blade the right leg goes ahead)
         high, low = ((0.30, -0.40), (0.0, 0.0), (-0.34, 0.24))[i % 3]           # downwards, level, upwards
         a.k(t0 + 0.012, "out", **side(pel=(0.0, -0.30, -0.06), r=(-84, 0.46, high), aim=(-138, -150 * high), l=(-20, 0.44, -0.20), aimL=(-70, 6), che=(-54, 28, -8), hip=(-34, 14, -3), look=(0, -4)))
-        a.k(h - 0.035, "smooth", **side(pel=(0.0, -0.20, 0.08), r=(-46, 0.58, 0.6 * high), aim=(-76, -90 * high), l=(30, 0.52, -0.16), aimL=(20, 0), che=(-20, 34, -3), hip=(-10, 18, 0), look=(0, -6), legs=leg))
-        a.k(h + 0.005, "lin", **side(pel=(0.0, -0.26, 0.14), r=(2, 0.64, 0.10 * high + 0.1 * low), aim=(6, 0), l=(82, 0.60, -0.10), aimL=(94, 0), che=(20, 34, 4), hip=(16, 16, 2), look=(0, -6), legs=leg))
+        a.k(h - 0.035, "smooth", **side(pel=(0.0, -0.07, 0.08), r=(-46, 0.58, 0.6 * high), aim=(-76, -90 * high), l=(30, 0.52, -0.16), aimL=(20, 0), che=(-20, 34, -3), hip=(-10, 18, 0), look=(0, -6), legs=leg))
+        a.k(h + 0.005, "lin", **side(pel=(0.0, -0.14, 0.14), r=(2, 0.64, 0.10 * high + 0.1 * low), aim=(6, 0), l=(82, 0.60, -0.10), aimL=(94, 0), che=(20, 34, 4), hip=(16, 16, 2), look=(0, -6), legs=leg))
         a.k(h + 0.045, "lin", **side(pel=(0.0, -0.32, 0.16), r=(52, 0.56, low), aim=(74, -90 * low), l=(118, 0.68, -0.02), aimL=(136, -10), che=(50, 32, 8), hip=(34, 14, 4), look=(0, -6)))
     a.k(2.13, "out", pel=(0.0, -0.40, 0.0), r=(-104, 0.56, -0.40), aim=(-140, 20), l=(104, 0.56, -0.40), aimL=(140, 20), che=(0, 50, 0), hip=(0, 24, 0), look=(0, -6))
     a.k(2.225, "out", pel=(0.0, 0.62, 0.06), r=(-26, 0.16, 0.48), aim=(-16, -152), l=(26, 0.16, 0.48), aimL=(16, -152), che=(0, -28, 0), hip=(0, -14, 0), look=(0, 20), legs=POUNCE)
@@ -406,8 +409,9 @@ def fury():
     a.k(2.36, "out", pel=(0.0, -0.52, 0.22), r=(-24, 0.58, -0.50), aim=(-28, 40), l=(24, 0.58, -0.50), aimL=(28, 40), che=(0, 56, 0), hip=(0, 25, 0), look=(0, 4))
     a.k(2.60, pel=(0.0, -0.46, 0.19), r=(-28, 0.57, -0.49), aim=(-32, 38), l=(28, 0.57, -0.49), aimL=(32, 38), che=(0, 50, 0), hip=(0, 22, 0), look=(0, 2))
     a.k(3.15, pose=S)
-    a.front = [(0.0, "="), (2.2, "L")]
-    a.stand = [(0.0, 0.50, 0.44), (0.36, 0.60, 0.34), (2.15, 0.66, 0.52), (2.68, 0.66, 0.32)]
+    a.front = [(0.0, "=")] + [(h - 0.10, "R" if i % 2 == 0 else "L") for i, h in enumerate(hits)] + [(2.15, "L")]
+    a.stand = [(0.0, 0.50, 0.44), (0.36, 0.86, 0.32), (2.15, 0.66, 0.52), (2.68, 0.66, 0.32)]
+    a.free = [(h - 0.085, h + 0.035) for h in hits]
     a.hit(*hits, 2.3)
     return [a]
 
@@ -467,6 +471,27 @@ def others():
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
         A.append(basics.flinch(VESNA, n, 0.36, yaw, 1.05, travel=(2.6, 16.0)))
 
+    # she cannot stand still: a blade goes round her hand, her neck cracks, she is up on her toes, and down again like a spring
+    a = Tumble("idle_b", 4.4, VESNA)
+    a.soft = False
+    a.k(0.0, pose=S, tilt=0)
+    a.k(0.42, pel=(0.03, -0.12, -0.02), hip=(-18, 3, 2), che=(-30, 14, -2), look=(-30, 8, 1), r=(-72, 0.52, -0.20), aim=(-38, -34), l=(74, 0.42, -0.46), aimL=(44, 6))
+    a.k(1.22, "lin", pel=(0.035, -0.11, -0.02), hip=(-18, 3, 2), che=(-32, 13, -2), look=(-34, 4, 1), r=(-74, 0.54, -0.14), aim=(-46, -700), l=(76, 0.41, -0.48), aimL=(46, 10))
+    a.k(1.42, "out", pel=(0.03, -0.14, -0.01), hip=(-18, 4, 2), che=(-28, 17, -2), look=(-26, 10, 1), r=(-70, 0.52, -0.27), aim=(-40, -742), l=(74, 0.42, -0.46), aimL=(42, 4))
+    a.k(1.80, pel=(0.0, -0.09, -0.01), hip=(-10, 2, 0), che=(-10, 9, 4), look=(10, 4, 1), tilt=0, r=(-80, 0.44, -0.48), aim=(-50, -690), l=(80, 0.42, -0.48), aimL=(50, 24))
+    a.k(2.12, "out", pel=(-0.01, -0.085, -0.01), hip=(-10, 2, 0), che=(-10, 8, 7), look=(12, 2, 1), tilt=27, r=(-82, 0.43, -0.46), aim=(-54, -690), l=(82, 0.42, -0.50), aimL=(54, 26))
+    a.k(2.52, "out", pel=(0.02, -0.085, -0.01), hip=(-10, 2, 0), che=(-10, 8, -7), look=(-10, 2, 1), tilt=-27, r=(-80, 0.43, -0.50), aim=(-54, -688), l=(80, 0.42, -0.46), aimL=(54, 26))
+    a.k(2.80, pel=(0.0, -0.10, 0.0), hip=(-14, 3, 0), che=(-14, 12, 0), look=(0, 0, 1), tilt=0, r=(-80, 0.44, -0.46), aim=(-52, -692), l=(76, 0.43, -0.46), aimL=(50, 22))
+    for i in range(4):                                            # bouncing: hips up, the arms hang and shake
+        t, s = 2.80 + 0.26 * i, (1 if i % 2 else -1)
+        a.k(t + 0.11, "out", pel=(0.030 * s, 0.035, 0.0), hip=(-14 + 3 * s, 3, 1.5 * s), che=(-14 - 3 * s, 11, -s), r=(-82, 0.45, -0.42), aim=(-56, -696 - 10 * s), l=(78, 0.44, -0.42), aimL=(54, 16 + 10 * s))
+        a.k(t + 0.26, "in", pel=(0.030 * s, -0.115, 0.0), hip=(-14 + 2 * s, 4, s), che=(-14 - 2 * s, 14, -s), r=(-80, 0.44, -0.48), aim=(-52, -688 + 8 * s), l=(76, 0.43, -0.48), aimL=(50, 26 - 8 * s))
+    a.k(4.02, "out", pel=(0.0, -0.225, 0.01), hip=(-22, 8, 0), che=(-32, 34, -3), look=(0, -2, 1), r=(-90, 0.56, -0.34), aim=(-58, -728), l=(62, 0.55, -0.32), aimL=(50, -14))
+    a.k(4.40, pose=S)
+    w = 2 * math.pi / 2.2
+    a.extra.append(("che", lambda t: (0.0, -1.4 * math.sin(w * t), 0.0)))
+    A.append(a)
+
     # one blade over the shoulder, a fist on the hip; now and then she lets both of them go round
     a = Move("victory", 5.0, VESNA, loop=True)
     a.soft = False
@@ -504,7 +529,7 @@ def moves():
         ride = a.overlays[0]                                   # (the blades follow the shoulders half as far: more turns the wrists over)
         a.overlay(lambda b, t, ride=ride: (-0.55 * ride(b, t)[0], 0, 0) if b in ("weapon@aim", "weaponL@aim") else None)
         A.append(a)
-    A += [lay(a, ("weapon", "weapon_L"), 0.62) for a in basics.falls(S, rise=0.6)]
+    A += [lay(a, ("weapon", "weapon_L"), 0.62) for a in basics.falls(S, rise=0.7)]
     for a in A:
         if a.name in QUICK:
             a.fps = 60

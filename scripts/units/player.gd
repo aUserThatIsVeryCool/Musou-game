@@ -236,7 +236,7 @@ const ATK_TOMAS := {
 		{"radius": 3.7, "arc": 200, "offset": 0.4, "damage": 40, "kind": "light", "force": 4.0}]},
 	"atk2": {"cancel": 0.34, "lunge": 3.0, "lunge_t": 0.2, "hits": [
 		{"radius": 3.7, "arc": 200, "offset": 0.4, "damage": 40, "kind": "light", "force": 4.0}]},
-	"atk3": {"cancel": 0.48, "lunge": 4.0, "lunge_t": 0.3, "hits": [
+	"atk3": {"cancel": 0.48, "lunge": 4.0, "lunge_t": 0.3, "lunge_from": 0.1, "hits": [
 		{"radius": 3.4, "arc": 360, "offset": 1.5, "damage": 58, "kind": "heavy", "force": 6.0, "radial": true,
 			"fx": "small_wave"}]},
 	"atk4": {"cancel": 0.45, "lunge": 3.0, "lunge_t": 0.25, "hits": [
@@ -246,12 +246,12 @@ const ATK_TOMAS := {
 		{"radius": 4.4, "arc": 360, "damage": 62, "kind": "knockdown", "force": 9.0, "radial": true, "fx": "wave",
 			"stop": true}]},
 	# Home Run: coiled backswing, a launching golf swing through the front and on round a full turn
-	"atk6": {"cancel": 1.0, "lunge": 2.5, "lunge_t": 0.45, "hits": [
+	"atk6": {"cancel": 1.0, "lunge": 2.5, "lunge_t": 0.45, "lunge_from": 0.16, "hits": [
 		{"radius": 4.4, "arc": 200, "offset": 0.6, "damage": 75, "kind": "launch", "lift": 10.0, "force": 9.0,
 			"guard_break": true, "fx": "small_wave"},
 		{"radius": 4.6, "arc": 360, "damage": 60, "kind": "blast", "lift": 9.0, "force": 13.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
-	"charge1": {"cancel": 0.62, "lunge": 3.5, "lunge_t": 0.35, "armor": true, "hits": [
+	"charge1": {"cancel": 0.62, "lunge": 3.5, "lunge_t": 0.35, "lunge_from": 0.1, "armor": true, "hits": [
 		{"radius": 3.8, "arc": 150, "offset": 0.8, "damage": 58, "kind": "launch", "lift": 11.5, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
 	"charge2": {"cancel": 1.0, "lunge": 3.0, "lunge_t": 1.0, "armor": true, "hits": [
@@ -261,7 +261,7 @@ const ATK_TOMAS := {
 			"guard_break": true, "fx": "small_wave"},
 		{"radius": 4.4, "arc": 360, "offset": 1.6, "damage": 60, "kind": "knockdown", "force": 9.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
-	"charge3": {"cancel": 0.9, "lunge": 6.0, "lunge_t": 0.55, "armor": true, "hits": [
+	"charge3": {"cancel": 0.9, "lunge": 6.0, "lunge_t": 0.55, "lunge_from": 0.17, "armor": true, "hits": [
 		{"radius": 6.2, "arc": 360, "launch_arc": 220, "offset": 0.6, "damage": 85, "kind": "launch", "lift": 9.0,
 			"force": 6.0, "radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
 	"charge4": {"cancel": 1.2, "lunge": 1.8, "lunge_t": 1.1, "armor": true, "hits": [
@@ -276,7 +276,7 @@ const ATK_TOMAS := {
 		{"radius": 8.5, "arc": 360, "offset": 1.2, "damage": 150, "kind": "blast", "lift": 10.0, "force": 12.0,
 			"radial": true, "guard_break": true, "fx": "quake", "stop": true}]},
 	# Anvil Drop: a high leap and a two-handed slam (quake), then an aftershock that launches a wide ring
-	"charge6": {"cancel": 1.45, "lunge": 4.0, "lunge_t": 0.75, "armor": true, "hits": [
+	"charge6": {"cancel": 1.45, "lunge": 4.0, "lunge_t": 0.75, "lunge_from": 0.27, "armor": true, "hits": [
 		{"radius": 7.5, "arc": 360, "offset": 1.4, "damage": 140, "kind": "blast", "lift": 11.0, "force": 13.0,
 			"radial": true, "guard_break": true, "fx": "quake", "stop": true},
 		{"radius": 10.0, "arc": 360, "offset": 1.4, "damage": 55, "kind": "launch", "lift": 9.0, "force": 6.0,
@@ -301,7 +301,7 @@ const ATK_IVO := {
 		{"radius": 3.2, "arc": 190, "offset": 0.4, "damage": 32, "kind": "light", "force": 2.5}]},
 	"atk2": {"cancel": 0.24, "lunge": 4.0, "lunge_t": 0.15, "hits": [
 		{"radius": 3.2, "arc": 190, "offset": 0.4, "damage": 32, "kind": "light", "force": 2.5}]},
-	"atk3": {"cancel": 0.3, "lunge": 6.5, "lunge_t": 0.2, "hits": [
+	"atk3": {"cancel": 0.3, "lunge": 6.5, "lunge_t": 0.2, "lunge_from": 0.06, "hits": [
 		{"radius": 3.8, "arc": 60, "offset": 1.2, "damage": 42, "kind": "heavy", "force": 5.0}]},
 	"atk4": {"cancel": 0.4, "lunge": 2.5, "lunge_t": 0.3, "hits": [
 		{"radius": 3.4, "arc": 360, "damage": 33, "kind": "light", "force": 3.5, "radial": true}]},
@@ -322,7 +322,7 @@ const ATK_IVO := {
 			"force": 7.0, "guard_break": true},
 		{"special": "shot", "fan": -35.0, "range": 16.0, "cone": 22.0, "damage": 58, "kind": "knockdown",
 			"force": 7.0, "guard_break": true, "stop": true}]},
-	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
+	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "lunge_from": 0.1, "armor": true, "hits": [
 		{"radius": 3.5, "arc": 150, "offset": 0.8, "damage": 49, "kind": "launch", "lift": 11.0, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
 	# Six Shooter: fans the hammer, six shots at six different soldiers ahead
@@ -340,7 +340,7 @@ const ATK_IVO := {
 		{"special": "shot", "spread": true, "range": 18.0, "cone": 50.0, "damage": 60, "kind": "heavy",
 			"force": 6.0, "guard_break": true, "stop": true}]},
 	# Cavalry Sweep: a huge low sweep all round
-	"charge3": {"cancel": 0.85, "lunge": 5.0, "lunge_t": 0.45, "armor": true, "hits": [
+	"charge3": {"cancel": 0.85, "lunge": 5.0, "lunge_t": 0.45, "lunge_from": 0.1, "armor": true, "hits": [
 		{"radius": 5.4, "arc": 360, "launch_arc": 220, "damage": 80, "kind": "launch", "lift": 8.5, "force": 6.0,
 			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
 	# Sabre Whirl: five spinning cuts, then a blast
@@ -353,16 +353,16 @@ const ATK_IVO := {
 		{"radius": 4.6, "arc": 360, "damage": 61, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
 	# Lancer's Charge: dashes ~7 m with the sabre levelled, cutting through everyone on the way
-	"charge5": {"cancel": 0.7, "lunge": 20.0, "lunge_t": 0.35, "armor": true, "dash": true, "hits": [
+	"charge5": {"cancel": 0.7, "lunge": 20.0, "lunge_t": 0.35, "lunge_from": 0.07, "armor": true, "dash": true, "hits": [
 		{"radius": 4.4, "arc": 360, "offset": -2.0, "damage": 84, "kind": "heavy", "force": 7.0, "radial": true,
 			"guard_break": true, "fx": "slash"}]},
 	# Execution: a guard-breaking thrust, then a point-blank shot
-	"charge6": {"cancel": 0.9, "lunge": 3.0, "lunge_t": 0.25, "armor": true, "hits": [
+	"charge6": {"cancel": 0.9, "lunge": 3.0, "lunge_t": 0.25, "lunge_from": 0.08, "armor": true, "hits": [
 		{"radius": 3.6, "arc": 60, "offset": 1.1, "damage": 47, "kind": "heavy", "force": 1.0, "guard_break": true},
 		{"special": "shot", "range": 6.0, "cone": 30.0, "damage": 140, "kind": "blast", "lift": 6.0,
 			"force": 13.0, "guard_break": true, "stop": true}]},
 	# Iron Rain: leaps up and fires six shots all round in mid-air, then lands with a slash
-	"charge7": {"cancel": 1.3, "lunge": 2.0, "lunge_t": 0.6, "armor": true, "hits": [
+	"charge7": {"cancel": 1.3, "lunge": 2.0, "lunge_t": 0.6, "lunge_from": 0.16, "armor": true, "hits": [
 		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 40, "kind": "heavy",
 			"force": 4.0, "guard_break": true},
 		{"special": "shot", "spread": true, "range": 15.0, "cone": 180.0, "damage": 40, "kind": "heavy",
@@ -378,7 +378,7 @@ const ATK_IVO := {
 		{"radius": 4.8, "arc": 360, "damage": 82, "kind": "blast", "lift": 7.0, "force": 11.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
 	# Deserter's Fury: sabre waves with shots all round between them (hits 2, 5, 7 and 9), then the blast
-	"musou": {"cancel": 9.0, "lunge": 3.0, "lunge_t": 2.2, "armor": true, "hits": [
+	"musou": {"cancel": 9.0, "lunge": 3.0, "lunge_t": 2.2, "lunge_from": 0.18, "armor": true, "hits": [
 		{"radius": 5.4, "arc": 360, "offset": 1.0, "damage": 61, "kind": "launch", "lift": 5.5, "force": 2.5,
 			"radial": true, "guard_break": true, "fx": "fury_wave"},
 		{"special": "shot", "spread": true, "range": 18.0, "cone": 180.0, "damage": 73, "kind": "heavy",
@@ -875,7 +875,32 @@ func _locomotion(delta: float) -> void:
 			if _pace.length() > move_speed * 0.6 and has_anim("stop"):
 				play("stop", 0.08, 1.0, true)    # out of a run: the feet brace, the body catches up
 		move_dir = Vector3.ZERO
-		play(kit.rest, 0.2)
+		_rest(delta)
+
+
+const BORED := [7.0, 13.0]     # seconds of doing nothing before the fighter does something of their own
+var _still_t := 0.0
+var _still_at := 0             # the physics frame in which they last stood and did nothing
+
+
+## Standing: at ease, bent over and out of breath when badly hurt, and after a while with nobody near a habit of their own.
+func _rest(delta: float) -> void:
+	var now := Engine.get_physics_frames()
+	if now - _still_at > 2:
+		_still_t = randf_range(BORED[0], BORED[1])
+	_still_at = now
+	var n := kit.rest
+	if n == "idle":
+		if hp < max_hp * 0.28 and has_anim("idle_low"):
+			n = "idle_low"
+		else:
+			_still_t -= delta
+			if _still_t <= 0.0 and has_anim("idle_b"):
+				_still_t = randf_range(BORED[0], BORED[1]) + anim_length("idle_b")
+				if lock_target == null and Game.units_near(global_position, 14.0, Game.TEAM_REGIME).is_empty():
+					play("idle_b", 0.25)
+					return
+	play(n, 0.35 if n == "idle_low" or cur_anim == "idle_low" else 0.2)
 
 
 ## Walks, jogs or runs, whatever suits the speed; the feet keep step when it changes.

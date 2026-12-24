@@ -19,7 +19,7 @@ const ATK := {
 		{"special": "shot", "spread": true, "range": 24.0, "width": 1.1, "pierce": 3, "damage": 36, "kind": "light",
 			"force": 4.0}]},
 	# the bayonet, for whoever has come too close: it pushes them away
-	"atk3": {"cancel": 0.34, "lunge": 2.5, "lunge_t": 0.16, "hits": [
+	"atk3": {"cancel": 0.34, "lunge": 2.5, "lunge_t": 0.16, "lunge_from": 0.04, "hits": [
 		{"radius": 3.3, "arc": 200, "offset": 0.4, "damage": 40, "kind": "heavy", "force": 11.0}]},
 	"atk4": {"cancel": 0.42, "lunge": 0.0, "lunge_t": 0.0, "hits": [
 		{"special": "shot", "range": 24.0, "width": 1.5, "pierce": 5, "damage": 44, "kind": "launch", "lift": 8.5,
@@ -37,7 +37,7 @@ const ATK := {
 		{"special": "shot", "big": true, "range": 32.0, "width": 2.0, "pierce": 14, "damage": 150, "kind": "blast",
 			"lift": 7.0, "force": 13.0, "guard_break": true, "stop": true}]},
 	# Talon
-	"charge1": {"cancel": 0.56, "lunge": 4.0, "lunge_t": 0.26, "armor": true, "hits": [
+	"charge1": {"cancel": 0.56, "lunge": 4.0, "lunge_t": 0.26, "lunge_from": 0.1, "armor": true, "hits": [
 		{"radius": 3.4, "arc": 160, "offset": 0.8, "damage": 46, "kind": "launch", "lift": 11.0, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
 	# Through and Through: one shot, one whole row

@@ -30,7 +30,7 @@ const ATK := {
 		{"radius": 4.1, "arc": 250, "offset": 0.5, "damage": 62, "kind": "knockdown", "force": 10.0, "radial": true,
 			"with": "shield", "fx": "small_wave", "stop": true}]},
 	# Gate Breaker: the edge of the shield, straight down
-	"atk7": {"cancel": 0.92, "lunge": 4.0, "lunge_t": 0.5, "hits": [
+	"atk7": {"cancel": 0.92, "lunge": 4.0, "lunge_t": 0.5, "lunge_from": 0.1, "hits": [
 		{"radius": 5.4, "arc": 360, "offset": 1.3, "damage": 118, "kind": "blast", "lift": 7.5, "force": 10.0,
 			"radial": true, "guard_break": true, "with": "shield", "fx": "wave", "stop": true}]},
 	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
@@ -42,7 +42,7 @@ const ATK := {
 			"guard_break": true, "with": "shield", "times": 5},
 		{"special": "ram_end", "radius": 4.4, "arc": 180, "offset": 1.2, "damage": 78, "kind": "blast", "lift": 8.0,
 			"force": 15.0, "guard_break": true, "with": "shield", "fx": "wave", "stop": true}]},
-	"charge3": {"cancel": 0.8, "lunge": 4.0, "lunge_t": 0.45, "armor": true, "hits": [
+	"charge3": {"cancel": 0.8, "lunge": 4.0, "lunge_t": 0.45, "lunge_from": 0.12, "armor": true, "hits": [
 		{"radius": 5.8, "arc": 360, "launch_arc": 220, "offset": 0.4, "damage": 80, "kind": "launch", "lift": 8.5,
 			"force": 6.0, "radial": true, "guard_break": true, "with": "shield", "fx": "wave", "stop": true}]},
 	# Shield Throw: out and back again, through everybody on the way
@@ -61,7 +61,7 @@ const ATK := {
 		{"special": "make_way", "radius": 7.6, "arc": 130, "damage": 84, "kind": "blast", "lift": 6.5, "force": 18.0,
 			"guard_break": true, "with": "shield", "stop": true}]},
 	# The Wall Falls: a leap, and the shield comes down flat with all of her behind it
-	"charge7": {"cancel": 1.4, "lunge": 4.5, "lunge_t": 1.0, "armor": true, "hits": [
+	"charge7": {"cancel": 1.4, "lunge": 4.5, "lunge_t": 1.0, "lunge_from": 0.2, "armor": true, "hits": [
 		{"radius": 8.2, "arc": 360, "offset": 1.2, "damage": 172, "kind": "blast", "lift": 10.0, "force": 12.0,
 			"radial": true, "guard_break": true, "with": "shield", "fx": "quake", "stop": true}]},
 	"musou": {"cancel": 9.0, "lunge": 0.0, "lunge_t": 0.0, "armor": true, "hits": [

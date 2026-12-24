@@ -147,7 +147,7 @@ def main():
     if names:  # the material classes follow the palette (tools/gen_character_shading.py)
         import gen_character_shading as CS
         CS.write_classes(TEXTURES)
-    with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
+    with ProcessPoolExecutor(max_workers=int(os.environ.get("BUILD_JOBS") or os.cpu_count())) as pool:
         jobs = [pool.submit(build_character, n) for n in names]
         if only == "gore" or any(n in GG.MODELS for n in names):
             jobs.insert(0, pool.submit(build_gore, None))

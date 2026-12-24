@@ -275,20 +275,29 @@ class Plan:
         return at
 
     def _fly(self, i, at):
-        """In the air (or lying): the feet follow the pose, and come down where they are wanted."""
-        j = i
+        """In the air (or lying): the feet follow the pose, and come down where they are wanted. Until the legs have let go of the ground
+        (apply) a foot belongs where it last stood, on its toes."""
+        j, left = i, {}
         while j < self.n and any(self.free[s][j] for s in "LR"):
             for s in "LR":
                 f = self.feet[s]
+                p, y = at[s][0], at[s][1]
                 if self.free[s][j]:
+                    if s not in left:
+                        left[s] = j, at[s][0].copy(), at[s][1]          # where it leaves the ground
                     m = j
                     while m < self.n - 1 and self.free[s][m]:
                         m += 1
                     w = self.want[s][m]
                     at[s] = [np.array(w[:2]), float(w[2])]
+                    u = smooth((j - left[s][0]) * self.dt, 0.05, 0.09) if i > 0 else 1.0
+                    p = left[s][1] * (1.0 - u) + at[s][0] * u
+                    y = left[s][2] + wrap(at[s][1] - left[s][2]) * u
                     f.lift[j] = max(0.0, float(self.sole[s][j, 3])) if m < self.n - 1 or not self.free[s][m] else 0.0     # it comes down there
-                    f.pitch[j] = -8.0
-                f.pos[j], f.yaw[j], f.air[j] = at[s][0], at[s][1], self.free[s][j]
+                    f.pitch[j] = -8.0 * u + 30.0 * (1.0 - u)
+                elif s in left:
+                    del left[s]
+                f.pos[j], f.yaw[j], f.air[j] = p, y, self.free[s][j]
             j += 1
         return j
 
@@ -690,6 +699,10 @@ def from_game(model, anims):
         if getattr(an, "travel", None) is None and an.name in table and table[an.name][0]:
             an.travel = table[an.name]
     combo = sorted((a.name for a in anims if a.name.startswith("atk") and a.name[3:].isdigit()), key=lambda n: int(n[3:]))
+    stand = next((a for a in anims if a.name == "idle"), None)
+    if combo and hasattr(stand, "style") and not any(a.name == "idle_low" for a in anims):      # every fighter can be at the end of his strength
+        import basics
+        anims.append(basics.spent(stand.style))
     return moves.chain(anims, combo, anim_check.cancels(model))
 
 

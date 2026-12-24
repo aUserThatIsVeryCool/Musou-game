@@ -192,7 +192,7 @@ func play(n: String, blend: float = 0.12, speed: float = 1.0, restart: bool = fa
 	anim.speed_scale = speed * (anim_rate if loop and not meta.has("ground_speed") else 1.0)
 	if n == cur_anim and not restart and anim.is_playing():
 		return
-	if n == "idle" and not restart and _still_busy():
+	if (n == "idle" or n == "idle_low") and not restart and _still_busy():
 		anim.speed_scale = _busy_rate
 		return   # whoever stands sees the last move through to its end first
 	var before := cur_anim
@@ -206,13 +206,12 @@ func play(n: String, blend: float = 0.12, speed: float = 1.0, restart: bool = fa
 		anim.seek(0.0, true)
 	elif phase >= 0.0:
 		anim.seek(phase * anim.current_animation_length, false)
-	elif loop and n == "idle" and before in SETTLING:
+	elif loop and n == "idle" and before != "" and not Game.anim_meta(model_name, before).get("loop", true):
 		anim.seek(0.0, false)    # that ended in the very stance the idle begins with
 	elif loop:  # join a loop anywhere in its cycle: no two soldiers step or breathe in unison
 		anim.seek(randf() * anim.current_animation_length, false)
 
 
-const SETTLING := ["getup", "getup_f", "stop", "idle_b", "atk1", "atk2", "atk3", "attack", "attack2", "attack3", "shoot"]
 var _busy_rate := 1.0
 
 

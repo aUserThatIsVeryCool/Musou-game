@@ -143,6 +143,7 @@ var _panel_from: MenuEntry     # the line that opened the page
 var _heroes: Dictionary = {}
 var _homes: Dictionary = {}    # fighter -> their place by the fire (position, turn)
 var _doing: Dictionary = {}    # fighter -> the animation they play
+var _habit_t: Dictionary = {}  # fighter -> seconds until they do something of their own again
 var _shown := ""               # the fighter in the light
 var _shown_at := 0             # since when (ms)
 var _ready_press := false      # the portrait being pressed was already shown before
@@ -513,6 +514,17 @@ func _move_hero(id: String, delta: float) -> void:
 			_hero_anim(id, "pose" if chosen and ap and ap.has_animation("pose") else "idle", 0.45)
 	elif _doing[id] == "pose" and not chosen:
 		_hero_anim(id, "idle", 0.35)
+	elif _doing[id] == "idle_b":
+		var ap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap == null or not ap.is_playing() or ap.current_animation_position > ap.current_animation_length - 0.2:
+			_hero_anim(id, "pose" if chosen and ap and ap.has_animation("pose") else "idle", 0.3)
+	else:                      # now and then each of them does something of their own
+		_habit_t[id] = float(_habit_t.get(id, randf_range(4.0, 8.0) if chosen else randf_range(7.0, 22.0))) - delta
+		if _habit_t[id] <= 0.0:
+			_habit_t[id] = randf_range(9.0, 15.0) if chosen else randf_range(14.0, 34.0)
+			var ap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if ap and ap.has_animation("idle_b"):
+				_hero_anim(id, "idle_b", 0.3)
 
 
 ## How the fighter in the light is turned: past the camera a little, each in their own way.
@@ -527,7 +539,7 @@ func _hero_anim(id: String, an: String, blend := 0.3, speed := 1.0) -> void:
 	_doing[id] = an
 	var ap := (_heroes[id] as Node3D).find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap and ap.has_animation(an):
-		ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+		ap.get_animation(an).loop_mode = Animation.LOOP_NONE if an == "idle_b" else Animation.LOOP_LINEAR
 		ap.play(an, blend, speed)
 
 

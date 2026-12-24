@@ -17,6 +17,7 @@ RUNA = Style(S, hold=0.40, follow=(0.60, 0.40), weight=0.35, tip=1.2)
 # the scope; the eye seen from the head's joint; where the butt sits seen from the shoulder's joint
 BUTT, SIGHT, EYE, POCKET = v3(0, -0.055, -0.415), v3(0, 0.100, -0.135), v3(-0.035, 0.1415, 0.100), v3(-0.02, 0.075, 0.075)
 TILT = 35.0                                 # how far the head leans over to the stock (degrees)
+ELBOW = (-1.0, -0.45, -0.25)                # her right elbow stands out to the side, so that the forearm lies across the rifle and not along it
 # the way of the right hand when it works the bolt: up from the grip to the knob, lift, back, home, down, on the grip again
 PATH = Track([(0.0, (0, 0, 0), "smooth"), (0.20, (-0.050, 0.030, 0.105), "smooth"), (0.33, (-0.034, 0.080, 0.100), "smooth"), (0.56, (-0.040, 0.088, -0.020), "smooth"),
               (0.75, (-0.034, 0.080, 0.100), "smooth"), (0.85, (-0.050, 0.030, 0.105), "smooth"), (1.0, (0, 0, 0), "smooth")])
@@ -41,12 +42,12 @@ class Rifle(Move):
     def shot(self, t, k=1.0, back=0.30, jump=None):
         """The rifle kicks at t: into the shoulder, the shoulder gives, hips and knees take the rest; the muzzle jumps (by `jump` degrees) and
         comes down."""
-        up = t + 0.042
         self.fps = 60
         self.kicks.append((t, k, back))
-        self.extra += [("aim", jolt((-1.5 * k, -(jump or 7.5 * k), 0.0), t, t + 0.055, t + back)), ("che", jolt((-7.0 * k, -5.0 * k, -8.0 * k), t, up, t + back * 1.1)),
-                       ("hip", jolt((-4.0 * k, -3.0 * k, -3.0 * k), t + 0.008, up + 0.02, t + back * 1.2)),
-                       ("pel", jolt((0.0, -0.018 * k, -0.055 * k), t + 0.008, up + 0.025, t + back * 1.25))]
+        h, c = t + self.style.lead[0], t + self.style.lead[1]            # (hips and chest are ahead of the hands in a Move: here they are not)
+        self.extra += [("aim", jolt((-1.5 * k, -(jump or 7.5 * k), 0.0), t, t + 0.055, t + back)), ("che", jolt((-7.0 * k, -5.0 * k, -8.0 * k), c, c + 0.045, c + back * 1.1)),
+                       ("hip", jolt((-4.0 * k, -3.0 * k, -3.0 * k), h + 0.010, h + 0.065, h + back * 1.2)),
+                       ("pel", jolt((0.0, -0.018 * k, -0.055 * k), h + 0.010, h + 0.070, h + back * 1.25))]
         return self
 
     def bolt(self, t0, t1, a=0.0, b=1.0):
@@ -113,7 +114,7 @@ class Rifle(Move):
         k = float(sk.gpos["head"][1]) / 1.57
         arm = _Arm(sk)
         rp, lp = self.val("elR", t), self.val("elL", t)
-        rp = rp if np.any(np.abs(rp) > 1e-3) else v3(-1.0, -0.55, -0.15)
+        rp = rp if np.any(np.abs(rp) > 1e-3) else v3(ELBOW)
         lp = lp if np.any(np.abs(lp) > 1e-3) else v3(0.45, -1.0, -0.2)
         G, P = _pose(sk, L, off)
         arm(L, G, P, "R", g, ("shaft", Gw[:, 2], False), rp)
@@ -276,8 +277,8 @@ def attacks():
     a = Rifle("atk7", 1.26, RUNA, tail=0.50)
     a.k(0.15, "out", **big)
     a.k(0.38, **{**big, "che": (-67, 7.5, 11), "aim": (0, 0.6)})
-    a.k(0.43, **big)
-    a.k(0.52, "out", **{**big, "pel": (0.0, -0.16, -0.20), "che": (-74, -2, -4), "hip": (-50, -4, -2)})
+    a.k(0.475, **big)
+    a.k(0.565, "out", **{**big, "pel": (0.0, -0.16, -0.20), "che": (-74, -2, -4), "hip": (-50, -4, -2)})
     a.k(0.74, **{**big, "pel": (0.0, -0.20, -0.17), "che": (-70, 4, 4), "hip": (-46, 1, 2), "aim": (0, -2)})
     a.k(1.26, **{**big, "pel": (0.0, -0.14, -0.10), "che": (-66, 6, 6)})
     a.k(1.76, pose=S)
@@ -305,8 +306,8 @@ def attacks():
     a = Rifle("charge2", 1.46, RUNA, tail=0.50)
     a.k(0.20, "out", **KNEEL)
     a.k(0.42, **{**KNEEL, "che": (-64, 9.5, 6), "aim": (0.4, 1.0)})
-    a.k(0.575, **KNEEL)
-    a.k(0.67, "out", **{**KNEEL, "pel": (0.0, -0.45, -0.12), "che": (-72, 0, -4), "hip": (-44, -2, -3)})
+    a.k(0.625, **KNEEL)
+    a.k(0.71, "out", **{**KNEEL, "pel": (0.0, -0.45, -0.12), "che": (-72, 0, -4), "hip": (-44, -2, -3)})
     a.k(0.90, **{**KNEEL, "pel": (0.0, -0.47, -0.08), "che": (-68, 5, 3)})
     a.k(1.46, **{**KNEEL, "pel": (0.0, -0.46, -0.04)})
     a.k(1.96, pose=S)
@@ -406,8 +407,8 @@ def attacks():
     a.k(0.57, "smooth", pel=(0.0, -0.06, 0.0), hip=(-20, 2, 0), che=(-24, 9, 0), l=(2, 0.34, -0.20), look=(0, 26), r=(-54, 0.28, -0.32), aim=(30, -14, -34), stock=0, on=(1, 0.12))
     a.k(0.62, "smooth", pel=(0.0, -0.07, 0.0), hip=(-24, 2, 0), che=(-30, 9, 1), l=(2, 0.34, -0.10), look=(0, 16), r=(-50, 0.28, -0.22), aim=(20, -14, -20), stock=0.1, on=(1, 0.16))
     a.k(0.76, "out", **AIM)
-    a.k(0.905, **AIM)
-    a.k(1.00, "out", **{**AIM, "pel": (0.0, -0.13, -0.10), "che": (-72, 1, -1), "hip": (-46, -1, 0)})
+    a.k(0.955, **AIM)
+    a.k(1.04, "out", **{**AIM, "pel": (0.0, -0.13, -0.10), "che": (-72, 1, -1), "hip": (-46, -1, 0)})
     a.k(1.16, "smooth", **{**AIM, "pel": (0.0, -0.12, -0.05)})
     a.k(1.30, "smooth", **{**AIM, "pel": (0.0, -0.09, -0.03), "che": (-58, 3, 4), "aim": (2, 10), "stock": 0.15}, cock=22)                # and looks over the scope
     a.k(1.60, **{**AIM, "pel": (0.0, -0.09, -0.03), "che": (-54, 4, 3), "aim": (3, 13), "stock": 0.1}, cock=22)
@@ -425,11 +426,11 @@ def attacks():
     a.k(0.11, "out", pel=(0.0, -0.10, 0.0), hip=(-4, 4, 0), che=(10, 8, 0), l=(-36, 0.34, -0.10), look=(0, 6), r=(-86, 0.30, -0.36), aim=(-6, -30), stock=0, on=(0, 0.40))
     a.k(0.27, "out", pel=(0.0, -0.05, -0.02), hip=(-22, -3, 0), che=(-8, -12, 3), l=(96, 0.54, -0.06), look=(0, -8), r=(-94, 0.36, -0.36), aim=(-18, -34), stock=0, on=(0, 0.40))      # the cloak thrown back
     a.k(0.45, "out", **fury)
-    a.k(0.80, **fury)
+    a.k(0.84, **fury)
     a.k(1.02, "smooth", **KNEEL)
     a.k(1.26, **{**KNEEL, "che": (-64, 9.5, 6), "aim": (0.4, 1.0)})
-    a.k(1.345, **KNEEL)
-    a.k(1.45, "out", **{**KNEEL, "pel": (0.0, -0.42, -0.18), "che": (-76, -4, -8), "hip": (-48, -5, -5)})
+    a.k(1.395, **KNEEL)
+    a.k(1.49, "out", **{**KNEEL, "pel": (0.0, -0.42, -0.18), "che": (-76, -4, -8), "hip": (-48, -5, -5)})
     a.k(1.72, **{**KNEEL, "pel": (0.0, -0.46, -0.13), "che": (-70, 4, 2)})
     a.k(2.02, "smooth", **{**KNEEL, "pel": (0.0, -0.45, -0.08), "che": (-56, 8, 3), "aim": (4, 14), "stock": 0.1}, cock=18)
     a.k(2.46, **{**KNEEL, "pel": (0.0, -0.42, -0.06), "che": (-52, 8, 2), "aim": (5, 16), "stock": 0.0}, cock=18)
@@ -475,42 +476,47 @@ def others():
     A += basics.guarded(RUNA, GUARD, 2.3)
     A.append(basics.brake(RUNA, v=6.8))
 
-    # low, once round, and the cloak goes with her; the rifle close to her
+    # low over the ground, once round, and the cloak goes with her; the rifle close to her
     a = basics.dodge(RUNA, 0.50)
-    tuck = {"thigh_L": (-74, 0, 12), "shin_L": (96, 0, 0), "foot_L": (24, 0, 0), "thigh_R": (-34, 0, -12), "shin_R": (88, 0, 0), "foot_R": (30, 0, 0)}
-    near = dict(r=(-50, 0.24, -0.24), aim=(30, -52), on=(1, 0.36))
-    a.k(0.06, "out", pel=(0.0, -0.30, 0.06), hip=(24, 18, 0), che=(34, 32, 4), look=(0, 0), turn=0, **near)
-    a.k(0.15, "lin", pel=(0.0, -0.20, 0.08), hip=(8, 16, 4), che=(14, 28, 8), look=(0, 0), turn=120, legs=tuck, **near)
-    a.k(0.27, "lin", pel=(0.0, -0.22, 0.08), hip=(-6, 14, 0), che=(-12, 26, 2), look=(0, 0), turn=300, legs=tuck, **near)
-    a.k(0.37, "out", pel=(0.0, -0.38, 0.0), hip=(-20, 12, 0), che=(-30, 24, -2), look=(0, 0), r=(-74, 0.24, -0.24), aim=(12, 0), on=(1, 0.40), turn=360)
-    a.k(0.50, pel=(0.0, -0.32, 0.0), hip=(-22, 9, 0), che=(-30, 18, 0), look=(0, 0), r=(-86, 0.22, -0.22), aim=(8, 6), on=(1, 0.40), turn=360)
+    tuck = {"thigh_L": (-78, 0, 14), "shin_L": (92, 0, 0), "foot_L": (24, 0, 0), "thigh_R": (-30, 0, -14), "shin_R": (92, 0, 0), "foot_R": (34, 0, 0)}
+    near = dict(r=(-46, 0.24, -0.20), aim=(34, -48), on=(1, 0.36), look=(0, 0))
+    a.k(0.05, "out", pel=(0.0, -0.17, 0.06), hip=(16, 20, 4), che=(28, 34, 8), turn=20, legs=basics.LEAP, **near)
+    a.k(0.13, "lin", pel=(0.0, -0.08, 0.10), hip=(10, 20, 6), che=(18, 32, 12), turn=145, legs=tuck, **near)
+    a.k(0.21, "lin", pel=(0.0, -0.12, 0.10), hip=(0, 16, 2), che=(0, 28, 6), turn=285, legs=tuck, **near)
+    a.k(0.27, "out", pel=(0.0, -0.24, 0.04), hip=(-16, 12, 0), che=(-24, 24, 0), turn=350, legs=basics.REACH, **near)
+    a.k(0.36, "out", pel=(0.0, -0.42, -0.06), hip=(-22, 13, 0), che=(-32, 28, -2), look=(0, 0), r=(-74, 0.24, -0.24), aim=(12, 0), on=(1, 0.40), turn=360)
+    a.k(0.50, pel=(0.0, -0.33, -0.02), hip=(-22, 9, 0), che=(-30, 18, 0), look=(0, 0), r=(-86, 0.22, -0.22), aim=(8, 6), on=(1, 0.40), turn=360)
     a.k(0.72, pose=S)
     a.front = [(0.0, "L")]
-    a.stand = [(0.0, 0.56, 0.30), (0.30, 0.84, 0.34), (0.54, 0.56, 0.26)]
-    a.free = [(0.07, 0.285)]
+    a.stand = [(0.0, 0.56, 0.30), (0.20, 0.86, 0.34), (0.54, 0.56, 0.26)]
+    a.free = [(0.02, 0.27)]
     A.append(a)
     # a leap back, the rifle at the hip and on them
     a = basics.dodge(RUNA, 0.50, back=True)
     hipshot = dict(r=(-82, 0.24, -0.30), aim=(6, 0), on=(1, 0.40), look=(0, 0))
-    a.k(0.07, "out", pel=(0.0, -0.28, 0.04), hip=(-26, 14, 0), che=(-34, 28, 0), **hipshot)
-    a.k(0.17, "smooth", pel=(0.0, -0.10, -0.10), hip=(-26, -4, 0), che=(-34, 6, 0), legs={"thigh_L": (-62, 20, 10), "shin_L": (48, 0, 0), "foot_L": (24, 0, 0), "thigh_R": (-20, 20, -10), "shin_R": (62, 0, 0), "foot_R": (30, 0, 0)}, **hipshot)
-    a.k(0.36, "out", pel=(0.0, -0.38, -0.08), hip=(-26, 14, 0), che=(-36, 30, 0), **hipshot)
-    a.k(0.50, pel=(0.0, -0.32, -0.04), hip=(-26, 10, 0), che=(-34, 22, 0), **hipshot)
+    off = {"thigh_L": (-70, 20, 10), "shin_L": (46, 0, 0), "foot_L": (20, 0, 0), "thigh_R": (-46, 16, -10), "shin_R": (94, 0, 0), "foot_R": (30, 0, 0)}
+    a.k(0.05, "out", pel=(0.0, -0.11, -0.02), hip=(-26, 10, 0), che=(-34, 26, 0), legs=off, **hipshot)
+    a.k(0.14, "smooth", pel=(0.0, -0.05, -0.08), hip=(-26, -4, 0), che=(-34, 8, 0), legs=off, **hipshot)
+    a.k(0.23, "smooth", pel=(0.0, -0.14, -0.08), hip=(-26, 0, 0), che=(-34, 14, 0), legs={**off, "thigh_L": (-58, 20, 10), "shin_L": (30, 0, 0), "foot_L": (6, 0, 0), "thigh_R": (-10, 16, -10), "shin_R": (52, 0, 0), "foot_R": (10, 0, 0)}, **hipshot)
+    a.k(0.35, "out", pel=(0.0, -0.40, -0.06), hip=(-26, 14, 0), che=(-36, 32, 0), **hipshot)
+    a.k(0.50, pel=(0.0, -0.32, -0.02), hip=(-26, 10, 0), che=(-34, 22, 0), **hipshot)
     a.k(0.72, pose=S)
     a.front = [(0.0, "L")]
-    a.stand = [(0.0, 0.50, 0.28), (0.20, 0.86, 0.34), (0.54, 0.56, 0.26)]
-    a.free = [(0.08, 0.25)]
+    a.stand = [(0.0, 0.50, 0.28), (0.18, 0.86, 0.34), (0.54, 0.56, 0.26)]
+    a.free = [(0.02, 0.25)]
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
-        A.append(basics.flinch(RUNA, n, 0.42, yaw, 1.05, travel=(2.4, 15.0)))
+        a = basics.flinch(RUNA, n, 0.42, yaw, 1.05, travel=(2.4, 15.0))
+        a.extra = [q for q in a.extra if q[0] != "r"] + [("r", jolt((30.0, 0.09, -0.02), 0.0, 0.095, 0.38))]      # (the grip is close to her shoulder: it goes out, not up)
+        A.append(a)
 
     # the rifle stands before her, butt up: two strokes through a notch in the stock, and a look over her shoulder
     a = Rifle("victory", 3.6, RUNA, loop=True)
-    a.k(0.0, pel=(0.01, -0.02, 0.0), hip=(-12, 0, -1), che=(-8, 5, 0), look=(2, 26), r=(-16, 0.33, -0.27), aim=(-34, 62, 0), on=(0, 0.40), l=(16, 0.24, 0.02))
+    a.k(0.0, pel=(0.01, -0.02, 0.0), hip=(-12, 0, -1), che=(-8, 5, 0), look=(2, 26), r=(-16, 0.33, -0.27), aim=(-34, 62, 0), on=(0, 0.40), l=(22, 0.34, 0.05))
     a.soft = False
     basics.live(a, 3.6, breath=0.9, look=0.0, sway=0.4, grip=0.2)
     for t in (0.50, 1.00):
-        a.extra += [("l", jolt((-9.0, 0.02, 0.05), t - 0.16, t, t + 0.12)), ("l", jolt((10.0, 0.0, -0.07), t + 0.02, t + 0.14, t + 0.40)), ("look", jolt((0.0, 3.0, 0.0), t, t + 0.12, t + 0.4)),
+        a.extra += [("l", jolt((8.0, 0.0, 0.07), t - 0.18, t, t + 0.10)), ("l", jolt((-14.0, 0.0, -0.10), t + 0.01, t + 0.13, t + 0.42)), ("look", jolt((0.0, 3.0, 0.0), t, t + 0.12, t + 0.4)),
                     ("che", jolt((3.0, 1.5, 0.0), t, t + 0.12, t + 0.4))]
     a.extra += [("look", snaps((1.86, (62, -24, 0)), (2.78, (-22, -26, 0)), (3.28, (0, 0, 0)))), ("cock", snaps((1.86, (8, 0, 0)), (2.78, (-20, 0, 0)), (3.28, (0, 0, 0)))),
                 ("che", snaps((1.90, (12, -4, 0)), (2.84, (-2, -4, 0)), (3.30, (0, 0, 0)), quick=0.3))]
@@ -530,8 +536,9 @@ def others():
     a = Move("throw", 0.9, RUNA, tail=0.35)
     low = dict(on=(0, 0.40), aim=(-14, -8))
     a.k(0.12, "out", pel=(0.0, -0.10, -0.02), r=(-84, 0.30, -0.40), l=(96, 0.22, -0.46), che=(-4, 8, 0), hip=(-4, 4, 0), look=(0, 6), **low)
-    a.k(0.32, "smooth", pel=(-0.04, -0.14, -0.13), r=(-78, 0.34, -0.38), l=(132, 0.34, 0.28), elL=(1, 0.2, 0.2), che=(52, -10, 9), hip=(32, -3, 4), look=(0, -4), **low)
-    a.k(0.44, "in", pel=(0.0, -0.20, 0.17), r=(-98, 0.36, -0.36), l=(10, 0.56, 0.30), che=(-18, 24, -4), hip=(-12, 10, 0), look=(0, 0), on=(0, 0.40), aim=(-30, -4))
+    a.k(0.21, "smooth", pel=(-0.02, -0.12, -0.08), r=(-80, 0.33, -0.39), l=(118, 0.54, -0.12), elL=(1, -0.4, -0.3), che=(26, 0, 5), hip=(14, 1, 2), look=(0, 0), **low)
+    a.k(0.32, "smooth", pel=(-0.04, -0.14, -0.13), r=(-78, 0.34, -0.38), l=(128, 0.52, 0.20), elL=(1, -0.4, -0.3), che=(52, -10, 9), hip=(32, -3, 4), look=(0, -4), **low)
+    a.k(0.44, "in", pel=(0.0, -0.20, 0.17), r=(-98, 0.36, -0.36), l=(12, 0.56, 0.24), che=(-18, 24, -4), hip=(-12, 10, 0), look=(0, 0), on=(0, 0.40), aim=(-30, -4))
     a.k(0.54, "out", pel=(0.0, -0.22, 0.20), r=(-102, 0.38, -0.36), l=(-16, 0.50, -0.24), che=(-36, 28, -6), hip=(-22, 12, 0), on=(0, 0.40), aim=(-36, -2))
     a.k(0.90, pel=(0.0, -0.13, 0.08), r=(-100, 0.24, -0.26), l=(4, 0.42, -0.30), che=(-30, 14, -2), hip=(-22, 6, 0), on=(0.3, 0.40), aim=(0, 8))
     a.k(1.25, pose=S)
@@ -549,4 +556,7 @@ def moves():
                                    "upperarm_R": (2, 6, -18), "forearm_R": (-84, 0, 0), "weapon@aim": (54, -30, 0)})
     A += basics.runs(base, 0.55, 7.2, amp=61, knee=110, arm=0, sway=("weapon@aim", 4.0), twist=11, bob=0.05)
     A += basics.falls(S, rise=0.75)
+    for a in A:
+        if isinstance(a, Move) and not any("elR" in r[2] for r in a.rows):
+            a.k(0.0, elR=ELBOW)
     return A

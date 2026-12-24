@@ -11,21 +11,21 @@ const SHEET := {"model": "radek", "name": "Radek Wolny", "title": "the Houndmast
 
 ## "special" entries are done by RadekKit. "clear": whoever stands behind a wall is out of the chain's reach.
 const ATK := {
-	"atk1": {"cancel": 0.33, "lunge": 3.5, "lunge_t": 0.2, "hits": [
+	"atk1": {"cancel": 0.33, "lunge": 3.5, "lunge_t": 0.2, "lunge_from": 0.05, "hits": [
 		{"radius": 5.0, "arc": 130, "offset": 0.4, "damage": 25, "kind": "light", "force": 2.5, "clear": true}]},
-	"atk2": {"cancel": 0.32, "lunge": 3.5, "lunge_t": 0.2, "hits": [
+	"atk2": {"cancel": 0.32, "lunge": 3.5, "lunge_t": 0.2, "lunge_from": 0.05, "hits": [
 		{"radius": 5.0, "arc": 130, "offset": 0.4, "damage": 25, "kind": "light", "force": 2.5, "clear": true}]},
-	"atk3": {"cancel": 0.42, "lunge": 3.5, "lunge_t": 0.28, "hits": [
+	"atk3": {"cancel": 0.42, "lunge": 3.5, "lunge_t": 0.28, "lunge_from": 0.1, "hits": [
 		{"radius": 5.3, "arc": 62, "offset": 0.4, "damage": 46, "kind": "heavy", "force": 4.0, "fx": "small_wave",
 			"clear": true}]},
 	# low, once all the way round: it takes their feet away
-	"atk4": {"cancel": 0.58, "lunge": 2.0, "lunge_t": 0.26, "hits": [
+	"atk4": {"cancel": 0.58, "lunge": 2.0, "lunge_t": 0.26, "lunge_from": 0.08, "hits": [
 		{"radius": 5.2, "arc": 360, "damage": 31, "kind": "knockdown", "force": 4.0, "radial": true, "clear": true}]},
-	"atk5": {"cancel": 0.68, "lunge": 4.0, "lunge_t": 0.46, "hits": [
+	"atk5": {"cancel": 0.68, "lunge": 4.0, "lunge_t": 0.46, "lunge_from": 0.08, "hits": [
 		{"radius": 5.2, "arc": 120, "offset": 0.4, "damage": 27, "kind": "light", "force": 2.0, "clear": true},
 		{"radius": 5.2, "arc": 120, "offset": 0.4, "damage": 37, "kind": "heavy", "force": 5.0, "clear": true}]},
 	# the padded arm, then the chain for those behind
-	"atk6": {"cancel": 0.78, "lunge": 6.0, "lunge_t": 0.22, "hits": [
+	"atk6": {"cancel": 0.78, "lunge": 6.0, "lunge_t": 0.22, "lunge_from": 0.05, "hits": [
 		{"radius": 2.7, "arc": 100, "offset": 0.9, "damage": 48, "kind": "heavy", "force": 6.0, "guard_break": true,
 			"with": "sleeve", "clear": true},
 		{"radius": 5.4, "arc": 170, "offset": 0.4, "damage": 48, "kind": "knockdown", "force": 7.0, "clear": true}]},
@@ -33,7 +33,7 @@ const ATK := {
 	"atk7": {"cancel": 0.98, "lunge": 0.0, "lunge_t": 0.0, "hits": [
 		{"radius": 5.6, "arc": 210, "offset": 1.2, "damage": 122, "kind": "blast", "lift": 7.5, "force": 10.0,
 			"guard_break": true, "fx": "wave", "stop": true, "clear": true}]},
-	"charge1": {"cancel": 0.58, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
+	"charge1": {"cancel": 0.58, "lunge": 4.0, "lunge_t": 0.3, "lunge_from": 0.1, "armor": true, "hits": [
 		{"radius": 4.8, "arc": 85, "offset": 0.4, "damage": 46, "kind": "launch", "lift": 11.0, "force": 1.5,
 			"guard_break": true, "fx": "small_wave", "clear": true}]},
 	# "Nine, hold!"

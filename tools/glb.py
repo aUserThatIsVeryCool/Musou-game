@@ -2011,10 +2011,10 @@ def ground_frames(skel, frames, an, feet):
 # beside the joint keeps to its bone.
 SOFT_CHILDREN = ("spine", "chest", "neck", "upperarm", "forearm", "hand", "thigh", "shin", "foot",
                  "front_upper", "front_lower", "front_paw", "back_upper", "back_lower", "back_paw",
-                 "tail_2", "scarf_2", "cloth_",
+                 "tail_2", "scarf_2", "scarf_3", "scarf_4", "cloth_",
                  "front_pastern", "back_pastern", "horse_hind", "horse_neck", "horse_head")
 SOFT_PARENTS = ("hips", "spine", "chest", "neck", "upperarm", "forearm", "thigh", "shin",
-                "front_upper", "front_lower", "back_upper", "back_lower", "tail_1", "scarf_1", "cloth_",
+                "front_upper", "front_lower", "back_upper", "back_lower", "tail_1", "scarf_1", "scarf_2", "scarf_3", "cloth_",
                 "front_pastern", "back_pastern", "horse")
 
 

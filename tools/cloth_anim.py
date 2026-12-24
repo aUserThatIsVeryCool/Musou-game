@@ -1,5 +1,5 @@
 """How loose cloth and hair move: coats, capes, aprons, scarf ends and ponytails hang from chains of bones
-(coat_fl1 - coat_fl2, cape_a1 - a2 - a3, scarf_1 - scarf_2, hair_1 - hair_2 ...), and every animation gets their
+(coat_fl1 - coat_fl2, cape_a1 - a2 - a3, scarf_1 .. scarf_4, hair_1 - hair_2 ...), and every animation gets their
 motion from a small simulation when a character is written (glb.write_character).
 
 Each chain is a string of points with the lengths of its bones. Gravity, the air (the wind of running, a light
@@ -28,7 +28,7 @@ KINDS = {
     "coat": dict(shape=(46.0, 20.0), drag=1.5, damp=2.2, flutter=0.5, hit=("hips", "thigh", "shin"), stretch=1.12, cone=(78, 62, 0.5), pad=0.014),
     "cape": dict(shape=(30.0, 10.0, 5.0), drag=2.0, damp=1.8, flutter=0.8, hit=("torso", "hips", "thigh", "shin"), stretch=1.10, cone=(74, 55, 0.6), pad=0.010),
     "apron": dict(shape=(110.0, 70.0), drag=2.5, damp=8.0, flutter=0.3, hit=("hips", "thigh", "shin"), stretch=1.06, cone=(74, 45, 0.4), pad=0.018, clear=0.014),
-    "scarf": dict(shape=(5.0, 1.0), drag=3.6, damp=1.0, flutter=1.0, hit=("torso", "hips", "thigh"), stretch=1.1, cone=(66, 64, 0.8)),
+    "scarf": dict(shape=(6.0, 2.0, 1.2, 0.8), drag=3.6, damp=1.6, flutter=0.45, hit=("torso", "hips", "thigh"), stretch=1.1, cone=(66, 64, 0.8)),
     "hair": dict(shape=(70.0, 26.0), drag=1.8, damp=2.6, flutter=0.45, hit=("torso",), stretch=1.1, cone=(58, 50, 0.6)),
 }
 ORDER = {"coat": ("fl", "sl", "bl", "br", "sr", "fr"), "apron": ("sl", "fl", "fr", "sr")}

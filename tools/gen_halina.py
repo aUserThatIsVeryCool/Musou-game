@@ -252,12 +252,5 @@ def build_shield_rebel(variant=0):
 
 
 def shield_rebel_anims():
-    """Halina's own way of moving, as far as they have learned it."""
-    names = {"idle": "idle", "run": "run", "guard": "guard", "guard_hit": "guard_hit", "hit": "hit", "knockdown": "knockdown", "getup": "getup",
-             "death": "death", "victory": "cheer", "atk2": "attack", "atk1": "attack2"}
-    out = []
-    for a in halina_anims():
-        if a.name in names:
-            a.name = names[a.name]
-            out.append(a)
-    return out
+    import moves_halina
+    return moves_halina.rebels()

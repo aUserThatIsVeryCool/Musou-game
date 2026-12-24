@@ -1845,8 +1845,8 @@ def mara_hair(b, band):
 
 
 def build_hero():
-    sk = make_skeleton(extra=[("scarf_1", "chest", (0.05, 1.47, -0.13)),
-                              ("scarf_2", "scarf_1", (0.06, 1.18, -0.17)), ("hair_1", "head", (0, 1.785, -0.125)),
+    sk = make_skeleton(extra=[("scarf_1", "chest", (0.05, 1.47, -0.13)), ("scarf_2", "scarf_1", (0.053, 1.30, -0.160)),
+                              ("scarf_3", "scarf_2", (0.058, 1.12, -0.175)), ("scarf_4", "scarf_3", (0.064, 0.94, -0.187)), ("hair_1", "head", (0, 1.785, -0.125)),
                               ("hair_2", "hair_1", (0, 1.66, -0.205))], build="woman")
     b = Body(sk, hi=True)
     O = outfit("mara")  # her garments' colours are outfit slots (glb.OUTFITS)
@@ -1870,12 +1870,12 @@ def build_hero():
     b.scarf(O("red"), top=1.565, dark=O("red_dark"), thick=0.036, spread=0.050, seed=3)
     k = v3(0.046, 1.475, -0.108)
     b.ball(k, (0.030, 0.034, 0.024), O("red"), "chest", rings=5, segs=12)  # the knot
-    b.tip("scarf_2", k + v3(0.024, -0.70, -0.080))
+    b.tip("scarf_4", k + v3(0.024, -0.70, -0.080))
     b.cloth_strip([k + v3(0, 0.004, -0.010), k + v3(0.006, -0.10, -0.034), k + v3(0.010, -0.30, -0.060), k + v3(0.016, -0.56, -0.078), k + v3(0.024, -0.70, -0.080)],
-                  [0.040, 0.092, 0.128, 0.134, 0.126], O("red"), (0, 0.05, -1), [("scarf_1", 0.0), ("scarf_2", 0.42)], folds=2, depth=0.008,
+                  [0.040, 0.092, 0.128, 0.134, 0.126], O("red"), (0, 0.05, -1), [("scarf_1", 0.0), ("scarf_2", 0.25), ("scarf_3", 0.51), ("scarf_4", 0.76)], folds=2, depth=0.008,
                   rows=22, cols=11, inner=O("red_dark"), fray=0.006)
     b.cloth_strip([k + v3(-0.008, 0, -0.006), k + v3(-0.030, -0.09, -0.024), k + v3(-0.050, -0.24, -0.040), k + v3(-0.058, -0.44, -0.050)],
-                  [0.036, 0.080, 0.104, 0.096], O("red_dark"), (-0.25, 0.05, -1), [("scarf_1", 0.0), ("scarf_2", 0.62)], folds=2, depth=0.007,
+                  [0.036, 0.080, 0.104, 0.096], O("red_dark"), (-0.25, 0.05, -1), [("scarf_1", 0.0), ("scarf_2", 0.40), ("scarf_3", 0.80)], folds=2, depth=0.007,
                   rows=16, cols=9, fray=0.006, seed=4)
     # head: freckled young woman, a big mass of red hair in a ponytail, a red headband over it
     b.face(dict(skin=(226, 176, 142), lips=(186, 98, 88), brows=(104, 40, 22), hair=(108, 38, 22), iris=(84, 124, 82), freckles=70,
