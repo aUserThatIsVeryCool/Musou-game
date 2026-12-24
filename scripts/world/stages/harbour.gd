@@ -508,6 +508,9 @@ func _on_battery_captured(o: Outpost) -> void:
 	level.liberate_area(o.global_position, 60.0)
 	_spawn_allies(o.global_position, 3)
 	Sfx.play("crowd_cheer", null, -8.0, 1.0, 0.05)
+	if phase != Phase.BATTERY:           # they had it back for a while; the gun has long been ours
+		_radio("%s is ours again. This time we keep it." % o.title)
+		return
 	phase = Phase.GUN
 	coast.take_over()
 	_set_objective()
