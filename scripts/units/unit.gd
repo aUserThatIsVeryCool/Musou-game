@@ -919,9 +919,34 @@ func _set_overlay(mat: Material) -> void:
 ## Steers towards `goal`: straight line when nothing is in the way, otherwise
 ## follows an A* path over the level's navigation grid - and round whatever he runs into on the way.
 func nav_move(goal: Vector3, speed_mult: float, delta: float) -> void:
+	if _rest_t > 0.0:
+		_rest_t -= delta
+		if goal.distance_squared_to(_rest_goal_at) < 2.0:
+			move_dir = Vector3.ZERO   # there is no getting there, and he stands as near as he can
+			return
+		_rest_t = 0.0
 	_head_for(goal, speed_mult, delta)
 	if _hug_side != 0.0 or get_slide_collision_count() > 0:
 		_round_wall(goal, delta)
+		# nobody can stand where he wants to go (in a wall, over the water), or no way leads there: he does not
+		# follow the wall away from it for that, but waits at the nearest point and tries again in a while
+		var far := flat_to(goal).length()
+		_hug_near = minf(_hug_near, far)
+		if far > _hug_near + 2.0 and _in_vain(goal):
+			_rest_t = randf_range(1.0, 2.0)
+			_rest_goal_at = goal
+			_hug_side = 0.0
+			_hug_t = 0.0
+			_hug_near = INF
+			move_dir = Vector3.ZERO
+	else:
+		_hug_near = INF
+
+
+func _in_vain(goal: Vector3) -> bool:
+	if Game.level == null or not _direct and _path_i < _path.size():
+		return false   # still on his way
+	return not Game.level.is_open(goal) or not _direct and _path.is_empty()
 
 
 func _head_for(goal: Vector3, speed_mult: float, delta: float) -> void:
@@ -966,7 +991,10 @@ var _hug_t := 0.0                # ... for so much longer
 var _hug_side := 0.0             # the side he has chosen (+1 or -1; 0: nothing in the way)
 var _hug_for := 0.0              # how long he has been trying it
 var _hug_free := 0.0             # how long nothing has held him up
+var _hug_near := INF             # the nearest he has been to his goal meanwhile
 var _wedged := 0.0               # how long he has not moved at all although he wants to
+var _rest_t := 0.0               # he has given up for so long ...
+var _rest_goal_at := Vector3.ZERO   # ... on getting there
 
 
 func _round_wall(goal: Vector3, delta: float) -> void:

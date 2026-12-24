@@ -7,6 +7,9 @@ var damage := 16.0
 var cooldown := 0.0
 var _think := 0.0
 var _follow_offset := Vector3.ZERO
+var _room := 1.0                 # how much of that offset is open ground (see _follow_room) ...
+var _room_t := 0.0               # ... and when to look again
+var _settled := false            # has got to its place (and does not set off again for every step it is pushed)
 var home := Vector3.ZERO
 var guard_home := false
 var guard_dir := Vector3.ZERO   # sentries look out over their barricade
@@ -122,7 +125,9 @@ func _tick(delta: float) -> void:
 	else:
 		var goal := _rest_goal()
 		var d := flat_to(goal).length()
-		if d > (0.8 if guard_dir != Vector3.ZERO else 2.0):
+		var there := d <= (0.8 if guard_dir != Vector3.ZERO else (3.0 if _settled else 2.0))
+		_settled = there
+		if not there:
 			# a sentry hurries back to the ring when its outpost is attacked
 			var hurry: bool = d > 8.0 or (holding and outpost.alert)
 			nav_move(goal, 1.0 if hurry else 0.55, delta)
@@ -235,11 +240,23 @@ func _rest_goal() -> Vector3:
 	if not guard_home:
 		var p := Game.player as Unit
 		if p and not p.dead:
-			return p.global_position + _follow_offset
+			return p.global_position + _follow_offset * _follow_room(p.global_position)
 		return home
 	if _holding() and outpost.alert and not rifleman and ring_slot != Vector3.ZERO:
 		return outpost.global_position + ring_slot
 	return home
+
+
+## How much of the way from the hero to this one's place beside them is open ground: with a wall or the water
+## in the way, the comrades close up instead of pushing towards a place that nobody can reach.
+func _follow_room(from: Vector3) -> float:
+	if Game.battle_time >= _room_t and Game.level:
+		_room_t = Game.battle_time + randf_range(0.4, 0.7)
+		_room = 1.0
+		while _room > 0.3 and not (Game.level.is_open(from + _follow_offset * _room) \
+				and Game.level.line_clear(from, from + _follow_offset * _room)):
+			_room -= 0.25
+	return _room
 
 
 func _rest_look() -> Vector3:

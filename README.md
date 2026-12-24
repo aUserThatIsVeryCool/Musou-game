@@ -765,7 +765,7 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
   when no comrade is standing in the line of fire. If one is in the way, they sidestep until the line is clear.
 - **Walls and corners.** Everyone on the field, on foot or on horseback, finds a way round whatever stands between
   him and where he wants to go. Whoever still runs into a corner, a crate or a fence walks along it until he is
-  past it, instead of running on the spot.
+  past it, instead of running on the spot. Your comrades close up around you beside a wall or at the water's edge.
 - **Your rebels** attack the soldier you have locked on to (Tab / F / LB), as long as you are close and no
   more than three rebels are on that soldier already. They protect Ilya and Dana first: a soldier going for one of them
   is cut down before anyone else.
