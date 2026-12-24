@@ -1,6 +1,6 @@
 """The harbour stage: the coastal battery, bridges, locks and the slipway's scaffolding, and the build of all its models.
-Ships and boats: tools/gen_ships.py; buildings and cranes: tools/gen_docks.py. The same palette and parts as
-tools/gen_props.py.
+Ships and boats: tools/gen_ships.py; buildings and cranes: tools/gen_docks.py; what lies about on the quays:
+tools/gen_quay.py. The same palette and parts as tools/gen_props.py.
 
 Fronts and guns look along +z; the origin is on the ground in the middle of the footprint unless a model says otherwise.
 """
@@ -1107,7 +1107,8 @@ MODELS = [heavy_shell, shell_rack, shell_trolley, coast_gun, gun_pit, drawbridge
 def models():
     """All model functions of the harbour stage."""
     import gen_docks                                                              # (uses this module's parts)
-    return S.MODELS + MODELS + gen_docks.MODELS
+    import gen_quay
+    return S.MODELS + MODELS + gen_docks.MODELS + gen_quay.MODELS
 
 
 def _build(job):
