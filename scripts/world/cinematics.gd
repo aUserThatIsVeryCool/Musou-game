@@ -706,8 +706,8 @@ func _crowd_heave() -> void:
 	for n in _crowd.get_children():
 		if n.has_meta("onlooker"):
 			var ap: AnimationPlayer = n.get_meta("anim")
-			if ap and ap.has_animation("cheer") and ap.current_animation != "cheer":
-				ap.play("cheer", 0.3, randf_range(0.9, 1.1))
+			if ap and ap.has_animation("cheer") and not ap.current_animation in ["cheer", "cheer_b", "clap"]:
+				ap.play(["cheer", "cheer_b", "clap"].filter(ap.has_animation).pick_random(), 0.3, randf_range(0.9, 1.1))
 
 
 func _crowd_cheer() -> void:
@@ -723,7 +723,7 @@ func _crowd_cheer() -> void:
 		elif ap.has_animation("cheer"):
 			get_tree().create_timer(randf() * 0.6, false).timeout.connect(func():
 				if is_instance_valid(ap):
-					ap.play("cheer", 0.3, randf_range(0.9, 1.15)))
+					ap.play(["cheer", "cheer_b", "clap", "cheer"].filter(ap.has_animation).pick_random(), 0.3, randf_range(0.9, 1.15)))
 	_drop_ropes()
 
 

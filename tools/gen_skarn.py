@@ -423,12 +423,85 @@ def whirl_sway(a, turn, w=lambda t: 1.0):
     a.overlay(fn)
 
 
+def standing():
+    """The anchor on his shoulder: he breathes under it, shifts his weight, looks along the quay, and heaves it into a better place."""
+    T = 6.4
+    a = Anim("idle", T, STANCE, loop=True)
+    n = lambda k: 2 * math.pi * k / T
+    b = lambda t, *q: anchor_anim.smooth(t, q[0], q[1]) * (1 - anchor_anim.smooth(t, q[2], q[3]))
+
+    def fn(bone, t):
+        look = 26 * b(t, 0.6, 1.2, 1.9, 2.5) - 30 * b(t, 2.2, 2.9, 3.6, 4.2)
+        heave = b(t, 4.60, 4.80, 4.84, 5.05)
+        dip = b(t, 4.35, 4.58, 4.64, 4.80) + 0.6 * b(t, 5.0, 5.12, 5.16, 5.5)
+        if bone == "root":
+            return (0.026 * math.sin(n(1) * t), 0.006 * math.sin(n(3) * t) - 0.035 * dip + 0.012 * heave, 0)
+        if bone == "hips":
+            return (0, 1.5 * math.sin(n(1) * t + 0.4), 1.8 * math.sin(n(1) * t))
+        if bone == "spine":
+            return (3.0 * dip - 3.0 * heave, 0.10 * look, -2.0 * math.sin(n(1) * t) + 3.0 * heave)
+        if bone == "chest":
+            return (2.2 * math.sin(n(3) * t) + 3.0 * dip - 5.0 * heave, 0.10 * look, 2.5 * heave)
+        if bone == "neck":
+            return (0, 0.35 * look, 0)
+        if bone == "head":
+            return (-1.4 * math.sin(n(3) * t) + 4.0 * dip, 0.55 * look, 0.05 * look)
+        if bone == "forearm_L":
+            return (1.5 * math.sin(n(3) * t + 0.6), 0, 0)
+        return None
+    a.overlay(fn)
+    return move(a, 30, carry=[(0, 1)])
+
+
+def pacing(name, way, T, duty=0.64):
+    """Steps in any direction (x, z metres a second), the anchor on his shoulder: he sways under the weight."""
+    a = Anim(name, T, STANCE, loop=True)
+    w = 2 * math.pi / T
+    ahead = way[1] / math.hypot(*way)
+
+    def fn(bone, t):
+        s, f, u = math.cos(w * (t - 0.32 * T)), math.sin(w * (t - 0.32 * T)), math.cos(2 * w * (t - 0.32 * T))     # +1: on the left leg; the left leg behind; a foot under him
+        if bone == "root":
+            return (0.040 * s, -0.045 + 0.016 * u, 0.0)
+        if bone == "hips":
+            return (3.0 * ahead, 5.0 * ahead * f, 2.4 * s)
+        if bone == "spine":
+            return (2.0 * ahead, -2.5 * ahead * f, -2.6 * s)
+        if bone == "chest":
+            return (0.8 * u, -2.5 * ahead * f, -1.2 * s)
+        if bone == "head":
+            return (-3.0 * ahead - 0.6 * u, 1.5 * ahead * f, 1.0 * s)
+        if bone == "upperarm_L":
+            return (9.0 * ahead * f, 0, 0)
+        return None
+    a.overlay(fn)
+
+    def foot(home, phase):
+        span = (way[0] * T * duty, way[1] * T * duty)
+
+        def at(t):
+            u = (t / T + phase) % 1.0
+            x, z, yaw = home
+            if u < duty:
+                q = u / duty
+                return v3(x + span[0] * (0.5 - q), z + span[1] * (0.5 - q), yaw), 0.0, 22.0 * max(0.0, ahead) * anchor_anim.smooth(q, 0.70, 1.0) + 8.0 * (1 - abs(ahead)) * anchor_anim.smooth(q, 0.75, 1.0)
+            q = (u - duty) / (1.0 - duty)
+            e = q * q * (3 - 2 * q) * 0.7 + q * 0.3
+            toe = 22.0 * max(0.0, ahead) * (1 - anchor_anim.smooth(q, 0.0, 0.5)) - 10.0 * max(0.0, ahead) * math.sin(math.pi * anchor_anim.smooth(q, 0.4, 1.0)) + 8.0 * (1 - abs(ahead)) * (1 - anchor_anim.smooth(q, 0.0, 0.4))
+            return v3(x + span[0] * (e - 0.5), z + span[1] * (e - 0.5), yaw), 0.095 * math.sin(math.pi * q ** 0.8), toe
+        return at
+    near = abs(ahead)
+    left, right = (0.215 - 0.05 * near, 0.150 - 0.12 * near, 12.0), (-0.255 + 0.07 * near, -0.170 + 0.14 * near, -20.0)
+    a.meta["ground_speed"] = round(math.hypot(*way) * S * (1 if way[1] >= 0 or way[0] else -1), 3)
+    if way[0]:
+        a.meta["way"] = [round(way[0] * S, 3), round(way[1] * S, 3)]
+    return move(a, 30, carry=[(0, 1)], feet={"L": foot(left, 0.0), "R": foot(right, 0.5)})
+
+
 def skarn_anims():
     A = []
     S_ = STANCE
-    a = Anim("idle", 2.8, S_, loop=True)
-    a.overlay(breathe_overlay(2.8, amt=2.6, bob=0.012))
-    A.append(move(a, 30, carry=[(0, 1)]))
+    A += [standing(), pacing("walk", (0.0, 1.75), 1.04), pacing("side_l", (1.35, 0.0), 0.90), pacing("side_r", (-1.35, 0.0), 0.90), pacing("backstep", (0.0, -1.35), 0.92)]
 
     a = Anim("run", 0.80, merge(S_, {"root": (0, -0.045, 0), "hips": (0, 0, 0), "spine": (13, 0, 0), "chest": (4, 0, 0), "neck": (0, 0, 0), "head": (-12, 0, 0),
                                      "upperarm_L": (-8, 0, 20), "forearm_L": (-58, 0, 0)}), loop=True)
@@ -649,6 +722,13 @@ def reactions(A):
     a.key(0.18, merge(torso(4, 14, 10, (0.02, -0.10, 0.02), look=10, nod=6), {}), "smooth")
     a.key(0.46, S_)
     A.append(move(a, carry=[(0, 1)]))
+
+    for n, blow, after in (("hit_b", torso(-10, 24, -2, (0, -0.09, 0.08), look=-2, nod=-24), torso(-12, 14, -1, (0, -0.09, 0.06), look=-2, nod=-8)),
+                           ("hit_l", torso(-20, 4, -10, (-0.07, -0.08, 0.0), look=6, nod=2), torso(-17, 4, -6, (-0.05, -0.08, 0.0), look=2, nod=2)),
+                           ("hit_r", torso(-4, 6, 16, (0.07, -0.09, 0.0), look=-10, nod=4), torso(-8, 5, 10, (0.05, -0.09, 0.0), look=-4, nod=3))):
+        a = Anim(n, 0.46, S_)
+        a.key(0.08, merge(blow, {"upperarm_L": (-30, 0, 32), "forearm_L": (-64, 0, 0)}), "snap").key(0.19, merge(after, {}), "smooth").key(0.46, S_)
+        A.append(move(a, carry=[(0, 1)]))
 
     lying = {"root": (0, -0.775, -0.55), "hips": (-86, 0, 0), "spine": (-4, 0, 0), "chest": (0, 0, 0), "neck": (4, 6, 0), "head": (12, 14, 0),
              "upperarm_L": (-16, 0, 64), "forearm_L": (-34, 0, 0), "upperarm_R": (-20, 0, -58), "forearm_R": (-26, 0, 0), "weapon@aim": (-60, 20, 0),

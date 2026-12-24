@@ -265,6 +265,11 @@ func _tumbling() -> bool:
 	return cur_anim.begins_with("air")
 
 
+## Off his feet: falling, lying or getting up, on his back or on his face.
+func _floored_clip() -> bool:
+	return cur_anim == "down" or cur_anim.begins_with("knockdown") or cur_anim.begins_with("land") or cur_anim.begins_with("getup")
+
+
 func _air_clip() -> String:
 	return _pick(["air", "air", "air_flip", "air_twist"]) if has_anim("air") else "knockdown"
 
@@ -304,6 +309,9 @@ func play_run(blend: float = 0.15, fallback: float = 1.0) -> void:
 	play("run", blend, move_rate("run", move_dir.length() * move_speed, fallback))
 
 
+var walks_up_to := 2.1       # metres a second; faster than that he runs
+
+
 ## Goes on foot in a direction (move_dir: a share of the unit's speed), whichever way he faces: backing off and sidestepping with
 ## his eyes in front, a walk when there is no hurry, else a run.
 func step_towards(dir: Vector3, blend: float = 0.15) -> void:
@@ -315,7 +323,7 @@ func step_towards(dir: Vector3, blend: float = 0.15) -> void:
 		n = "backstep"
 	elif absf(s) > 0.75 * mps and mps < 3.6 and has_anim("side_l"):
 		n = "side_l" if s > 0.0 else "side_r"
-	elif mps < 2.1 and has_anim("walk"):
+	elif mps < walks_up_to and has_anim("walk"):
 		n = "walk"
 	var gs := absf(float(Game.anim_meta(model_name, n).get("ground_speed", 0.0)))
 	play(n, blend, clampf(mps / (gs * (model.scale.x if model else 1.0)), 0.5, 2.0) if gs > 0.0 else clampf(mps / 4.6, 0.5, 1.4))

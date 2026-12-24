@@ -166,7 +166,7 @@ const ATK_VESNA := {
 		{"radius": 3.6, "arc": 60, "offset": 1.0, "damage": 15, "kind": "light", "force": 1.5},
 		{"radius": 3.6, "arc": 60, "offset": 1.0, "damage": 15, "kind": "light", "force": 1.5},
 		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 22, "kind": "heavy", "force": 4.5}]},
-	"atk6": {"cancel": 0.46, "lunge": 7.0, "lunge_t": 0.26, "hits": [
+	"atk6": {"cancel": 0.46, "lunge": 7.0, "lunge_t": 0.26, "lunge_from": 0.08, "hits": [
 		{"radius": 3.5, "arc": 120, "offset": 1.2, "damage": 20, "kind": "light", "force": 2.0},
 		{"radius": 3.8, "arc": 140, "offset": 1.4, "damage": 30, "kind": "heavy", "force": 5.0, "fx": "small_wave"}]},
 	"atk7": {"cancel": 0.75, "lunge": 2.5, "lunge_t": 0.5, "hits": [
@@ -183,7 +183,7 @@ const ATK_VESNA := {
 		{"radius": 3.3, "arc": 170, "offset": 0.5, "damage": 19, "kind": "light", "force": 1.5},
 		{"radius": 3.8, "arc": 220, "offset": 0.3, "damage": 60, "kind": "launch", "lift": 11.0, "force": 3.0,
 			"guard_break": true, "fx": "slash", "stop": true}]},
-	"charge1": {"cancel": 0.55, "lunge": 4.5, "lunge_t": 0.28, "armor": true, "hits": [
+	"charge1": {"cancel": 0.55, "lunge": 4.5, "lunge_t": 0.28, "lunge_from": 0.1, "armor": true, "hits": [
 		{"radius": 3.3, "arc": 140, "offset": 0.8, "damage": 36, "kind": "launch", "lift": 11.0, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
 	"charge2": {"cancel": 0.9, "lunge": 3.5, "lunge_t": 0.8, "armor": true, "hits": [
@@ -194,10 +194,10 @@ const ATK_VESNA := {
 		{"radius": 3.8, "arc": 70, "offset": 1.0, "damage": 16, "kind": "light", "force": 1.5, "guard_break": true},
 		{"radius": 4.1, "arc": 80, "offset": 1.0, "damage": 40, "kind": "heavy", "force": 7.0, "guard_break": true,
 			"stop": true}]},
-	"charge3": {"cancel": 0.8, "lunge": 7.0, "lunge_t": 0.45, "armor": true, "hits": [
+	"charge3": {"cancel": 0.8, "lunge": 7.0, "lunge_t": 0.45, "lunge_from": 0.11, "armor": true, "hits": [
 		{"radius": 5.0, "arc": 360, "launch_arc": 220, "offset": 1.0, "damage": 64, "kind": "launch", "lift": 8.5,
 			"force": 6.0, "radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
-	"charge4": {"cancel": 0.7, "lunge": 22.0, "lunge_t": 0.26, "armor": true, "dash": true, "hits": [
+	"charge4": {"cancel": 0.7, "lunge": 22.0, "lunge_t": 0.26, "lunge_from": 0.06, "armor": true, "dash": true, "hits": [
 		{"radius": 4.6, "arc": 360, "offset": -2.0, "damage": 70, "kind": "heavy", "force": 7.0, "radial": true,
 			"guard_break": true, "fx": "slash"}]},
 	"charge5": {"cancel": 1.0, "lunge": 3.0, "lunge_t": 0.9, "armor": true, "hits": [
@@ -211,10 +211,10 @@ const ATK_VESNA := {
 			"guard_break": true},
 		{"radius": 4.6, "arc": 360, "damage": 48, "kind": "blast", "lift": 7.0, "force": 10.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
-	"charge6": {"cancel": 0.6, "lunge": -3.0, "lunge_t": 0.5, "armor": true, "hits": [
+	"charge6": {"cancel": 0.6, "lunge": -3.0, "lunge_t": 0.5, "lunge_from": 0.26, "armor": true, "hits": [
 		{"special": "satchel"}]},
 	# Wildcat Buzzsaw: flies ~7 m forward rolling like a saw blade (eight cuts), lands with a wide double slash
-	"charge7": {"cancel": 1.15, "lunge": 8.5, "lunge_t": 0.85, "armor": true, "hits": [
+	"charge7": {"cancel": 1.15, "lunge": 8.5, "lunge_t": 0.85, "lunge_from": 0.13, "armor": true, "hits": [
 		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
 		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},
 		{"radius": 3.2, "arc": 360, "damage": 15, "kind": "launch", "lift": 5.5, "force": 2.5, "guard_break": true},

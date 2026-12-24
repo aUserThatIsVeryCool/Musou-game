@@ -312,26 +312,8 @@ def dog_anims():
     G = lambda *poses, lift=0.0: gr.pose(merge(S, *poses), lift)
     LY = gr.pose(DOG_LYING)
 
-    a = Anim("idle", 1.6, S, loop=True)  # alert stance, panting, slow wag
-    wp = periodic(1.6, 4)
-    wt = periodic(1.6, 1)
-
-    def idle_ov(bone, t):
-        if bone == "jaw":
-            return (12 + 7 * math.sin(wp * t), 0, 0)
-        if bone == "chest":
-            return (1.2 * math.sin(wp * t), 0, 0)
-        if bone == "root":
-            return (0, 0.004 * math.sin(wp * t) - 0.004, 0)
-        if bone == "tail_1":
-            return (0, 14 * math.sin(wt * t), 0)
-        if bone == "tail_2":
-            return (0, 18 * math.sin(wt * t - 0.9), 0)
-        if bone == "head":
-            return (2 * math.sin(wp * t + 1.0), 7 * math.sin(wt * t + 0.5), 0)
-        return None
-    a.overlay(idle_ov)
-    A.append(a)
+    import moves_animals
+    A += [moves_animals.dog_idle(S, gr, _legs), moves_animals.dog_shake(S, gr, _legs)]
 
     run = merge(S, {"root": (0, 0, 0), "neck": (24, 0, 0), "head": (-16, 0, 0), "jaw": (16, 0, 0),
                     "tail_1": (58, 0, 0), "tail_2": (8, 0, 0)})
@@ -379,31 +361,12 @@ def dog_anims():
     a.key(0.35, S, "smooth")
     A.append(a)
 
-    a = Anim("knockdown", 0.6, S)  # thrown up and back, lands on its side
-    a.key(0.14, G({"root": (0, 0, -0.14), "hips": (-18, 0, 24), "spine": (4, 0, 0), "chest": (6, 0, 4),
-                   "neck": (-10, -10, 0), "head": (-16, -10, 0), "jaw": (26, 0, 0), "tail_1": (30, 0, -20),
-                   **_legs(-40, -20, 30, 30, 30, -30, side="L"), **_legs(-30, -30, 40, 20, 40, -40, side="R")},
-                  lift=0.08), "out")
-    a.key(0.42, LY, "in")
-    a.key(0.5, merge(LY, {"root": tuple(LY["root"][i] + (0, 0.025, 0)[i] for i in range(3))}), "out")
-    a.key(0.6, LY, "in")
-    a.overlay(gr.overlay(a, clamp=True))
-    A.append(a)
+    A += moves_animals.dog_down(S, LY, gr, _legs)
 
     a = Anim("down", 1.6, LY, loop=True)  # lying on its side, breathing
     wd = periodic(1.6, 2)
     a.overlay(lambda bone, t: (0, 0, 1.5 * math.sin(wd * t)) if bone == "chest" else
               ((6 * math.sin(wd * t), 0, 0) if bone == "jaw" else None))
-    A.append(a)
-
-    a = Anim("getup", 0.6, LY)  # rolls onto its chest and scrambles up
-    a.key(0.25, gr.pose(merge(DOG_ZERO, {"root": (0, 0, -0.02), "hips": (0, 0, 22), "chest": (0, 0, -6),
-                                         "neck": (6, -6, 0), "head": (6, 0, 0), "tail_1": (30, 0, 0),
-                                         **_legs(-40, -60, 60, -60, 90, -60, side="L"),
-                                         **_legs(-30, -50, 50, -50, 80, -50, side="R")})), "out")
-    a.key(0.42, G({"root": (0, 0, 0.02), "hips": (0, 0, 4), **_legs(-10, -20, 18, -30, 40, -20)}), "smooth")
-    a.key(0.6, S, "smooth")
-    a.overlay(gr.overlay(a, clamp=True))
     A.append(a)
 
     # launched: tumbling sideways with the legs flailing
@@ -429,20 +392,6 @@ def dog_anims():
     a.overlay(air_ov)
     A.append(a)
 
-    a = Anim("death", 1.0, S)  # yelp, legs buckle, rolls onto its side and goes limp
-    a.key(0.12, G({"root": (0, 0, -0.06), "hips": (-6, 0, 0), "neck": (-18, 0, 0), "head": (-20, 6, 0),
-                   "jaw": (30, 0, 0), "tail_1": (-10, 0, 0), **_legs(fu=-16, bu=8)}), "out")
-    a.key(0.45, gr.pose(merge(DOG_ZERO, {"root": (0, 0, -0.04), "hips": (6, 0, 16), "spine": (0, 0, 4),
-                                         "chest": (6, 0, 6), "neck": (28, -8, 0), "head": (14, -8, 0),
-                                         "jaw": (16, 0, 0), "tail_1": (20, 0, -10), "tail_2": (0, 0, 0),
-                                         **_legs(30, -70, 50, -50, 90, -50)})), "in")
-    dead = gr.pose(merge(DOG_LYING, {"neck": (30, -20, 0), "head": (6, -16, 0), "jaw": (14, 0, 0),
-                                     "tail_1": (46, 0, -18)}))
-    a.key(0.82, dead, "in")
-    a.key(0.9, merge(dead, {"root": tuple(dead["root"][i] + (0, 0.02, 0)[i] for i in range(3))}), "out")
-    a.key(1.0, dead, "in")
-    a.overlay(gr.overlay(a, clamp=True))
-    A.append(a)
     return A
 
 
@@ -784,27 +733,9 @@ def guard_anims(style="baton"):
 
 
 def riot_anims():
+    import moves_soldiers
     A = guard_anims("baton")
-    S = guard_stance("baton")
-    # lobs a gas canister overhand with the LEFT hand (release at 0.35)
-    a = Anim("throw", 0.8, S)
-    a.key(0.24, {"root": (0, -0.05, -0.07), "hips": (0, 34, 0), "spine": (-10, 8, 0), "chest": (-8, 22, 0),
-                 "neck": (0, -14, 0), "head": (0, -26, 0),
-                 "upperarm_L": (-140, 18, 46), "forearm_L": (-120, 0, 0),
-                 "upperarm_R": (-40, 0, -30), "forearm_R": (-60, 0, 0), "weapon@aim": (30, -30, 0),
-                 "thigh_R": (-30, 0, -6), "shin_R": (14, 0, 0), "foot_R": (8, 0, 0),
-                 "thigh_L": (12, 0, 6), "shin_L": (26, 0, 0), "foot_L": (-14, 0, 0)}, "out")
-    a.key(0.35, {"root": (0, -0.08, 0.1), "hips": (0, -12, 0), "spine": (16, -6, 0), "chest": (6, -16, 0),
-                 "neck": (0, 4, 0), "head": (-6, 12, 0),
-                 "upperarm_L": (-146, -14, 14), "forearm_L": (-12, 0, 0),
-                 "upperarm_R": (-10, 0, -20), "forearm_R": (-70, 0, 0), "weapon@aim": (40, -10, 0),
-                 "thigh_R": (-38, 0, -6), "shin_R": (34, 0, 0), "foot_R": (4, 0, 0),
-                 "thigh_L": (24, 0, 6), "shin_L": (34, 0, 0), "foot_L": (-26, 0, 0)}, "snap")
-    a.key(0.5, {"root": (0, -0.1, 0.12), "hips": (0, -20, 0), "spine": (26, -8, 0), "chest": (6, -20, 0),
-                "head": (-14, 14, 0), "upperarm_L": (-34, -30, -14), "forearm_L": (-24, 0, 0)}, "out")
-    a.key(0.8, S, "smooth")
-    a.hit(0.35)
-    A.append(a)
+    A.append(moves_soldiers.canister(guard_stance("baton")))
     return A
 
 

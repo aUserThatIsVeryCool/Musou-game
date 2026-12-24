@@ -25,6 +25,7 @@ class Person:
 	var cd := 0.0        # stone throw cool-down
 	var busy := 0.0      # playing a one-shot animation (throw, wave)
 	var cur := ""
+	var joy := ""        # how this one cheers at the moment
 	var brave := false   # may join the rebels
 	var tempo := randf_range(0.93, 1.07)  # personal pace of idle loops
 
@@ -244,11 +245,15 @@ func _decide(p: Person, ppos: Vector3) -> void:
 					p.goal = g
 					p.speed = 1.3
 			if p.speed == 0.0:
-				_play(p, "idle")
+				if p.cur != "idle_b" or not p.anim.is_playing():
+					_play(p, "idle_b" if p.cur == "idle" and randf() < 0.05 and _has(p, "idle_b") else "idle")
 		Mood.CHEER:
 			p.speed = 0.0
 			_face(p, ppos)
-			_play(p, "cheer" if _has(p, "cheer") else "idle")
+			if p.cur == p.joy and randf() > 0.12:      # (now and then somebody cheers another way)
+				return
+			p.joy = ["cheer", "cheer_b", "clap", "cheer", "cheer_b"].pick_random()
+			_play(p, p.joy if _has(p, p.joy) else ("cheer" if _has(p, "cheer") else "idle"))
 
 
 func _walk(p: Person, delta: float) -> void:

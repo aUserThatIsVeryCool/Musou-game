@@ -20,6 +20,7 @@ from scipy.interpolate import PchipInterpolator
 
 import animals
 import gen_characters as C
+import moves_animals
 import people
 from gen_characters import Body, _spow, axis_frame, merge, periodic, periodic_curve
 from gen_characters_extra import Grounder, resample, sec_at
@@ -930,33 +931,13 @@ HSTAND = merge(HORSE_ZERO, {"root": (0, 0, 0), "horse_neck": (-4, 0, 0), "horse_
                             "tail_1": (6, 0, 0), "tail_2": (-4, 0, 0)})
 
 
-def horse_idle_overlay(length):
-    """Standing: breathing, a slow swish of the tail, the head turning to look about, weight resting
-    on one hind leg (the other cocked on its toe)."""
-    w1, w2 = periodic(length, 1), periodic(length, 2)
-
-    def f(bone, t):
-        if bone == "horse":
-            return (0.4 * math.sin(w2 * t), 0, 0)
-        if bone == "horse_neck":
-            return (2.0 * math.sin(w1 * t + 0.4), 4.0 * math.sin(w1 * t), 0)
-        if bone == "horse_head":
-            return (-2.0 * math.sin(w1 * t + 1.2), 5.0 * math.sin(w1 * t - 0.5), 2.0 * math.sin(w1 * t))
-        if bone == "tail_1":
-            return (0, 10 * math.sin(w1 * t), 0)
-        if bone == "tail_2":
-            return (0, 16 * math.sin(w1 * t - 1.0), 0)
-        return None
-    return f
-
-
 def horse_base_anims(S=HSTAND, gallop=None):
     """idle, walk and gallop on a base pose S (the riderless horse's stance, or with its rider);
     gallop: more of the base pose for the gallop (the rider's charge)."""
     A = []
     rest = merge(S, hleg("back_R", -4, -10, 20, -6))  # resting the right hind on its toe
-    a = Anim("idle", 2.4, rest, loop=True)
-    a.overlay(horse_idle_overlay(2.4))
+    a = Anim("idle", 6.4, rest, loop=True)
+    a.overlay(moves_animals.horse_idle(6.4))
     A.append(a)
     a = Anim("walk", WALK_LEN, S, loop=True)
     a.overlay(HorseGait(WALK_LEN, "walk", WALK_SPEED))
@@ -1066,18 +1047,29 @@ SLOPE = dict(fist=(-0.16, -0.04, 0.2), blade=(-118, 12, 0))      # sloped on the
 CHARGE = dict(fist=(-0.2, 0.1, 0.47), blade=(6, -3, 0))          # pointed ahead at the charge
 HIGH = dict(fist=(-0.2, 0.6, 0.12), blade=(-100, 8, 0))          # brandished overhead
 LEAN = {"hips": (12, 0, 0), "spine": (10, 0, 0), "chest": (6, 0, 0), "neck": (-10, 0, 0), "head": (-12, 0, 0)}
-# lying on his back, as guard_anims' "down" (a riot policeman's knockdown), and dead
-LYING_BODY = {"spine": (-5, 0, 0), "chest": (0, 0, 0), "neck": (0, 0, 0), "head": (15, 0, 0),
-              "upperarm_L": (-30, 0, 70), "forearm_L": (-30, 0, 0), "hand_L": (0, 0, 0),
-              "upperarm_R": (-30, 0, -60), "forearm_R": (-20, 0, 0), "hand_R": (0, 0, 0),
-              "thigh_L": (-12, 0, 14), "shin_L": (20, 0, 0), "thigh_R": (-30, 0, -10), "shin_R": (55, 0, 0),
-              "foot_L": (0, 0, 0), "foot_R": (0, 0, 0)}
-LYING_ROOT, LYING_HIPS, LYING_AIM = v3(0, -0.8, -0.5), (-88, 0, 0), (-40, 70, 0)
-DEAD_BODY = merge(LYING_BODY, {"head": (30, 30, 0), "upperarm_L": (-90, 0, 80), "upperarm_R": (-80, 0, -80)})
+
+
+@functools.lru_cache(None)
+def lying(clip):
+    """How a riot policeman lies at the end of one of his clips ("down": knocked off his feet): (joint angles, hips from where he stands,
+    rotation of the hips). The rider must end up exactly like that: a riot policeman takes his place (mounted_police.gd)."""
+    import gen_characters_extra as X
+    import moves
+    from glb import hull
+    sk, geo = X.build_riot_police()
+    sk.hull = hull(sk, geo)
+    a = next(a for a in X.guard_anims("baton") if a.name == clip)
+    L, off = a.solve(sk, [a.length + a.tail])[0]
+    p = moves.pose_of({b: M for b, M in L.items() if np.shape(M) == (3, 3)}, off)
+    body = {b: p[b] for b in ("spine", "chest", "neck", "head", "upperarm_L", "forearm_L", "hand_L", "upperarm_R", "forearm_R", "hand_R", "weapon",
+                              "thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R")}
+    return body, sk.gpos["hips"] + np.asarray(off, float), L["hips"]
+
+
 # Where the rider ends up: a riot policeman in that pose, standing at ORIGIN (the horse's frame) and
 # turned HEADING degrees about Y, lies exactly where the thrown rider lies.
-FALL_ORIGIN, FALL_HEADING = v3(1.15, 0.0, -0.35), -90.0
-DEATH_ORIGIN, DEATH_HEADING = v3(1.55, 0.0, 0.35), -115.0
+FALL_ORIGIN, FALL_HEADING = v3(1.65, 0.0, -0.35), -90.0
+DEATH_ORIGIN, DEATH_HEADING = v3(1.85, 0.0, 0.17), -115.0
 
 
 def on_horse(sk, pose, p):
@@ -1164,17 +1156,13 @@ def sabre_local(sk, pose):
     return mat_euler(G["hand_R"].T @ G["weapon"])
 
 
-def lying_at(sk, horse_pose, origin, heading, body):
-    """The rider's channels lying on the ground like a riot policeman in `body` (one of guard_anims'
-    lying poses) placed at `origin`, turned `heading` (the horse posed in `horse_pose`); returns
-    (channels, hips position, hips rotation)."""
+def lying_at(sk, horse_pose, origin, heading, clip):
+    """The rider's channels lying on the ground as a riot policeman does at the end of `clip`, placed at `origin`, turned `heading` (the horse
+    posed in `horse_pose`); returns (channels, hips position, hips rotation)."""
+    body, at, hips = lying(clip)
     Ry = euler_deg(0, heading, 0)
-    F = v3(origin) + Ry @ (v3(C.JOINTS[0][2]) + LYING_ROOT)
-    H = Ry @ euler_deg(*LYING_HIPS)
+    F, H = v3(origin) + Ry @ at, Ry @ hips
     q = lever_ik(sk, merge(horse_pose, RIDER_SEAT, body), F, H)
-    G, _ = pose_frames(sk, q)
-    y, x, z = LYING_AIM
-    q["weapon"] = mat_euler(G["hand_R"].T @ H @ euler_deg(x, y, z))
     return rider_only(q), F, H
 
 
@@ -1337,7 +1325,7 @@ def mounted_anims():
                     (0.62, horse_only(down), "in"), (0.95, horse_only(planted(sk, merge(snort, {"root": (0, 0, 0)}))), "smooth"),
                     (1.6, horse_only(merge(HSTAND, {"root": (0, 0, 0)})), "smooth")):
         a.key(t, merge(p, DROPPED) if t > 0.5 else p, e)
-    lie, F1, H1 = lying_at(sk, HSTAND, FALL_ORIGIN, FALL_HEADING, LYING_BODY)
+    lie, F1, H1 = lying_at(sk, HSTAND, FALL_ORIGIN, FALL_HEADING, "down")
     tumble = {"spine": (-18, 0, -10), "chest": (-10, 0, 0), "neck": (-10, 0, 0), "head": (-16, 0, 0),
               "upperarm_L": (-150, 0, 40), "forearm_L": (-30, 0, 0), "upperarm_R": (-120, 0, -50),
               "forearm_R": (-20, 0, 0), "thigh_L": (-60, 0, 30), "shin_L": (50, 0, 0), "thigh_R": (-20, 0, -30),
@@ -1365,7 +1353,7 @@ def mounted_anims():
     for t, p, e in ((0.16, jolt, "out"), (0.55, kneel, "in"), (0.62, grh.pose(merge(kneel, {"horse_head": (24, -10, 0)})), "out"),
                     (1.0, tip, "in"), (1.28, dead, "in"), (1.4, kick, "out"), (1.62, dead, "smooth"), (2.0, dead, "smooth")):
         a.key(t, merge(horse_only(p), DROPPED) if t > 0.6 else horse_only(p), e)
-    lie, F1, H1 = lying_at(sk, dead, DEATH_ORIGIN, DEATH_HEADING, DEAD_BODY)
+    lie, F1, H1 = lying_at(sk, dead, DEATH_ORIGIN, DEATH_HEADING, "death_thrown")
     a.key(0.16, {"spine": (-16, 0, 0), "chest": (-8, 0, 0), "head": (-24, 0, 0), "upperarm_L": (-40, 0, 40),
                  "forearm_L": (-60, 0, 0), "hand_L": (0, 0, 0), "upperarm_R": (-60, 0, -40),
                  "forearm_R": (-50, 0, 0), "hand_R": (0, 0, 0), "weapon": w_seat}, "out")

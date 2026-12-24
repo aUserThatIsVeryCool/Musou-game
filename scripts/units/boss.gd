@@ -93,6 +93,7 @@ func setup_boss(id: String) -> Boss:
 	subtitle = _info.subtitle
 	max_hp = float(_info.hp) * Game.difficulty
 	move_speed = _info.speed
+	walks_up_to = 3.4            # between his blows he does not run after anybody
 	damage = float(_info.damage) * Game.difficulty
 	if boss_id != "vorn":
 		radius = 0.65

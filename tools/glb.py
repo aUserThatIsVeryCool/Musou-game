@@ -1955,6 +1955,9 @@ def ground_frames(skel, frames, an, feet):
             loco = fn
     if loco is None or not feet:
         return frames, None
+    if an.loop and hasattr(loco, "legs_at") and "thigh_L" in skel.parent:
+        import footwork
+        return footwork.run(skel, frames, an, loco, feet)
     n = len(frames)
     dt = an.length / (n - 1)
     pts = [_foot_points(skel, local, off, feet) for local, off in frames]

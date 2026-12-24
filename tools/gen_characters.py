@@ -2474,29 +2474,29 @@ class run_overlay:
             u = s * duty
             thigh.append((u, -th))
             knee.append((u, kn))
-            foot.append((u, pitch(s)))
+            foot.append((u, pitch(s) + th - kn))        # (the ankle)
         th_c, kn_c = -thigh[0][1], knee[0][1]
-        th_o, kn_o, p_o = -thigh[-1][1], knee[-1][1], foot[-1][1]
-        th_max = max(self.amp, th_c + (3 if self.walk else 8))
-        K = max(self.knee, kn_o + 10)
+        th_o, kn_o = -thigh[-1][1], knee[-1][1]
+        a_c, a_o = foot[0][1], foot[-1][1]
+        th_max = max(self.amp, -thigh[0][1] + (3 if self.walk else 8))
+        K = max(self.knee, kn_o + 10, 0.0 if self.walk else min(62.0 + 8.5 * self.speed, 112.0))
 
         def sw(s):
             return duty + (1 - duty) * s
         if self.walk:
-            thigh += [(sw(0.45), -0.4 * th_max), (sw(0.85), -th_max)]
-            knee += [(sw(0.3), K), (sw(0.7), 0.35 * K + 0.65 * kn_c)]
-            foot += [(sw(0.25), p_o * 0.4), (sw(0.6), 4.0), (sw(0.9), p_land * 0.6)]
-        else:
-            thigh += [(sw(0.35), -0.1 * th_max), (sw(0.72), -th_max), (sw(0.9), -0.5 * (th_max + th_c))]
-            knee += [(sw(0.3), K), (sw(0.62), 0.55 * K), (sw(0.88), kn_c + 6)]
-            foot += [(sw(0.15), p_o + 18), (sw(0.5), 18.0), (sw(0.85), -6.0)]
+            thigh += [(sw(0.42), -0.52 * th_max), (sw(0.84), -th_max)]
+            knee += [(sw(0.32), K), (sw(0.52), 0.88 * K), (sw(0.73), 0.42 * K + 0.58 * kn_c)]
+            foot += [(sw(0.22), 0.45 * a_o + 1.0), (sw(0.5), -6.0), (sw(0.85), min(0.0, a_c) - 2.0)]
+        else:                       # the heel comes up behind, the knee drives ahead, and only then the shin swings out
+            thigh += [(sw(0.33), -0.26 * th_max), (sw(0.68), -th_max), (sw(0.88), -0.42 * th_max - 0.58 * th_c)]
+            knee += [(sw(0.20), 0.62 * K + 0.38 * kn_o), (sw(0.42), K), (sw(0.62), 0.92 * K), (sw(0.80), 0.48 * K + 0.52 * kn_c), (sw(0.94), kn_c + 4)]
+            foot += [(sw(0.14), a_o + 5.0), (sw(0.42), 10.0), (sw(0.72), -2.0), (sw(0.92), 0.7 * a_c - 1.0)]
         self._curves = (periodic_curve(thigh), periodic_curve(knee), periodic_curve(foot))
         return self
 
     def leg(self, u):
-        th_c, kn_c, ft_c = self._curves
-        th, kn, ft = th_c(u), kn_c(u), ft_c(u)
-        return th, kn, ft - th - kn
+        th_c, kn_c, an_c = self._curves
+        return th_c(u), kn_c(u), an_c(u)
 
     # -- the overlay -----------------------------------------------------------------------------
     def __call__(self, bone, t):
@@ -2543,6 +2543,15 @@ class run_overlay:
         return None
 
     # -- ground contact for the exporter -------------------------------------------------------
+    def legs_at(self, t):
+        """How the legs stand under an upright pelvis at time t: {side: (thigh, knee, ankle, how far through its swing: 0..1, 0 on the ground)}
+        (footwork.run puts the feet there, whatever the hips do)."""
+        out = {}
+        for s, off in (("L", 0.0), ("R", 0.5)):
+            u = (t / self.length + off) % 1.0
+            out[s] = self.leg(u) + (max(0.0, u - self.duty) / (1.0 - self.duty),)
+        return out
+
     def stance(self, t):
         """The feet on the ground at time t."""
         if not self.legs:
@@ -2577,6 +2586,9 @@ class reverse_loco:
 
     def __call__(self, bone, t):
         return self.inner(bone, self.length - t)
+
+    def legs_at(self, t):
+        return self.inner.legs_at(self.length - t)
 
     def stance(self, t):
         return self.inner.stance(self.length - t)
@@ -2726,73 +2738,10 @@ def soldier_anims(style="rifle"):
 # ---------------------------------------------------------------------------
 
 def boss_anims():
-    A = []
-    S = merge(LEGS_STANCE, {"root": (0, -0.08, 0), "hips": (0, -10, 0), "spine": (10, 0, 0), "chest": (0, -10, 0),
-                            "head": (0, 15, 0), "upperarm_R": (-20, 0, -25), "forearm_R": (-50, 0, 0),
-                            "weapon@aim": (28, -40, 0), "ikL": (1, 0.5, 0)})
-    a = Anim("idle", 2.4, S, loop=True)
-    a.overlay(breathe_overlay(2.4, amt=3, bob=0.015))
-    A.append(a)
-    a = Anim("run", 0.72, merge(S, LEGS_NEUTRAL, {"hips": (0, 0, 0), "spine": (14, 0, 0), "head": (-8, 0, 0),
-                                                 "weapon@aim": (40, -50, 0)}), loop=True)
-    a.overlay(run_overlay(0.72, amp=46, knee=90, bob=0.06, twist=6, duty=0.3, speed=4.8))
-    A.append(a)
-
-    a = Anim("attack", 1.3, S)  # wide sweep
-    a.key(0.6, merge(LEGS_WIDE, {"hips": (0, -50, 0), "chest": (0, -30, 0), "ikL": (0, 0.5, 0),
-                                 **sweep_arm(-40), "weapon@aim": (-110, -10, 90), "root": (0, -0.14, 0)}), "smooth")
-    a.key(0.78, {"hips": (0, 35, 0), "chest": (0, 30, 0), **sweep_arm(150), "weapon@aim": (120, 5, 90)}, "snap")
-    a.key(1.0, {}, "smooth")
-    a.key(1.3, S)
-    a.hit(0.72)
-    A.append(a)
-
-    a = Anim("attack2", 1.5, S)  # overhead slam (shockwave)
-    a.key(0.7, {"root": (0, 0.0, -0.1), "spine": (-14, 0, 0), "upperarm_R": (-165, 0, -15),
-                "forearm_R": (-30, 0, 0), "weapon@aim": (0, -120, 0), "ikL": (1, 0.5, 0)}, "smooth")
-    a.key(0.86, {"root": (0, -0.3, 0.2), "spine": (30, 0, 0), "upperarm_R": (-60, 0, -10),
-                 "forearm_R": (-10, 0, 0), "weapon@aim": (0, 45, 0), **LEGS_SQUAT}, "snap")
-    a.key(1.15, {}, "smooth")
-    a.key(1.5, S)
-    a.hit(0.86)
-    A.append(a)
-
-    a = Anim("attack3", 1.6, S)  # spinning
-    a.key(0.45, merge(LEGS_WIDE, {"hips": (0, -60, 0), **sweep_arm(20), "weapon@aim": (-60, 0, 90),
-                                  "ikL": (0, 0.5, 0), "root": (0, -0.15, 0)}), "smooth")
-    a.key(1.25, {"hips": (0, 660, 0), **sweep_arm(100), "weapon@aim": (100, 0, 90)}, "lin")
-    a.key(1.6, merge(S, {"hips": (0, 710, 0)}))
-    a.hit(0.62, 0.82, 1.02, 1.2)
-    A.append(a)
-
-    a = Anim("roar", 1.6, S)
-    a.key(0.3, {"spine": (-15, 0, 0), "chest": (-10, 0, 0), "head": (-30, 0, 0), "upperarm_L": (-60, 0, 70),
-                "forearm_L": (-30, 0, 0), "ikL": (0, 0.5, 0), "upperarm_R": (-100, 0, -60),
-                "weapon@aim": (0, -80, 0), **LEGS_WIDE, "root": (0, -0.12, 0)}, "out")
-    a.key(1.2, {}, "smooth")
-    a.key(1.6, S)
-    a.overlay(lambda bone, t: (0, 0, 3 * math.sin(t * 60)) if bone == "chest" and 0.3 < t < 1.2 else None)
-    A.append(a)
-
-    a = Anim("hit", 0.45, S)
-    a.key(0.08, {"spine": (-10, 6, 0), "head": (-15, 0, 0), "root": (0, -0.1, -0.05)}, "snap")
-    a.key(0.45, S)
-    A.append(a)
-
-    a = Anim("death", 2.2, S)
-    a.key(0.3, {"root": (0, -0.1, 0), "spine": (-20, 0, 0), "head": (-40, 0, 0), "ikL": (0, 0.5, 0),
-                "upperarm_L": (-60, 0, 50), "upperarm_R": (-70, 0, -50), "weapon@aim": (-40, -20, 0)}, "out")
-    a.key(1.0, {"root": (0, -0.55, 0.1), "spine": (30, 0, 0), "head": (20, 0, 0), **LEGS_SQUAT,
-                "thigh_L": (-90, 0, 10), "shin_L": (120, 0, 0), "thigh_R": (-80, 0, -10), "shin_R": (125, 0, 0),
-                "upperarm_L": (-20, 0, 20), "upperarm_R": (-10, 0, -30), "weapon@aim": (-40, 60, 0)}, "in")
-    a.key(1.7, {"root": (0, -1.05, 0.6), "hips": (88, 0, 0), "spine": (0, 0, 0), "chest": (0, 0, 0),
-                "head": (-10, 40, 0), "thigh_L": (0, 0, 10), "shin_L": (10, 0, 0), "thigh_R": (0, 0, -5),
-                "shin_R": (30, 0, 0), "upperarm_L": (-160, 0, 20), "upperarm_R": (-150, 0, -20),
-                "forearm_L": (0, 0, 0), "forearm_R": (0, 0, 0), "weapon@aim": (-70, 85, 0),
-                "foot_L": (40, 0, 0), "foot_R": (40, 0, 0)}, "in")
-    a.key(2.2, {}, "smooth")
-    A.append(a)
-    return A
+    import moves_bosses
+    return moves_bosses.vorn(merge(LEGS_STANCE, {"root": (0, -0.08, 0), "hips": (0, -10, 0), "spine": (10, 0, 0), "chest": (0, -10, 0),
+                                                 "head": (0, 15, 0), "upperarm_R": (-20, 0, -25), "forearm_R": (-50, 0, 0),
+                                                 "weapon@aim": (28, -40, 0), "ikL": (1, 0.5, 0)}))
 
 
 # ---------------------------------------------------------------------------
@@ -3390,18 +3339,9 @@ def build_flamer():
 
 
 def flamer_anims():
-    A = [a for a in soldier_anims("rifle") if a.name != "shoot"]
+    import moves_soldiers
     S = soldier_stance("rifle")
-    aim = {"root": (0, -0.06, 0), "hips": (0, -25, 0), "spine": (6, 0, 0), "chest": (0, -10, 0),
-           "neck": (0, 18, 0), "head": (0, 18, 0), "upperarm_R": (-20, 0, -45), "forearm_R": (-95, 0, 0),
-           "weapon@aim": (25, 4, 0), "ikL": (1, 0.38, 0), **LEGS_WIDE}
-    a = Anim("flame", 2.4, S)  # wind-up, then a sweeping 1.6 s spray
-    a.key(0.45, aim, "smooth")
-    a.key(1.25, merge(aim, {"hips": (0, -45, 0), "weapon@aim": (40, 6, 0)}), "smooth")
-    a.key(2.05, merge(aim, {"hips": (0, -5, 0), "weapon@aim": (10, 6, 0)}), "smooth")
-    a.key(2.4, S)
-    A.append(a)
-    return A
+    return [a for a in soldier_anims("rifle") if a.name != "shoot"] + [moves_soldiers.flame(moves_soldiers.style_of("rifle", S), S)]
 
 
 def sniper_rifle(b: Body):
@@ -3582,27 +3522,8 @@ def build_prisoner(variant=0):
 
 
 def prisoner_anims():
-    S = merge(LEGS_NEUTRAL, {"root": (0, -0.03, 0), "spine": (12, 0, 0), "chest": (4, 0, 0), "head": (24, 0, 0),
-                             "upperarm_R": (-22, 0, 8), "forearm_R": (-75, 0, 0),
-                             "upperarm_L": (-22, 0, -8), "forearm_L": (-75, 0, 0),
-                             "thigh_L": (-4, 0, 3), "thigh_R": (2, 0, -3)})
-    A = []
-    a = Anim("idle", 2.6, S, loop=True)
-    a.overlay(breathe_overlay(2.6, amt=2))
-    A.append(a)
-    a = Anim("run", 0.74, S, loop=True)  # weary jog
-    a.overlay(run_overlay(0.74, amp=36, knee=70, bob=0.02, arm=22, twist=4, duty=0.4, speed=2.7))
-    A.append(a)
-    a = Anim("cheer", 1.2, S, loop=True)
-    up = {"upperarm_R": (-170, 0, -15), "forearm_R": (-10, 0, 0), "upperarm_L": (-150, 0, 35),
-          "forearm_L": (-20, 0, 0), "spine": (-8, 0, 0), "head": (-20, 0, 0)}
-    a.key(0.0, up).key(0.6, merge(up, {"upperarm_R": (-150, 0, -15), "upperarm_L": (-120, 0, 35)})).key(1.2, up)
-    A.append(a)
-    a = Anim("hit", 0.4, S)
-    a.key(0.07, {"spine": (-10, 10, 0), "head": (-10, 0, 0), "root": (0, -0.05, -0.06)}, "snap")
-    a.key(0.4, S)
-    A.append(a)
-    return A
+    import moves_people
+    return moves_people.prisoner()
 
 
 # ---------------------------------------------------------------------------
@@ -3737,80 +3658,10 @@ PULL = {"root": (0, -0.1, 0.06), "hips": (-14, 0, 0), "spine": (-12, 0, 0), "che
 
 
 def pull_anim():
-    """Hauling on a rope: lean back, heave, recover (loops)."""
-    a = Anim("pull", 1.3, PULL, loop=True)
-    heave = merge(PULL, {"root": (0, -0.14, -0.08), "hips": (-24, 0, 0), "spine": (-20, 0, 0), "chest": (-10, 0, 0),
-                         "head": (22, 0, 0), "upperarm_R": (-18, 0, 14), "forearm_R": (-42, 0, 0),
-                         "upperarm_L": (-15, 0, -14), "forearm_L": (-45, 0, 0),
-                         "thigh_L": (-44, 0, 4), "shin_L": (30, 0, 0), "thigh_R": (26, 0, -4), "shin_R": (38, 0, 0)})
-    a.key(0.0, PULL).key(0.55, heave, "out").key(0.85, heave).key(1.3, PULL)
-    return a
+    import moves_people
+    return moves_people.pull()
 
 
 def civilian_anims():
-    S = merge(LEGS_NEUTRAL, {"root": (0, -0.01, 0), "spine": (3, 0, 0), "head": (4, 0, 0),
-                             "upperarm_R": (-6, 0, 10), "forearm_R": (-18, 0, 0),
-                             "upperarm_L": (-6, 0, -10), "forearm_L": (-18, 0, 0),
-                             "thigh_L": (-3, 0, 3), "thigh_R": (2, 0, -3)})
-    A = []
-    a = Anim("idle", 2.8, S, loop=True)
-    a.overlay(breathe_overlay(2.8, amt=2))
-    A.append(a)
-    a = Anim("run", 0.66, S, loop=True)
-    a.overlay(run_overlay(0.66, amp=44, knee=80, bob=0.04, arm=32, arms_free=True, twist=6, duty=0.32, speed=3.5))
-    A.append(a)
-    a = Anim("walk", 1.05, S, loop=True)
-    a.overlay(run_overlay(1.05, gait="walk", amp=24, knee=55, arm=16, arms_free=True, twist=4, duty=0.6, speed=1.3))
-    A.append(a)
-    a = Anim("cheer", 1.1, S, loop=True)
-    up = {"upperarm_R": (-168, 0, -15), "forearm_R": (-12, 0, 0), "upperarm_L": (-150, 0, 30),
-          "forearm_L": (-25, 0, 0), "spine": (-8, 0, 0), "head": (-18, 0, 0), "root": (0, 0.0, 0)}
-    a.key(0.0, up).key(0.55, merge(up, {"upperarm_R": (-140, 0, -15), "upperarm_L": (-120, 0, 30),
-                                        "root": (0, 0.06, 0)})).key(1.1, up)
-    A.append(a)
-    A.append(pull_anim())
-
-    # cowering: down on the knees, curled forward, forearms crossed over the head, shivering
-    cower = merge(S, {"root": (0, -0.49, -0.12), "hips": (22, 0, 0), "spine": (28, 0, 0), "chest": (18, 0, 0),
-                      "neck": (6, 0, 0), "head": (16, 0, 0),
-                      "upperarm_R": (-100, -10, 30), "forearm_R": (-132, 0, 0),
-                      "upperarm_L": (-96, 10, -32), "forearm_L": (-130, 0, 0),
-                      "thigh_L": (-68, 0, 10), "shin_L": (132, 0, 0), "foot_L": (40, 0, 0),
-                      "thigh_R": (-58, 0, -10), "shin_R": (126, 0, 0), "foot_R": (40, 0, 0)})
-    a = Anim("cower", 1.2, cower, loop=True)
-    ws = periodic(1.2, 12)
-    wb = periodic(1.2, 1)
-    a.overlay(lambda bone, t: (1.5 * math.sin(wb * t), 0, 1.6 * math.sin(ws * t)) if bone == "chest" else
-              ((0, -2 * math.sin(wb * t), 2.5 * math.sin(ws * t + 1.0)) if bone == "head" else
-               ((0.003 * math.sin(ws * t), 0.006 * math.sin(wb * t), 0) if bone == "root" else None)))
-    A.append(a)
-
-    # overhand stone throw with the right hand (release at 0.3)
-    a = Anim("throw", 0.7, S)
-    a.key(0.2, {"root": (0, -0.04, -0.06), "hips": (0, -42, 0), "spine": (-10, -12, 0), "chest": (-8, -22, 0),
-                "head": (0, 44, 0), "upperarm_R": (-138, -20, -46), "forearm_R": (-118, 0, 0),
-                "upperarm_L": (-80, 0, 12), "forearm_L": (-20, 0, 0),
-                "thigh_L": (-32, 0, 6), "shin_L": (14, 0, 0), "foot_L": (10, 0, 0),
-                "thigh_R": (12, 0, -6), "shin_R": (26, 0, 0), "foot_R": (-14, 0, 0)}, "out")
-    a.key(0.3, {"root": (0, -0.07, 0.1), "hips": (0, 12, 0), "spine": (16, 6, 0), "chest": (6, 16, 0),
-                "head": (-6, -10, 0), "upperarm_R": (-146, 14, -14), "forearm_R": (-12, 0, 0),
-                "upperarm_L": (-24, 0, 24), "forearm_L": (-70, 0, 0),
-                "thigh_L": (-38, 0, 6), "shin_L": (34, 0, 0), "foot_L": (4, 0, 0),
-                "thigh_R": (24, 0, -6), "shin_R": (34, 0, 0), "foot_R": (-26, 0, 0)}, "snap")
-    a.key(0.42, {"root": (0, -0.09, 0.12), "hips": (0, 20, 0), "spine": (26, 8, 0), "chest": (6, 20, 0),
-                 "head": (-14, -14, 0), "upperarm_R": (-34, 30, 14), "forearm_R": (-24, 0, 0),
-                 "upperarm_L": (-6, 0, 28), "forearm_L": (-60, 0, 0)}, "out")
-    a.key(0.7, S, "smooth")
-    a.hit(0.3)
-    A.append(a)
-
-    # waving one raised arm (loop)
-    wave = merge(S, {"spine": (-2, 0, 0), "head": (-8, 0, 0), "upperarm_R": (-160, 0, -26),
-                     "forearm_R": (-28, 0, 0)})
-    a = Anim("wave", 1.0, wave, loop=True)
-    ww = periodic(1.0, 2)
-    a.overlay(lambda bone, t: (0, 0, 12 * math.sin(ww * t)) if bone == "upperarm_R" else
-              ((0, 0, 28 * math.sin(ww * t - 0.6)) if bone == "forearm_R" else
-               ((0, 0, 1.5 * math.sin(ww * t / 2)) if bone == "spine" else None)))
-    A.append(a)
-    return A
+    import moves_people
+    return moves_people.civilian()

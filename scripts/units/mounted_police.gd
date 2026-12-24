@@ -20,7 +20,7 @@ const WALK := 0.33             # of move_speed: the walk
 const FALL_LAND := 0.95        # the thrown rider hits the ground (mounted_police.glb "fall")
 ## Where the thrown rider lies at the end of "fall", in the horse's frame: riot_police's "down" pose
 ## at this offset, turned a quarter right (feet to the horse).
-const FALL_AT := Vector3(1.15, 0.0, -0.35)
+const FALL_AT := Vector3(1.65, 0.0, -0.35)
 const FALL_YAW := -PI / 2.0
 
 var _mode := "ride"            # ride, rear, charge, wheel

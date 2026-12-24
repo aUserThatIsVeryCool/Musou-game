@@ -187,7 +187,7 @@ func _run_off(delta: float) -> void:
 	nav_move(global_position + away * 14.0, 1.0, delta)
 	face(move_dir, 8.0, delta)
 	state = State.MOVE
-	play_run(0.15, 1.1)
+	step_towards(move_dir, 0.15)
 	var cam := get_viewport().get_camera_3d()
 	var seen := cam != null and cam.is_position_in_frustum(global_position + Vector3(0, 1.0, 0))
 	if _gone_t > 1.2 and not seen or _gone_t > 9.0 or not is_instance_valid(pl) \

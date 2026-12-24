@@ -845,40 +845,15 @@ def build_mg_gunner():
 # --- animations ------------------------------------------------------------
 
 def grenadier_anims():
-    """The line soldier's set with the spade (saber style) and the overhand grenade throw with the left
-    hand: drawn from the bag, a long wind-up to telegraph it, released at 1.0 s."""
+    """The line soldier's set with the spade (saber style) and the overhand grenade throw with the left hand, released at 1.0 s."""
+    import moves_soldiers
+    hide = {"scale:grenade": (HIDE, 0, 0)}
     A = soldier_anims("saber")
-    hide, show = {"scale:grenade": (HIDE, 0, 0)}, {"scale:grenade": (1, 0, 0)}
     for a in A:
         a.base.update(hide)
-    S = merge(soldier_stance("saber"), hide)
-    legs = {"thigh_R": (-22, -4, -6), "shin_R": (24, 0, 0), "foot_R": (-4, 0, 0),
-            "thigh_L": (14, 8, 8), "shin_L": (18, 0, 0), "foot_L": (-26, 6, 0)}
-    a = Anim("throw", 1.4, S)
-    a.key(0.2, {"upperarm_L": (16, -6, 26), "forearm_L": (-36, 0, 0), "hips": (0, 12, 0), "spine": (12, 6, 0),
-                "head": (14, 22, 0), "root": (0, -0.06, 0)}, "out")  # hand into the grenade bag
-    a.key(0.24, show, "lin")
-    a.key(0.46, merge(legs, {"upperarm_L": (-50, -30, 16), "forearm_L": (-118, 0, 0), "hips": (0, 6, 0),
-                             "spine": (4, 0, 0), "head": (0, 0, 0), "upperarm_R": (-50, 30, -14),
-                             "forearm_R": (-90, 0, 0), "root": (0, -0.04, 0)}), "smooth")  # pulls the cord
-    windup = merge(legs, {"upperarm_L": (-150, 30, 40), "forearm_L": (-112, 0, 0), "hips": (0, 36, 0),
-                          "spine": (-8, 12, 0), "chest": (-8, 10, 0), "neck": (0, -10, 0), "head": (-6, -28, 0),
-                          "upperarm_R": (-72, -24, -10), "forearm_R": (-24, 0, 0), "weapon@aim": (10, 20, 0),
-                          "root": (0, -0.08, -0.08), "thigh_L": (8, 8, 8), "shin_L": (26, 0, 0)})
-    a.key(0.78, windup, "out")
-    a.key(0.9, merge(windup, {"upperarm_L": (-156, 34, 42), "hips": (0, 40, 0), "spine": (-12, 12, 0),
-                              "root": (0, -0.09, -0.1)}), "smooth")
-    a.key(1.0, merge(legs, {"upperarm_L": (-116, -12, 14), "forearm_L": (-12, 0, 0), "hips": (0, -26, 0),
-                            "spine": (18, -12, 0), "chest": (6, -8, 0), "neck": (0, 10, 0), "head": (-10, 20, 0),
-                            "upperarm_R": (10, 0, -22), "forearm_R": (-40, 0, 0), "weapon@aim": (8, -40, 0),
-                            "thigh_R": (-36, -4, -6), "shin_R": (34, 0, 0), "thigh_L": (24, 8, 8),
-                            "shin_L": (12, 0, 0), "root": (0, -0.12, 0.12)}), "snap")
-    a.key(1.005, hide, "lin")
-    a.key(1.14, {"upperarm_L": (-54, -24, 10), "forearm_L": (-22, 0, 0), "hips": (0, -18, 0), "spine": (14, -8, 0),
-                 "root": (0, -0.1, 0.1)}, "out")
-    a.key(1.4, S, "smooth")
-    a.hit(1.0)
-    A.append(a)
+        if getattr(a, "items", None) is not None:
+            a.show("grenade", (0.0, False))
+    A.append(moves_soldiers.grenade(merge(soldier_stance("saber"), hide)))
     return A
 
 
@@ -934,13 +909,14 @@ def mg_gunner_anims():
     G = merge(GUN_BODY, gun_arms(), {"scale:weapon": (HIDE, 0, 0)})
     a = Anim("gun_idle", 2.0, G, loop=True)
     a.springs = True
+    a.footwork = False                      # (he kneels)
     wb = periodic(2.0, 1)
     a.overlay(lambda bone, t: (1.2 * math.sin(wb * t), 0, 0) if bone == "chest" else
               ((-1.0 * math.sin(wb * t), 0, 0) if bone in ("upperarm_L", "upperarm_R") else
-               ((0, 3 * math.sin(wb * t * 0.5 + 0.4), 0) if bone == "head" else None)))
+               ((0.8 * math.sin(wb * t + 1.0), 4 * math.sin(wb * t + 0.4) - 1.5, 0) if bone == "head" else None)))
     A.append(a)
     a = Anim("gun_fire", 0.4, G, loop=True)
-    a.chain = None
+    a.chain, a.footwork = None, False
     k4 = periodic(0.4, 4)
 
     def kick(bone, t):

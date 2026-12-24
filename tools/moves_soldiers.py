@@ -335,3 +335,57 @@ def duel(st, S):
     a.soft = False
     A.append(a)
     return A
+
+
+# --- what only some of them do ----------------------------------------------------------------------------------------------------------
+
+def flame(st, S):
+    """The lance comes down, he leans into it, and swings the jet slowly from one side to the other; it pushes him back."""
+    a = Move("flame", 2.4, st)
+    b = dict(on=(1, 0.38), look=(0, 2))
+    a.k(0.40, "out", pel=(0, -0.12, 0.02), hip=(-28, 5, 0), che=(-34, 12, 0), r=(-46, 0.33, -0.24), aim=(0, 4), **b)
+    a.k(0.56, pel=(0, -0.16, -0.05), hip=(-30, 3, 0), che=(-36, 8, 0), r=(-48, 0.30, -0.23), aim=(0, 2), **b)
+    a.k(1.25, pel=(-0.03, -0.17, -0.05), hip=(-40, 4, -2), che=(-50, 10, -3), r=(-62, 0.31, -0.24), aim=(-7, 5), **b)
+    a.k(2.02, pel=(0.03, -0.17, -0.05), hip=(-16, 4, 2), che=(-20, 10, 3), r=(-30, 0.32, -0.24), aim=(8, 5), **b)
+    a.k(2.40, pose=S)
+    a.stand = [(0.0, 0.42, 0.26), (0.2, 0.66, 0.34), (2.1, 0.42, 0.26)]
+    on = lambda t: basics.smooth(t, 0.45, 0.55) * basics.smooth(2.1 - t, 0.0, 0.12)
+    a.extra += [("aim", lambda t: (0.8 * math.sin(t * 71) * on(t), 0.9 * math.sin(t * 83) * on(t), 0.0)), ("che", lambda t: (0.6 * math.sin(t * 67) * on(t), 0.7 * math.sin(t * 59) * on(t), 0.0)),
+                ("r", lambda t: (0.0, 0.003 * math.sin(t * 77) * on(t), 0.003 * math.sin(t * 63) * on(t)))]
+    return a
+
+
+def lob(st, S, item, L, take, back, go, free):
+    """A grenade, thrown with the left hand over the shoulder: out of the bag (take), far back (back), and the right foot steps into it."""
+    a = Move("throw", L, st, tail=0.45)
+    a.travel = lambda t: (0.0, 3.0 * min(0.25, max(0.0, t - go + 0.2)))
+    a.k(take - 0.03, "out", pel=(0, -0.05, 0), hip=(6, 4, 2), che=(10, 11, 4), look=(22, 20), l=(82, 0.25, -0.54), openL=0.35, **free[0])
+    if back > take + 0.30:                                  # there is time to pull the cord
+        a.k(take + 0.22, pel=(0, -0.05, 0), hip=(-4, 3, 0), che=(-6, 9, 0), look=(2, 14), l=(6, 0.30, -0.20), openL=0.0, **free[1])
+        a.k(take + 0.30, "out", pel=(0, -0.05, -0.01), hip=(0, 2, 0), che=(6, 5, 1), look=(2, 8), l=(40, 0.38, -0.10), openL=0.0, **free[1])
+    a.k(back - 0.10, "out", pel=(-0.02, -0.12, -0.12), hip=(40, -1, 4), che=(58, -8, 8), look=(0, -4), l=(130, 0.42, 0.18), elL=(1, 0.25, -0.3), openL=0.0, **free[2])
+    a.k(back, pel=(-0.02, -0.13, -0.14), hip=(42, -2, 4), che=(62, -10, 9), look=(0, -5), l=(136, 0.43, 0.17), elL=(1, 0.25, -0.3), openL=0.0, **free[2])
+    a.k(go, "in", pel=(0.0, -0.15, 0.17), hip=(-14, 9, -2), che=(-18, 17, -4), l=(12, 0.45, 0.33), elL=(1, 0.6, 0.4), openL=0.5, **free[3])
+    a.k(go + 0.10, "out", pel=(0.0, -0.19, 0.22), hip=(-28, 14, -3), che=(-42, 31, -8), look=(0, -4), l=(-28, 0.46, -0.22), openL=0.9, **free[3])
+    a.k(go + 0.30, pel=(0.0, -0.13, 0.13), hip=(-20, 9, -2), che=(-28, 19, -5), look=(0, -2), l=(-6, 0.40, -0.32), openL=0.6, **free[3])
+    a.k(L + 0.45, pose=S)
+    a.front = [(0.0, "="), (back - 0.06, "R"), (go + 0.34, "=")]
+    a.stand = [(0.0, 0.40, 0.26), (back - 0.06, 0.74, 0.28), (go + 0.36, 0.40, 0.26)]
+    if item:
+        a.show(item, (0.0, False), (take, True), (go + 0.005, False))
+    a.hit(go)
+    return a
+
+
+def grenade(S):
+    """The grenadier: spade in the right hand; a long wind-up, so that everybody sees it coming."""
+    st = style_of("saber", S)
+    free = [dict(r=(-60, 0.36, -0.42), aim=(-10, 30)), dict(r=(-12, 0.30, -0.24), aim=(-40, -30)), dict(r=(-4, 0.50, -0.06), aim=(-14, -20)), dict(r=(-96, 0.38, -0.36), aim=(-60, 20))]
+    return lob(st, S, "grenade", 1.4, 0.24, 0.90, 1.0, free)
+
+
+def canister(S):
+    """The riot policeman's gas: quick, from the belt."""
+    st = style_of("baton", S)
+    free = [dict(r=(-60, 0.36, -0.40), aim=(-10, 30)), dict(r=(-12, 0.30, -0.24), aim=(-40, -30)), dict(r=(-14, 0.46, -0.14), aim=(-14, -10)), dict(r=(-92, 0.38, -0.36), aim=(-60, 20))]
+    return lob(st, S, None, 0.8, 0.07, 0.24, 0.35, free)

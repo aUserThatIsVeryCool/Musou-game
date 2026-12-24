@@ -258,11 +258,11 @@ func _break(u: Unit, h: Dictionary, dir: Vector3, rank: int, mine: bool, killed:
 	elif not u is ArmoredCar:
 		if u.position.y > u.ground_y + 0.25:
 			e.phase = "fall"
-			if not u.cur_anim in ["air", "knockdown", "down"]:
+			if not u._tumbling() and not u._floored_clip():
 				u.play("air" if u.has_anim("air") else "knockdown", 0.12, 1.0, true)
 		else:
 			u.face_now(u.flat_to(p.global_position))
-			var down: bool = u.cur_anim in ["knockdown", "down", "getup"]
+			var down := u._floored_clip()
 			u.play("fin/broken" if down else "fin/break", 0.35 if down else 0.12, 1.0, true)
 	var at := _head(u)
 	Fx.flash_light(at, Color(1.0, 0.8, 0.45), 3.0, 6.0, 0.35)

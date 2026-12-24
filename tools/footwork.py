@@ -25,6 +25,7 @@ import math
 
 import numpy as np
 
+import glb
 from glb import Anim, Track, mat_to_quat, normalize, quat_to_mat, rot_x, rot_y, rot_z, slerp, v3
 
 BALL, HEEL, TOE = 0.148, -0.055, 0.185      # along the sole, seen from the ankle (figure of 1.85 m)
@@ -636,6 +637,8 @@ def ankle_at(skel, k, ball, yaw, lift, pitch, s):
     Y = rot_y(math.radians(yaw))
     X = rot_x(math.radians(pitch))
     piv = v3(0, 0, BALL * k) if pitch >= 0 else v3(0, 0, HEEL * k)
+    if pitch > 0:                           # (a boot does not bend at the ball: its tip would go into the ground)
+        lift = lift + 0.62 * (TOE - BALL + 0.018) * math.sin(math.radians(pitch)) * k
     base = v3(ball[0], lift, ball[1]) - Y @ v3(0, 0, BALL * k)
     return base + Y @ (piv + X @ (v3(0, h, 0) - piv)), Y @ X
 
@@ -694,7 +697,7 @@ def wanted(skel, an):
     """Whether this module has anything to do with the clip."""
     if getattr(an, "footwork", None) is False or getattr(an, "feet", None):
         return False
-    if "thigh_L" not in skel.parent or "foot_L" not in skel.parent:
+    if "thigh_L" not in skel.parent or "foot_L" not in skel.parent or skel.parent["hips"] is not None:      # (a rider's feet are in the stirrups)
         return False
     return not any(callable(getattr(fn, "stance", None)) and fn.stance(0.0) is not None for fn in an.overlays)
 
@@ -821,3 +824,90 @@ def above(skel, frames, plan):
                     bend(skel, local, G, P, s, a, G[f], pole, 1.0)
         out.append((local, off))
     return out
+
+
+def run(skel, frames, an, loco, feet):
+    """A run or an easy walk: the feet go the way gen_characters.run_overlay has worked out for an upright pelvis, however the real one turns,
+    leans and sways; close to one line, as people run. Returns new frames and the speed over the ground (metres a second)."""
+    F = len(frames)
+    dt = an.length / (F - 1)
+    k = float(skel.gpos["thigh_L"][1]) / 0.925
+    hx = abs(float(skel.gpos["thigh_L"][0] - skel.gpos["hips"][0]))
+    walk = bool(getattr(getattr(loco, "inner", loco), "walk", False))
+    narrow = getattr(loco, "narrow", 0.66 if walk else 0.52) * hx
+    legs = (float(np.linalg.norm(skel.local("shin_L"))) + float(np.linalg.norm(skel.local("foot_L")))) * 0.992
+    ident = {b: np.eye(3) for b in skel.names}
+    # the plain model: a pelvis that only goes up and down
+    model, corr, planted = [], [None] * F, []
+    for i in range(F):
+        L = dict(ident)
+        swing = {}
+        for s, (th, kn, an_, q) in loco.legs_at(i * dt).items():
+            L[f"thigh_{s}"], L[f"shin_{s}"], L[f"foot_{s}"] = rot_x(math.radians(th)), rot_x(math.radians(kn)), rot_x(math.radians(an_))
+            swing[s] = q
+        pts = glb._foot_points(skel, L, v3(0, 0, 0), feet)
+        G, P = legs_only(skel, L, v3(0, 0, 0))
+        model.append((G, P, swing, pts))
+        st = [f for f in (loco.stance(i * dt) or []) if f in feet]
+        planted.append(st)
+        if st:
+            corr[i] = -min(float(pts[f][:, 1].min()) for f in st)
+    known = [i for i in range(F) if corr[i] is not None]
+    n = F - 1
+    for i in range(F):
+        if corr[i] is None:
+            prev = [q for q in known if q < i]
+            nxt = [q for q in known if q > i]
+            a = prev[-1] if prev else known[-1] - n
+            b = nxt[0] if nxt else known[0] + n
+            w = (i - a) / (b - a)
+            corr[i] = corr[a % n] * (1 - w) + corr[b % n] * w + loco.lift(i * dt)
+    corr[-1] = corr[0]
+    speeds = []
+    for i in range(F - 1):
+        for f in planted[i]:
+            if f in planted[i + 1]:
+                v = model[i][3][f]
+                j = int(np.argmin(v[:, 1]))
+                speeds.append(-(model[i + 1][3][f][j, 2] - v[j, 2]) / dt)
+    speed = float(np.median(speeds)) if speeds else None
+    # the real pelvis over those feet
+    mean = float(np.mean([off[1] for _, off in frames[:-1]]))
+    rows, drop = [], np.zeros(F)
+    offs = []
+    for i, (local, off) in enumerate(frames):
+        off = np.array([off[0], corr[i] + 0.8 * (off[1] - mean), off[2]], float)
+        G, P = legs_only(skel, local, off)
+        Gm, Pm, swing, _ = model[i]
+        row = {}
+        for s, sg in (("L", 1.0), ("R", -1.0)):
+            q = swing[s]
+            A = Pm[f"foot_{s}"] + v3(0, corr[i], 0)
+            A[0] = sg * (narrow + (0.030 if walk else 0.022) * k * math.sin(math.pi * q))
+            A[1] += (0.026 if walk else 0.0) * k * math.sin(math.pi * q)
+            out = 7.0 if walk else 4.0
+            Rf = rot_y(math.radians(sg * out)) @ Gm[f"foot_{s}"]
+            hip = P[f"thigh_{s}"]
+            v = A - hip
+            far = float(np.linalg.norm(v))
+            if far > legs:
+                if q <= 0.0:                                # on the ground: the hips come down to it
+                    flat = math.hypot(v[0], v[2])
+                    drop[i] = max(drop[i], -v[1] - math.sqrt(max(legs * legs - flat * flat, 0.04)))
+                else:
+                    A = hip + v * (legs / far)
+            row[s] = (A, Rf)
+        rows.append(row)
+        offs.append(off)
+    drop = _even(np.maximum(drop, 0.0), True)
+    done = []
+    for i, (local, _) in enumerate(frames):
+        local = dict(local)
+        off = offs[i] - v3(0, drop[i], 0)
+        G, P = legs_only(skel, local, off)
+        hy = yaw_of(G["hips"])
+        for s, (A, Rf) in rows[i].items():
+            q = math.radians(0.45 * hy + (5.0 if s == "L" else -5.0))
+            bend(skel, local, G, P, s, A, Rf, v3(math.sin(q), 0.15, math.cos(q)), 1.0)
+        done.append((local, off))
+    return done, speed
