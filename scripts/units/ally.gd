@@ -21,7 +21,9 @@ var _shove_cd := 0.0
 var _shove := false
 var swing_cd := Vector2(1.2, 2.4)   # seconds between its blows (Militia swing slower)
 var hunt: Unit                  # the boss this ally was sent to fight (BattleBase._send_boss_aid)
-var boss_aid := false           # sent against the boss by the camps (not counted in "Comrades saved")
+var uncounted := false          # fights on its own account - sent against the boss by the camps, or one of the
+                                # prisoners who hold a gate: left out of "Comrades saved"
+var sturdy := 1.0               # the share of a blow that story comrades feel (Ilya behind the gate posts)
 static var vips: Array = []     # comrades the rebels must keep alive (Ilya, Dana): see make_vip
 
 
@@ -60,7 +62,7 @@ func _tick(delta: float) -> void:
 	if _awed(delta):
 		return
 	var holding := _holding()
-	damage_scale = HOLD_DAMAGE if holding and _in_ring(global_position) else 1.0
+	damage_scale = sturdy * (HOLD_DAMAGE if holding and _in_ring(global_position) else 1.0)
 	if _think <= 0.0:
 		_think = randf_range(0.3, 0.6)
 		_choose_target()
@@ -443,8 +445,8 @@ func _try_block(_h: Dictionary, dir: Vector3) -> bool:
 
 func _on_death(_h: Dictionary) -> void:
 	vips.erase(self)
-	if not boss_aid:
-		Game.allies_lost += 1   # the camps sent the boss fighters on their own: they do not count against the hero
+	if not uncounted:
+		Game.allies_lost += 1
 	Sfx.play("pain", global_position + Vector3(0, 1.4, 0), -6.0, 1.1)
 	Game.add_morale(-0.5)
 
@@ -475,7 +477,7 @@ func crowd_think(dt: float) -> bool:
 	cooldown -= dt
 	_think -= dt
 	var holding := _holding()
-	damage_scale = HOLD_DAMAGE if holding and _in_ring(global_position) else 1.0
+	damage_scale = sturdy * (HOLD_DAMAGE if holding and _in_ring(global_position) else 1.0)
 	if _think <= 0.0:
 		_think = randf_range(0.8, 1.3)
 		_choose_target()

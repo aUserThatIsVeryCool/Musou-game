@@ -344,7 +344,11 @@ func brawl(center: Vector3, limit: float, done := Callable(), radius := 45.0) ->
 		face_nearest_enemy()
 		if pl.fury >= Player.FURY_MAX:
 			await press("musou")
-			await wait(3.2)
+			if pl.state == Unit.State.ATTACK and pl.attack_name == "musou":
+				await wait(3.2)
+			else:
+				await press("attack")   # floored: up again at once and try once more, as a person would
+				await wait(0.1)
 		else:
 			await combo(4, true)
 

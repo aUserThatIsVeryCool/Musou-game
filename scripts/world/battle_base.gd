@@ -972,11 +972,11 @@ func _send_boss_aid(n: int) -> int:
 			var a := Ally.new()
 			a.position = p if level.is_open(p) else at
 			units_root.add_child(a)
-			Game.allies_total -= 1   # not one of the hero's comrades for the results (see Ally.boss_aid)
+			Game.allies_total -= 1   # not one of the hero's comrades for the results (see Ally.uncounted)
 			sent.append(a)
 	for a in sent:
 		a.hunt = boss
-		a.boss_aid = true
+		a.uncounted = true
 		a.target = boss
 		a.move_speed = maxf(a.move_speed, 5.8)
 		# the camp sends its best: tougher than a common fighter, so they last in the brawl round him

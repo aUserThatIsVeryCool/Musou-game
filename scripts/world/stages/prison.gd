@@ -47,6 +47,8 @@ const ROADBLOCK_HOLD := [80, 100, 120]
 const ROADBLOCK_R := 34.0
 const ROADBLOCK_FEED := 9.0     # seconds between two columns sent to the roadblock under attack
 const NORTH_GATE_REAR := PrisonLevel.NORTH_GATE + Vector3(0, 0, 7)   # Ilya and the prisoners wait here
+const GATE_GUARDS := 5          # freed prisoners who hold the work gate with Ilya
+const GATE_RELIEF := 8.0        # seconds until the next one runs over from the cells while soldiers are at the gate
 const SWEEPS := [
 	[Vector3(-44, 0, 34), Vector3(-30, 0, 56), Vector3(-10, 0, 66), Vector3(-6, 0, 44), Vector3(-24, 0, 40)],
 	[Vector3(44, 0, 34), Vector3(30, 0, 56), Vector3(10, 0, 66), Vector3(6, 0, 44), Vector3(24, 0, 40)],
@@ -62,6 +64,8 @@ var ilya: Ally
 var _ilya_state := 0           # 0 locked up, 1 free, 2 fallen
 var _ilya_hp_seen := 0.0
 var _ilya_calm := 0.0          # seconds since Ilya last lost health
+var gate_guards: Array = []    # the prisoners at the work gate, each in his own place in the half ring round Ilya
+var _relief_t := 0.0
 var _ev := 0.0
 var _alarm_t := 0.0
 var roadblocks: Array = []     # the officer of each roadblock once he has come forward (null before / once down)
@@ -301,7 +305,7 @@ func _on_door_broken(_d: Destructible, i: int) -> void:
 	if ended:
 		return
 	var blk: Dictionary = PrisonLevel.BLOCKS[i]
-	var at: Vector3 = doors[i].global_position + Basis(Vector3.UP, deg_to_rad(blk.rot)) * Vector3(0, 0, 2.5)
+	var at := _cell_door(i)
 	Game.add_morale(10.0, "Cell block %s is open - the prisoners pour out!" % blk.id)
 	Sfx.play("crowd_cheer", at, -4.0, 1.0, 0.05)
 	civilians.crowd([at + Vector3(-3, 0, 2), at + Vector3(3, 0, 2)], 6, ["prisoner_a", "prisoner_b"])
@@ -313,6 +317,11 @@ func _on_door_broken(_d: Destructible, i: int) -> void:
 			"They told us nobody ever leaves Blackwater. Watch us!"][_blocks_open % 2])
 	if _blocks_open >= 3:
 		_start_breakout()
+
+
+## In front of the door of cell block `i`.
+func _cell_door(i: int) -> Vector3:
+	return doors[i].global_position + Basis(Vector3.UP, deg_to_rad(PrisonLevel.BLOCKS[i].rot)) * Vector3(0, 0, 2.5)
 
 
 func _prisoners_can_fight() -> bool:
@@ -508,16 +517,49 @@ func _on_player_died(u: Unit) -> void:
 	super._on_player_died(u)
 
 
-## During the breakout Ilya holds the work gate with the freed prisoners, away from the columns that march
-## on the roadblocks (the "Ilya Sorn survives" bonus is about getting him that far).
+## During the breakout Ilya holds the work gate with a handful of freed prisoners, away from the columns that
+## march on the roadblocks (the "Ilya Sorn survives" bonus is about getting him that far).
 func _ilya_hold(at: Vector3) -> void:
 	if _ilya_state != 1 or not is_instance_valid(ilya) or ilya.dead:
 		return
 	ilya.guard_home = true
-	ilya.damage_scale = 0.5   # behind the gate posts and the prisoners' improvised barricade
+	ilya.sturdy = 0.5   # behind the gate posts
 	ilya.home = at
 	ilya.guard_dir = Vector3(0, 0, -1)
 	ilya.target = null
+	gate_guards.resize(GATE_GUARDS)
+	for i in GATE_GUARDS:
+		_post_gate_guard(i, at)
+
+
+## A freed prisoner comes from `from` and takes place `i` in the half ring in front of Ilya.
+func _post_gate_guard(i: int, from: Vector3) -> void:
+	var got := _spawn_allies(from, 1, [["prisoner_a", "prisoner_b"][i % 2]] if _prisoners_can_fight() else [])
+	if got.is_empty():
+		return
+	var a: Ally = got[0]
+	var out := Vector3.FORWARD.rotated(Vector3.UP, lerpf(-PI * 0.5, PI * 0.5, float(i) / (GATE_GUARDS - 1)))
+	a.guard_home = true
+	a.wakeful = true   # keeps running even far from the hero
+	a.home = NORTH_GATE_REAR + out * 3.5
+	a.guard_dir = out
+	a.sturdy = 0.6
+	a.uncounted = true   # they hold the gate on their own account
+	Game.allies_total -= 1
+	gate_guards[i] = a
+
+
+## While soldiers are at the gate, prisoners from the cells fill the gaps one by one.
+func _gate_relief(dt: float) -> void:
+	_relief_t -= dt
+	if _relief_t > 0.0 or _ilya_state != 1 or not is_instance_valid(ilya) or ilya.dead \
+			or Game.units_near(ilya.global_position, 16.0, Game.TEAM_REGIME).is_empty():
+		return
+	for i in gate_guards.size():
+		if not is_instance_valid(gate_guards[i]) or gate_guards[i].dead:
+			_relief_t = GATE_RELIEF
+			_post_gate_guard(i, _cell_door(2))
+			return
 
 
 ## Ilya catches his breath between fights: after 6 s without a wound he slowly recovers (the breakout is long).
@@ -541,6 +583,7 @@ func _stage_tick(delta: float) -> void:
 	elif phase == Phase.BREAKOUT:
 		_breakout_tick(0.4)
 	_ilya_mend(0.4)
+	_gate_relief(0.4)
 	bonus[0][1] = alarms <= 1
 	var speakers_up := 0
 	for sp in level.speakers:

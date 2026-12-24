@@ -58,7 +58,8 @@ static func create(who: Player, model: String) -> Hound:
 	d.size_spread = 0.05
 	d.radius = 0.35
 	d.weight = 0.6
-	d.damage_scale = 0.6
+	d.sturdy = 0.6
+	d.damage_scale = d.sturdy
 	d.stay = 20.0
 	d.lean_scale = 0.6
 	return d
