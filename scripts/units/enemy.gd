@@ -479,7 +479,7 @@ func _stumble(delta: float) -> void:
 	move_dir = _flee_dir * 0.35
 	face(move_dir, 3.0, delta)
 	state = State.MOVE
-	play_run(0.2, 0.5)
+	step_towards(move_dir, 0.2)
 	if randf() < 0.004:
 		Sfx.play("cough", global_position + Vector3(0, 1.5, 0), -10.0, 1.0, 0.1, 1.0)
 
@@ -789,17 +789,20 @@ func bark(text: String) -> void:
 	t.chain().tween_callback(l.queue_free)
 
 
+func _eyes_on() -> Vector3:
+	return target.global_position + Vector3(0, 1.4, 0) if target != null and is_instance_valid(target) and not target.dead else Vector3.INF
+
+
 func _locomotion_anim() -> void:
 	var sp := move_dir.length()
 	if sp > 0.05:
 		state = State.MOVE
-		if move_dir.dot(forward()) < -0.5 * sp and has_anim("backstep"):
-			play("backstep", 0.15, clampf(sp * move_speed / 1.62, 0.6, 2.0))   # backing away, eyes front
-		else:
-			play_run(0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
+		step_towards(move_dir, 0.15)
 	else:
 		state = State.IDLE
 		play("idle", 0.2)
+		if target == null:
+			_stand_about(get_physics_process_delta_time())
 
 
 func _decide(delta: float) -> void:

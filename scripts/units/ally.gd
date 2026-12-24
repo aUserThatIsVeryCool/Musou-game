@@ -137,10 +137,16 @@ func _tick(delta: float) -> void:
 	var sp := move_dir.length()
 	if sp > 0.05:
 		state = State.MOVE
-		play_run(0.15, clampf(sp * move_speed / 4.6, 0.5, 1.4))
+		step_towards(move_dir)
 	else:
 		state = State.IDLE
 		play("idle", 0.2)
+		if target == null:
+			_stand_about(delta)
+
+
+func _eyes_on() -> Vector3:
+	return target.global_position + Vector3(0, 1.4, 0) if target != null and is_instance_valid(target) and not target.dead else Vector3.INF
 
 
 ## How far an ally holding a post (guard_home) goes after a foe before returning to it.

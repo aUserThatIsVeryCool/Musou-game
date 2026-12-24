@@ -105,6 +105,12 @@ var vis: Node3D
 var _tick_from := Vector3.ZERO   # where the body stood when the last physics step began
 var _tick_yaw := 0.0
 const SMOOTH_RANGE := 45.0       # units this close to the hero are drawn smoothed
+var life: BodyLife               # the head that looks round, the jolt of a blow (near the hero)
+var _jar := Vector3.ZERO         # a body that has just been struck shakes: which way and how far ...
+var _jar_t := 0.0                # ... for how much longer (real seconds: it goes on while a hit holds time still)
+var _fidget := 0.0               # seconds until somebody who stands about does something else than stand
+const LIFE_RANGE := 14.0
+const JAR := 0.13
 
 
 func _ready() -> void:
@@ -157,6 +163,9 @@ func setup_model(mname: String) -> void:
 		meshes.append(mi)
 		mi.visibility_range_end = 150.0
 	FaceLife.add(model, mname, self)
+	if life == null and skeleton != null:
+		life = BodyLife.add(self)
+	_fidget = randf_range(3.0, 14.0)
 	anim_rate = randf_range(0.93, 1.07)
 	_prev_yaw = rotation.y
 	if anim and not _loops_done.has(mname):
@@ -183,12 +192,101 @@ func play(n: String, blend: float = 0.12, speed: float = 1.0, restart: bool = fa
 	anim.speed_scale = speed * (anim_rate if loop and not meta.has("ground_speed") else 1.0)
 	if n == cur_anim and not restart and anim.is_playing():
 		return
+	if n == "idle" and not restart and _still_busy():
+		anim.speed_scale = _busy_rate
+		return   # whoever stands sees the last move through to its end first
+	var before := cur_anim
+	var phase := -1.0            # from one gait into another: the feet keep step
+	if loop and meta.has("ground_speed") and anim.is_playing() and Game.anim_meta(model_name, before).has("ground_speed"):
+		phase = fposmod(anim.current_animation_position / maxf(anim.current_animation_length, 0.01), 1.0)
 	cur_anim = n
+	_busy_rate = anim.speed_scale
 	anim.play(n, blend)
 	if restart:
 		anim.seek(0.0, true)
+	elif phase >= 0.0:
+		anim.seek(phase * anim.current_animation_length, false)
+	elif loop and n == "idle" and before in SETTLING:
+		anim.seek(0.0, false)    # that ended in the very stance the idle begins with
 	elif loop:  # join a loop anywhere in its cycle: no two soldiers step or breathe in unison
 		anim.seek(randf() * anim.current_animation_length, false)
+
+
+const SETTLING := ["getup", "getup_f", "stop", "idle_b", "atk1", "atk2", "atk3", "attack", "attack2", "attack3", "shoot"]
+var _busy_rate := 1.0
+
+
+## A blow swings out, a run comes to a stand: such clips run on for a moment after the game has let go of the unit ("clip" is longer
+## than "length"). Whoever does nothing else is seen through to the end of it.
+func _still_busy() -> bool:
+	if cur_anim == "" or anim == null or not anim.is_playing():
+		return false
+	if cur_anim == "idle_b":
+		return true
+	var whole := float(Game.anim_meta(model_name, cur_anim).get("clip", 0.0))
+	return whole > 0.0 and state == State.IDLE and anim.current_animation_position < whole - 0.03
+
+
+## Now and then somebody who stands about looks over his shoulder or takes a better hold of his rifle.
+func _stand_about(delta: float) -> void:
+	_fidget -= delta
+	if _fidget <= 0.0:
+		_fidget = randf_range(7.0, 18.0)
+		if state == State.IDLE and cur_anim == "idle" and has_anim("idle_b"):
+			play("idle_b", 0.25)
+
+
+# --- which clip fits ------------------------------------------------------------------------------
+
+## The one of the clips that this model has (the first of them if it has none).
+func _pick(names: Array) -> String:
+	var have := names.filter(has_anim)
+	return String(have.pick_random()) if not have.is_empty() else String(names[0])
+
+
+## A blow that pushes towards `dir`: from in front "", from behind "_b", from the left "_l", from the right "_r".
+func _side_of(dir: Vector3) -> String:
+	var f := -dir.dot(forward())
+	var s := -dir.dot(global_basis.x.normalized())
+	if absf(s) > absf(f) * 1.15:
+		return "_l" if s > 0.0 else "_r"
+	return "" if f >= 0.0 else "_b"
+
+
+## Lying down: on the belly or on the back?
+func _face_down() -> bool:
+	if skeleton == null:
+		return false
+	var i := skeleton.find_bone("chest")
+	return i >= 0 and (skeleton.global_basis * skeleton.get_bone_global_pose(i).basis).z.y < -0.1
+
+
+func _tumbling() -> bool:
+	return cur_anim.begins_with("air")
+
+
+func _air_clip() -> String:
+	return _pick(["air", "air", "air_flip", "air_twist"]) if has_anim("air") else "knockdown"
+
+
+## Comes down after a flight, on whichever side is below.
+func _lie_down(blend: float) -> void:
+	var n := "land_f" if _face_down() else "land"
+	play(n if has_anim(n) else ("down" if has_anim("down") else "knockdown"), blend, 1.0, has_anim(n))
+
+
+## How somebody dies on his feet: it depends on where the blow came from and how hard it was.
+func _death_clip(kind: String, dir: Vector3, force: float) -> String:
+	var side := _side_of(dir)
+	if side != "":
+		var n: String = {"_b": "death_front", "_l": "death_left", "_r": "death_right"}[side]
+		if has_anim(n):
+			return n
+	if kind == "bullet":
+		return _pick(["death_knees", "death_head", "death"])
+	if kind in ["knockdown", "blast"] or force > 5.5:
+		return _pick(["death_thrown", "death_spin", "death_thrown", "death"])
+	return _pick(["death", "death_head", "death_spin", "death_knees"])
 
 
 ## Playback rate at which the planted foot of a locomotion cycle keeps pace with the ground
@@ -204,6 +302,23 @@ func move_rate(n: String, mps: float, fallback: float = 1.0) -> float:
 ## Runs at the pace of the unit's current movement.
 func play_run(blend: float = 0.15, fallback: float = 1.0) -> void:
 	play("run", blend, move_rate("run", move_dir.length() * move_speed, fallback))
+
+
+## Goes on foot in a direction (move_dir: a share of the unit's speed), whichever way he faces: backing off and sidestepping with
+## his eyes in front, a walk when there is no hurry, else a run.
+func step_towards(dir: Vector3, blend: float = 0.15) -> void:
+	var mps := dir.length() * move_speed
+	var f := dir.dot(forward()) * move_speed
+	var s := dir.dot(global_basis.x.normalized()) * move_speed
+	var n := "run"
+	if f < -0.5 * mps and has_anim("backstep"):
+		n = "backstep"
+	elif absf(s) > 0.75 * mps and mps < 3.6 and has_anim("side_l"):
+		n = "side_l" if s > 0.0 else "side_r"
+	elif mps < 2.1 and has_anim("walk"):
+		n = "walk"
+	var gs := absf(float(Game.anim_meta(model_name, n).get("ground_speed", 0.0)))
+	play(n, blend, clampf(mps / (gs * (model.scale.x if model else 1.0)), 0.5, 2.0) if gs > 0.0 else clampf(mps / 4.6, 0.5, 1.4))
 
 
 func anim_length(n: String) -> float:
@@ -272,8 +387,12 @@ func _physics_process(delta: float) -> void:
 		model.position.y = move_toward(model.position.y, Level.step_lift(global_position), 3.0 * delta)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_smooth_visual()
+	if _jar_t > 0.0 and vis:         # struck: the body shakes on the spot, even while time stands still for the hit
+		_jar_t -= delta / maxf(Engine.time_scale, 0.03)
+		if _jar_t > 0.0:
+			vis.position += global_basis.inverse() * _jar * (_jar_t / JAR) * sin((JAR - _jar_t) * 118.0)
 
 
 ## How far back to draw the model: the body's place eased back towards where the last physics step
@@ -352,6 +471,8 @@ func _update_lod() -> void:
 	var d2 := global_position.distance_squared_to(Game.player.global_position)
 	set_smoothing(not crowd and d2 < SMOOTH_RANGE * SMOOTH_RANGE)
 	_foley_near = not crowd and d2 < FOLEY_RANGE * FOLEY_RANGE and Sfx.foley_slot(self, d2)
+	if life != null:
+		_look_about(d2)
 	var c := Game.crowd_lod()
 	if c != null and c.can_batch(self):
 		if c.far(global_position) and _crowd_ready():
@@ -367,6 +488,21 @@ func _update_lod() -> void:
 			move_dir = Vector3.ZERO
 
 
+## Near the hero, heads turn to whoever they are dealing with.
+func _look_about(d2: float) -> void:
+	var on := d2 < LIFE_RANGE * LIFE_RANGE and not dead and not crowd and not broken and state in [State.IDLE, State.MOVE, State.GUARD, State.ATTACK]
+	life.at = _eyes_on() if on else Vector3.INF
+	if on and not life.active:
+		life.active = true
+	elif not on and life.active and not life.busy():
+		life.active = false
+
+
+## What this one keeps an eye on (a place in the world, INF: nothing in particular). Override.
+func _eyes_on() -> Vector3:
+	return Vector3.INF
+
+
 func _update_state(delta: float) -> void:
 	match state:
 		State.HIT:
@@ -379,7 +515,7 @@ func _update_state(delta: float) -> void:
 				state_time = 0.0
 				if getup_invuln:
 					invuln = true
-				play("getup", 0.15, 1.0, true)
+				play("getup_f" if _face_down() and has_anim("getup_f") else "getup", 0.15, 1.0, true)
 		State.GETUP:
 			if state_time >= anim_length("getup") * 0.95:
 				if getup_invuln:
@@ -398,7 +534,9 @@ func _to_idle() -> void:
 func _move(delta: float) -> void:
 	var hv := Vector3.ZERO
 	if not dead and (state == State.IDLE or state == State.MOVE):
-		hv = move_dir * move_speed
+		hv = _walk_velocity(move_dir * move_speed, delta)
+	else:
+		_walk_velocity(Vector3.ZERO, 1.0)
 	hv += extra_vel + knock
 	var floor_y := ground_y if _quay == null or ground_y > 1.0 else _quay_floor()
 	if overboard:
@@ -433,8 +571,13 @@ func _move(delta: float) -> void:
 			vy = 0.0
 			if state == State.AIR or (dead and impact < -1.5):
 				_on_land(impact)
-			elif dead and cur_anim == "air" and has_anim("down"):
-				play("down", 0.15)   # a short drop: no dust, it just ends lying down
+			elif dead and _tumbling():
+				_lie_down(0.1)   # a short drop: no dust, it just ends lying down
+
+
+## The velocity of walking for the one asked for. Override for somebody who takes a moment to get going.
+func _walk_velocity(want: Vector3, _delta: float) -> Vector3:
+	return want
 
 
 # --- the edge of a quay --------------------------------------------------------------------------
@@ -470,7 +613,7 @@ func _quay_floor() -> float:
 		if not dead and state != State.AIR:
 			state = State.AIR
 			state_time = 0.0
-			play("air" if has_anim("air") else "knockdown", 0.15, 1.0, true)
+			play(_air_clip(), 0.15, 1.0, true)
 	return Level.DROWNED
 
 
@@ -649,6 +792,8 @@ func take_hit(h: Dictionary) -> int:
 	last_attacker = h.get("source")
 	if h.get("kind", "light") != "burn":
 		_flash_hit()   # fire and gas tick constantly: a flash on every tick would make crowds flicker white
+		_jar = dir * clampf(0.025 + float(h.get("force", 3.0)) * 0.006, 0.03, 0.08)
+		_jar_t = JAR
 	_on_damaged(h)
 	Gore.on_hit(self, h, dir)
 	if hp <= 0.0:
@@ -686,6 +831,8 @@ func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 		return
 	if super_armor and kind in ["light", "heavy", "bullet"] and not h.get("unblockable", false):
 		knock += dir * force * 0.15
+		if life != null and is_processing():
+			life.jolt(dir, 1.0 if kind == "heavy" else 0.6)   # he takes it without stopping, but he feels it
 		return
 	match kind:
 		"launch", "blast":
@@ -710,7 +857,10 @@ func _stagger(dir: Vector3, force: float, stun: float) -> void:
 	_stun = stun
 	knock = dir * force
 	_hit_alt = not _hit_alt
-	play("hit2" if _hit_alt and has_anim("hit2") else "hit", 0.05, 1.0, true)
+	var n := "hit" + _side_of(dir)
+	if n == "hit" and _hit_alt or not has_anim(n):
+		n = "hit2" if _hit_alt and has_anim("hit2") else "hit"
+	play(n, 0.05, 1.0, true)
 
 
 func _launch(dir: Vector3, lift: float, force: float) -> void:
@@ -720,7 +870,9 @@ func _launch(dir: Vector3, lift: float, force: float) -> void:
 	vy = lift
 	position.y = maxf(position.y, ground_y + 0.02)
 	knock = dir * force * 0.5
-	play("air" if has_anim("air") else "knockdown", 0.08, 1.0, true)
+	if self != Game.player:
+		face_now(-dir)           # he goes over backwards, away from the blow
+	play(_air_clip(), 0.08, 1.0, true)
 
 
 func _knockdown(dir: Vector3, force: float) -> void:
@@ -729,8 +881,8 @@ func _knockdown(dir: Vector3, force: float) -> void:
 	state_time = 0.0
 	down_duration = anim_length("knockdown") + 0.6
 	knock = dir * force
-	play("knockdown", 0.06, 1.0, true)
-	_body_sfx(0.32)
+	play("knockdown_f" if has_anim("knockdown_f") and _side_of(dir) == "_b" else "knockdown", 0.06, 1.0, true)
+	_body_sfx(0.4)
 
 
 func _on_land(impact: float) -> void:
@@ -741,13 +893,13 @@ func _on_land(impact: float) -> void:
 			_body_sfx(0.0, clampf((-impact - 8.0) * 0.4, -4.0, 2.0))
 	if dead:
 		# a body thrown by the killing blow comes to rest lying down, not frozen in the falling pose
-		if cur_anim == "air" and has_anim("down"):
-			play("down", 0.15)
+		if _tumbling():
+			_lie_down(0.08)
 		return
 	state = State.DOWN
 	state_time = 0.0
 	down_duration = 0.8
-	play("down" if has_anim("down") else "knockdown", 0.1)
+	_lie_down(0.08)
 
 
 func _die(h: Dictionary, dir: Vector3) -> void:
@@ -763,12 +915,15 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	elif state == State.AIR or position.y > ground_y + 0.05 or kind in ["launch", "blast"]:
 		vy = maxf(vy, float(h.get("lift", 7.0)) * (1.0 if kind == "blast" else 0.6))
 		position.y = maxf(position.y, ground_y + 0.02)
-		play("air" if has_anim("air") else "death", 0.08, 1.0, true)
+		if self != Game.player and dir != Vector3.ZERO and state != State.AIR:
+			face_now(-dir)
+		if not _tumbling() or state != State.AIR:
+			play(_air_clip() if has_anim("air") else "death", 0.08, 1.0, true)
 	elif state == State.DOWN:
 		pass
 	else:
-		play("death", 0.08, 1.0, true)
-		_body_sfx(0.5)
+		play(_death_clip(kind, dir, force), 0.08, 1.0, true)
+		_body_sfx(0.55)
 	state = State.DEAD
 	state_time = 0.0
 	_on_death(h)
@@ -824,8 +979,8 @@ func _fade_out() -> void:
 		return
 	if position.y > ground_y + 0.01:
 		await get_tree().create_timer(1.0, false).timeout
-	if has_anim("down") and cur_anim == "air":
-		play("down", 0.2)
+	if _tumbling():
+		_lie_down(0.15)
 	sinking = true
 	var t := create_tween()
 	t.tween_property(self, "position:y", position.y - 1.2, 1.6)

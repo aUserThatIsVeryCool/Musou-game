@@ -37,6 +37,7 @@ import gen_runa as U  # noqa: E402
 import gen_radek as K  # noqa: E402
 import gen_roster as V  # noqa: E402
 import gen_skarn as Z  # noqa: E402
+import footwork  # noqa: E402
 import gen_textures as T  # noqa: E402
 import glb  # noqa: E402
 from glb import write_character  # noqa: E402
@@ -114,7 +115,7 @@ def build_character(name):
     """Writes one character's GLB: (name, its animation timings, triangles)."""
     build, anims = characters()[name]
     sk, geo = build()
-    m = write_character(os.path.join(MODELS, f"{name}.glb"), sk, geo, anims())
+    m = write_character(os.path.join(MODELS, f"{name}.glb"), sk, geo, footwork.from_game(name, anims()))
     return name, m, sum(len(a[0]) for a in geo.arrays().values()) // 3
 
 

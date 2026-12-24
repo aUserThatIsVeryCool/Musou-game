@@ -96,7 +96,7 @@ const ATK_MARA := {
 		{"radius": 4.3, "arc": 360, "damage": 60, "kind": "knockdown", "force": 9.0, "radial": true,
 			"fx": "wave", "stop": true}]},
 	# Banner Breaker: leaping chop, then a shockwave that runs ~9 m forward along the ground
-	"atk7": {"cancel": 0.82, "lunge": 8.0, "lunge_t": 0.4, "hits": [
+	"atk7": {"cancel": 0.82, "lunge": 8.0, "lunge_t": 0.4, "lunge_from": 0.1, "hits": [
 		{"radius": 3.0, "arc": 140, "offset": 1.4, "damage": 60, "kind": "knockdown", "force": 7.0, "guard_break": true,
 			"fx": "small_wave"},
 		{"radius": 2.4, "arc": 360, "offset": 3.4, "damage": 45, "kind": "launch", "lift": 8.5, "force": 4.0,
@@ -105,7 +105,7 @@ const ATK_MARA := {
 			"guard_break": true, "fx": "small_wave"},
 		{"radius": 2.7, "arc": 360, "offset": 7.0, "damage": 65, "kind": "blast", "lift": 8.0, "force": 9.0,
 			"guard_break": true, "fx": "fury_wave", "stop": true}]},
-	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
+	"charge1": {"cancel": 0.6, "lunge": 4.0, "lunge_t": 0.3, "lunge_from": 0.08, "armor": true, "hits": [
 		{"radius": 3.4, "arc": 140, "offset": 0.8, "damage": 42, "kind": "launch", "lift": 10.5, "force": 2.0,
 			"guard_break": true, "fx": "small_wave"}]},
 	"charge2": {"cancel": 0.95, "lunge": 2.5, "lunge_t": 0.8, "armor": true, "hits": [
@@ -116,7 +116,7 @@ const ATK_MARA := {
 		{"radius": 4.2, "arc": 60, "offset": 1.0, "damage": 19, "kind": "light", "force": 1.5, "guard_break": true},
 		{"radius": 4.4, "arc": 70, "offset": 1.0, "damage": 45, "kind": "heavy", "force": 8.0, "guard_break": true,
 			"stop": true}]},
-	"charge3": {"cancel": 0.85, "lunge": 5.5, "lunge_t": 0.5, "armor": true, "hits": [
+	"charge3": {"cancel": 0.85, "lunge": 5.5, "lunge_t": 0.5, "lunge_from": 0.12, "armor": true, "hits": [
 		{"radius": 5.2, "arc": 360, "launch_arc": 220, "damage": 70, "kind": "launch", "lift": 8.5, "force": 6.0,
 			"radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
 	"charge4": {"cancel": 1.15, "lunge": 1.5, "lunge_t": 1.0, "armor": true, "hits": [
@@ -440,6 +440,7 @@ var _fs: Dictionary = {}     # weapon and voice sounds (SoundEvents.FIGHTERS)
 var _shot_at: Dictionary = {}   # instance ids of the soldiers this attack has shot (Ivo's revolver)
 var _shot_fwd := Vector3.FORWARD   # facing at the attack's first hit, for fanned shots
 var _wish := Vector3.ZERO
+var _pace := Vector3.ZERO        # the velocity of walking and running right now (it follows the stick with a little weight)
 var _last_hp_emit := -1.0
 var _stun_meter := 0.0       # see BREAK_AT
 var steady_t := 0.0          # > 0: blows don't stagger the hero (after breaking free)
@@ -550,6 +551,27 @@ func _ready() -> void:
 	var p := Progression.progress(Campaign.fighter_xp(char_id))
 	xp_changed.emit(level, p.x, p.y)
 	kit.ready()
+
+
+func _update_lod() -> void:
+	super._update_lod()
+	if life != null:
+		_look_about(0.0)
+
+
+## The locked-on foe, else the nearest one ahead.
+func _eyes_on() -> Vector3:
+	if state == State.ATTACK or kit.hidden():
+		return Vector3.INF
+	var u: Unit = lock_target if lock_target and is_instance_valid(lock_target) and not lock_target.dead else null
+	if u == null:
+		var best := 9.0
+		for e in Game.units_near(global_position, 9.0, Game.TEAM_REGIME):
+			var to := flat_to(e.global_position)
+			if to.length() < best and absf(forward().angle_to(to)) < 1.5:
+				best = to.length()
+				u = e
+	return u.global_position + Vector3(0, 1.5, 0) if u else Vector3.INF
 
 
 ## "him" / "her" for radio lines about the hero.
@@ -745,8 +767,22 @@ func _guarding(delta: float) -> void:
 	extra_vel = _wish * move_speed * kit.guard_walk   # a guarded shuffle; the hero keeps facing the foe
 	if _guard_hit_t > 0.0:
 		_guard_hit_t -= delta
-		if _guard_hit_t <= 0.0:
-			play("guard" if has_anim("guard") else "idle", 0.1)
+	if _guard_hit_t <= 0.0:
+		_guard_steps(extra_vel)
+
+
+## Behind the raised guard: standing, or stepping to where the hero goes, eyes on the foe.
+func _guard_steps(vel: Vector3) -> void:
+	var n := "guard" if has_anim("guard") else "idle"
+	var rate := 1.0
+	if vel.length() > 0.4:
+		var f := vel.dot(forward())
+		var s := vel.dot(global_basis.x.normalized())
+		var step := "guard" + (("_f" if f > 0.0 else "_b") if absf(f) >= absf(s) else ("_l" if s > 0.0 else "_r"))
+		if has_anim(step):
+			n = step
+			rate = move_rate(step, vel.length(), 1.0)
+	play(n, 0.12, rate)
 
 
 func _try_block(h: Dictionary, dir: Vector3) -> bool:
@@ -832,12 +868,42 @@ func _locomotion(delta: float) -> void:
 		state = State.MOVE
 		move_dir = _wish
 		face(_wish, 14.0, delta)
-		play_run(0.15, clampf(_wish.length() * 1.1, 0.6, 1.1))
+		_go(_wish.length() * move_speed)
 	else:
 		if state == State.MOVE:
 			state = State.IDLE
+			if _pace.length() > move_speed * 0.6 and has_anim("stop"):
+				play("stop", 0.08, 1.0, true)    # out of a run: the feet brace, the body catches up
 		move_dir = Vector3.ZERO
 		play(kit.rest, 0.2)
+
+
+## Walks, jogs or runs, whatever suits the speed; the feet keep step when it changes.
+func _go(speed: float) -> void:
+	var gait := "run"
+	if speed < 2.9 and has_anim("walk"):
+		gait = "walk"
+	elif speed < move_speed * 0.72 and has_anim("jog"):
+		gait = "jog"
+	play(gait, 0.15 if cur_anim != "stop" else 0.1, move_rate(gait, speed, clampf(speed / move_speed * 1.1, 0.6, 1.1)))
+
+
+## The hero gathers speed within a tenth of a second and needs a step to stop: a body has weight.
+func _walk_velocity(want: Vector3, delta: float) -> Vector3:
+	var slower := want.length_squared() < _pace.length_squared() * 0.5
+	_pace = _pace.move_toward(want, (55.0 if slower and want == Vector3.ZERO else 105.0) * delta)
+	return _pace
+
+
+## How fast a lunge is at `t` (its table gives the average): off at once, then it runs out. Its way is the same
+## (tools/anim_check.py, way(): the feet in the clips step in time with this).
+static func lunge_pace(data: Dictionary, t: float) -> float:
+	var from := float(data.get("lunge_from", 0.0))
+	var until := float(data.get("lunge_t", 0.0))
+	if t < from or t >= until:
+		return 0.0
+	var u := (t - from) / (until - from)
+	return float(data.get("lunge", 0.0)) * 1.5 * (1.0 - u * u) * until / (until - from)
 
 
 func _attack_control(_delta: float) -> void:
@@ -855,7 +921,7 @@ func _attack_control(_delta: float) -> void:
 	elif kit.control(attack_name, t, _delta):
 		pass   # the kit moves them
 	elif t < float(data.get("lunge_t", 0.0)):
-		var lunge: float = data.get("lunge", 0.0)
+		var lunge := lunge_pace(data, t)
 		if data.get("dash", false):
 			invuln = t > 0.04 and t < float(data.lunge_t)   # dash-through: untouchable for a moment
 		if _wish.length() > 0.1 and attack_name in _sheet.steer:
@@ -974,6 +1040,8 @@ func _dodge() -> void:
 	combo_step = 0
 	super_armor = false
 	start_attack("dodge", 1.0, 0.05)
+	if _wish.length() <= 0.2 and has_anim("dodge_back"):
+		play("dodge_back", 0.05, 1.0, true)
 	_set_trail(false)
 	kit.begin("dodge")
 	Sfx.event("dodge", global_position + Vector3(0, 0.6, 0), 0.0, 1.0, true)

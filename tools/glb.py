@@ -1289,6 +1289,15 @@ class Anim:
         self.chain = "auto"
         self.springs = True
         self.sparse = False  # True: a channel gets a key only where a key names it (nothing carried forward)
+        self.tail = 0.0  # seconds the clip runs on after `length`, while the player may already do something else
+        self.ends = None  # set on export: the length without the tail (what the game goes by)
+
+    def with_tail(self):
+        """Counts the tail to the clip (once): from then on `length` is all of it and `ends` what the game goes by."""
+        if self.ends is None:
+            self.ends = self.length
+            self.length += self.tail
+        return self
 
     def key(self, t, pose, ease_kind="smooth"):
         self.keys.append((t, dict(pose), ease_kind))
@@ -1904,6 +1913,25 @@ def _foot_verts(skel, geo):
     return out
 
 
+def hull(skel, geo, dirs=60):
+    """The outermost points of the body and its kit, bone by bone (what a fallen body lies on): {bone: points seen from it}."""
+    arrs = geo.arrays()
+    pos = np.concatenate([a[0] for a in arrs.values()]).astype(np.float64)
+    jnt = np.concatenate([a[3] for a in arrs.values()])
+    q = np.arange(dirs) + 0.5
+    y, a = 1 - 2 * q / dirs, q * math.pi * (1 + 5 ** 0.5)
+    D = np.stack([np.cos(a) * np.sqrt(1 - y * y), y, np.sin(a) * np.sqrt(1 - y * y)], 1)
+    out = {}
+    for ji, b in enumerate(skel.names):
+        if b.startswith(("weapon", "shield", "scarf", "cloth", "coat", "cape", "apron", "hair", "chain", "rope", "hose", "muzzle", "fingers", "thumb")) or b in getattr(skel, "flat", ()):
+            continue
+        m = jnt == ji
+        if m.sum() > 3:
+            p = pos[m] - skel.gpos[b]
+            out[b] = p[np.unique((p @ D.T).argmax(0))]
+    return out
+
+
 def _foot_points(skel, local, off, feet):
     G, P = {}, {}
     for b in skel.names:
@@ -2184,6 +2212,9 @@ def _frames_at(skel, an, phases, feet, solid, fps):
         tracks.update(an.resolved(scaled))
     n = max(2, int(round(an.length * fps)) + 1)
     times = np.linspace(0, an.length, n).astype(np.float32)
+    if hasattr(an, "solve"):                # keyed by hands and hips (tools/moves.py)
+        scales = {**{k: [[float(Anim.sample(tracks[k], float(t))[0])] * 3 for t in times] for k in scaled}, **an.scaled(times)}
+        return _finish(skel, an, times, sorted(scales), scales, an.solve(skel, times), feet, solid)
     scales = {k: [] for k in scaled}
     warp = chain_times(an, phases)
     for fn in an.overlays:
@@ -2198,8 +2229,15 @@ def _frames_at(skel, an, phases, feet, solid, fps):
         frames.append(evaluate_pose(skel, tracks, an.overlays, float(t), tt))
         if getattr(skel, "open", None):
             open_hands(skel, tracks, frames[-1][0], float(t), tt)
+    return _finish(skel, an, times, scaled, scales, frames, feet, solid)
+
+
+def _finish(skel, an, times, scaled, scales, frames, feet, solid):
+    """What the body and what it wears do by themselves: feet on the ground, weapons out of the body, cloth, ropes and chains."""
     if getattr(an, "limbs", None):          # feet that stand still, hands that hold on to something (anchor_anim)
         frames = an.limbs(skel, frames, an)
+    import footwork
+    frames = footwork.apply(skel, frames, an)
     frames = apply_springs(skel, frames, an)
     frames, ground_speed = ground_frames(skel, frames, an, feet)
     if getattr(skel, "real_hands", False):
@@ -2207,6 +2245,8 @@ def _frames_at(skel, an, phases, feet, solid, fps):
         own = getattr(getattr(skel, "chain", None), "apply", None)
         if own:
             shown.update(skel.chain.shown(an, times))
+        for b in getattr(an, "lost", ()):               # (a weapon that is falling by itself keeps out of nobody's way)
+            shown[b] = [0.001] * len(times)
         frames = clearance.apply(skel, frames, an, solid, shown)
         frames = cloth_anim.apply(skel, frames, an, ground_speed)
         frames = steady_arms(skel, frames, an.loop)
@@ -2299,7 +2339,10 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
     phases = chain_phases(skel)
     feet = _foot_verts(skel, geo)
     solid = clearance.Body(skel, geo) if getattr(skel, "real_hands", False) else None
+    anims = [an.with_tail() for an in anims]
+    skel.hull = hull(skel, geo)
     done = _all_frames(skel, anims, phases, feet, solid, fps)
+    loose = [b for b in ("weapon", "weapon_L") if any(b in getattr(an, "lost", ()) for an in anims)]      # may leave the hand
     for an, (times, scaled, scales, frames, ground_speed) in zip(anims, done):
         if ground_speed and an.loop:
             an.meta["ground_speed"] = round(ground_speed, 3)
@@ -2338,6 +2381,13 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
         samplers.append({"input": t_acc, "output": out, "interpolation": "LINEAR"})
         channels.append({"sampler": len(samplers) - 1,
                          "target": {"node": joint_nodes[hips], "path": "translation"}})
+        for b in loose:
+            K = np.array([local.get("at:" + b, skel.local(b)) for local, _ in frames], np.float32)
+            at = t_acc
+            if np.abs(K - K[:1]).max() < 1e-5:                  # it stays in the hand
+                K, at = np.array([K[0] + np.float32(0.0005), K[0]]), g.accessor(times[[0, -1]], FLOAT, "SCALAR", minmax=True)
+            samplers.append({"input": at, "output": g.accessor(K, FLOAT, "VEC3"), "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1, "target": {"node": joint_nodes[b], "path": "translation"}})
         for b in getattr(skel, "flat", ()):                     # bones with a place and a size of their own (chain_anim)
             for kind, key, rest in (("translation", "at:", skel.local(b)), ("scale", "size:", 1.0)):
                 K = np.array([np.ones(3) * local.get(key + b, rest) for local, _ in frames], np.float32)
@@ -2346,8 +2396,8 @@ def write_character(path, skel: Skeleton, geo: Geo, anims, textures=None, fps=30
                 samplers.append({"input": t_acc, "output": g.accessor(K, FLOAT, "VEC3"), "interpolation": "LINEAR"})
                 channels.append({"sampler": len(samplers) - 1, "target": {"node": joint_nodes[b], "path": kind}})
         g.j["animations"].append({"name": an.name, "samplers": samplers, "channels": channels})
-        meta[an.name] = {"length": round(an.length, 4), "hits": [round(h, 4) for h in an.hits],
-                         "loop": an.loop, **an.meta}
+        meta[an.name] = {"length": round(an.ends, 4), "hits": [round(h, 4) for h in an.hits],
+                         "loop": an.loop, **({"clip": round(an.length, 4)} if an.length > an.ends + 1e-6 else {}), **an.meta}
     g.save(path)
     return meta
 
