@@ -1122,10 +1122,10 @@ not made for this game, all of them public domain (CC0, see *Credits*):
   runs and stains. Trees have root flares, bark and lumpy leaf clumps.
 - `tools/gen_street.py`: what stands about in the streets: parked cars and lorries, handcarts, bicycles, poster
   columns, telegraph poles, tram masts, scaffolding, washing lines, bins, and set pieces such as the round kiln.
-- `tools/gen_ships.py`, `gen_docks.py` and `gen_harbour.py`: the harbour. The cruiser with turrets that turn and gun
-  barrels that rise, the landing barge with its ramp, the steamer, fishing boats and the unfinished ship on its slipway;
-  the coastal gun, the drawbridge, the portal cranes, sheds, the fish market, the Customs House, the granary, the
-  lighthouse, and what lies about on a quay.
+- `tools/gen_ships.py`, `gen_docks.py`, `gen_harbour.py` and `gen_quay.py`: the harbour. The cruiser with turrets that
+  turn and gun barrels that rise, the landing barge with its ramp, the steamer, fishing boats and the unfinished ship on
+  its slipway; the coastal gun, the drawbridge, the portal cranes, sheds, the fish market, the Customs House, the
+  granary, the lighthouse; what lies about on a quay, the breakwater and the steamers on the horizon.
 - `tools/gen_backdrop.py`: the 59 models past the edge of the maps: town houses, cottages, works, towers, cliffs and
   the landmarks on the horizon, made of few triangles.
 - `tools/gen_plants.py`: trees whose branches grow towards the light, firs, bushes and hedges, and the pictures of
