@@ -170,6 +170,8 @@ const EVENTS := {
 	# Commodore Skarn's anchor and the wave he calls up
 	"swing_anchor": {"cat": "swing", "max": 2, "cd": 0.12, "layers": [
 		{"g": "swing_anchor", "v": 2.0, "p": [0.94, 1.04]}, {"g": "swing_chain", "v": -7.0, "p": [0.72, 0.82]}]},
+	"swing_anchor_heavy": {"cat": "swing", "max": 2, "cd": 0.12, "layers": [
+		{"g": "swing_anchor", "v": 4.0, "p": [0.84, 0.92]}, {"g": "swing_chain", "v": -4.0, "p": [0.66, 0.76]}]},
 	"anchor_slam": {"cat": "blast", "max": 2, "cd": 0.2, "layers": [
 		{"g": "anchor_slam", "v": 5.0, "p": [0.95, 1.04]}, {"g": "hit_chain", "v": -5.0, "p": [0.66, 0.76], "d": 0.06},
 		{"g": "debris", "v": -8.0, "p": [0.92, 1.06], "d": 0.12, "c": 0.7}]},

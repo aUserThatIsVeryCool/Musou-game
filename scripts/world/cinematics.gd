@@ -428,7 +428,7 @@ func climb_entrance(boss: Enemy) -> void:
 				var e := _smooth(t)
 				return [at + r * lerpf(2.5, 2.7, e) + f * lerpf(0.2, 0.7, e) + Vector3(0, lerpf(0.4, 0.75, e), 0),
 					edge - f * lerpf(0.3, 0.0, e) + Vector3(0, lerpf(0.05, 0.95, e), 0)],
-				{0.5: func(): Sfx.event("splash_body", edge + Vector3(0, -1.0, 0), -8.0)}):
+				{0.5: func(): Sfx.event("body_splash", edge + Vector3(0, -1.0, 0), -8.0)}):
 			# 3. he stands up, and the anchor comes out of the ground
 			await _shot(2.1, func(t: float):
 				var e := _smooth(t)
