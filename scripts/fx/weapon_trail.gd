@@ -16,6 +16,7 @@ var color := Color(1.0, 0.55, 0.25)
 var taper := 0.7               # how much the ribbon narrows towards its tail (0 = not at all)
 var strength := 1.0            # how bright it is
 var inner := 0.0               # where on the blade it begins (0 the hilt .. 1 the tip)
+var pure := 0.0                # 0: its edge is white-hot .. 1: it has the ribbon's own colour
 var blood := 0.0:              # 0 the glowing ribbon .. 1 a dark red smear (see FxAssets "trail_blood")
 	set(v):
 		blood = clampf(v, 0.0, 1.0)
@@ -31,6 +32,28 @@ var blood := 0.0:              # 0 the glowing ribbon .. 1 a dark red smear (see
 var _blood_mat: ShaderMaterial
 var _pts: Array = []           # [hilt, tip, time] samples, oldest first
 var _im: ImmediateMesh
+
+
+## A ribbon for `u` between two points that a bone of its skeleton carries (or the second one a bone of its own).
+static func on_bone(u: Node3D, skeleton: Skeleton3D, bone: String, from: Vector3, to: Vector3, tip_bone := "") -> WeaponTrail:
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = bone
+	skeleton.add_child(ba)
+	var base := Node3D.new()
+	base.position = from
+	ba.add_child(base)
+	if tip_bone != "":
+		ba = BoneAttachment3D.new()
+		ba.bone_name = tip_bone
+		skeleton.add_child(ba)
+	var tip := Node3D.new()
+	tip.position = to
+	ba.add_child(tip)
+	var t := WeaponTrail.new()
+	t.base_node = base
+	t.tip_node = tip
+	u.add_child(t)
+	return t
 
 
 func _ready() -> void:
@@ -82,6 +105,7 @@ func _process(_delta: float) -> void:
 			var a := (1.0 - age) * (1.0 - age) * 0.9 * strength
 			_im.surface_set_color(Color(color.r, color.g, color.b, a))
 			_im.surface_set_uv(Vector2(age, 0.0))
+			_im.surface_set_uv2(Vector2(pure, 0.0))
 			_im.surface_add_vertex(b)
 			_im.surface_set_color(Color(color.r, color.g, color.b, a))
 			_im.surface_set_uv(Vector2(age, 1.0))

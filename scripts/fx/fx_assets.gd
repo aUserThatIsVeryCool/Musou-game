@@ -260,7 +260,7 @@ void fragment() {
 	float age = UV.x;
 	float body = pow(max(v, 0.0), 1.5) * 0.55;
 	float edge = smoothstep(0.72, 0.95, v) * (1.0 - smoothstep(0.975, 1.0, v));
-	float core = edge * (1.0 - age);
+	float core = edge * (1.0 - age) * (1.0 - UV2.x);        // white-hot, unless the ribbon keeps its own colour (WeaponTrail.pure)
 	vec3 c = mix(COLOR.rgb * 0.75, vec3(1.0, 0.95, 0.85) * 1.4, core * 0.8);
 	ALBEDO = c * energy;
 	ALPHA = clamp((body + edge * 0.85) * COLOR.a, 0.0, 1.0);
