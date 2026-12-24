@@ -49,8 +49,10 @@ CROWN = 0.800
 LENGTH = CROWN - RING_END
 POINTS = 49
 # what of the anchor could touch the ground: arms, crown, palms, stock, ring
-TIPS = np.array([(0.386, 0, 0.525), (-0.386, 0, 0.525), (0.30, 0.092, 0.655), (0.30, -0.092, 0.655), (-0.30, 0.092, 0.655), (-0.30, -0.092, 0.655), (0.17, 0, 0.80),
-                 (-0.17, 0, 0.80), (0, 0, 0.856), (0, 0.34, -0.15), (0, -0.34, -0.15), (0, 0, -0.32)])
+TIPS = np.array([(sx * x, sy * y, z) for x, y, z in ((0.495, 0, 0.503), (0.474, 0, 0.59), (0.437, 0, 0.659), (0.371, 0.016, 0.732), (0.289, 0, 0.806), (0.181, 0, 0.863), (0.062, 0, 0.896),
+                                                     (0.395, 0.103, 0.636), (0.342, 0.128, 0.672), (0.122, 0.023, 0.877), (0.011, 0.063, 0.842), (0, 0.022, 0.897),
+                                                     (0.026, 0.348, -0.150), (0, 0.340, -0.183), (0, 0, -0.329)) for sx in (1, -1) for sy in (1, -1)])
+LIES = (-15.0, 2.0, 0.098)  # pitch and roll of an anchor that lies still, on its arms and one end of the stock, and how high its crown is then
 
 
 def frame_of(yaw, pitch, roll=0.0):
@@ -98,7 +100,7 @@ class Tackle:
     def __init__(self, long, link_long, slack, link_slack, anchor, coil, carry, k, hang, solids=()):
         self.long, self.ll, self.slack, self.ls, self.anchor = list(long), link_long, list(slack), link_slack, anchor
         self.coil, self.carry, self.k, self.hang, self.solids = np.asarray(coil, float), carry, k, hang, list(solids)
-        self.r = 0.026 * k
+        self.r = 0.033 * k
 
     # -- where the anchor is -----------------------------------------------------------------------------------------------------
     def shoulder(self, G, P):

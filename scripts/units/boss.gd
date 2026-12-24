@@ -55,6 +55,10 @@ const CAST := 10.4           # metres from him to where the anchor bites after a
 const ANCHOR_OUT := ["throw", "haul", "whirl_in", "whirl", "whirl_out"]   # it is far from his hand: nothing breaks these off
 const PACE := [1.08, 1.14, 1.20]     # how fast he moves in each phase
 const SALT := 80.0           # seconds until his coat is dry
+const WHIRL_REACH := 5.0     # metres from him the whirl strikes
+const WHIRL_ROUND := 0.85    # seconds it takes the anchor to go round him once
+const SWUNG := {"attack": Vector2(0.46, 1.04), "attack2": Vector2(0.28, 0.90), "whirl_in": Vector2(0.42, 9.0),
+		"whirl": Vector2(0.0, 9.0), "whirl_out": Vector2(0.0, 0.47)}   # when the anchor flies in a curve (seconds of the clip)
 
 var _anchor_i := -1          # the anchor's bone
 var _anchor_was := Vector3.INF   # where it was at the last tick
@@ -69,6 +73,9 @@ var _roar_due := false       # a new phase has begun, but first the anchor has t
 var _salt := 1.0             # sea water in his coat (1: dripping)
 var _drip_t := 0.0
 var _spark_t := 0.0
+var _swoosh: WeaponTrail     # behind the anchor where it flies in a curve
+var _spray: CPUParticles3D   # the sea it flings off
+var _reach: DangerRing
 
 
 func setup_boss(id: String) -> Boss:
@@ -104,6 +111,8 @@ func _ready() -> void:
 		poise_max = 800.0        # he stands like a bollard
 		_anchor_i = skeleton.find_bone("anchor_c") if skeleton else -1
 		CharShading.set_soaked(meshes, 1.0)   # straight out of the harbour
+		if _anchor_i >= 0:
+			_make_swoosh()
 	_aura = CPUParticles3D.new()
 	_aura.amount = 36
 	_aura.lifetime = 0.9
@@ -470,7 +479,7 @@ func _skarn_special(d: float, to: Vector3) -> bool:
 			mark_unblockable(0.76)
 		"whirl_in":
 			_rounds = 3
-			mark_unblockable(0.5, 5.0)
+			mark_unblockable(0.5, WHIRL_REACH)
 	Sfx.play("battle_cry", global_position + Vector3(0, 1.9, 0), 1.0, 0.62, 0.04)
 	return true
 
@@ -702,10 +711,7 @@ func _skarn_goes_on(n: String) -> bool:
 			if _rounds > 0:
 				_go_round()
 			else:
-				var hit := _struck.duplicate()
-				_blow("whirl_out", 0.05)
-				_struck = hit
-				unblockable = true
+				_goes_over_to("whirl_out")
 			return true
 	if _roar_due:
 		_roar_due = false
@@ -725,15 +731,61 @@ func _skarn_goes_on(n: String) -> bool:
 ## One more turn. The clip goes round by itself; it struck whom it struck: nobody is hit twice by the same whirl.
 func _go_round() -> void:
 	_rounds -= 1
-	var hit := _struck.duplicate()
-	var was := _anchor_was
 	if attack_name != "whirl":
-		_blow("whirl", 0.05)
+		_goes_over_to("whirl")
 	else:
 		state_time -= attack_len / attack_speed
+
+
+## The next clip of the whirl takes over exactly where the last one has got to: the anchor neither stops nor jumps.
+func _goes_over_to(n: String) -> void:
+	var hit := _struck.duplicate()
+	var was := _anchor_was
+	var past := maxf(0.0, attack_t() - attack_len)
+	_blow(n, 0.0)
+	anim.speed_scale = attack_speed        # (loops run at a slightly personal tempo otherwise)
+	state_time = past / attack_speed
+	anim.seek(past, true)
 	_struck = hit
 	_anchor_was = was
 	unblockable = true
+
+
+## The ribbon behind his anchor runs from its stock to its crown; drops fly off the arms.
+func _make_swoosh() -> void:
+	_swoosh = WeaponTrail.on_bone(self, skeleton, "anchor_c", Vector3(0, 0, -0.3), Vector3(0, 0, 1.08))
+	_swoosh.taper = 0.5
+	_spray = Water.emitter(_swoosh.tip_node, "water_drop", 0.03, 0.2, 44, 0.5)
+	_spray.position = Vector3(0, 0, -0.35)
+	_spray.emission_sphere_radius = 0.4
+	_spray.direction = Vector3(0, 0, 1)
+	_spray.spread = 38.0
+	_spray.initial_velocity_min = 1.0
+	_spray.initial_velocity_max = 4.2
+
+
+## Where the anchor flies in a curve one can see it: pale steel, or the colour of danger while it cannot be guarded against.
+## As long as the whirl goes round, a ring on the ground says how far it reaches.
+func _show_swing() -> void:
+	if _swoosh == null:
+		return
+	var t := attack_t()
+	var when: Vector2 = SWUNG.get(attack_name, Vector2.ZERO) if state == State.ATTACK and not dead else Vector2.ZERO
+	var on := t >= when.x and t < when.y
+	_spray.emitting = on
+	_swoosh.emitting = on
+	if on:
+		_swoosh.color = Settings.danger_color() if unblockable else Color(0.70, 0.84, 1.0)
+		_swoosh.pure = 0.75 if unblockable else 0.0
+		_swoosh.lifetime = 0.38 if unblockable else 0.24
+		_swoosh.strength = 1.1 if unblockable else 0.8
+	var round_him := on and attack_name.begins_with("whirl")
+	if round_him and _reach == null:
+		_reach = DangerRing.show_for(self, WHIRL_REACH, PACE[boss_phase] / WHIRL_ROUND)
+	elif not round_him and _reach != null:
+		if is_instance_valid(_reach):
+			_reach.finish()
+		_reach = null
 
 
 ## The sea runs out of his coat, and it slowly dries.
@@ -749,6 +801,11 @@ func _dry(delta: float) -> void:
 
 
 # --- attacks ------------------------------------------------------------------------------------------------
+
+func _update_attack() -> void:
+	super._update_attack()
+	_show_swing()
+
 
 func _attack_control(delta: float) -> void:
 	if attack_name == "rush":
@@ -981,5 +1038,6 @@ func _roar() -> void:
 
 func _on_death(h: Dictionary) -> void:
 	_aura.emitting = false
+	_show_swing()
 	visible = true
 	super._on_death(h)

@@ -21,12 +21,12 @@ FACE = {"head/head-square": 0.55, "head/head-fat-incr": 0.30, "chin/chin-width-i
         "eyebrows/eyebrows-trans-forward": 0.5, "head/head-age-incr": 0.75, "cheek/l-cheek-bones-incr": 0.6, "neck/neck-scale-horiz-incr": 0.3}
 
 # the anchor along its shank, from the hand that holds it just below the stock (all lengths of a figure of 1.85 m)
-RING_Z, STOCK_Z, CROWN_Z = -0.250, -0.150, 0.800
-RING_R = 0.062
+RING_Z, STOCK_Z, CROWN_Z = -0.242, -0.150, 0.800
+RING_R, ARM_R = 0.070, 0.525                # of the ring, and of the arc its arms lie on
 # its chain: a stud-link chain, one link every PITCH
-PITCH, WIDTH, WIRE = 0.078, 0.070, 0.0098
-LONG, LONG_N = 6, 18                        # what runs out when he swings it: 18 bones with six links each
-SLACK, SLACK_N = 2, 11                      # what hangs between the anchor and his arm: 11 bones with two links each
+PITCH, WIDTH, WIRE = 0.0936, 0.092, 0.0130
+LONG, LONG_N = 5, 18                        # what runs out when he swings it: 18 bones with five links each
+SLACK, SLACK_N = 2, 9                       # what hangs between the anchor and his arm: 9 bones with two links each
 
 
 # ---------------------------------------------------------------------------
@@ -59,58 +59,63 @@ def stud_link(b, a, c, u, joint, w=WIDTH, r=WIRE, color="steel_dark", n=10, side
            color, joint, "metal", subdiv=0)
 
 
+def arm_at(q):
+    """The middle of an anchor's arm q degrees from the crown: how far to the side, how far along the shank."""
+    return ARM_R * math.sin(math.radians(q)), CROWN_Z + 0.030 - ARM_R * (1.0 - math.cos(math.radians(q)))
+
+
 def anchor(b, o, joint, F=None):
-    """An admiralty anchor: the hand at o, its shank along the +Z of F (towards the crown), its arms along X, its stock along Y."""
+    """An admiralty anchor: the hand at o, its shank along the +Z of F (towards the crown), its arms along X, its stock along Y.
+    A ship's anchor, seen from ten metres away: the iron is as thick as his wrist, bare and bright where it has dragged over stone."""
     F = np.eye(3) if F is None else F
     W = lambda x, y, z: v3(o) + F @ v3(x, y, z)
     Z = F[:, 2]
-    body, dark, bright = "iron", "steel_dark", "steel"
-    # shank: a forged bar, square with broken edges, thicker towards the crown
+    body, dark, bare, bright = "steel_dark", "gunmetal", "steel", "steel_edge"
+    # shank: a forged bar, square with broken edges, thicker towards the crown (thin enough for his hands under the rope)
     rows = []
-    for z, hx, hy in ((-0.205, 0.012, 0.010), (-0.202, 0.024, 0.017), (-0.185, 0.030, 0.021), (-0.165, 0.026, 0.021), (-0.120, 0.023, 0.021), (0.10, 0.021, 0.020), (0.40, 0.024, 0.022),
-                      (0.62, 0.028, 0.025), (0.74, 0.034, 0.029), (0.80, 0.036, 0.030)):
+    for z, hx, hy in ((-0.215, 0.013, 0.012), (-0.212, 0.027, 0.021), (-0.190, 0.034, 0.025), (-0.165, 0.030, 0.025), (-0.110, 0.027, 0.024), (-0.076, 0.022, 0.021), (0.086, 0.022, 0.021), (0.115, 0.028, 0.026),
+                      (0.225, 0.029, 0.027), (0.249, 0.023, 0.022), (0.421, 0.024, 0.023), (0.450, 0.033, 0.030), (0.62, 0.038, 0.034), (0.72, 0.047, 0.041), (0.79, 0.058, 0.049)):
         c = 0.45
         rows.append([W(x * hx, y * hy, z) for x, y in ((1, c), (c, 1), (-c, 1), (-1, c), (-1, -c), (-c, -1), (c, -1), (1, -c))])
-    b.loft(rows, body, joint, "metal", smooth=False, cap0=True, cap1=True, subdiv=0)
+    b.loft(rows, body, joint, "metal", smooth=False, cap0=True, cap1=True, colors=lambda i, j: bare if j in (0, 2, 4, 6) and i > 10 else body)
     # stock: a round bar through the shank, balls at its ends
     hw = 0.300
-    b.tube_path([W(0, y, STOCK_Z) for y in (-hw, -hw * 0.5, 0, hw * 0.5, hw)], [0.0150, 0.0185, 0.0205, 0.0185, 0.0150], dark, joint, "metal", sides=12)
+    b.tube_path([W(0, y, STOCK_Z) for y in (-hw, -hw * 0.5, 0, hw * 0.5, hw)], [0.0200, 0.0235, 0.0255, 0.0235, 0.0200], body, joint, "metal", sides=12)
     for sy in (1, -1):
-        b.ball(W(0, sy * (hw + 0.012), STOCK_Z), (0.031, 0.031, 0.031), dark, joint, "metal", rings=6, segs=14)
-        b.revolve(W(0, sy * 0.030, STOCK_Z), F[:, 1] * sy, [(0.0205, -0.008), (0.031, -0.004), (0.031, 0.010), (0.0205, 0.014)], body, joint, "metal", segs=14)
+        b.ball(W(0, sy * (hw + 0.014), STOCK_Z), (0.042, 0.042, 0.042), body, joint, "metal", rings=7, segs=16)
+        b.revolve(W(0, sy * 0.036, STOCK_Z), F[:, 1] * sy, [(0.0255, -0.010), (0.038, -0.005), (0.038, 0.012), (0.0255, 0.017)], dark, joint, "metal", segs=14)
     # the ring
-    ring(b, W(0, 0, RING_Z), F[:, 0], RING_R, 0.0125, dark, joint, segs=26, sides=8)
-    # arms: an arc on both sides of the crown, tapering, with a palm on each end
-    R, zc = 0.400, CROWN_Z + 0.022 - 0.400
+    ring(b, W(0, 0, RING_Z), F[:, 0], RING_R, 0.0165, body, joint, segs=28, sides=9)
+    # arms: an arc on both sides of the crown, tapering, with a palm on each end; the outer edge is worn bare
+    prof = np.array(((0, 0.072, 0.058), (12, 0.066, 0.053), (24, 0.057, 0.046), (36, 0.049, 0.040), (47, 0.041, 0.033), (56, 0.034, 0.027), (63, 0.024, 0.018), (67, 0.013, 0.010), (69, 0.003, 0.003)))
+    palm = np.array(((36, 0.016, 0.35), (38.5, 0.112, 0.85), (43, 0.128, 1.0), (50, 0.112, 0.95), (57, 0.076, 0.80), (63, 0.036, 0.60), (66.5, 0.010, 0.35)))
     for sx in (1, -1):
+        out = lambda q: F @ v3(sx * math.sin(math.radians(q)), 0, math.cos(math.radians(q)))
+        at = lambda q: W(sx * arm_at(q)[0], 0, arm_at(q)[1])
         rows = []
-        for q, hx, hy in ((0, 0.044, 0.036), (10, 0.041, 0.034), (22, 0.036, 0.030), (36, 0.031, 0.026), (50, 0.026, 0.022), (60, 0.022, 0.018), (68, 0.016, 0.013), (75, 0.004, 0.004)):
-            a = math.radians(q)
-            c = W(sx * R * math.sin(a), 0, zc + R * math.cos(a))
-            out = F @ v3(sx * math.sin(a), 0, math.cos(a))
-            rows.append([c + out * hx * math.cos(k) + F[:, 1] * hy * math.sin(k) for k in np.linspace(0, 2 * math.pi, 13)[:-1]])
-        b.loft(rows, body, joint, "metal", cap0=True, cap1=True, subdiv=1)
-        # the palm: a broad pointed plate on the inner side of the arm
-        prof = ((43, 0.012, 0.6), (46, 0.074, 0.8), (51, 0.092, 1.0), (57, 0.080, 1.0), (64, 0.050, 0.9), (71, 0.014, 0.7))
+        for q in (0, 6, 12, 18, 24, 30, 36, 41, 46, 51, 56, 60, 63, 65.5, 67.5, 69):
+            hx, hy = (np.interp(q, prof[:, 0], prof[:, c]) for c in (1, 2))
+            rows.append([at(q) + out(q) * hx * math.cos(k) + F[:, 1] * hy * math.sin(k) for k in np.linspace(0, 2 * math.pi, 15)[:-1]])
+        b.loft(rows, body, joint, "metal", cap0=True, cap1=True, colors=lambda i, j: (bright if i > 10 else bare) if j in (0, 13) or i > 11 else body)
+        # the palm: a broad pointed blade on the inner side of the arm, with a rib that gives it its barb
         rows = []
-        for q, w, k in prof:
-            a = math.radians(q)
-            t = F @ v3(-sx * math.sin(a), 0, -math.cos(a))                # towards the middle of the arc
-            c = W(sx * R * math.sin(a), 0, zc + R * math.cos(a)) + t * 0.022
-            th = 0.0135 * k
-            rows.append([c + F[:, 1] * (w * y) + t * (th * h) for y, h in ((1.0, 0.0), (0.55, 1.0), (0.0, 1.5), (-0.55, 1.0), (-1.0, 0.0), (-0.55, -0.7), (0.0, -0.9), (0.55, -0.7))])
-        b.loft(rows, dark, joint, "metal", cap0=True, cap1=True, subdiv=0, colors=lambda i, j: bright if j in (0, 3) and i > 0 else dark)
-        for y in (0.030, -0.030):
-            a = math.radians(51)
-            t = F @ v3(-sx * math.sin(a), 0, -math.cos(a))
-            b.ball(W(sx * R * math.sin(a), y, zc + R * math.cos(a)) + t * 0.040, (0.0085, 0.0085, 0.0085), body, joint, "metal", rings=3, segs=8)
-    # crown: a blunt point, a shackle hole under it
-    b.revolve(W(0, 0, CROWN_Z - 0.012), Z, [(0.048, 0.0), (0.050, 0.020), (0.042, 0.044), (0.022, 0.062), (0.0, 0.068)], body, joint, "metal", segs=16)
+        for q in (36, 37.5, 38.5, 40.5, 43, 46.5, 50, 53.5, 57, 60, 63, 65, 66.5):
+            w, k = (np.interp(q, palm[:, 0], palm[:, c]) for c in (1, 2))
+            t = -out(q)                                                    # towards the middle of the arc
+            c = at(q) + t * float(np.interp(q, prof[:, 0], prof[:, 1])) * 0.55
+            rows.append([c + F[:, 1] * (w * y) + t * (h * k) for y, h in ((1.0, 0.004), (0.94, 0.017), (0.40, 0.046), (0.0, 0.066), (-0.40, 0.046), (-0.94, 0.017), (-1.0, 0.004), (-0.92, -0.012), (-0.4, -0.020), (0.0, -0.022), (0.4, -0.020), (0.92, -0.012))])
+        b.loft(rows, body, joint, "metal", cap0=True, cap1=True, colors=lambda i, j: bright if j in (0, 5) else bare if j in (6, 11) or i > 8 else body)
+        for y in (0.046, -0.046):
+            t = -out(45)
+            b.ball(at(45) + F[:, 1] * y + t * 0.062, (0.012, 0.012, 0.012), dark, joint, "metal", rings=3, segs=8)
+    # crown: a blunt point
+    b.revolve(W(0, 0, CROWN_Z - 0.020), Z, [(0.066, 0.0), (0.072, 0.030), (0.064, 0.062), (0.040, 0.096), (0.018, 0.112), (0.0, 0.116)], body, joint, "metal", segs=18,
+              colors=[body, body, bare, bare, bright])
     # tarred rope where he holds it
     for z0, z1 in ((-0.075, 0.085), (0.250, 0.420)):
         n = int((z1 - z0) / 0.0125)
-        prof = [(0.021, -0.002)] + [(0.0265 + 0.0026 * (1 if i % 2 else -1), (z1 - z0) * i / n) for i in range(n + 1)] + [(0.021, z1 - z0 + 0.002)]
-        b.revolve(W(0, 0, z0), Z, prof, "brown_dark", joint, segs=14)
+        prof_ = [(0.021, -0.002)] + [(0.0265 + 0.0026 * (1 if i % 2 else -1), (z1 - z0) * i / n) for i in range(n + 1)] + [(0.021, z1 - z0 + 0.002)]
+        b.revolve(W(0, 0, z0), Z, prof_, "brown_dark", joint, segs=14)
 
 
 def rows_of_links(b, o, count, joint, turn=0, **kw):
@@ -250,7 +255,7 @@ def coil(b, turns=2.7, t0=0.06, t1=0.63, joint="coil"):
         c = c * (1 - k) + c1[0] * k
         a = 2 * math.pi * turns * f + 0.6
         o = x * math.cos(a) + z * math.sin(a)
-        pts.append(c + x * math.cos(a) * (rx + 0.017) + z * math.sin(a) * (rz + 0.017))
+        pts.append(c + x * math.cos(a) * (rx + 0.024) + z * math.sin(a) * (rz + 0.024))
         out.append(normalize(o))
     P, N = np.array(pts), np.array(out)
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
@@ -345,7 +350,7 @@ def build_skarn():
     # the chain slung over his left shoulder and across his chest
     A, B_ = v3(0.128, float(people.figure_y(1.47)), 0.0), v3(-0.165, float(people.figure_y(1.03)), 0.0)
     d = B_ - A
-    chain_round(b, b.loop((A + B_) / 2, v3(-d[1], d[0], 0.0), 0.040, 0.024, segs=72, over=b.worn()))
+    chain_round(b, b.loop((A + B_) / 2, v3(-d[1], d[0], 0.0), 0.040, 0.031, segs=72, over=b.worn()))
     sk.coil_end = np.asarray(coil(b)) * S
     sk.shoulder_top = float(people.figure_y(b.top(-0.200, -0.010)))
     chains(b, sk)
@@ -368,6 +373,7 @@ SHAFT, CHAIN = (1, 0.32, 0), (1, -0.24, 0)  # his left hand: on the shank in fro
 FREE = (0, -0.24, 0)
 CATCH = {"upperarm_R": (-52, 0, -20), "forearm_R": (-62, 0, 0), "weapon@aim": (-2, -12, 62)}      # his hand closes on the shank of the anchor that comes flying,
 LIFTED = {**LEFT, "upperarm_R": (-70, 0, -16), "forearm_R": (-96, 0, 0), "weapon@aim": (14, -116, 40), "ikL": (0, 0.40, 0)}     # and puts it on his shoulder
+STILL = (anchor_anim.LIES[0], anchor_anim.LIES[1], anchor_anim.LIES[2] * S)     # an anchor that lies still: pitch, roll, how high its crown is
 WHIRL = 0.85                                # seconds for one round of the anchor,
 WHIRL_SPEED = 1.20                          # and how fast he walks meanwhile (metres per second)
 
@@ -477,7 +483,7 @@ def skarn_anims():
     a.key(2.08, merge(torso(-16, -4, -6, (0, -0.16, -0.12)), {"upperarm_R": (-96, 0, -14), "forearm_R": (-60, 0, 0), "weapon@aim": (4, -40, 70), "ikL": (0.8, 0.40, 0)}), "out")
     a.key(2.30, merge(torso(-18, -4, 0, (0, -0.08, -0.05)), LEFT, {"upperarm_R": (-70, 0, -16), "forearm_R": (-96, 0, 0), "weapon@aim": (14, -116, 40), "ikL": (0, 0.40, 0)}), "smooth")
     a.key(2.55, S_)
-    move(a, carry=[(0, 1), (0.04, 1), (0.24, 0), (2.24, 0), (2.46, 1)], stuck=(0.0, 0.08, 1.88, 0, -32, 90), pin=[(0, 0), (0.86, 0), (0.95, 1, "in"), (1.93, 1), (2.03, 0)], dig=[(0, 0), (0.90, 0), (0.95, 0.17), (1.93, 0.17), (2.0, 0)],
+    move(a, carry=[(0, 1), (0.04, 1), (0.24, 0), (2.24, 0), (2.46, 1)], stuck=(0.0, 0.08, 1.88, 0, -32, 90), pin=[(0, 0), (0.86, 0), (0.95, 1, "in"), (1.93, 1), (2.03, 0)], dig=[(0, 0), (0.90, 0), (0.95, 0.29), (1.93, 0.29), (2.0, 0)],
          up=[(0, 0, -0.10, 0.35, 0.40), (0.10, 0, -0.10, 0.35, 0.40), (0.34, 1, -0.08, 0.42, 0.44), (0.54, 1, -0.03, 0.54, 0.42), (0.82, 1, -0.02, 0.60, 0.36), (0.92, 0, -0.02, 0.40, 0.50)],
          feet={"L": [FL, (0.62, 0.86, 0.250, 0.620, 12), (2.06, 2.34, *FL)], "R": [FR, (0.30, 0.52, -0.270, -0.330, -28), (2.20, 2.46, *FR)]},
          heel={"R": [(0, 0), (0.80, 0), (0.95, 40), (1.20, 36), (1.50, 0)]})
@@ -496,7 +502,7 @@ def skarn_anims():
     a.key(1.98, merge(torso(-10, 14, 0, (0, -0.22, 0.04)), {"upperarm_R": (-90, 0, -16), "forearm_R": (-70, 0, 0), "weapon@aim": (6, -60, 14), "ikL": (0.6, 0.40, 0)}), "smooth")
     a.key(2.18, merge(torso(-16, 2, 0, (0, -0.08, 0)), LEFT, {"upperarm_R": (-66, 0, -16), "forearm_R": (-100, 0, 0), "weapon@aim": (16, -120, 18), "ikL": (0, 0.40, 0)}), "smooth")
     a.key(2.40, S_)
-    move(a, carry=[(0, 1), (0.04, 1), (0.24, 0), (2.10, 0), (2.32, 1)], stuck=(0.0, 0.03, 1.88, 0, -37, 0), pin=[(0, 0), (1.06, 0), (1.16, 1, "in"), (1.76, 1), (1.88, 0)], dig=[(0, 0), (1.10, 0), (1.16, 0.06), (1.78, 0.06), (1.86, 0)],
+    move(a, carry=[(0, 1), (0.04, 1), (0.24, 0), (2.10, 0), (2.32, 1)], stuck=(0.0, 0.03, 1.88, 0, -37, 0), pin=[(0, 0), (1.06, 0), (1.16, 1, "in"), (1.76, 1), (1.88, 0)], dig=[(0, 0), (1.10, 0), (1.16, 0.075), (1.78, 0.075), (1.86, 0)],
          up=[(0, 0, -0.10, 0.30, 0.42), (0.10, 0, -0.10, 0.30, 0.42), (0.34, 1, -0.06, 0.36, 0.48), (0.64, 1, -0.02, 0.58, 0.42), (1.00, 1, -0.02, 0.62, 0.38), (1.13, 0, -0.02, 0.40, 0.50)],
          feet={"L": [FL, (0.96, 1.12, 0.260, 0.560, 10), (1.86, 2.16, *FL)], "R": [FR, (0.96, 1.14, -0.240, -0.560, -8, 0.05), (1.80, 2.06, *FR)]},
          heel={"L": [(0, 0), (0.45, 0), (0.70, 16), (0.94, 16), (1.0, 0)], "R": [(0, 0), (0.45, 0), (0.70, 16), (0.94, 20), (1.16, 66), (1.70, 66), (1.90, 0)]})
@@ -532,7 +538,7 @@ def skarn_anims():
          whip=[(0.0, *OVER), (0.20, 9, 150, 0.34), (0.42, 6, 184, 0.80), (0.60, 4, 194, 0.95), (0.70, 2, 168, 1.10, "in"), (0.80, 0, 100, 1.50, "lin"), (0.88, 0, 34, 2.30, "lin"), (0.98, 0, 6, 3.2, "lin"), (1.20, 0, 0, 3.4), (1.42, 0, -10, 3.4), (2.45, 0, -10, 3.4)],
          way=[(0.86, 0, 3.10, 3.20, 0, 30, 60), (0.96, 0, 2.05, 6.30, 0, -4, 74, "lin"), (1.05, 0, 1.30, 8.90, 0, -16, 84, "lin"), (1.12, 0, 0.36, CAST + 0.25, 0, -24, 90, "lin"), (1.20, 0, 0.42, CAST + 0.20, 0, -4, 90, "out"), (1.34, *hooked)],
          fly=[(0, 0), (0.84, 0), (0.95, 1)], led=[(0.0, 0.0), (0.18, 1.0)], out=[(0.0, 0.0), (0.12, 0.0), (0.24, 1.0)], roll=[(0.0, 22), (0.4, 60)],
-         sag=[(0, 0.04), (0.88, 0.05), (1.02, 0.45), (1.20, 1.5), (1.42, 1.7), (1.62, 0.30), (1.72, 0.16), (1.90, 0.9), (2.10, 0.14), (2.45, 0.16)], dig=[(0, 0), (1.05, 0), (1.12, 0.20), (2.45, 0.20)], slack=1.25 * S)
+         sag=[(0, 0.04), (0.88, 0.05), (1.02, 0.45), (1.20, 1.5), (1.42, 1.7), (1.62, 0.30), (1.72, 0.16), (1.90, 0.9), (2.10, 0.14), (2.45, 0.16)], dig=[(0, 0), (1.05, 0), (1.12, 0.32), (2.45, 0.32)], slack=1.25 * S)
     a.hit(0.92, 1.12)
     a.meta["reach"] = CAST
     A.append(a)
@@ -550,7 +556,7 @@ def skarn_anims():
          whip=[(0.0, 0, -10, 3.4), (0.34, -4, -8, 3.4), (0.94, -8, -14, 0.80), (1.70, -8, -14, 0.80)],
          way=[(0.0, *hooked), (0.26, *hooked), (0.38, 0, 0.62, CAST - 1.3, 0, 4, 70, "in"), (0.50, 0, 0.30, CAST - 3.4, 4, 2, 40, "lin"), (0.62, 0, 0.55, CAST - 5.5, -3, 0, 64, "lin"), (0.74, 0, 0.32, CAST - 7.1, 2, -4, 40, "lin"), (0.86, -0.10, 0.62, CAST - 8.0, 0, -8, 60, "lin"), (1.00, -0.26, 0.98, CAST - 8.5, -2, 6, 62, "out")],
          fly=[(0, 1)], led=[(0.0, 1.0), (0.74, 1.0), (0.98, 0.0)], out=[(0.0, 1.0), (0.88, 1.0), (1.06, 0.0)],
-         sag=[(0, 0.16), (0.14, 0.60), (0.26, 0.05), (0.40, 0.10), (0.62, 0.25), (1.0, 0.05)], dig=[(0, 0.20), (0.28, 0.20), (0.34, 0.0)], slack=1.25 * S)
+         sag=[(0, 0.16), (0.14, 0.60), (0.26, 0.05), (0.40, 0.10), (0.62, 0.25), (1.0, 0.05)], dig=[(0, 0.32), (0.28, 0.32), (0.34, 0.0)], slack=1.25 * S)
     a.hit(0.36, 0.86)
     A.append(a)
 
@@ -593,7 +599,7 @@ def skarn_anims():
     a.key(2.48, merge(torso(-18, -4, 0, (0, -0.07, -0.05)), LIFTED), "smooth")
     a.key(2.75, S_)
     whirl_sway(a, turn, lambda t: 1.0 - anchor_anim.smooth(t, 0.1, 0.5))
-    lies = (3.45, 0.11, 0.95, 74, -14, 40)
+    lies = (3.45, STILL[2], 0.95, 74, *STILL[:2])
     move(a, carry=[(0, 0), (2.44, 0), (2.66, 1)], hand_R=lambda t: hand2(t, 1.0 - anchor_anim.smooth(t, 0.06, 0.34)),
          feet={"L": [here["L"], (0.36, 0.60, 0.340, 0.330, 30), (0.98, 1.20, 0.250, 0.060, 14), (2.28, 2.52, *FL)], "R": [here["R"], (0.10, 0.34, -0.250, 0.060, -10), (0.70, 0.96, -0.330, -0.130, -26), (1.44, 1.68, -0.250, -0.120, -20), (2.44, 2.68, *FR)]},
          heel={"R": [(0, heels["R"]), (0.1, 24), (0.34, 0)]},
@@ -613,7 +619,8 @@ def skarn_anims():
     a.key(1.82, merge(torso(-14, 0, 0, (0, -0.05, 0.0)), {"upperarm_R": (-76, 0, -22), "forearm_R": (-96, 0, 0), "weapon@aim": (6, -60, 0)}), "smooth")
     a.key(2.10, S_)
     a.overlay(lambda bone, t: (1.6 * math.sin(t * 47.0) * anchor_anim.smooth(t, 0.6, 0.75) * (1 - anchor_anim.smooth(t, 1.25, 1.4)), 0, 0) if bone in ("chest", "head") else None)
-    move(a, carry=[(0, 1), (0.03, 1), (0.18, 0), (1.84, 0), (2.03, 1)], stuck=(-0.72, 0.07, 0.26, 0, -86, 20), pin=[(0, 0), (0.30, 0), (0.42, 1, "in"), (1.62, 1), (1.74, 0)], feet={"L": [FL], "R": [FR]})
+    move(a, carry=[(0, 1), (0.03, 1), (0.18, 0), (1.84, 0), (2.03, 1)], stuck=(-0.72, 0.07, 0.26, 0, -86, 20), pin=[(0, 0), (0.30, 0), (0.42, 1, "in"), (1.62, 1), (1.74, 0)], dig=[(0, 0), (0.36, 0), (0.42, 0.06), (1.62, 0.06), (1.72, 0)],
+         feet={"L": [FL], "R": [FR]})
     a.hit(0.42)
     A.append(a)
 
@@ -622,7 +629,7 @@ def skarn_anims():
     a = Anim("dazed", 2.4, lean, loop=True)
     a.overlay(breathe_overlay(1.2, amt=5.0, bob=0.020))
     a.overlay(lambda bone, t: {"hips": (0, 3.0 * math.sin(2 * math.pi * t / 2.4), 1.5 * math.sin(2 * math.pi * t / 2.4)), "head": (4 * math.sin(2 * math.pi * t / 2.4 + 1), 5 * math.sin(2 * math.pi * t / 2.4), 0)}.get(bone))
-    move(a, 30, stuck=(-0.02, 0.07, 0.80, 0, -80, 0), pin=[(0, 1)], feet={"L": [(0.300, 0.080, 22)], "R": [(-0.300, -0.120, -26)]})
+    move(a, 30, stuck=(-0.02, 0.07, 0.80, 0, -80, 0), pin=[(0, 1)], dig=[(0, 0.06)], feet={"L": [(0.300, 0.080, 22)], "R": [(-0.300, -0.120, -26)]})
     A.append(a)
     reactions(A)
     entrance(A)
@@ -646,7 +653,7 @@ def reactions(A):
     lying = {"root": (0, -0.775, -0.55), "hips": (-86, 0, 0), "spine": (-4, 0, 0), "chest": (0, 0, 0), "neck": (4, 6, 0), "head": (12, 14, 0),
              "upperarm_L": (-16, 0, 64), "forearm_L": (-34, 0, 0), "upperarm_R": (-20, 0, -58), "forearm_R": (-26, 0, 0), "weapon@aim": (-60, 20, 0),
              "thigh_L": (-12, 0, 14), "shin_L": (22, 0, 0), "foot_L": (0, 0, 0), "thigh_R": (-32, 0, -12), "shin_R": (54, 0, 0), "foot_R": (-4, 0, 0)}
-    beside = (-1.55, 0.11, -1.50, -164, -14, 40)                                          # where the anchor comes down
+    beside = (-1.55, STILL[2], -1.50, -164, *STILL[:2])                                    # where the anchor comes down
     a = Anim("knockdown", 0.90, S_)
     a.key(0.16, merge(torso(-10, -26, -6, (0, -0.16, -0.18), nod=14), {"upperarm_L": (-64, 0, 50), "forearm_L": (-30, 0, 0), "upperarm_R": (-70, 0, -46), "forearm_R": (-40, 0, 0)}), "out")
     a.key(0.52, lying, "in")
@@ -663,12 +670,12 @@ def reactions(A):
     a.key(1.05, merge(torso(-24, 4, -4, (0, -0.10, -0.02), look=-6), LEFT, {"upperarm_R": (-50, 0, -16), "forearm_R": (-100, 0, 0), "weapon@aim": (22, -134, 0)}), "smooth")
     a.key(1.35, S_)
     move(a, carry=[(0, 0), (1.04, 0), (1.24, 1)], whip=[(0.0, -140, -24, 1.0), (0.50, -140, -22, 0.90), (0.72, -146, -10, 0.62), (0.90, -160, 24, 0.40), (1.06, *ON)], led=[(0, 0), (0.42, 0), (0.66, 1), (1.06, 1), (1.22, 0)],
-         way=[(0, *beside)], fly=[(0, 1), (0.52, 1), (0.76, 0)], out=[(0, 1), (1.04, 1), (1.18, 0)], fist=[(0, 1), (0.95, 1), (1.18, 0)], sag=[(0, 1.0), (0.45, 0.8), (0.66, 0.05)], roll=[(0, 40), (0.7, 60), (1.06, 22)],
+         way=[(0, *beside)], fly=[(0, 1), (0.52, 1), (0.76, 0)], out=[(0, 1), (1.04, 1), (1.18, 0)], fist=[(0, 1), (0.95, 1), (1.18, 0)], sag=[(0, 1.0), (0.45, 0.8), (0.66, 0.05)], roll=[(0, 10), (0.7, 50), (1.06, 22)],
          feet_w=[(0, 0), (0.26, 0), (0.50, 1)], feet={"L": [(0.250, 0.060, 14), (0.78, 1.0, *FL)], "R": [(-0.270, -0.120, -26), (1.02, 1.24, *FR)]}, slack=1.45 * S)
     A.append(a)
 
     # the anchor slides off his shoulder, his knees give, and he goes down like his ship
-    down = (-1.22, 0.11, 1.32, -20, -14, 36)
+    down = (-1.22, STILL[2], 1.32, -20, *STILL[:2])
     a = Anim("death", 3.00, S_)
     a.key(0.16, merge(torso(-18, -18, -8, (0, -0.06, -0.08), nod=-16), {"upperarm_L": (-40, 0, 44), "forearm_L": (-40, 0, 0), "upperarm_R": (-50, 0, -34), "forearm_R": (-60, 0, 0)}), "snap")
     a.key(0.62, merge(torso(6, 12, 8, (0.04, -0.14, -0.04), look=16, nod=6), {"upperarm_L": (-46, 0, 14), "forearm_L": (-96, 0, 0), "upperarm_R": (-14, 0, -18), "forearm_R": (-22, 0, 0), "weapon@aim": (-20, 60, 0)}), "smooth")
@@ -732,7 +739,7 @@ def entrance(A):
          hand_R=lambda t: (1.0, hr + v3(0, 0.26, -0.08) * (1 - wr(t)) * (t > 0.9) + v3(0, -0.80, -0.44) * (1 - up(0.92, 1.18)(t)), fist),
          way=[(0.0, 0, -2.60, -2.30, 0, 66, 60), (0.22, 0, 0.60, -1.95, 0, 74, 66), (0.42, 0, 2.55, -0.95, 0, 48, 74), (0.58, 0, 3.05, 0.40, 0, 14, 80), (0.74, 0, 2.05, 2.05, 0, -26, 86), (0.86, 0, 0.36, 3.15, 0, -30, 90, "lin"),
               (0.96, 0, 0.50, 3.20, 0, -2, 90, "out"), (1.06, 0, 0.36, 3.15, 0, 4, 90, "in"), (1.30, *HOOKED), (1.50, *HOOKED)],
-         out=[(0, 1)], sag=[(0, 0.0)], route=flying, dig=[(0, 9), (0.70, 9), (0.80, 0.2), (1.5, 0.2)], floor=[(0, -9)], edge=EDGE, slack=1.60 * S)
+         out=[(0, 1)], sag=[(0, 0.0)], route=flying, dig=[(0, 9), (0.70, 9), (0.80, 0.32), (1.5, 0.32)], floor=[(0, -9)], edge=EDGE, slack=1.60 * S)
     a.hit(0.86, 1.30)
     A.append(a)
 
@@ -760,7 +767,7 @@ def entrance(A):
          hand_L=lambda t: (1.0 - end(t), hl, palm), hand_R=lambda t: (1.0 - up(1.96, 2.20)(t), hr, fist),
          whip=[(0.0, 0, -12, 3.0), (3.30, 0, -12, 3.0), (3.60, -6, -8, 0.70), (4.2, -6, -8, 0.70)], led=[(0, 0), (2.80, 0), (3.06, 1), (3.30, 1), (3.50, 0)],
          way=[(0.0, *HOOKED), (3.24, *HOOKED), (3.36, -0.06, 0.70, 2.35, 0, 8, 78, "in"), (3.50, -0.22, 1.02, 1.95, -2, 8, 64, "lin"), (3.60, -0.28, 1.20, 1.85, -4, 16, 62, "out")], fly=[(0, 1)], out=[(0, 1), (3.40, 1), (3.58, 0)],
-         sag=[(0, 0.0), (1.95, 0.0), (2.4, 0.7), (2.85, 0.9), (3.22, 0.02), (3.4, 0.1), (3.6, 0.04)], dig=[(0, 0.2), (3.26, 0.2), (3.32, 0.0)], floor=[(0, -9), (1.3, -1.5), (1.84, -0.5), (2.2, 0.0), (4.2, 0.0)], slack=1.60 * S)
+         sag=[(0, 0.0), (1.95, 0.0), (2.4, 0.7), (2.85, 0.9), (3.22, 0.02), (3.4, 0.1), (3.6, 0.04)], dig=[(0, 0.32), (3.26, 0.32), (3.32, 0.0)], floor=[(0, -9), (1.3, -1.5), (1.84, -0.5), (2.2, 0.0), (4.2, 0.0)], slack=1.60 * S)
     a.hit(3.30)
     A.append(a)
 

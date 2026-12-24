@@ -572,26 +572,8 @@ func _setup_trail() -> void:
 		trail_l = _make_trail(_sheet.edge.bone, _sheet.edge.from, _sheet.edge.to)   # a shield's rim
 
 
-## A ribbon between two points that a bone (or the second one its own) carries.
 func _make_trail(bone: String, from: Vector3, to: Vector3, tip_bone := "") -> WeaponTrail:
-	var ba := BoneAttachment3D.new()
-	ba.bone_name = bone
-	skeleton.add_child(ba)
-	var base := Node3D.new()
-	base.position = from
-	ba.add_child(base)
-	if tip_bone != "":
-		ba = BoneAttachment3D.new()
-		ba.bone_name = tip_bone
-		skeleton.add_child(ba)
-	var tip := Node3D.new()
-	tip.position = to
-	ba.add_child(tip)
-	var t := WeaponTrail.new()
-	t.base_node = base
-	t.tip_node = tip
-	add_child(t)
-	return t
+	return WeaponTrail.on_bone(self, skeleton, bone, from, to, tip_bone)
 
 
 func _set_trail(on: bool, col := Color.WHITE, strength := 1.0, inner := 0.0, lifetime := 0.16) -> void:
