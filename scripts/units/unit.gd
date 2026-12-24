@@ -983,7 +983,7 @@ func _head_for(goal: Vector3, speed_mult: float, delta: float) -> void:
 # the engine lets nobody slide along a wall that he meets almost head-on - he would stand there running on the spot.
 # So whoever is held up walks along the wall, towards the side his way leads to, and keeps to that side until he is
 # round it (out of a dead corner, too).
-const HUG_STEP := 0.22           # seconds along the wall before the way ahead is tried again
+const HUG_STEP := 0.22           # seconds along the wall before the way ahead is tried again (more, if that got him nowhere)
 const HUG_FORGET := 0.7          # seconds without a wall in the way: he is round it
 const HUG_GIVE_UP := 5.0         # seconds on one side without getting round: the other side, then
 var _hug_dir := Vector3.ZERO     # the way along the wall ...
@@ -991,6 +991,9 @@ var _hug_t := 0.0                # ... for so much longer
 var _hug_side := 0.0             # the side he has chosen (+1 or -1; 0: nothing in the way)
 var _hug_for := 0.0              # how long he has been trying it
 var _hug_free := 0.0             # how long nothing has held him up
+var _hug_len := HUG_STEP         # how far along the wall he goes at a time
+var _hug_look := 0.0             # once a second he looks whether he has got anywhere ...
+var _hug_from := Vector3.ZERO    # ... since here
 var _hug_near := INF             # the nearest he has been to his goal meanwhile
 var _wedged := 0.0               # how long he has not moved at all although he wants to
 var _rest_t := 0.0               # he has given up for so long ...
@@ -1014,6 +1017,16 @@ func _round_wall(goal: Vector3, delta: float) -> void:
 			return
 	else:
 		_wedged = maxf(_wedged - delta, 0.0)
+	if _hug_side != 0.0:
+		_hug_look += delta
+		if _hug_look > 0.8:   # to and fro between a wall and a crate: farther along it next time, then the other way
+			if flat_to(_hug_from).length() < 0.8:
+				if _hug_len > 0.5:
+					_hug_side = -_hug_side
+					_hug_for = 0.0
+				_hug_len = minf(_hug_len * 2.2, 1.1)
+			_hug_look = 0.0
+			_hug_from = global_position
 	var n := _held_by(way, step)
 	if n == Vector3.ZERO:
 		if _hug_t > 0.0:
@@ -1034,11 +1047,14 @@ func _round_wall(goal: Vector3, delta: float) -> void:
 		var lean := along.dot(move_dir) / pace
 		_hug_side = signf(lean) if absf(lean) > 0.02 else (1.0 if randf() < 0.5 else -1.0)
 		_hug_for = 0.0
+		_hug_len = HUG_STEP
+		_hug_look = 0.0
+		_hug_from = global_position
 	elif _hug_for > HUG_GIVE_UP:
 		_hug_side = -_hug_side
 		_hug_for = 0.0
 	_hug_dir = along * _hug_side
-	_hug_t = HUG_STEP
+	_hug_t = _hug_len
 	move_dir = _hug_dir * pace
 
 
