@@ -6,6 +6,7 @@
     python3 tools/build_assets.py people     # every character and the soldiers' severed parts, but no props
     python3 tools/build_assets.py props      # only the props / buildings
     python3 tools/build_assets.py field      # only the machine-gun nest and training yard props
+    python3 tools/build_assets.py harbour    # only the ships and the docks of the harbour stage
     python3 tools/build_assets.py textures   # only the textures
     python3 tools/build_assets.py gore       # only the soldiers' severed parts (any soldier model rebuilds them too)
 
@@ -163,7 +164,7 @@ def main():
         print(name)
 
     props_path = os.path.join(CACHE, "props_meta.json")
-    if not only or only in ("props", "prop", "field"):
+    if not only or only in ("props", "prop", "field", "harbour"):
         import gen_props as P
         if only == "field":  # just the machine-gun nest, the training yard and the pickups (gen_field, gen_pickups)
             import gen_field as F
@@ -171,6 +172,10 @@ def main():
             P.OUT = MODELS
             F.build_all()
             K.build_all()
+        elif only == "harbour":  # the ships and the docks (gen_ships, gen_harbour)
+            import gen_harbour as B
+            B.build_all(MODELS, P.collide)
+        if only in ("field", "harbour"):
             P.META = dict(json.load(open(props_path)) if os.path.exists(props_path) else {}, **P.META)
         else:
             P.build_all(MODELS)

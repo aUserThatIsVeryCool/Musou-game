@@ -8290,4 +8290,7 @@ def build_all(out_dir):
     gen_street.build_all(OUT, collide)
     import gen_backdrop
     gen_backdrop.build_all(OUT)
+    # the docks, the ships and boats of the harbour stage (tools/gen_harbour.py, tools/gen_ships.py)
+    import gen_harbour
+    gen_harbour.build_all(OUT, collide)
     print(f"props: {len(META)} written")
