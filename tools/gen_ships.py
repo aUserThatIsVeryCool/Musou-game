@@ -389,12 +389,24 @@ class Hull:
         out += [(math.sin(math.pi / 2 * k / fwd) ** 0.9, None) for k in range(1, fwd + 1)]
         return out
 
-    def x_of(self, st, y):
-        return st[1] if st[1] is not None else self.x_at(st[0], y)
+    def ends(self, base_aft, xs, base_fwd, aft, fwd):
+        """Stations for a hull with bulkheads: upright frames at the lengths xs; from base_aft aft and base_fwd forward the
+        lines close up in stern and stem."""
+        out = [(-math.sin(math.pi / 2 * k / aft), None, base_aft) for k in range(aft, 0, -1)]
+        out += [(0.0, x) for x in [base_aft] + list(xs) + [base_fwd]]
+        return out + [(math.sin(math.pi / 2 * k / fwd) ** 0.9, None, base_fwd) for k in range(1, fwd + 1)]
 
-    def skin(self, g, stations, levels, color, mat="cloth", offset=0.0, stains=None):
+    def x_of(self, st, y):
+        """The length of a station at height y. A station is (share of the way to stem or stern, x or None[, from which x])."""
+        if st[1] is not None:
+            return st[1]
+        if len(st) > 2:
+            return st[2] + abs(st[0]) * ((self.stem(y) if st[0] > 0 else self.stern(y)) - st[2])
+        return self.x_at(st[0], y)
+
+    def skin(self, g, stations, levels, color, mat="cloth", offset=0.0, stains=None, hide=None):
         """Plating between the height levels (each a number or a function of x): color(x, y, i, j) -> palette colour;
-        stains(point, side, i, j, colour) -> stain of a corner of plate i, j."""
+        stains(point, side, i, j, colour) -> stain of a corner of plate i, j; hide(middle, side, i, j) -> no plate there."""
         for side in (-1, 1):
             grid = []
             for st in stations:
@@ -421,6 +433,8 @@ class Hull:
                     c = sum(pts) / 4
                     out = sum(a[1] for a in q)
                     if np.linalg.norm(np.cross(pts[2] - pts[0], pts[3] - pts[1])) < 1e-8:
+                        continue
+                    if hide and hide(c, side, i, j):
                         continue
                     colr = color(c[0], c[1], i, j)
                     # split along the shorter diagonal: no saw teeth where the lines gather
@@ -645,7 +659,7 @@ def colours(head, foot, d, L, n=8, folds=0.24):
 # the cruiser Obedience
 # ---------------------------------------------------------------------------
 
-SHIP, LIGHT, DARK, DECK = "steel_ship", "steel_ship_lt", "steel_ship_dk", "wood_deck"
+SHIP, LIGHT, DARK, DECK = "steel_ship", "steel_ship_lt", "steel_ship_dk", "wood_deck_x"
 
 
 def cruiser_hull():
@@ -1497,7 +1511,7 @@ def landing_barge():
     # rubbing strakes, seams, bitts, screw and rudder
     for s in (1, -1):
         edge = [v3(x, 0.74, s * (section(x)[0] + 0.03)) for x in xs[2:]]
-        sweep_box(g, edge, 0.13, 0.24, "wood_tar", s)
+        sweep_box(g, edge, 0.13, 0.24, "wood_tar_x", s)
         for x in (-5.0, -2.5, 0.0, 2.5, 5.0):
             qbox(g, (x, 0.42, s * 2.39), (0.05, 0.4, 0.05), D, "cloth", "zZxX")
         for x in (-6.75, 6.75):
@@ -1521,7 +1535,7 @@ def landing_barge():
         z = -2.16 + 4.32 * (k + 0.5) / n
         x0, x1 = -2.1, 6.98
         a = len(g.mats["cloth"]["pos"])
-        plank(g, (x0, 0.875 + rng.uniform(-0.006, 0.006), z), (x1, 0.875 + rng.uniform(-0.006, 0.006), z), 4.32 / n - 0.02, 0.05, "wood_deck", up=UP)
+        plank(g, (x0, 0.875 + rng.uniform(-0.006, 0.006), z), (x1, 0.875 + rng.uniform(-0.006, 0.006), z), 4.32 / n - 0.02, 0.05, "wood_deck_x", up=UP)
         worn(g, "cloth", a, rng.uniform(0.62, 1.0), rng.uniform(0.0, 0.12))
     qbox(g, (2.44, 0.862, 0), (9.1, 0.02, 4.4), "black", "cloth", "Y")
     for x in np.arange(-1.2, 6.9, 1.05):
@@ -1672,4 +1686,967 @@ def soft_streak(g, top, right, normal, w, L, base, a, target=RUST, lift=0.012, a
                     m["jnt"][r] = min(((float(np.sum((pos[r] - g._xf(q[k][0])) ** 2)), q[k][1]) for k in t))[1]
 
 
-MODELS = [cruiser, landing_barge]
+# ---------------------------------------------------------------------------
+# the steamer Prosperity
+# ---------------------------------------------------------------------------
+
+def turn(g, R, offset=(0, 0, 0)):
+    """Turns and moves everything in a Geo."""
+    R, o = np.array(R, float), v3(offset)
+    for m in list(g.mats.values()) + [c for cs in g.chunks.values() for c in cs]:
+        if len(m["pos"]):
+            m["pos"] = list(np.asarray(m["pos"], float) @ R.T + o) if isinstance(m["pos"], list) else np.asarray(m["pos"], np.float32) @ R.T.astype(np.float32) + o.astype(np.float32)
+            m["nrm"] = list(np.asarray(m["nrm"], float) @ R.T) if isinstance(m["nrm"], list) else np.asarray(m["nrm"], np.float32) @ R.T.astype(np.float32)
+
+
+def soft(fn):
+    """Turns a function (point) -> grey factor into a stain function for Hull.skin."""
+    return lambda p, side, i, j, c: tint(fn(p))
+
+
+def winch_deck(g, c, yaw=0.0, col="steel_dark"):
+    """A steam deck winch: two warping drums on a shaft, a barrel, cylinders on a bedplate."""
+    g.push(rot_y(yaw), v3(c))
+    g.rbox((0, 0.08, 0), (1.3, 0.16, 1.5), col, 0, "cloth", bevel=0.03)
+    for z in (-0.48, 0.48):
+        g.rbox((0, 0.45, z), (0.8, 0.7, 0.1), col, 0, "cloth", bevel=0.04, taper=(0.5, 1))
+    lathe(g, (0, 0.72, 0), [(0.0, -1.0), (0.24, -1.0), (0.17, -0.9), (0.15, -0.7), (0.26, -0.62), (0.26, -0.58), (0.08, -0.56), (0.08, -0.42), (0.32, -0.4), (0.2, -0.36), (0.2, 0.36), (0.32, 0.4), (0.08, 0.42), (0.08, 0.56), (0.26, 0.58), (0.26, 0.62), (0.15, 0.7), (0.17, 0.9), (0.24, 1.0), (0.0, 1.0)],
+          "iron", "metal", sides=10, axis=(0, 0, 1), crease=30)
+    for z in (-0.3, 0.3):
+        lathe(g, (-0.62, 0.34, z), [(0.0, -0.3), (0.16, -0.28), (0.16, 0.26), (0.0, 0.3)], col, "cloth", sides=8, axis=(1, 0.25, 0))
+    disc_wheel(g, (0.0, 0.72, 0.52), (0, 0, 1), 0.42, 0.08, "iron", sides=14)
+    g.pop()
+
+
+def hatch(g, x0, x1, hw, y, open_=0.0, col="steel_buff", cover="canvas_tarp", rng=None):
+    """A cargo hatch: steel coaming with a rim, boards under a tarpaulin with battens and wedges; open_: how much of it lies
+    open (from x1), showing the cargo."""
+    h = 0.95
+    for s in (1, -1):
+        bbox(g, ((x0 + x1) / 2, y + h / 2, s * hw), (x1 - x0, h, 0.08), col, "cloth", 0.01, "xXYzZ")
+        bbox(g, (x0 if s < 0 else x1, y + h / 2, 0), (0.08, h, hw * 2), col, "cloth", 0.01, "xXYzZ")
+        g.rbox(((x0 + x1) / 2, y + h, s * hw), (x1 - x0 + 0.24, 0.09, 0.2), "steel_dark", 0, "cloth", bevel=0.025)
+        g.rbox((x0 if s < 0 else x1, y + h, 0), (0.2, 0.09, hw * 2 + 0.2), "steel_dark", 0, "cloth", bevel=0.025)
+        for x in np.arange(x0 + 0.5, x1 - 0.2, 0.9):
+            oriented(g, [(x, y, s * (hw + 0.04)), (x, y, s * (hw + 0.4)), (x, y + h - 0.05, s * (hw + 0.04))], (1, 0, 0), col)
+            oriented(g, [(x, y, s * (hw + 0.04)), (x, y, s * (hw + 0.4)), (x, y + h - 0.05, s * (hw + 0.04))], (-1, 0, 0), col)
+    xm = x1 - (x1 - x0) * open_
+    top = y + h + 0.05
+    if xm > x0 + 0.1:
+        rows = []
+        n = max(2, int((xm - x0) / 0.8))
+        for k in range(n + 1):
+            x = x0 - 0.1 + (xm - x0 + 0.1) * k / n
+            sag = 0.03 * math.sin(k * 2.1)
+            rows.append([v3(x, top - 0.36, hw + 0.13), v3(x, top + 0.02, hw + 0.1), v3(x, top + 0.09 + sag, hw * 0.5), v3(x, top + 0.13 + sag * 0.5, 0), v3(x, top + 0.09 - sag, -hw * 0.5), v3(x, top + 0.02, -hw - 0.1), v3(x, top - 0.36, -hw - 0.13)])
+        loft(g, rows, cover, "cloth", smooth=True, close=False, crease=50, flip=not _faces_up([r[2:5] for r in rows]))
+        for x in np.arange(x0 + 0.7, xm - 0.2, 1.4):
+            for a, b in ((0, 2), (2, 4)):
+                pass
+            g.rbox((x, top + 0.13, 0), (0.12, 0.05, hw * 1.9), "wood_tar", 0, "cloth", bevel=0.015)
+    if open_ > 0:
+        oriented(g, [(xm, y + 0.35, -hw), (xm, y + 0.35, hw), (x1, y + 0.35, hw), (x1, y + 0.35, -hw)], UP, "black", "cloth")
+        for k in range(3):                                                          # hatch boards stacked beside the opening
+            g.rbox((x1 + 0.5, y + 0.06 + k * 0.09, 0.2 * (k % 2)), (0.7, 0.08, hw * 1.6), "wood_deck", 0, "cloth", bevel=0.015)
+
+
+def crate_box(g, c, s, col="wood", yaw=0.0, rng=None):
+    """A packing case of lying boards with battens."""
+    col += "_x"
+    g.push(rot_y(yaw), v3(c))
+    a = len(g.mats["cloth"]["pos"])
+    g.rbox((0, s[1] / 2, 0), (s[0] - 0.06, s[1] - 0.06, s[2] - 0.06), col, 0, "cloth", bevel=0.01)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            qbox(g, (sx * (s[0] / 2 - 0.05), s[1] / 2, sz * (s[2] / 2 - 0.02)), (0.1, s[1], 0.05), col, "cloth")
+            qbox(g, (sx * (s[0] / 2 - 0.02), s[1] / 2, sz * (s[2] / 2 - 0.05)), (0.05, s[1], 0.1), col, "cloth")
+        for y in (0.05, s[1] - 0.05):
+            qbox(g, (0, y, sx * (s[2] / 2 - 0.015)), (s[0], 0.1, 0.05), col, "cloth")
+            qbox(g, (sx * (s[0] / 2 - 0.015), y, 0), (0.05, 0.1, s[2]), col, "cloth")
+    if rng:
+        worn(g, "cloth", a, rng.uniform(0.65, 1.0))
+    g.pop()
+
+
+def derrick(g, foot, head, col, hook=2.0, guy=None):
+    """A cargo boom from its heel to its head, held from the mast (guy), with a hanging hook."""
+    foot, head = v3(foot), v3(head)
+    d = normalize(head - foot)
+    ln = float(np.linalg.norm(head - foot))
+    g.lathe(foot, d, [(0.0, 0.0), (0.1, 0.02), (0.13, ln * 0.35), (0.12, ln * 0.6), (0.075, ln - 0.05), (0.0, ln)], col, 0, "cloth", sides=8, caps=False)
+    for t in (0.02, 0.98):
+        lathe(g, foot + d * ln * t, [(0.12, -0.1), (0.16, -0.08), (0.16, 0.08), (0.12, 0.1)], "steel_dark", "cloth", sides=8, axis=d)
+    if guy is not None:
+        for q in (-0.05, 0.05):
+            rod(g, v3(guy) + v3(q, 0, 0), head + v3(q, 0, 0), 0.02, "steel_dark", "cloth", sides=3)
+    if hook:
+        rod(g, head, head - v3(0, hook, 0), 0.02, "steel_dark", "cloth", sides=3)
+        lathe(g, head - v3(0, hook, 0), [(0.0, 0.16), (0.09, 0.1), (0.09, -0.08), (0.0, -0.16)], "black", "cloth", sides=6)
+        curve_tube(g, [head - v3(0, hook + 0.16, 0), head - v3(0.09, hook + 0.32, 0), head - v3(0, hook + 0.42, 0), head - v3(-0.1, hook + 0.32, 0)], 0.03, "steel_dark", "cloth", sides=4)
+
+
+@tessellation(0.16, 20)
+def freighter():
+    """The cargo steamer Prosperity at her berth: three islands (forecastle, bridge, poop), wells with hatches and derricks
+    between them, buff houses with a timber wheelhouse, a tall funnel, boats, winches, crates on deck. Black over red."""
+    g = Geo()
+    rng = random.Random(1301)
+    B, F, W = "steel_hull", "steel_buff", "steel_white"
+    stem = lambda y: 31.6 + 0.07 * max(y, 0) if y > -1 else 31.6 - 3.2 * ((-1 - y) / 2.6) ** 2
+
+    def stern(y):
+        if y > 2.2:
+            return -31.2 - 0.8 * min((y - 2.2) / 2.0, 1.0) ** 0.7
+        if y > 0.2:
+            return -28.6 - 2.6 * math.sin(math.pi / 2 * (y - 0.2) / 2.0) ** 0.8
+        return -27.6 - 1.0 * max((y + 0.4) / 0.6, 0.0) if y > -0.4 else -27.6
+    h = Hull(11.0, 3.6, 12.0, -11.0, stem, stern, None, bow=(1.35, 2.7), aft=(1.35, 3.0), flat=8.0, bilge=2.5, stern_round=1.75, flare_y=5.0)
+    MF, MA, FC, PO = 3.6, -8.6, 20.4, -23.0                                            # bulkheads: bridge island, forecastle, poop
+    WELL, RAIL = 2.35, 3.35
+    fc = lambda x: 4.85 + 0.75 * max((x - FC) / 11.5, 0.0) ** 1.8
+    po = lambda x: 4.6 + 0.35 * max((PO - x) / 9.0, 0.0) ** 1.5
+    mi = lambda x: 4.7
+    xs = [-20.0, -17.0, -14.0, -11.0, MA, -5.5, -2.5, 0.5, MF, 6.5, 9.5, 12.0, 14.2, 16.3, 18.4]
+    st = h.ends(PO, xs, FC, 9, 9)
+
+    def under(p, side=1):
+        x, y = p[0], p[1]
+        k = math.floor((x + 40 + 3 * math.floor(y / 1.2)) / 4.2) * 7 + math.floor(y / 1.2) * 13 + (3 if side > 0 else 0)
+        a = 0.8 + 0.2 * ((math.sin(k * 12.9898) * 43758.5453) % 1.0)
+        return a
+
+    def dirt(p, side, i, j, c):
+        a = under(p, side)
+        if c == B:
+            low = max(1.0 - (p[1] - 0.5) / 1.4, 0.0) * (0.5 + 0.5 * math.sin(p[0] * 0.7 + side))
+            return tint(a, a * (1 - 0.25 * low), a * (1 - 0.45 * low))
+        return tint(a)
+    lv = [-3.6, -3.5, -3.2, -2.4, -1.3, -0.4, 0.05, 0.62, 1.5, 2.35, RAIL]
+    col = lambda x, y, i, j: "steel_boot" if y < -0.35 else ("steel_weed" if y < 0.05 else ("steel_boot" if y < 0.62 else B))
+    h.skin(g, st, lv, col, stains=dirt)
+    cut_ = lambda lo, hi: [s for s in st if (h.x_of(s, 4.0) >= lo - 1e-6 and h.x_of(s, 4.0) <= hi + 1e-6)]
+    f_st, m_st, p_st = [s for s in st if h.x_of(s, 4.0) >= FC - 1e-6], cut_(MA, MF), [s for s in st if h.x_of(s, 4.0) <= PO + 1e-6]
+    for part, top in ((f_st, fc), (m_st, mi), (p_st, po)):
+        c = B if part is not m_st else W
+        h.skin(g, part, [RAIL, lambda x, t=top: (RAIL + t(x)) / 2, top], lambda x, y, i, j: c, stains=dirt)
+        h.floor(g, part, top, "wood_deck_x", camber=0.1)
+        for side in (-1, 1):
+            curve_tube(g, h.edge(part, top, side, 0.0, 0.02), 0.08, "steel_dark" if c == B else F, "cloth", sides=5, smooth=False)
+    for side in (-1, 1):                                                               # bulwarks of the wells: inside, cap, stays, freeing ports
+        for lo, hi in ((PO, MA), (MF, FC)):
+            part = cut_(lo, hi)
+            e0, e1 = h.edge(part, WELL, side, 0.07), h.edge(part, RAIL, side, 0.07)
+            for k in range(len(e0) - 1):
+                oriented(g, [e0[k], e0[k + 1], e1[k + 1], e1[k]], (0, 0, -side), F)
+            curve_tube(g, h.edge(part, RAIL, side, 0.03, 0.03), 0.09, "wood_deck_x", "cloth", sides=6, smooth=False)
+            for x in np.arange(lo + 1.0, hi - 0.4, 1.5):
+                z = side * (h.half(x, 3.0) - 0.07)
+                for q in (1, -1):
+                    oriented(g, [(x, WELL, z), (x, WELL, z - side * 0.42), (x, RAIL - 0.08, z)], (q, 0, 0), F)
+            for x in np.arange(lo + 2.4, hi - 1.0, 4.2):
+                p, n = h.at(x, WELL + 0.28, side)
+                qbox(g, p + n * 0.01, (1.1, 0.32, 0.03), "black", "cloth", "Z", rot=np.column_stack([normalize(np.cross(UP, n)), np.cross(n, normalize(np.cross(UP, n))), n]))
+    for lo, hi in ((PO, MA), (MF, FC)):
+        h.floor(g, cut_(lo, hi), WELL, "steel_ship_dk", camber=0.1, edge="steel_dark")
+    for x, n, top, c in ((PO, 1, po, F), (MA, -1, mi, F), (MF, 1, mi, F), (FC, -1, fc, F)):                    # bulkheads
+        w = h.half(x, 3.5)
+        for k in range(8):
+            z0, z1 = -w + 2 * w * k / 8, -w + 2 * w * (k + 1) / 8
+            oriented(g, [(x, WELL, z0), (x, WELL, z1), (x, top(x) + 0.05, z1), (x, top(x) + 0.05, z0)], (n, 0, 0), c)
+            if k:
+                bbox(g, (x + n * 0.04, (WELL + top(x)) / 2, z0), (0.08, top(x) - WELL, 0.09), c, "cloth", 0.01, "xXzZ")
+        for s in (-1, 1):
+            steel_door(g, (x, WELL - 0.05, s * w * 0.62), (n, 0, 0), col="wood_ox", h=1.7)
+            ship_ladder(g, (x + n * 1.5, WELL, s * w * 0.86), (x, top(x), s * w * 0.86), 0.6, "steel_dark")
+    curve_tube(g, [(h.stem(y) - 0.02, y, 0) for y in (fc(32) + 0.05, 4.0, 2.4, 0.6)], 0.15, B, "cloth", sides=6)
+    curve_tube(g, [(h.stem(y) - 0.02, y, 0) for y in (0.6, -0.6, -1.6, -2.6, -3.5)], 0.15, "steel_boot", "cloth", sides=6)
+    # rudder, screw
+    for s in (-1, 1):
+        oriented(g, [(-28.2, 0.6, s * 0.14), (-28.0, -3.3, s * 0.14), (-30.0, -3.3, s * 0.14), (-30.2, 0.3, s * 0.14)], (0, 0, s), "steel_boot")
+    lathe(g, (-27.6, -1.9, 0), [(0.42, 0.7), (0.4, 0.1), (0.24, -0.25), (0.0, -0.4)], "bronze", "metal", sides=9, axis=(1, 0, 0))
+    for k in range(4):
+        a = math.pi / 2 * k + 0.4
+        d, t = v3(0, math.cos(a), math.sin(a)), v3(0.5, -math.sin(a) * 0.85, math.cos(a) * 0.85)
+        q = [v3(-27.75, -1.9, 0) + d * 0.2 - t * 0.2, v3(-27.75, -1.9, 0) + d * 0.2 + t * 0.2, v3(-27.75, -1.9, 0) + d * 1.4 + t * 0.4, v3(-27.75, -1.9, 0) + d * 1.4 - t * 0.4]
+        for s in (1, -1):
+            oriented(g, q, (s, 0, 0), "bronze", "metal")
+    # name, draught marks, portholes, anchors, rust
+    for side in (-1, 1):
+        rust = []
+        h.paint(g, cut(flat_text("PROSPERITY", 0.82, W, 8.6), 1), side, 24.4, 4.05, 0.035)
+        for k in range(6):
+            h.paint(g, flat_text(str((k * 2 + 4) % 10), 0.26, W, 2.0), side, 30.4, 0.75 + k * 0.42, 0.04)
+        for x in list(np.arange(MA + 1.2, MF - 0.6, 1.9)) + list(np.arange(PO - 5.4, PO - 0.8, 1.7)):
+            p, n = h.at(x, 3.95, side)
+            scuttle(g, p, n, 0.19, rim="bronze")
+        p, n = h.at(28.8, 3.9, side)
+        u = normalize(np.cross(UP, n))
+        g.push(np.column_stack([u, np.cross(n, u), n]), p)
+        lathe(g, (0, 0, 0), [(0.5, -0.08), (0.5, 0.08), (0.36, 0.12), (0.24, -0.06), (0.0, -0.08)], B, "cloth", sides=12, axis=(0, 0, 1), colors=[B, B, "black", "black"])
+        g.rbox((0, -0.05, 0.18), (0.18, 1.1, 0.16), "iron", 0, "metal", bevel=0.04)
+        g.rbox((0, -0.68, 0.2), (1.05, 0.26, 0.24), "iron", 0, "metal", bevel=0.07)
+        for s in (-1, 1):
+            curve_tube(g, [(s * 0.48, -0.64, 0.22), (s * 0.64, -0.36, 0.26), (s * 0.6, 0.08, 0.28)], 0.15, "iron", "metal", sides=6, r_end=0.04)
+        g.pop()
+        rust += [(28.4, 3.2, 0.5, 2.4, 1.0), (28.9, 3.1, 0.6, 2.8, 1.0)]
+        for x in (-29.0, -25.0, -20.5, -16.5, -12.0, -6.5, 0.5, 6.0, 10.0, 14.5, 18.6, 23.0, 26.5):
+            top = RAIL if PO < x < MA or MF < x < FC else 4.4
+            rust.append((x + rng.uniform(-0.8, 0.8), top - rng.uniform(0.1, 0.9), rng.uniform(0.4, 0.8), rng.uniform(1.2, 2.6), rng.uniform(0.7, 1.0)))
+        for _ in range(14):
+            x = rng.uniform(-29, 29)
+            rust.append((x, rng.uniform(1.6, 3.2), rng.uniform(0.2, 0.5), rng.uniform(0.6, 1.5), rng.uniform(0.5, 1.0)))
+        # on black paint rust is lighter than the plate: streaks of their own colour, not a stain
+        for x, y, w, L, a in rust:
+            if MA < x < MF and y > RAIL:
+                y = RAIL - 0.1
+            if y - L < 0.65:
+                L = y - 0.65
+            if L > 0.3:
+                rust_on_dark(g, h, side, x, y, w * 0.7, L, a, rng)
+    h.round_stern(g, cut(flat_text("PROSPERITY", 0.6, W, 5.4), 1), 3.4)
+    # --- forecastle: windlass, bollards, vents, rail
+    g.rbox((26.4, fc(26.4) + 0.12, 0), (1.5, 0.24, 2.6), "steel_dark", 0, "cloth", bevel=0.04)
+    lathe(g, (26.4, fc(26.4) + 0.75, 0), [(0.0, -1.5), (0.3, -1.5), (0.2, -1.36), (0.2, -1.1), (0.34, -1.0), (0.38, -0.9), (0.24, -0.82), (0.38, -0.72), (0.38, -0.62), (0.14, -0.58), (0.14, 0.58), (0.38, 0.62), (0.38, 0.72), (0.24, 0.82), (0.38, 0.9), (0.34, 1.0), (0.2, 1.1), (0.2, 1.36), (0.3, 1.5), (0.0, 1.5)],
+          "iron", "metal", sides=12, axis=(0, 0, 1), crease=30)
+    for z in (-0.5, 0.0, 0.5):
+        g.rbox((26.4, fc(26.4) + 0.5, z), (0.8, 0.8, 0.14), "steel_dark", 0, "cloth", bevel=0.04, taper=(0.5, 1))
+    for sz in (-1, 1):
+        curve_tube(g, [(26.6, fc(26.6) + 1.06, sz * 0.82), (27.6, fc(27.6) + 0.35, sz * 0.86), (28.5, fc(28.5) + 0.1, sz * 0.95)], 0.07, "black", "cloth", sides=5)
+        bitts(g, (24.4, fc(24.4), sz * 3.1), (1, 0, -sz * 0.25), 0.8)
+        bitts(g, (28.9, fc(28.9), sz * 1.1), (1, 0, -sz * 0.4), 0.7)
+        cowl(g, (21.6, fc(21.6), sz * 2.2), 0.36, 1.5, (1, 0, 0), F)
+        rails(g, h.edge([s for s in f_st if h.x_of(s, 5.0) < 31.0], fc, sz, 0.2), h=1.0, step=1.9, col=W)
+    rails(g, [(FC + 0.1, fc(FC), -h.half(FC, 4.8) + 1.4), (FC + 0.1, fc(FC), h.half(FC, 4.8) - 1.4)], h=1.0, step=1.9, col=W)
+    rod(g, (31.2, fc(31.2), 0), (31.6, fc(31.2) + 2.6, 0), 0.04, W, "cloth")
+    g.rbox((23.0, fc(23) + 0.3, 0), (1.3, 0.55, 1.2), F, 0, "cloth", bevel=0.06)
+    # --- masts with their derricks, hatches, winches, cargo
+    for x, top in ((12.0, 17.6), (-15.9, 16.4)):
+        g.rbox((x, WELL + 0.95, 0), (1.5, 1.9, 2.4), F, 0, "cloth", bevel=0.08)                              # mast house
+        g.rbox((x, WELL + 1.93, 0), (1.7, 0.1, 2.6), "steel_dark", 0, "cloth", bevel=0.03)
+        rod(g, (x, WELL, 0), (x, top - 5.0, 0), 0.27, F, "cloth", sides=10, r1=0.2)
+        rod(g, (x + 0.22, top - 6.2, 0), (x + 0.22, top, 0), 0.12, F, "cloth", sides=8, r1=0.05)
+        lathe(g, (x + 0.22, top, 0), [(0.05, 0.0), (0.12, 0.05), (0.12, 0.12), (0.0, 0.18)], F, "cloth", sides=7)
+        lathe(g, (x, top - 5.4, 0), [(0.2, -0.3), (0.55, 0.0), (0.55, 0.08), (0.0, 0.1)], F, "cloth", sides=10)
+        beam(g, (x, top - 5.6, -1.6), (x, top - 5.6, 1.6), 0.16, 0.2, F, "cloth", up=UP, bevel=0.02)
+        for sz in (-1, 1):
+            for dx in (-1.1, 0.0, 1.1):                                                              # shrouds
+                rod(g, (x, top - 5.4, sz * 0.2), (x + dx, RAIL, sz * (h.half(x + dx, 3.3) - 0.12)), 0.022, "steel_dark", "cloth", sides=3)
+            for q, reach, up in ((1, 7.4, 3.2), (-1, 6.8, 2.4)):
+                if x < 0 and q > 0 and False:
+                    continue
+                head = v3(x + q * reach, WELL + 2.4 + up + (0.8 if sz > 0 else 0), sz * (1.1 if q > 0 else 1.5))
+                derrick(g, (x + q * 0.35, WELL + 2.15, sz * 0.85), head, F, 1.3, (x, top - 5.7, sz * 1.4))
+        for q in (-1, 1):
+            winch_deck(g, (x + q * 1.65, WELL + 0.02, 0.0), 0.0 if q > 0 else math.pi)
+    rod(g, (12.2, 17.0, 0), (31.0, fc(31) + 1.6, 0), 0.022, "steel_dark", "cloth", sides=3)
+    rod(g, (12.2, 17.2, 0), (-15.7, 16.0, 0), 0.02, "steel_dark", "cloth", sides=3)
+    rod(g, (-15.7, 15.8, 0), (-31.2, po(-31) + 1.6, 0), 0.022, "steel_dark", "cloth", sides=3)
+    hatch(g, 14.6, 19.2, 2.1, WELL, 0.0)
+    hatch(g, 5.2, 9.4, 2.3, WELL, 0.55)
+    hatch(g, -13.2, -10.0, 2.2, WELL, 0.0)
+    hatch(g, -22.0, -18.6, 2.1, WELL, 0.0)
+    hold, top = WELL + 0.4, WELL + 1.12
+    for x, y, z, sz, yaw, c in ((8.35, hold, 1.1, (1.3, 1.1, 1.2), 0.04, "wood_deck"), (8.4, hold, -0.5, (1.1, 0.95, 1.3), -0.05, "wood_dark"), (7.35, hold, 0.4, (0.7, 0.8, 1.6), 0.0, "wood_deck"), (8.3, hold + 0.95, -0.6, (0.8, 0.6, 0.8), 0.25, "wood_deck"),
+                               (-21.0, top, -0.95, (1.3, 1.1, 1.3), 0.05, "wood_deck"), (-20.9, top, 0.75, (1.2, 1.1, 1.2), -0.08, "wood_dark"), (-19.5, top, 0.0, (0.9, 0.8, 0.9), 0.35, "wood_deck"), (-20.95, top + 1.1, -0.1, (1.0, 0.85, 1.05), 0.2, "wood_deck"),
+                               (-19.4, top, 1.35, (0.7, 0.6, 0.7), -0.3, "wood_dark")):
+        crate_box(g, (x, y, z), sz, c, yaw, rng)
+    for x, z in ((4.4, 3.6), (4.4, 2.9), (5.1, 3.6), (-9.4, -3.7), (-9.4, -3.0), (18.9, 3.2)):                       # oil drums
+        lathe(g, (x, WELL + 0.02, z), [(0.28, 0.0), (0.3, 0.02), (0.3, 0.3), (0.31, 0.32), (0.3, 0.34), (0.3, 0.6), (0.31, 0.62), (0.3, 0.64), (0.3, 0.88), (0.28, 0.9), (0.26, 0.87), (0.0, 0.87)],
+              rng.choice(("wood_teal", "wood_ox", "steel_ship")), "metal", sides=12)
+    # --- bridge island: lower house, boat deck, chart house and wheelhouse, funnel, boats, cowls
+    y0 = mi(0)
+    ho = rounded(MA + 0.9, MF - 1.0, 7.6, 7.6, 0.5, 0.9, 4)
+    slab(g, ho, y0, y0 + 2.35, W, top="steel_ship_dk", lip=0.9, lip_h=0.12)
+    for x, z, nx, nz in along(ho, 1.55, start=1.0):
+        scuttle(g, (x, y0 + 1.5, z), (nx, 0, nz), 0.2, rim="bronze")
+    for sz in (-1, 1):
+        steel_door(g, (-1.2, y0 + 0.05, sz * 3.81), (0, 0, sz), col="wood_ox")
+        rails(g, h.edge(m_st, mi, sz, 0.25), h=1.0, step=2.0, col=W)
+        for x in np.arange(MA + 1.2, MF - 0.8, 2.35):                                                     # pillars under the boat deck
+            rod(g, (x, y0, sz * 4.55), (x, y0 + 2.4, sz * 4.55), 0.05, W, "cloth", sides=5)
+    y1 = y0 + 2.47
+    bd = grow(ho, 0.9)
+    rails(g, [(x, y1, z) for x, z in grow(ho, 0.78)], h=1.0, step=2.0, col=W, closed=True)
+    wh = bowed(-1.4, 1.7, 5.4, 0.7, 0.3, 8)
+    slab(g, wh, y1, y1 + 1.0, "wood_ox", crease=38)
+    slab(g, wh, y1 + 1.95, y1 + 2.35, "wood_ox", top="steel_white", lip=0.45, lip_h=0.1)
+    slab(g, grow(wh, -0.06), y1 + 0.98, y1 + 1.97, "window", mat="metal")
+    for a, b in zip(wh, wh[1:] + wh[:1]):                                                                  # window posts
+        a, b = v3(a[0], 0, a[1]), v3(b[0], 0, b[1])
+        m = max(1, int(round(float(np.linalg.norm(b - a)) / 0.75)))
+        for k in range(m):
+            p = a + (b - a) * k / m
+            sbox(g, (p[0], y1 + 1.47, p[2]), (0.1, 1.0, 0.1), "steel_white", "cloth", "xXzZ")
+    y2 = y1 + 2.45
+    top_ = grow(wh, 0.36)
+    rails(g, [(x, y2, z) for x, z in top_], h=0.95, step=1.5, col=W, closed=True)
+    lathe(g, (0.6, y2, 0), [(0.26, 0.0), (0.16, 0.12), (0.16, 0.9), (0.27, 1.0), (0.24, 1.22), (0.0, 1.3)], "bronze", "metal", sides=10)
+    for sz in (-1, 1):                                                                                      # bridge wings, side lamps
+        sbox(g, (0.4, y1 + 0.02, sz * 3.9), (1.7, 0.12, 2.6), "steel_ship_dk", "cloth")
+        for a, b in (((1.25, 2.72), (1.25, 5.2)), ((1.25, 5.2), (-0.45, 5.2)), ((-0.45, 5.2), (-0.45, 2.72))):
+            pa, pb = v3(a[0], y1 + 0.08, sz * a[1]), v3(b[0], y1 + 0.08, sz * b[1])
+            n = normalize(v3((a[0] + b[0]) / 2 - 0.4, 0, sz * ((a[1] + b[1]) / 2 - 3.9)))
+            oriented(g, [pa, pb, pb + v3(0, 1.05, 0), pa + v3(0, 1.05, 0)], n, W)
+            oriented(g, [pa - n * 0.05, pb - n * 0.05, pb - n * 0.05 + v3(0, 1.05, 0), pa - n * 0.05 + v3(0, 1.05, 0)], -n, W)
+            rod(g, pa + v3(0, 1.05, 0), pb + v3(0, 1.05, 0), 0.05, "wood_deck", "cloth", sides=5)
+        g.rbox((0.9, y1 + 1.0, sz * 5.32), (0.5, 0.3, 0.16), "red" if sz < 0 else "green", 0, "cloth", bevel=0.03)
+        lifeboat(g, (-5.4, y1 + 1.25, sz * 4.0), 6.0, 1.9, 0.95)
+        for dx in (-2.1, 2.1):
+            q = v3(-5.4 + dx, 0, 0)
+            curve_tube(g, [q + v3(0, y1, sz * 4.55), q + v3(0, y1 + 2.0, sz * 4.55), q + v3(0, y1 + 2.7, sz * 4.4), q + v3(0, y1 + 2.8, sz * 4.0)], 0.08, W, "cloth", sides=6, r_end=0.055)
+            rod(g, q + v3(0, y1 + 2.75, sz * 4.0), q + v3(0, y1 + 1.5, sz * 4.0), 0.02, "rope", "cloth", sides=3)
+            g.rbox(q + v3(0, y1 + 0.2, sz * 4.0), (0.2, 0.4, 1.3), "wood_dark", 0, "cloth", bevel=0.03)
+        for x in (-2.4, -7.2):
+            cowl(g, (x, y1, sz * 1.9), 0.42, 1.9, (1, 0, sz * 0.2), F)
+    cx = funnel_plain(g, -4.6, y1, y1 + 7.2, 1.15, F)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            rod(g, (cx(y1 + 6.0) + sx * 0.8, y1 + 6.0, sz * 0.8), (-4.6 + sx * 3.0, y1, sz * 3.6), 0.02, "steel_dark", "cloth", sides=3)
+    g.rbox((-2.6, y1 + 0.35, 0), (1.2, 0.7, 1.6), F, 0, "cloth", bevel=0.05)
+    # --- poop: low house, skylight, wheel, bollards, staff
+    y3 = po(-27)
+    ho = rounded(-28.6, -24.4, 4.6, 5.0, 0.9, 0.4, 4)
+    slab(g, ho, po(PO) - 0.05, y3 + 2.2, F, top="steel_ship_dk", lip=0.3, lip_h=0.1)
+    for x, z, nx, nz in along(ho, 1.5, start=0.9):
+        if nx < 0.6:
+            scuttle(g, (x, y3 + 1.4, z), (nx, 0, nz), 0.18, rim="bronze")
+    steel_door(g, (-24.38, po(PO), 0.8), (1, 0, 0), col="wood_ox")
+    for sz in (-1, 1):
+        bitts(g, (-29.4, po(-29.4), sz * 2.7), (1, 0, sz * 0.4), 0.8)
+        rails(g, h.edge([s for s in p_st if s[0] > -0.9999], po, sz, 0.2), h=1.0, step=1.9, col=W)
+        cowl(g, (-23.8, po(-24), sz * 3.1), 0.34, 1.4, (1, 0, 0), F)
+    rails(g, h.edge([s for s in p_st if s[0] < -0.98], po, 1, 0.2) + h.edge([s for s in p_st if s[0] < -0.98], po, -1, 0.2)[::-1], h=1.0, step=1.2, col=W)
+    handwheel(g, (-29.0, po(-29) + 1.0, 0), (1, 0, 0), 0.5, "wood_dark", 6)
+    rod(g, (-31.0, po(-31), 0), (-31.9, po(-31) + 3.4, 0), 0.05, "wood_deck", "cloth", sides=6)
+    save("freighter", g, ((-1.3, -0.15, 0), (43.4, 6.9, 10.8)), ((23.6, 0.65, 0), (6.4, 8.5, 8.6)), ((28.6, 0.7, 0), (3.6, 8.6, 4.2)), ((-26.6, 0.6, 0), (7.2, 8.4, 8.8)),
+         ((-2.5, 4.9, 0), (12.2, 5.0, 9.6)), shade=dict(voxel=0.18, reach=5.0, floor=0.42, strength=1.05, mottle=0.14))
+
+
+def towards(base, rgb_lin):
+    """The stain that turns palette colour `base` into a linear colour (which must not be lighter)."""
+    return tint(*[min(t / max(b, 1e-4), 1.0) for b, t in zip(_lin(PALETTE[base]), rgb_lin)])
+
+
+def rust_on_dark(g, h, side, x, y, w, L, a, rng, paint="steel_hull", shade=0.85, lift=0.02):
+    """Rust run down dark paint: a light colour stained like the paint at the edges and like rust in the middle."""
+    base = "steel_buff"
+    ph = rng.uniform(0, 6)
+    dark = [c * shade for c in _lin(PALETTE[paint])]
+    rust = _lin((118, 64, 34))
+    rows = []
+    for t, ww, k in ((0.0, 0.6, 0.6), (0.1, 1.0, 0.8), (0.45, 0.75, 0.42), (1.0, 0.4, 0.0)):
+        xx = x + 0.03 * L * math.sin(ph + t * 4)
+        line = []
+        for sx in (-1, 0, 1):
+            p, n = h.at(xx + sx * w * ww * 0.7, y - L * t, side)
+            m = a * k if sx == 0 else 0.0
+            line.append((p + n * lift, n, towards(base, [d + (r - d) * m for d, r in zip(dark, rust)])))
+        rows.append(line)
+    stained(g, rows, base)
+
+
+def stained(g, rows, base, mat="cloth"):
+    """A strip of rows of (point, normal, stain)."""
+    for r0, r1 in zip(rows, rows[1:]):
+        for j in range(len(r0) - 1):
+            q = [r0[j], r0[j + 1], r1[j + 1], r1[j]]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                g._oriented([q[k][0] for k in t], q[0][1], base, 0, mat, normals=[q[k][1] for k in t])
+                m = g.mats[mat]
+                pos = m["pos"]
+                for r in range(len(pos) - 3, len(pos)):
+                    m["jnt"][r] = min(((float(np.sum((pos[r] - g._xf(q[k][0])) ** 2)), q[k][2]) for k in t))[1]
+
+
+def funnel_plain(g, x, y0, y1, r, col, rake=0.05, band="wood_teal"):
+    """A round funnel with a band, a black top, hoops, a steam pipe with its whistle, open at the top."""
+    cx = lambda y: x - rake * (y - y0)
+    n = 18
+    ring = lambda y, k: [v3(cx(y) + r * k * math.cos(2 * math.pi * i / n), y, r * k * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    lv = [(y0, 1.22, "steel_dark"), (y0 + 0.5, 1.05, col), (y0 + 0.7, 1.0, col), (y1 - 2.9, 1.0, band), (y1 - 2.0, 1.0, col), (y1 - 1.5, 1.0, "black"), (y1 - 0.12, 1.0, "black"), (y1 - 0.08, 1.06, "black"), (y1, 1.06, "black"),
+          (y1, 0.95, "soot"), (y1 - 1.8, 0.93, "soot")]
+    rows = [ring(y, k) for y, k, _ in lv]
+    loft(g, rows[:9], col, "cloth", smooth=True, crease=42, colors=[c for _, _, c in lv[:8]])
+    loft(g, rows[8:], "soot", "cloth", smooth=True, inward=True, crease=60)
+    c0 = v3(cx(y1 - 1.8), y1 - 1.8, 0)
+    for i in range(n):
+        g._oriented([c0, rows[-1][i], rows[-1][(i + 1) % n]], UP, "black", 0, "cloth")
+    for y in (y0 + 2.4, y0 + 4.0):
+        rr = ring(y, 1.02)
+        curve_tube(g, rr + [rr[0]], 0.04, "steel_dark", "cloth", sides=4, smooth=False, caps=False)
+    for s, rr in ((1, 0.09), (-1, 0.07)):
+        a, b = v3(cx(y0) + s * (r + 0.14), y0, 0), v3(cx(y1) + s * (r + 0.14), y1 + 0.35, 0)
+        rod(g, a, b, rr, col, "cloth", sides=7)
+        lathe(g, b, [(rr, 0.0), (rr * 1.4, 0.03), (rr * 1.4, 0.18), (0.0, 0.2)], "black", "cloth", sides=7)
+    lathe(g, (cx(y1 - 1.6) + r + 0.34, y1 - 1.6, 0), [(0.04, 0.0), (0.04, 0.16), (0.11, 0.18), (0.11, 0.5), (0.0, 0.58)], "bronze", "metal", sides=8)
+    for k in range(int((y1 - y0 - 1.0) / 0.42)):
+        y = y0 + 0.9 + k * 0.42
+        rod(g, (cx(y) - 0.17, y, r + 0.06), (cx(y) + 0.17, y, r + 0.06), 0.022, "steel_dark", "cloth", sides=3)
+    return cx
+
+
+# ---------------------------------------------------------------------------
+# wooden boats
+# ---------------------------------------------------------------------------
+
+def coil(g, c, r=0.24, turns=3, col="rope"):
+    for k in range(turns):
+        torus(g, v3(c) + v3(0, 0.035 + k * 0.05, 0), UP, r - k * 0.015, 0.032, col, "cloth", seg=12, sides=4)
+
+
+def fish_box(g, c, yaw=0.0, fish=True, rng=None, s=(0.7, 0.2, 0.44)):
+    """A shallow wooden fish box, with the catch on ice."""
+    g.push(rot_y(yaw), v3(c))
+    a = len(g.mats["cloth"]["pos"])
+    L, H, W = s
+    for z in (-1, 1):
+        for y in (0.055, 0.145):
+            qbox(g, (0, y, z * W / 2), (L, 0.08, 0.02), "wood_deck_x", "cloth")
+    for x in (-1, 1):
+        qbox(g, (x * L / 2, H / 2, 0), (0.025, H, W), "wood_deck_x", "cloth")
+    qbox(g, (0, 0.015, 0), (L, 0.02, W), "wood_deck_x", "cloth", "yY")
+    if rng:
+        worn(g, "cloth", a, rng.uniform(0.6, 1.0))
+    if fish:
+        qbox(g, (0, H * 0.6, 0), (L - 0.03, 0.02, W - 0.03), "steel_white", "cloth", "Y")
+        r = rng or random.Random(3)
+        for k in range(7):
+            x = -L / 2 + 0.09 + k * (L - 0.18) / 6
+            t = r.uniform(-0.12, 0.12)
+            sg = 1 if r.random() < 0.8 else -1
+            d = v3(math.sin(t), 0, math.cos(t)) * sg
+            p = v3(x, H * 0.6 + 0.035, 0)
+            with tessellated(0.05, 6):
+                g.lathe(p - d * W * 0.38, d, [(0.0, 0.0), (0.03, W * 0.12), (0.042, W * 0.3), (0.018, W * 0.62), (0.006, W * 0.68)], r.choice(("steel", "steel_ship", "zinc")), 0, "metal", sides=6, caps=False)
+            q = p + d * W * 0.3
+            u = np.cross(UP, d)
+            oriented(g, [q, q + d * 0.06 + u * 0.035, q + d * 0.06 - u * 0.035], UP, "steel_ship", "metal")
+    g.pop()
+
+
+from contextlib import contextmanager  # noqa: E402
+
+import glb as _glb  # noqa: E402
+
+
+@contextmanager
+def tessellated(edge, sides):
+    """Coarser round parts for a while."""
+    old = dict(_glb.DETAIL)
+    _glb.DETAIL.update(edge=edge, max_sides=sides, min_round=min(old["min_round"], sides))
+    try:
+        yield
+    finally:
+        _glb.DETAIL.clear()
+        _glb.DETAIL.update(old)
+
+
+def furled(g, a, b, r, col="canvas_sail", ties=7, sag=0.0, rng=None, drop=0.5):
+    """A sail stowed along a spar from a to b: folded cloth, drawn in by lashings, its bunt hanging down between them."""
+    a, b = v3(a), v3(b)
+    rng = rng or random.Random(11)
+    d = normalize(b - a)
+    side = normalize(np.cross(d, UP))
+    up = np.cross(side, d)
+    at = [0.0] + sorted((k + rng.uniform(-0.22, 0.22)) / ties for k in range(1, ties)) + [1.0]
+    ts = []
+    for t0, t1 in zip(at, at[1:]):
+        ts += [t0 + (t1 - t0) * k / 5 for k in range(5)]
+    ts.append(1.0)
+    rows = []
+    m = 20
+    first = len(g.mats["cloth"]["pos"])
+    for t in ts:
+        gap = min(abs(t - q) for q in at[1:-1]) * ties if ties > 1 else 0.5
+        full = 0.62 + 0.38 * min(gap / 0.4, 1.0) ** 0.7
+        rr = r * full * (0.45 + 0.55 * min(min(t, 1 - t) * 6.0, 1.0) ** 0.6) * (1.0 + 0.12 * math.sin(t * 17.0) + 0.08 * math.sin(t * 41.0))
+        c = a + (b - a) * t - up * sag * math.sin(math.pi * t)
+        ph = 0.9 * math.sin(t * 11.0)
+        row = []
+        for j in range(m):
+            q = 2 * math.pi * j / m
+            fold = 1.0 + 0.17 * math.sin(4 * q + ph) + 0.09 * math.sin(7 * q - 2.1 * ph)
+            low = 1.0 + drop * max(-math.sin(q), 0.0) ** 1.5 * full
+            row.append(c + (side * math.cos(q) * 0.82 + up * math.sin(q) * low) * rr * fold)
+        rows.append(row)
+    loft(g, rows, col, "cloth", smooth=True, crease=75, cap0=True, cap1=True)
+    worn(g, "cloth", first, 0.7)
+    for t in at[1:-1]:
+        c = a + (b - a) * t - up * (sag * math.sin(math.pi * t) + r * 0.1)
+        torus(g, c, d, r * 0.72, 0.016, "rope", "cloth", seg=8, sides=3)
+
+
+def net_heap(g, c, L, W, H, col="canvas_jute_dark", rng=None, floats="wood_deck"):
+    """A fishing net thrown in a heap, with its corks along the edge."""
+    c = v3(c)
+    rng = rng or random.Random(5)
+    rows = []
+    n, m = 8, 9
+    for i in range(n + 1):
+        u = -1 + 2 * i / n
+        row = []
+        for j in range(m + 1):
+            w = -1 + 2 * j / m
+            e = max(1 - abs(u) ** 2.4, 0) * max(1 - abs(w) ** 2.4, 0)
+            y = 0.05 + H * e ** 0.42 * (0.78 + 0.3 * math.sin(u * 6.1 + w * 2.0) * math.cos(w * 5.0 - u)) if e > 0 else -0.03
+            row.append(c + v3(u * L / 2 * (1 + 0.06 * math.sin(w * 7)), y, w * W / 2 * (1 + 0.07 * math.sin(u * 8))))
+        rows.append(row)
+    first = len(g.mats["cloth"]["pos"])
+    loft(g, rows, col, "cloth", smooth=True, close=False, crease=60, flip=not _faces_up(rows))
+    worn(g, "cloth", first, 0.5)
+    for k in range(9):
+        a = rng.uniform(0, 2 * math.pi)
+        p = c + v3(math.cos(a) * L * 0.42, H * 0.25 + 0.03, math.sin(a) * W * 0.42)
+        lathe(g, p, [(0.0, -0.05), (0.05, -0.045), (0.05, 0.045), (0.0, 0.05)], floats, "cloth", sides=7, axis=(math.sin(a), 0.2, math.cos(a)))
+    curve_tube(g, [c + v3(math.cos(a) * L * 0.4, H * (0.45 + 0.15 * math.sin(a * 3)), math.sin(a) * W * 0.38) for a in np.linspace(0, 5.2, 14)], 0.018, "rope", "cloth", sides=3, caps=False)
+
+
+def clinker(g, h, st, y0, top, strakes, col, stains=None, step=0.02):
+    """Lapped planks on a wooden hull from height y0 to the sheer: each strake stands a little over the one below."""
+    for k in range(strakes):
+        lo = lambda x, k=k: y0 + (top(x) - y0) * k / strakes
+        hi = lambda x, k=k: y0 + (top(x) - y0) * (k + 1) / strakes
+        c = col(k)
+        for side in (-1, 1):
+            for a, b in zip(st, st[1:]):
+                q = []
+                for s_, f, o in ((a, lo, step), (b, lo, step), (b, hi, 0.0), (a, hi, 0.0)):
+                    x = h.x_of(s_, f(h.x_of(s_, y0)))
+                    p, n = h.at(x, f(x), side)
+                    if abs(s_[0]) == 1.0:
+                        n = normalize(v3(math.copysign(1, s_[0]), -0.1, side * 0.5))
+                    q.append((p + n * o, n))
+                t = tint(stains(k, a, side)) if stains else 0
+                stained(g, [[(q[3][0], q[3][1], t), (q[2][0], q[2][1], t)], [(q[0][0], q[0][1], t), (q[1][0], q[1][1], t)]], c)
+                e0, e1 = q[0], q[1]                                                          # the lower edge of the lap
+                g._oriented([e0[0], e1[0], e1[0] - e1[1] * step, e0[0] - e0[1] * step], v3(0, -1, 0), c, 0, "cloth")
+
+
+def _cutter(name, hull, strake, house, bottom, number, ncol, seed, layout):
+    """A wooden fishing cutter, 12 m: carvel hull with a sheer strake and a rubbing rail, wheelhouse aft, one mast with gaff
+    and furled sail, foresail on its stay, winch, hatch, fish boxes, nets, lines, fenders of old rope."""
+    g = Geo()
+    rng = random.Random(seed)
+    stem = lambda y: 5.75 + 0.3 * y if y > -0.1 else 5.72 - 1.9 * ((-0.1 - y) / 0.85) ** 1.6
+    stern = lambda y: -5.55 - 0.42 * min(max((y - 0.1) / 0.9, 0.0), 1.0) ** 0.8 if y > 0.1 else -5.55 + 0.9 * ((0.1 - y) / 1.05) ** 1.2
+    h = Hull(3.8, 0.95, 1.2, -1.4, stem, stern, None, bow=(1.45, 2.5), aft=(1.5, 2.8), flat=2.6, bilge=1.7, stern_round=1.7, flare_y=1.5)
+    st = h.stations(8, 4, 8)
+    deck = lambda x: 0.62 + 0.38 * max((x - 0.5) / 5.6, 0.0) ** 2 + 0.16 * max((-1.0 - x) / 4.8, 0.0) ** 2
+    rail = lambda x: deck(x) + 0.52 + 0.12 * max(x / 6.0, 0.0)
+    shade = lambda x, k, side: 0.82 + 0.18 * ((math.sin(math.floor((x + 9 + k * 1.3) / 2.6) * 12.9 + k * 78.2 + side) * 43758.5) % 1.0)
+
+    def dirt(p, side, i, j, c):
+        a = shade(p[0], j, side)
+        low = max(1.0 - (p[1] - 0.12) / 0.5, 0.0) if c != bottom else 0.0
+        return tint(a * (1 - 0.15 * low), a * (1 - 0.22 * low), a * (1 - 0.35 * low))
+    lv = [-0.95, -0.93, -0.8, -0.5, -0.12, 0.1, 0.34, lambda x: 0.34 + (deck(x) - 0.34) * 0.55, deck, lambda x: (deck(x) + rail(x)) / 2 + 0.02, rail]
+    col = lambda x, y, i, j: bottom if j < 4 else ("steel_weed" if j == 4 else (hull if j < 8 else strake))
+    h.skin(g, st, lv, col, stains=dirt)
+    inner = [s for s in st if abs(s[0]) < 1.0]
+    for side in (-1, 1):
+        e0, e1 = h.edge(st, deck, side, 0.09), h.edge(st, rail, side, 0.09)
+        for k in range(len(e0) - 1):
+            oriented(g, [e0[k], e0[k + 1], e1[k + 1], e1[k]], (0, 0, -side), hull)
+        cap = h.edge(st, rail, side, 0.04, 0.03)
+        curve_tube(g, cap, 0.075, "wood_deck_x", "cloth", sides=6, smooth=False)
+        curve_tube(g, h.edge(st, lambda x: deck(x) - 0.03, side, -0.03), 0.055, "wood_tar_x", "cloth", sides=6, smooth=False)
+        for x in np.arange(-4.6, 5.0, 0.95):                                             # timber heads
+            z = side * (h.half(x, 1.0) - 0.1)
+            qbox(g, (x, (deck(x) + rail(x)) / 2, z), (0.09, rail(x) - deck(x), 0.1), "wood_dark", "cloth", "xX" + ("z" if side > 0 else "Z"))
+        for x in (-3.9, -0.6, 2.6):                                                       # rope fenders and tyres
+            p, n = h.at(x, 0.62, side)
+            if x == -0.6:
+                tyre(g, p + n * 0.16 + v3(0, -0.1, 0), (0, 0, 1), 0.27, 0.1, p + n * 0.05 + v3(0, 0.62, 0))
+            else:
+                lathe(g, p + n * 0.13 - v3(0, 0.3, 0), [(0.0, 0.0), (0.08, 0.02), (0.1, 0.1), (0.1, 0.42), (0.06, 0.5), (0.0, 0.52)], "rope", "cloth", sides=8)
+                rod(g, p + n * 0.13 + v3(0, 0.2, 0), p + n * 0.03 + v3(0, 0.6, 0), 0.018, "rope", "cloth", sides=4)
+        h.paint(g, cut(flat_text(number, 0.34, ncol, 1.9), 2), side, 3.6, 1.06, 0.035)
+    h.floor(g, st, deck, "wood_deck_x", cols=(-1, -0.6, -0.2, 0.2, 0.6, 1), edge=None, camber=0.05)
+    n = 9
+    for k in range(1, n):                                                                   # seams of the deck planks
+        z = -1.7 + 3.4 * k / n
+        for a, b in zip(inner, inner[1:]):
+            xa, xb = h.x_of(a, 0.8), h.x_of(b, 0.8)
+            if min(h.half(xa, 0.8), h.half(xb, 0.8)) < abs(z) + 0.1:
+                continue
+            ya, yb = deck(xa) + 0.05 * (1 - (z / 1.8) ** 2) * 0.4 + 0.012, deck(xb) + 0.05 * (1 - (z / 1.8) ** 2) * 0.4 + 0.012
+            quad(g, [(xa, ya, z + 0.012), (xb, yb, z + 0.012), (xb, yb, z - 0.012), (xa, ya, z - 0.012)], "wood_tar", "cloth")
+    # stem post, rudder with its tiller head
+    curve_tube(g, [(h.stem(y) + 0.02, y, 0) for y in (rail(6) + 0.22, 1.0, 0.4, 0.0, -0.3, -0.6, -0.9)], 0.09, "wood_tar", "cloth", sides=6)
+    g.rbox((-5.85, -0.2, 0), (0.5, 1.3, 0.07), bottom, 0, "cloth", bevel=0.02)
+    rod(g, (-5.98, 0.2, 0), (-5.98, 1.55, 0), 0.05, "wood_tar", "cloth", sides=6)
+    # wheelhouse
+    hx = -3.35 if layout == 0 else -2.9
+    y0 = deck(hx) - 0.03
+    x0, x1, hw = hx - 0.95, hx + 0.85, 0.82
+    ho = [tuple(p) for p in fillet_poly([(x0, -hw), (x1, -hw * 0.94), (x1, hw * 0.94), (x0, hw)], 0.06, 1)]
+    slab(g, ho, y0, y0 + 1.12, house, crease=25)
+    slab(g, grow(ho, -0.05), y0 + 1.1, y0 + 1.75, "window", mat="metal", crease=25)
+    slab(g, ho, y0 + 1.7, y0 + 1.95, house, crease=25)
+    ro = grow(ho, 0.17)
+    c = v3(hx - 0.05, y0 + 2.12, 0)
+    pts = [v3(x, y0 + 1.95, z) for x, z in ro]
+    loft(g, [[p - v3(0, 0.05, 0) for p in pts], pts], "wood_dark", "cloth", smooth=False)
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        oriented(g, [a, b, v3(b[0] * 0.5 + c[0] * 0.5, y0 + 2.08, b[2] * 0.5), v3(a[0] * 0.5 + c[0] * 0.5, y0 + 2.08, a[2] * 0.5)], UP, "canvas_tarp")
+        oriented(g, [v3(b[0] * 0.5 + c[0] * 0.5, y0 + 2.08, b[2] * 0.5), v3(a[0] * 0.5 + c[0] * 0.5, y0 + 2.08, a[2] * 0.5), c], UP, "canvas_tarp")
+        oriented(g, [a - v3(0, 0.05, 0), b - v3(0, 0.05, 0), v3(c[0], y0 + 1.9, 0)], (0, -1, 0), "wood_dark")
+    for a, b in zip(ho, ho[1:] + ho[:1]):                                                     # posts between the panes
+        pa, pb = v3(a[0], 0, a[1]), v3(b[0], 0, b[1])
+        m = int(round(float(np.linalg.norm(pb - pa)) / 0.5))
+        for k in range(max(m, 1)):
+            p = pa + (pb - pa) * k / max(m, 1)
+            sbox(g, (p[0], y0 + 1.42, p[2]), (0.07, 0.64, 0.07), "wood_white", "cloth", "xXzZ")
+    for sz in (-1, 1):
+        for k in range(1, 6):                                                                  # boards of the walls
+            qbox(g, (x0 + (x1 - x0) * k / 6, y0 + 0.56, sz * (hw * (1 - 0.06 * k / 6) + 0.004)), (0.018, 1.08, 0.012), "wood_dark", "cloth", "zZ")
+    with frame(g, (x0 - 0.005, y0, -0.2), (0, 0, 1), (-1, 0, 0)):
+        bbox(g, (0, 0.88, 0), (0.62, 1.6, 0.05), "wood_dark", "cloth", 0.012, "ZxXyY")
+        qbox(g, (0, 1.36, 0.03), (0.36, 0.36, 0.01), "window", "metal", "Z")
+    rod(g, (x0 + 0.35, y0 + 2.0, -0.45), (x0 + 0.35, y0 + 3.15, -0.45), 0.075, "black", "cloth", sides=8)
+    lathe(g, (x0 + 0.35, y0 + 3.15, -0.45), [(0.075, 0.0), (0.13, 0.04), (0.0, 0.13)], "black", "cloth", sides=8)
+    for sz, c_ in ((-1, "red"), (1, "green")):
+        g.rbox((x1 - 0.2, y0 + 2.12, sz * (hw - 0.02)), (0.24, 0.18, 0.1), c_, 0, "cloth", bevel=0.02)
+    c = v3(x1 + 0.09, y0 + 0.62, 0.35)                                                          # life-belt
+    for k in range(8):
+        a0, a1 = 2 * math.pi * k / 8, 2 * math.pi * (k + 1) / 8
+        curve_tube(g, [c + v3(0, math.sin(a0 + (a1 - a0) * t / 2) * 0.25, math.cos(a0 + (a1 - a0) * t / 2) * 0.25) for t in range(3)], 0.055, "red" if k % 2 else "white", "cloth", sides=5, caps=False)
+    # mast, gaff and boom with the furled brown sail, foresail, stays
+    mx = 1.15 if layout == 0 else 1.7
+    top = 7.0
+    lathe(g, (mx, deck(mx), 0), [(0.13, 0.0), (0.12, 2.0), (0.1, 4.6), (0.05, top - deck(mx) - 0.1), (0.075, top - deck(mx) - 0.06), (0.0, top - deck(mx) + 0.04)], "wood_deck", "cloth", sides=9)
+    for y in (deck(mx) + 0.05, 4.9):
+        lathe(g, (mx, y, 0), [(0.15, 0.0), (0.16, 0.02), (0.16, 0.12), (0.12, 0.14)], "steel_dark", "cloth", sides=9)
+    boom_end = v3(x1 - 1.2 if layout == 0 else -4.4, 3.15, 0.12)
+    lathe(g, (mx - 0.12, 2.35, 0), [(0.0, 0.0), (0.06, 0.02), (0.07, 2.2), (0.045, float(np.linalg.norm(boom_end - v3(mx - 0.12, 2.35, 0)))), (0.0, float(np.linalg.norm(boom_end - v3(mx - 0.12, 2.35, 0))) + 0.02)], "wood_deck_x", "cloth", sides=7, axis=normalize(boom_end - v3(mx - 0.12, 2.35, 0)))
+    furled(g, v3(mx - 0.2, 2.56, 0), boom_end * 0.96 + v3(mx, 2.35, 0) * 0.04 + v3(0, 0.2, 0), 0.2, ties=6, sag=0.03, rng=rng)
+    rod(g, (mx - 0.2, 2.75, 0.02), boom_end * 0.8 + v3(mx, 2.35, 0) * 0.2 + v3(0, 0.45, 0), 0.05, "wood_deck_x", "cloth", sides=6, caps=True)
+    rod(g, (mx, top - 0.5, 0), boom_end, 0.014, "rope", "cloth", sides=3)
+    rod(g, boom_end - v3(0, 0.05, 0), (-5.2, deck(-5.2) + 0.1, 0.1), 0.014, "rope", "cloth", sides=3)
+    bow = v3(5.9, rail(5.9) + 0.1, 0)
+    rod(g, (mx, top - 0.3, 0), bow, 0.016, "steel_dark", "cloth", sides=3)
+    for sz in (-1, 1):
+        for dx in (-0.7, 0.1):
+            q = v3(mx + dx, rail(mx) + 0.02, sz * (h.half(mx + dx, 1.1) - 0.05))
+            rod(g, (mx, top - 1.1, 0), q, 0.014, "steel_dark", "cloth", sides=3)
+        q0, q1 = v3(mx - 0.7, rail(mx), sz * (h.half(mx - 0.7, 1.1) - 0.05)), v3(mx + 0.1, rail(mx), sz * (h.half(mx + 0.1, 1.1) - 0.05))
+        hd = v3(mx, top - 1.1, 0)
+        for k in range(1, 9):                                                                    # ratlines
+            t = k * 0.085
+            rod(g, q0 + (hd - q0) * t, q1 + (hd - q1) * t, 0.01, "rope", "cloth", sides=3)
+    curve_tube(g, [(mx + 0.02, top - 0.02, 0), (mx + 0.02, top + 0.35, 0)], 0.012, "steel_dark", "cloth", sides=4)
+    oriented(g, [(mx, top + 0.33, 0), (mx - 0.62, top + 0.24, 0.06), (mx, top + 0.13, 0)], (0, 0, 1), "red")
+    oriented(g, [(mx, top + 0.33, 0), (mx - 0.62, top + 0.24, 0.06), (mx, top + 0.13, 0)], (0, 0, -1), "red")
+    # deck gear: hatch, capstan, boxes, nets, ropes
+    fx = mx - 1.45 if layout == 0 else mx - 1.6
+    g.rbox((fx, deck(fx) + 0.17, 0), (1.3, 0.34, 1.2), "wood_dark", 0, "cloth", bevel=0.03)
+    for k in range(4):
+        g.rbox((fx - 0.48 + k * 0.32, deck(fx) + 0.37, 0), (0.3, 0.05, 1.28), "wood_deck", 0, "cloth", bevel=0.012)
+    lathe(g, (3.35, deck(3.35), 0), [(0.26, 0.0), (0.24, 0.08), (0.12, 0.12), (0.1, 0.35), (0.17, 0.5), (0.18, 0.56), (0.0, 0.6)], "iron", "metal", sides=10)
+    rod(g, (4.6, deck(4.6), 0), (4.6, deck(4.6) + 0.6, 0), 0.08, "wood_tar", "cloth", sides=8, caps=True)
+    rod(g, (4.6, deck(4.6) + 0.42, -0.25), (4.6, deck(4.6) + 0.42, 0.25), 0.03, "iron", "metal", sides=6)
+    coil(g, (4.0, deck(4.0) + 0.02, 0.55), 0.22)
+    coil(g, (-4.9, deck(-4.9) + 0.02, -0.6), 0.24)
+    if layout == 0:
+        for k, (x, z, yaw) in enumerate(((2.35, 0.85, 0.1), (2.35, 0.85, 0.05), (2.4, -0.8, -0.1), (2.4, -0.82, -0.02), (2.4, -0.8, 0.08))):
+            y = deck(x) + 0.03 + (0.21 if k in (1, 3) else 0.42 if k == 4 else 0.0)
+            fish_box(g, (x, y, z), math.pi / 2 + yaw, k in (1, 4), rng)
+        net_heap(g, (-0.4, deck(0) + 0.02, 1.12), 1.7, 0.9, 0.34, "canvas_jute_dark", rng)
+    else:
+        net_heap(g, (2.75, deck(2.7) + 0.02, 0.0), 1.5, 1.7, 0.42, "olive_dark", rng)
+        for k, (x, z, yaw) in enumerate(((-0.35, 1.2, 0.0), (-0.35, 1.2, 0.06), (0.55, -1.15, 0.02))):
+            fish_box(g, (x, deck(x) + 0.03 + (0.21 if k == 1 else 0), z), yaw, k != 0, rng)
+        lathe(g, (-4.75, deck(-4.7) + 0.55, 0), [(0.0, -0.85), (0.4, -0.85), (0.4, -0.8), (0.12, -0.78), (0.3, -0.7), (0.32, 0.0), (0.3, 0.7), (0.12, 0.78), (0.4, 0.8), (0.4, 0.85), (0.0, 0.85)], "wood_tar", "cloth", sides=12, axis=(0, 0, 1),
+              colors=["wood_dark", "wood_dark", "wood_dark", "olive_dark", "olive_dark", "olive_dark", "olive_dark", "wood_dark", "wood_dark", "wood_dark"])
+        for sz in (-0.95, 0.95):
+            beam(g, (-4.75, deck(-4.7), sz), (-4.75, deck(-4.7) + 0.62, sz), 0.1, 0.12, "wood_dark", "cloth", up=(0, 0, 1), bevel=0.01)
+    for sz, x in ((1, -1.7), (-1, -1.5)):                                                          # an oar and a boat hook along the bulwark
+        rod(g, (x - 1.2, deck(x) + 0.42, sz * (h.half(x, 1.0) - 0.28)), (x + 1.6, deck(x) + 0.5, sz * (h.half(x + 1.6, 1.0) - 0.28)), 0.025, "wood_deck_x", "cloth", sides=5, caps=True)
+    save(name, g, shade=dict(voxel=0.07, reach=1.6, floor=0.42, strength=0.95, mottle=0.16))
+
+
+@tessellation(0.09, 14)
+def fishing_cutter_a():
+    """Teal cutter with a white sheer strake, wheelhouse far aft."""
+    _cutter("fishing_cutter_a", "wood_teal_x", "wood_white_x", "wood_white", "wood_ox_x", "K 31", "steel_hull", 1401, 0)
+
+
+@tessellation(0.09, 14)
+def fishing_cutter_b():
+    """Tarred black-brown cutter with an ox-red sheer strake and a green wheelhouse, a net drum over the stern."""
+    _cutter("fishing_cutter_b", "wood_tar_x", "wood_ox_x", "wood_green", "wood_dark_x", "K 27", "steel_white", 1402, 1)
+
+
+@tessellation(0.05, 10)
+def rowboat():
+    """A clinker-built rowing boat: lapped strakes, ribs, thwarts, floor boards, oars shipped, a rope and a bailer."""
+    g = Geo()
+    rng = random.Random(1403)
+    stem = lambda y: 2.06 + 0.14 * max(y, -0.2) / 0.5 if y > -0.1 else 2.03 - 0.9 * ((-0.1 - y) / 0.15) ** 1.5
+    stern = lambda y: -1.98 - 0.08 * max(y, 0)
+    h = Hull(1.5, 0.25, 0.3, -0.2, stem, stern, None, bow=(1.5, 2.3), aft=(2.6, 3.4), flat=2.2, bilge=1.5, stern_round=1.0, flare_y=0.5)
+    # a transom stern: the lines do not close
+    half0 = h.half
+    h.half = lambda x, y: half0(x, y) if x > -0.2 else h.mid(y) * (1 - 0.42 * ((-0.2 - x) / 1.85) ** 2)
+    st = h.stations(7, 3, 6)
+    top = lambda x: 0.4 + 0.12 * max(x / 2.1, 0) ** 2 + 0.05 * max(-x / 2.0, 0) ** 2
+    shade = lambda k, a, side: 0.78 + 0.22 * ((math.sin(k * 12.9 + side * 3.1 + math.floor(h.x_of(a, 0.2) / 1.4) * 7.7) * 43758.5) % 1.0)
+    clinker(g, h, st, -0.1, top, 5, lambda k: "wood_white_x" if k == 4 else ("wood_teal_x" if k > 0 else "wood_tar_x"), shade, 0.014)
+    for side in (-1, 1):
+        rows = [[h.at(h.x_of(s, y), y, side)[0] for y in (-0.25, -0.22, -0.1)] for s in st]
+        for a, b in zip(rows, rows[1:]):
+            for j in range(2):
+                oriented(g, [a[j], b[j], b[j + 1], a[j + 1]], (0, -1, side), "wood_tar_x")
+        inn = [[h.at(h.x_of(s, f), f if f != "t" else top(h.x_of(s, 0.4)), side)[0] - v3(0, 0, side * 0.035) if f != "t" else h.at(h.x_of(s, 0.4), top(h.x_of(s, 0.4)), side)[0] - v3(0, 0, side * 0.035) for f in (0.03, 0.2, "t")] for s in st]
+        for a, b in zip(inn, inn[1:]):
+            for j in range(2):
+                oriented(g, [a[j], b[j], b[j + 1], a[j + 1]], (0, 0.3, -side), "wood_dark_x")
+            oriented(g, [a[0], b[0], v3(b[0][0], 0.03, 0), v3(a[0][0], 0.03, 0)], UP, "wood_dark_x")
+        cap = [h.at(h.x_of(s, 0.4), top(h.x_of(s, 0.4)), side)[0] + v3(0, 0.01, 0) for s in st]
+        curve_tube(g, cap, 0.032, "wood_deck_x", "cloth", sides=5, smooth=False)
+        for x in np.arange(-1.7, 1.75, 0.3):                                                        # ribs
+            pts = [h.at(x, y, side)[0] - v3(0, 0, side * 0.045) for y in (0.05, 0.2, top(x))]
+            curve_tube(g, pts, 0.016, "wood", "cloth", sides=4, caps=False)
+        for x in (0.45,):                                                                           # rowlocks
+            p = h.at(x, top(x), side)[0]
+            g.rbox(p + v3(0, 0.05, -side * 0.01), (0.2, 0.07, 0.06), "wood_dark", 0, "cloth", bevel=0.012)
+            curve_tube(g, [p + v3(-0.045, 0.2, 0), p + v3(-0.045, 0.12, 0), p + v3(0.0, 0.085, 0), p + v3(0.045, 0.12, 0), p + v3(0.045, 0.2, 0)], 0.012, "iron", "metal", sides=5)
+    # transom and stem
+    ys = (-0.24, -0.16, -0.1, 0.0, 0.1, 0.2, 0.3, 0.4, top(-2.0) + 0.02)
+    tr = [v3(h.stern(y) - 0.005, y, h.half(h.stern(y), y) + 0.012) for y in ys]
+    outline = tr + [v3(-2.03, top(-2.0) + 0.07, 0)] + [p * v3(1, 1, -1) for p in tr[::-1]]
+    for q, n in ((-0.02, -1), (0.03, 1)):
+        c = v3(-2.0 + q, 0.15, 0)
+        for a, b in zip(outline, outline[1:] + outline[:1]):
+            oriented(g, [a + v3(q, 0, 0), b + v3(q, 0, 0), c], (n, 0, 0), "wood_teal_x")
+    for a, b in zip(outline, outline[1:]):
+        oriented(g, [a + v3(-0.02, 0, 0), b + v3(-0.02, 0, 0), b + v3(0.03, 0, 0), a + v3(0.03, 0, 0)], (a + b) / 2 - v3(-2.0, 0.1, 0), "wood_deck_x")
+    curve_tube(g, [(h.stem(y) + 0.015, y, 0) for y in (0.62, 0.3, 0.0, -0.12, -0.2)], 0.035, "wood_dark", "cloth", sides=6)
+    # floor boards, thwarts with knees
+    for k in range(5):
+        z = -0.36 + 0.18 * k
+        ln = 1.55 - 0.9 * (abs(z) / 0.6) ** 2
+        plank(g, (-1.7, 0.055, z), (ln, 0.055, z), 0.16, 0.02, "wood_deck_x", up=UP)
+    for x, y in ((-1.45, 0.27), (-0.15, 0.28), (1.0, 0.3)):
+        w = h.half(x, y) - 0.03
+        g.rbox((x, y, 0), (0.24, 0.035, w * 2), "wood_deck", 0, "cloth", bevel=0.01)
+        qbox(g, (x, y - 0.12, 0), (0.05, 0.2, 0.05), "wood_dark", "cloth", "xXzZ")
+    for sz in (-1, 1):                                                                              # oars lying over the thwarts
+        a, b = v3(-1.12, 0.32, sz * 0.27), v3(1.52, 0.36, sz * 0.12)
+        rod(g, a, b, 0.022, "wood_deck_x", "cloth", sides=6, caps=True)
+        R = np.column_stack([normalize(b - a), UP, normalize(np.cross(b - a, UP))])
+        g.rbox(a - normalize(b - a) * 0.28, (0.62, 0.018, 0.13), "wood_deck_x", 0, "cloth", bevel=0.006, rot=R)
+    coil(g, (1.52, 0.09, 0.0), 0.15, 3)
+    curve_tube(g, [(1.62, 0.2, 0.05), (1.9, 0.42, 0.02), (2.12, 0.56, 0.0)], 0.014, "rope", "cloth", sides=4)
+    lathe(g, (-0.85, 0.07, 0.25), [(0.0, 0.0), (0.09, 0.0), (0.11, 0.16), (0.1, 0.16), (0.085, 0.02), (0.0, 0.02)], "zinc", "metal", sides=10)
+    save("rowboat", g, shade=dict(voxel=0.035, reach=0.7, floor=0.42, strength=0.9, mottle=0.16))
+
+
+# ---------------------------------------------------------------------------
+# the ship on the slip
+# ---------------------------------------------------------------------------
+
+@tessellation(0.16, 14)
+def slip_hull():
+    """A coaster on the stocks, ready to be launched: plated in red lead with bare and rusty plates, laps and rivets, amidships
+    still open so that frames, deck beams and the boiler show, chalk marks. She stands on her cradle (node `hull`, which slides
+    off); the props and wedges round her stay behind (node `shores`). Bow -x, stern +x, keel at y = 0."""
+    g = Geo()
+    rng = random.Random(1601)
+    up_ = 3.75
+    stem = lambda y: 19.3 + 0.1 * y if y > -0.4 else 19.26 - 3.4 * ((-0.4 - y) / 3.0) ** 1.8
+
+    def stern(y):
+        if y > 1.6:
+            return -19.3 - 0.6 * min((y - 1.6) / 2.4, 1.0) ** 0.8
+        return -16.9 - 2.4 * math.sin(math.pi / 2 * max(y + 0.2, 0.0) / 1.8) ** 0.8 if y > -0.2 else -16.9
+    h = Hull(8.0, 3.4, 6.0, -6.0, stem, stern, None, bow=(1.35, 2.5), aft=(1.35, 2.8), flat=7.0, bilge=2.4, stern_round=1.75, flare_y=5.0)
+    deck = lambda x: 4.0 + 0.7 * max((x - 4) / 15.0, 0.0) ** 2 + 0.25 * max((-6 - x) / 13.0, 0.0) ** 2
+    xs = list(np.arange(-10.5, 10.6, 1.5))
+    st = h.ends(-12.0, xs, 12.0, 7, 7)
+    lv = [-3.4, -3.32, -2.95, -2.2, -1.2, -0.1, 1.0, 2.1, 3.1, deck]
+    P_LEN = 4.5
+    OPEN = {1: {4: (-1.6, 3.1), 5: (-4.6, 4.6), 6: (-4.6, 6.1), 7: (-6.1, 6.1), 8: (-6.1, 4.6)},
+            -1: {4: (-3.1, 1.6), 5: (-3.1, 6.1), 6: (-6.1, 6.1), 7: (-6.1, 4.6), 8: (-4.6, 6.1)}}
+    BULK = 6.6
+
+    def pid(x, j):
+        return math.floor((x + 40 + 1.5 * ((j * 2) % 3)) / P_LEN) * 7 + j * 31
+
+    def paint_of(x, y, i, j):
+        r = (math.sin(pid(x, j) * 12.9898) * 43758.5453) % 1.0
+        if j < 1:
+            return "steel_lead"
+        return "steel_lead" if r < 0.78 else ("steel_ship" if r < 0.92 else "steel_boot")
+
+    def shade(p, side, i, j, c):
+        r = (math.sin((pid(p[0], j) + side * 3) * 78.233) * 43758.5453) % 1.0
+        a = 0.8 + 0.2 * r
+        if c == "steel_ship":                                                            # bare plates turn brown from their edges
+            t = min(max((p[1] - lv[j]) / 1.0, 0.0), 1.0) if not callable(lv[j]) else 0.5
+            e = 0.35 + 0.3 * abs(t - 0.5) * 2 * r
+            return stain("steel_ship", RUST, e, a)
+        return tint(a, a * (0.9 + 0.1 * r), a * (0.86 + 0.14 * r))
+    closed = lambda c, side, i, j, jj: OPEN[side].get(jj, (9, 9))[0] < c[0] < OPEN[side].get(jj, (9, 9))[1]
+    for j in range(len(lv) - 1):                                                          # strakes in and out by turns
+        off = 0.045 if j % 2 else 0.0
+        col = lambda x, y, i, jj, j=j: paint_of(x, y, i, j)
+        h.skin(g, st, [lv[j], lv[j + 1]], col, offset=off, stains=lambda p, side, i, jj, c, j=j: shade(p, side, i, j, c), hide=lambda c, side, i, jj, j=j: closed(c, side, i, jj, j))
+        # the inside of the plates round the opening
+        for side in (-1, 1):
+            for s0, s1 in zip(st, st[1:]):
+                xm = (h.x_of(s0, 1.0) + h.x_of(s1, 1.0)) / 2
+                if abs(xm) > BULK or j < 4 or closed((xm,), side, 0, 0, j):
+                    continue
+                q = []
+                for s_, f in ((s0, lv[j]), (s1, lv[j]), (s1, lv[j + 1]), (s0, lv[j + 1])):
+                    y = f(h.x_of(s_, 4.0)) if callable(f) else f
+                    p, n = h.at(h.x_of(s_, y), y, side)
+                    q.append(p - n * 0.02)
+                oriented(g, q, (0, 0, -side), "rust")
+        if off:                                                                             # edges of the laps, with their rivets
+            for side in (-1, 1):
+                for e, dn in ((lv[j], -1), (lv[j + 1], 1)):
+                    pts = []
+                    for s_ in st:
+                        y = e(h.x_of(s_, 4.0)) if callable(e) else e
+                        x = h.x_of(s_, y)
+                        pts.append((h.at(x, y, side), x))
+                    for (a, xa), (b, xb) in zip(pts, pts[1:]):
+                        if closed(((xa + xb) / 2,), side, 0, 0, j):
+                            continue
+                        oriented(g, [a[0] + a[1] * off, b[0] + b[1] * off, b[0], a[0]], (0, dn, 0), "steel_lead")
+                    if j < 2 or callable(e):
+                        continue
+                    for x in np.arange(-15.0, 14.6, 0.42):
+                        if closed((x,), side, 0, 0, j):
+                            continue
+                        p, n = h.at(x, e - dn * 0.09, side)
+                        rivets(g, [p + n * (off + 0.004)], n, "steel_lead", 0.032, "cloth")
+    # frames, stringers, floor, bulkheads, deck beams in the opening
+    ys = [-1.2, -0.5, 0.4, 1.4, 2.4, 3.3, 3.95]
+    for x in np.arange(-6.0, 6.05, 0.75):
+        for side in (-1, 1):
+            for y0, y1 in zip(ys, ys[1:]):
+                (p0, n0), (p1, n1) = h.at(x, y0, side), h.at(x, y1, side)
+                o0, o1, i0, i1 = p0 - n0 * 0.03, p1 - n1 * 0.03, p0 - n0 * 0.27, p1 - n1 * 0.27
+                for sx in (-1, 1):
+                    oriented(g, [o0 + v3(sx * 0.02, 0, 0), o1 + v3(sx * 0.02, 0, 0), i1 + v3(sx * 0.02, 0, 0), i0 + v3(sx * 0.02, 0, 0)], (sx, 0, 0), "steel_lead")
+                oriented(g, [i0 - v3(0.06, 0, 0), i0 + v3(0.06, 0, 0), i1 + v3(0.06, 0, 0), i1 - v3(0.06, 0, 0)], -n0, "steel_lead")
+                oriented(g, [o0 - v3(0.05, 0, 0), o0 + v3(0.05, 0, 0), o1 + v3(0.05, 0, 0), o1 - v3(0.05, 0, 0)], n0, "steel_lead")
+        if int(round(x / 0.75)) % 2 == 0:
+            b = h.half(x, 3.9) - 0.1
+            beam(g, (x, 3.82, -b), (x, 3.82, b), 0.05, 0.3, "steel_lead", "cloth", up=UP, bevel=0)
+            beam(g, (x, 3.96, -b), (x, 3.96, b), 0.16, 0.025, "steel_lead", "cloth", up=UP, bevel=0)
+            for side in (-1, 1):
+                oriented(g, [(x, 3.7, side * b), (x, 3.0, side * b), (x, 3.7, side * (b - 0.7))], (1, 0, 0), "steel_lead")
+                oriented(g, [(x, 3.7, side * b), (x, 3.0, side * b), (x, 3.7, side * (b - 0.7))], (-1, 0, 0), "steel_lead")
+    for side in (-1, 1):
+        for y in (0.9, 2.6):
+            p = h.at(0, y, side)[0]
+            beam(g, p + v3(-BULK, 0, -side * 0.33), p + v3(BULK, 0, -side * 0.33), 0.12, 0.22, "steel_ship_dk", "cloth", up=UP, bevel=0)
+    b = h.half(0, -1.2) + 0.02
+    oriented(g, [(-BULK, -1.14, -b), (BULK, -1.14, -b), (BULK, -1.14, b), (-BULK, -1.14, b)], UP, "rust")
+    for sx in (-1, 1):
+        x = sx * BULK
+        w = [(-3.2, 0)] + [(y, h.half(x, y) - 0.02) for y in (-1.3, -0.4, 0.6, 1.8, 3.0, 4.0)]
+        for (y0, w0), (y1, w1) in zip(w[1:], w[2:]):
+            oriented(g, [(x, y0, -w0), (x, y0, w0), (x, y1, w1), (x, y1, -w1)], (-sx, 0, 0), "steel_lead")
+        for z in np.arange(-3.0, 3.1, 0.75):
+            bbox(g, (x - sx * 0.05, 1.4, z), (0.1, 5.1, 0.07), "steel_lead", "cloth", 0.0, ("x" if sx > 0 else "X") + "zZ")
+    lathe(g, (-1.8, 0.95, 0), [(0.0, -1.75), (1.6, -1.75), (1.72, -1.68), (1.72, -0.6), (1.76, -0.58), (1.76, -0.5), (1.72, -0.48), (1.72, 1.68), (1.6, 1.75), (0.0, 1.75)], "steel_ship_dk", "cloth", sides=22, axis=(1, 0, 0), crease=30)
+    for y, z in ((0.3, -0.7), (0.3, 0.7), (1.6, 0.0)):
+        lathe(g, (-0.05, y, z), [(0.0, 0.03), (0.34, 0.03), (0.42, 0.0), (0.42, -0.05)], "rust", "cloth", sides=14, axis=(1, 0, 0))
+    lathe(g, (-2.0, 2.6, 0), [(0.62, 0.0), (0.62, 1.9), (0.55, 1.9), (0.55, 1.2), (0.0, 1.2)], "steel_lead", "cloth", sides=14, colors=["steel_lead", "steel_lead", "black", "black"])
+    for z in (-1.1, 1.1):
+        bbox(g, (-1.8, -0.75, z), (3.0, 0.8, 0.4), "steel_ship_dk", "cloth", 0.03, "xXzZ")
+    # deck fore and aft, its edge, stem, sternpost
+    for part in ([s for s in st if h.x_of(s, 4.0) >= 4.4], [s for s in st if h.x_of(s, 4.0) <= -4.4]):
+        h.floor(g, part, deck, "steel_lead", camber=0.1, edge="steel_lead")
+    for side in (-1, 1):
+        for lo, hi in ((-22, OPEN[side][8][0] + 0.1), (OPEN[side][8][1] - 0.1, 22)):
+            curve_tube(g, h.edge([s for s in st if lo <= h.x_of(s, 4.0) <= hi], deck, side, 0.0, 0.02), 0.07, "steel_ship_dk", "cloth", sides=5, smooth=False)
+        for x in (17.0,):
+            p, n = h.at(x, 3.3, side)
+            lathe(g, p + n * 0.02, [(0.3, 0.0), (0.3, 0.06), (0.2, 0.07), (0.17, 0.02), (0.0, 0.02)], "black", "cloth", sides=12, axis=n, colors=["steel_ship_dk", "steel_ship_dk", "black", "black"])
+        for x in list(np.arange(-14.5, -7.0, 1.7)) + [7.4, 8.6]:                       # holes for the scuttles
+            p, n = h.at(x, 2.75, side)
+            lathe(g, p + n * 0.05, [(0.2, 0.0), (0.16, 0.012), (0.0, 0.012)], "black", "cloth", sides=10, axis=n)
+    curve_tube(g, [(stem(y) - 0.02, y, 0) for y in (4.85, 3.0, 1.0, -0.4, -1.6, -2.6, -3.35)], 0.13, "steel_ship_dk", "cloth", sides=6)
+    bbox(g, (-0.4, -3.55, 0), (33.0, 0.4, 0.28), "steel_ship_dk", "cloth", 0.03, "xXyzZ")
+    curve_tube(g, [(-16.8, -3.5, 0), (-16.95, -1.6, 0), (-16.95, 0.2, 0)], 0.16, "steel_ship_dk", "cloth", sides=6)
+    lathe(g, (-16.95, -1.5, 0), [(0.36, 0.7), (0.34, 0.0), (0.2, -0.12), (0.1, -0.14), (0.1, -0.75), (0.0, -0.75)], "steel_ship", "metal", sides=12, axis=(1, 0, 0), crease=30)
+    # chalk: frame numbers, orders, a tick and a cross, the yard number at the bow
+    for side in (-1, 1):
+        for x, y, t, H in ((-13.0, -0.6, "F 9", 0.42), (-9.3, 0.5, "A 3", 0.5), (-8.0, -1.7, "OK", 0.4), (7.6, 0.4, "B 5", 0.5), (9.6, -0.7, "CUT", 0.42), (12.4, 0.45, "F 35", 0.42), (-6.9, 2.0, "F 16", 0.34), (7.4, 1.9, "F 27", 0.34)):
+            h.paint(g, cut(flat_text(t, H, "white", 3.0, bold=0.1), 1), side, x + rng.uniform(-0.4, 0.4), y, 0.06)
+        h.paint(g, cut(flat_text("YARD NO 52", 0.55, "white", 5.0), 1), side, 12.9, 3.42, 0.065)
+        for x0, y0, x1, y1 in ((-11.2, 0.3, -10.4, 1.1), (-11.2, 1.1, -10.4, 0.3), (10.4, 1.3, 10.7, 1.0), (10.7, 1.0, 11.4, 1.8), (-14.8, 1.3, -12.2, 1.32), (5.9, -0.95, 9.0, -0.93)):
+            t = Geo()
+            d = normalize(v3(x1 - x0, y1 - y0, 0))
+            m = np.cross(v3(0, 0, 1), d) * 0.025
+            a, b_ = v3(-(x1 - x0) / 2, -(y1 - y0) / 2, 0), v3((x1 - x0) / 2, (y1 - y0) / 2, 0)
+            t.poly([a - m, b_ - m, b_ + m, a + m], "white", 0, "cloth")
+            h.paint(g, cut(t, 2), side, (x0 + x1) / 2, (y0 + y1) / 2, 0.06)
+        for _ in range(26):                                                                    # rust weeping from the laps
+            x, y = rng.uniform(-15, 15), rng.choice((-0.1, 1.0, 2.1, 3.1))
+            j = lv.index(y) - 1
+            if closed((x,), side, 0, 0, j) or closed((x + 0.3,), side, 0, 0, j) or closed((x - 0.3,), side, 0, 0, j):
+                continue
+            c = paint_of(x, y - 0.4, 0, j)
+            if c in ("steel_lead", "steel_ship"):
+                h.streaks(g, rng, side, [(x, y - 0.03, rng.uniform(0.15, 0.4), rng.uniform(0.5, 1.0), rng.uniform(0.4, 0.8))], c, (70, 34, 20), lift=0.06, around=0.8)
+    # the cradle: sliding ways, packing, poppets fore and aft, tie rods
+    for side in (-1, 1):
+        z = side * 2.15
+        for x0, x1 in ((-15.0, -5.1), (-5.0, 4.9), (5.0, 14.6)):
+            g.rbox(((x0 + x1) / 2, -3.75 + 0.2, z), (x1 - x0, 0.4, 0.55), "wood_dark_x", 0, "cloth", bevel=0.04)
+        for x in np.arange(-9.0, 9.1, 1.5):
+            for dz in (-0.12, 0.12):
+                g.rbox((x + dz, -3.35 + 0.06, z + dz * 0.3), (0.9, 0.16, 0.3), "wood_deck_x", 0, "cloth", bevel=0.02, rot=rot_y(0.05 if dz > 0 else -0.04))
+        for sx in (-1, 1):
+            tops = []
+            for k in range(6):
+                x = sx * (9.9 + k * 0.92)
+                y = -3.3
+                while h.half(x, y) < 2.15 and y < 3.4:
+                    y += 0.05
+                tops.append((x, y))
+                a = len(g.mats["cloth"]["pos"])
+                g.rbox((x, (-3.35 + y) / 2 + 0.1, z), (0.34, y + 3.35 + 0.2, 0.34), "wood", 0, "cloth", bevel=0.03)
+                worn(g, "cloth", a, rng.uniform(0.65, 1.0))
+            for f in (0.35, 0.75):
+                pts = [(x + (0.2 * sx if k == 5 else -0.2 * sx if k == 0 else 0), -3.35 + (y + 3.35) * f, z + side * 0.2) for k, (x, y) in enumerate(tops)]
+                for p, q in zip(pts, pts[1:]):
+                    beam(g, p, q, 0.05, 0.24, "wood_dark_x", "cloth", up=UP, bevel=0.01)
+            curve_tube(g, [v3(tops[3][0], y, zz) for y, zz in ((-3.2, z + side * 0.25), (-1.0, side * (h.half(tops[3][0], -1.0) + 0.05)))], 0.025, "steel_dark", "cloth", sides=4)
+    for x in (-15.9, 15.2):
+        g.rbox((x, -3.75 + 0.2, 0), (0.36, 0.36, 5.4), "wood_dark", 0, "cloth", bevel=0.03)
+    turn(g, rot_y(math.pi), (0, up_, 0))
+    # --- the shores
+    s_ = Geo()
+    for side in (-1, 1):
+        for k, x in enumerate(np.arange(-13.2, 13.3, 3.3)):
+            y = 0.35 + 0.25 * math.sin(k * 2.3) + (1.0 if abs(x) > 12 else 0.0)
+            p, n = h.at(x, y, side)
+            foot = v3(x + 0.35 * math.sin(k * 1.7), -up_ + 0.16, side * (h.half(x, 1.0) + 1.95))
+            a = len(s_.mats["cloth"]["pos"])
+            rod(s_, foot, p + n * 0.12, 0.12, "wood", "cloth", sides=8, caps=True, r1=0.1)
+            worn(s_, "cloth", a, rng.uniform(0.7, 1.0))
+            u = normalize(np.cross(UP, n))
+            R = np.column_stack([u, np.cross(n, u), n])
+            s_.rbox(p + n * 0.1, (0.7, 0.32, 0.09), "wood_deck_x", 0, "cloth", bevel=0.015, rot=R)
+            s_.rbox((foot[0], -up_ + 0.05, foot[2]), (0.9, 0.1, 0.7), "wood_dark", 0, "cloth", bevel=0.015)
+            for dx in (-0.09, 0.09):                                                          # a pair of wedges
+                s_.rbox((foot[0] + dx, -up_ + 0.15, foot[2] + side * 0.16), (0.13, 0.1, 0.5), "wood_deck", 0, "cloth", bevel=0.012, taper=(1, 0.8))
+        for x, z in ((-3.4, 5.6), (6.6, 5.3)):                                                 # a stack of spare wedges, a maul
+            for k in range(6):
+                s_.rbox((x + (k % 3) * 0.17, -up_ + 0.07 + (k // 3) * 0.12, side * z), (0.14, 0.11, 0.5), "wood_deck", 0, "cloth", bevel=0.012, rot=rot_y(0.1 * (k - 2)))
+            rod(s_, (x + 0.8, -up_ + 0.1, side * z), (x + 1.7, -up_ + 0.05, side * (z + 0.25)), 0.022, "wood_deck", "cloth", sides=6, caps=True)
+            s_.rbox((x + 0.78, -up_ + 0.11, side * z), (0.2, 0.2, 0.34), "wood_dark", 0, "cloth", bevel=0.03)
+    turn(s_, rot_y(math.pi), (0, up_, 0))
+    save("slip_hull", [("hull", g, (0, 0, 0), []), ("shores", s_, (0, 0, 0), [])], shade=dict(voxel=0.12, reach=3.0, floor=0.42, strength=1.0, mottle=0.16))
+
+
+MODELS = [cruiser, landing_barge, freighter, fishing_cutter_a, fishing_cutter_b, rowboat, slip_hull]
