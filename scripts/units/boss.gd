@@ -27,7 +27,7 @@ const INFO := {
 		"line": "A duel, then. I have not lost one in twenty years. En garde!",
 		"phases": ["", "Kreutz calls in the riot police!", "BLITZ - Kreutz lunges like lightning!"]},
 	"skarn": {"model": "commodore", "fallback": "general", "name": "Commodore Jorund Skarn",
-		"subtitle": "Commodore of the Obedience", "hp": 7200.0, "speed": 3.9, "damage": 58.0, "speaker": "skarn",
+		"subtitle": "Commodore of the Obedience", "hp": 7800.0, "speed": 3.9, "damage": 58.0, "speaker": "skarn",
 		"line": "You have sunk my ship. Good. Now there is nothing left for me to do but you.",
 		"phases": ["", "Skarn calls up the sea!", "DOWN WITH ALL HANDS - Skarn whirls his anchor!"]},
 }
@@ -52,8 +52,11 @@ var _aura: CPUParticles3D
 ## Skarn: the anchor is a bone of his model. While it is out on its chain it strikes whoever it passes, where it really is,
 ## and everyone only once per blow.
 const CAST := 10.4           # metres from him to where the anchor bites after a throw
+## How hard his blows hit, x his damage. He strikes seldom, each blow strikes everyone only once and leaves him open: so each one counts.
+const HURTS := {"sweep": 3.5, "bash": 1.6, "smash": 4.2, "cast": 3.4, "haul": 2.5, "wave": 3.7, "whirl": 3.7, "crash": 3.5}
+const ROOM := 1.9            # metres he needs before him to cast the anchor
 const ANCHOR_OUT := ["throw", "haul", "whirl_in", "whirl", "whirl_out"]   # it is far from his hand: nothing breaks these off
-const PACE := [1.08, 1.14, 1.20]     # how fast he moves in each phase
+const PACE := [1.10, 1.18, 1.25]     # how fast he moves in each phase
 const SALT := 80.0           # seconds until his coat is dry
 const WHIRL_REACH := 5.0     # metres from him the whirl strikes
 const WHIRL_ROUND := 0.85    # seconds it takes the anchor to go round him once
@@ -108,7 +111,7 @@ func _ready() -> void:
 	if not Game.skip_cutscenes:
 		Finisher.library(model_name)   # read now, not in the middle of the fight
 	if boss_id == "skarn":
-		poise_max = 800.0        # he stands like a bollard
+		poise_max = 1000.0       # he stands like a bollard
 		_anchor_i = skeleton.find_bone("anchor_c") if skeleton else -1
 		CharShading.set_soaked(meshes, 1.0)   # straight out of the harbour
 		if _anchor_i >= 0:
@@ -437,7 +440,7 @@ func _skarn(d: float, to: Vector3, delta: float) -> void:
 	if d < 4.3:
 		face_now(to)
 		var r := randf()
-		if d < 2.4 and _last_blow != "bash" and (r < 0.28 or _special <= 0.0):   # (too close for the long chain: he makes room)
+		if d < 2.4 and _last_blow != "bash" and r < 0.28:
 			_blow("bash")
 		elif r < 0.74:
 			_blow("attack")
@@ -454,8 +457,12 @@ func _skarn(d: float, to: Vector3, delta: float) -> void:
 ## The anchor on the long chain, the wave, the whirl: whichever of them reaches the target. False: none does.
 func _skarn_special(d: float, to: Vector3) -> bool:
 	var can: Array = []
-	if d > 2.6 and d < CAST + 1.0 and _way_open(to, minf(d, CAST)):
+	if d > ROOM and d < CAST + 1.0 and _way_open(to, minf(d, CAST)):
 		can.append("throw")
+	elif d <= ROOM and _last_blow != "bash" and (boss_phase == 0 or _last_special != "throw" and randf() < 0.5):
+		face_now(to)                   # they cling to him: he shoves them out to arm's length first (see _skarn_goes_on)
+		_blow("bash")
+		return true
 	if boss_phase >= 1 and d < 14.0 and _way_open(to, minf(d, 8.0)):
 		can.append("wave")
 	if boss_phase >= 2 and d < 7.0:
@@ -511,7 +518,7 @@ func warn_danger(lead: float) -> void:
 	if attack_name == "wave":
 		_lane = DangerLane.show_for(self, lead, 1.6, SeaWave.FAR + 1.2, SeaWave.WIDE)
 	else:
-		_lane = DangerLane.show_for(self, lead, 2.6, CAST - 1.2, 1.9)
+		_lane = DangerLane.show_for(self, lead, ROOM, CAST + 1.4 - ROOM, 1.9)
 
 
 ## Where the anchor is: the middle of its arms.
@@ -536,7 +543,7 @@ func _skarn_control(delta: float) -> void:
 			elif t < (1.03 if attack_name == "attack" else 0.86):
 				if _anchor_was == Vector3.INF:
 					Sfx.event("swing_anchor", global_position + Vector3(0, 1.2, 0), 2.0)
-				_anchor_sweeps({"damage": damage * 1.6, "kind": "knockdown", "force": 9.0})
+				_anchor_sweeps({"damage": damage * HURTS.sweep, "kind": "knockdown", "force": 9.0})
 			if attack_name == "attack" and t >= 1.0 and _again and not _floored():
 				_blow("attack2", 0.05)          # whoever still stands gets the way back as well
 			elif t >= (1.36 if attack_name == "attack" else 1.24):
@@ -550,8 +557,8 @@ func _skarn_control(delta: float) -> void:
 		"throw":
 			if _warn_at >= 0.0:
 				face(to, 3.5, delta)
-			elif t >= 0.90 and t < 1.20:
-				_anchor_flies({"damage": damage * 1.9, "kind": "knockdown", "force": 9.0, "dir": forward()})
+			elif t >= 0.80 and t < 1.20:    # (from over his head: who stands right in front of him is hit as well)
+				_anchor_flies({"damage": damage * HURTS.cast, "kind": "knockdown", "force": 9.0, "dir": forward()})
 			elif t >= 2.0 and boss_phase >= 1 and _hit_i == 2:
 				_hit_i = 3                 # (once) it will come back the same way
 				attack_name = "haul"       # (the lane is the haul's, see warn_danger)
@@ -562,14 +569,14 @@ func _skarn_control(delta: float) -> void:
 			if t > 0.30 and t < 0.90:
 				if boss_phase >= 1:
 					unblockable = true
-					_anchor_flies({"damage": damage * 1.2, "kind": "knockdown", "force": 13.0, "dir": -forward()})
+					_anchor_flies({"damage": damage * HURTS.haul, "kind": "knockdown", "force": 13.0, "dir": -forward()})
 				_scrape(delta)
 		"whirl_in", "whirl", "whirl_out":
 			if attack_name != "whirl_out" or t < 0.45:
 				face(to, 1.1, delta)
 				if attack_name == "whirl":
 					extra_vel = forward() * 1.2 * attack_speed
-				_anchor_sweeps({"damage": damage * 1.65, "kind": "knockdown", "force": 9.0})
+				_anchor_sweeps({"damage": damage * HURTS.whirl, "kind": "knockdown", "force": 9.0})
 				Sfx.event("swing_anchor", _anchor_at(), 1.0, 0.94)
 
 
@@ -603,7 +610,7 @@ func _anchor_flies(p: Dictionary) -> void:
 		return
 	var f := forward()
 	var s := f.cross(Vector3.UP)
-	var z0 := maxf(minf((was - global_position).dot(f), (now - global_position).dot(f)), 2.6)
+	var z0 := maxf(minf((was - global_position).dot(f), (now - global_position).dot(f)), ROOM + 0.4)
 	var z1 := maxf((was - global_position).dot(f), (now - global_position).dot(f))
 	if z1 < z0:
 		return
@@ -666,18 +673,18 @@ func _skarn_hit(n: String, i: int) -> void:
 	var here := global_position
 	match n:
 		"bash":
-			var landed := Combat.melee(self, {"radius": 2.4, "arc": 120, "offset": 0.7, "damage": damage * 0.75, "kind": "heavy", "force": 19.0,
+			var landed := Combat.melee(self, {"radius": 2.4, "arc": 120, "offset": 0.7, "damage": damage * HURTS.bash, "kind": "heavy", "force": 19.0,
 					"guard_break": true, "unblockable": false, "spark": Color(1.0, 0.85, 0.6)})
 			Sfx.event("swing_blunt", here + Vector3(0, 1.2, 0), 0.0, 0.85)
 			if landed > 0:
 				Sfx.event("hit_chain_heavy", here + f + Vector3(0, 1.2, 0), 2.0, 0.9, Combat.last_hit_player)
 		"attack3":
-			_slam(here + f * 1.9, 2.8, 2.05, 8.0)
+			_slam(here + f * 1.9, 2.8, HURTS.smash, 8.0)
 			_near_miss(4.7)
 		"wave":
 			var c := here + f * 1.9
-			_slam(c, 2.3, 1.85, 7.0, false)
-			var w := SeaWave.launch(self, here + f * 2.2, f, damage * 1.85)
+			_slam(c, 2.3, HURTS.wave, 7.0, false)
+			var w := SeaWave.launch(self, here + f * 2.2, f, damage * HURTS.wave)
 			w.spare(_struck)
 			Water.geyser(c + f * 0.6, 2.4, 1.3, 0.12)
 		"throw":
@@ -685,7 +692,7 @@ func _skarn_hit(n: String, i: int) -> void:
 				Sfx.event("chain_run", here + Vector3(0, 1.4, 0) + f, 3.0, 1.0, true)
 				Sfx.event("swing_anchor", here + Vector3(0, 1.8, 0), 2.0, 1.05)
 			else:
-				_slam(here + f * CAST, 1.9, 1.9, 6.5)
+				_slam(here + f * CAST, 1.9, HURTS.cast, 6.5)
 				_near_miss(CAST)
 		"haul":
 			if i == 0:
@@ -694,7 +701,7 @@ func _skarn_hit(n: String, i: int) -> void:
 				Sfx.event("chain_handle", here + Vector3(0, 1.3, 0) + f * 0.5, 4.0, 0.8, true)
 		"whirl_out":
 			var a := _anchor_at()
-			_slam(Vector3(a.x, here.y, a.z), 2.2, 1.65, 6.5)
+			_slam(Vector3(a.x, here.y, a.z), 2.2, HURTS.crash, 6.5)
 
 
 ## What follows a move of his without a pause. True: it goes on.
@@ -719,12 +726,12 @@ func _skarn_goes_on(n: String) -> bool:
 		return true
 	if n == "bash" and _special <= 0.0 and target != null and is_instance_valid(target) and not target.dead:
 		var to := flat_to(target.global_position)
-		if to.length() > 2.6 and _skarn_special(to.length(), to):
+		if to.length() > ROOM and _skarn_special(to.length(), to):
 			return true                # shoved out to arm's length - and now the long chain
 	var heavy := n in ["attack3", "wave", "haul", "whirl_out"]
 	cooldown = randf_range(0.3, 0.65) / (1.0 + boss_phase * 0.25) + (0.2 if heavy else 0.0)
 	if n in ["wave", "haul", "whirl_out"]:
-		_special = [randf_range(6.0, 8.0), randf_range(4.5, 6.5), randf_range(3.5, 5.0)][boss_phase]
+		_special = [randf_range(5.0, 7.0), randf_range(4.0, 5.5), randf_range(3.0, 4.5)][boss_phase]
 	return false
 
 
