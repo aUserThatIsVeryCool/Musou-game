@@ -8,7 +8,7 @@
 The results are in the repository, so nobody needs the simulator to build the game. The model builder puts them on the characters
 (tools/moves.py, class Fall): it lays them on the ground in their own clothes and lets the weapon lie where it fell.
 
-The figure has the proportions of our skeleton, weighs 80 kg with its kit and stands in the soldiers' stance. Every joint has the range
+The figure has the proportions of our skeleton, weighs 80 kg with its kit (a pack on its back; "_flat": without) and stands in the soldiers' stance. Every joint has the range
 of a human one and a muscle that pulls towards a pose; `tone` says how strongly. A dying man's muscles let go within a third of a
 second, a living one's pull his arms out to break the fall.
 
@@ -383,6 +383,11 @@ FALLS = {
     "land": dict(secs=1.3, push=(0, 0, -3.0), muscles=dict(back=fade(0.05, 0.4, 0.5, 0.05), neck=fade(0.0, 0.2, 0.5, 0.08), arm=fade(0.0, 0.3, 0.3, 0.02), leg=fade(0.02, 0.3, 0.35, 0.02)), stance=SPLAY, start=("moving", (0, -7.0, -3.0), (-1.2, 0, 0), -82.0, 0.62), up=True),
     "land_f": dict(secs=1.3, push=(0, 0, -3.0), muscles=dict(back=fade(0.05, 0.4, 0.5, 0.05), neck=fade(0.0, 0.2, 0.5, 0.08), arm=fade(0.0, 0.3, 0.4, 0.02), leg=fade(0.02, 0.3, 0.35, 0.02)), stance={**CATCH_FRONT}, start=("moving", (0, -7.0, -3.0), (1.0, 0, 0), 84.0, 0.60), up=False),
 }
+
+
+# whoever has no pack on the back lies flat: every fall that ends on the ground is worked out for such a body as well
+FALLS.update({n + "_flat": dict(s, pack=False) for n, s in list(FALLS.items()) if not s.get("stay")})
+FALLS["knockdown_f_flat"].update(blows=[("chest", 0.0, 0.055, (-40, 150, 2150), (0, 0.0, -0.1)), ("shin_L", 0.0, 0.06, (0, 60, -200), (0, -0.3, 0)), ("shin_R", 0.0, 0.06, (0, 60, -200), (0, -0.3, 0))])
 
 
 def tried(name, seed):

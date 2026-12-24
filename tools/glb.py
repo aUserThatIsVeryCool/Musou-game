@@ -1928,7 +1928,11 @@ def hull(skel, geo, dirs=60):
     y, a = 1 - 2 * q / dirs, q * math.pi * (1 + 5 ** 0.5)
     D = np.stack([np.cos(a) * np.sqrt(1 - y * y), y, np.sin(a) * np.sqrt(1 - y * y)], 1)
     out = {}
+    skel.reach = {}                         # how far what is in the hands goes along its own axis: {bone: (behind the fist, ahead of it)}
     for ji, b in enumerate(skel.names):
+        if b in ("weapon", "weapon_L") and (jnt == ji).any():
+            z = pos[jnt == ji][:, 2] - skel.gpos[b][2]
+            skel.reach[b] = float(z.min()), float(z.max())
         if b not in HULL_BONES:
             continue
         m = jnt == ji
@@ -2228,7 +2232,11 @@ def _frames_at(skel, an, phases, feet, solid, fps):
     times = np.linspace(0, an.length, n).astype(np.float32)
     if hasattr(an, "solve"):                # keyed by hands and hips (tools/moves.py)
         scales = {**{k: [[float(Anim.sample(tracks[k], float(t))[0])] * 3 for t in times] for k in scaled}, **an.scaled(times)}
-        return _finish(skel, an, times, sorted(scales), scales, an.solve(skel, times), feet, solid)
+        frames = an.solve(skel, times)
+        if getattr(an, "lays", None):       # somebody lies there with his weapon in his hand
+            import moves
+            frames = moves.laid(an, skel, frames, times)
+        return _finish(skel, an, times, sorted(scales), scales, frames, feet, solid)
     scales = {k: [] for k in scaled}
     warp = chain_times(an, phases)
     for fn in an.overlays:

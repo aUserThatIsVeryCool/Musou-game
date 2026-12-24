@@ -7,7 +7,7 @@ import basics
 from basics import jolt
 from gen_characters import LEGS_NEUTRAL, merge, run_overlay
 from glb import Anim
-from moves import Fall, Gait, Move, Rise, Style, smooth
+from moves import Fall, Gait, Move, Rise, Style, lay, smooth
 
 HIDE = 0.001
 TAU = 2 * math.pi
@@ -48,7 +48,7 @@ def beaten(S, st, hit=0.45, death="death_knees", drop=0.55, death_len=2.2):
         A.append(Rise(n, c, S, [(0.32, p), (0.62, R.SQUAT)], 0.9))
     A += [Fall("land", "land", S, blend=0.0), Fall("land_f", "land_f", S, blend=0.0)]
     A.append(Fall("death", death, S, drop=drop, length=death_len))
-    return A
+    return [lay(a) if isinstance(a, (Fall, Rise)) else a for a in A]
 
 
 # ---------------------------------------------------------------------------

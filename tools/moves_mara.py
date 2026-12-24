@@ -2,7 +2,7 @@
 import basics
 from gen_characters import HERO_STANCE, LEGS_NEUTRAL, LEGS_WIDE, merge, run_overlay
 from glb import Anim
-from moves import Gait, Move, Style
+from moves import Gait, Move, Style, lay
 
 S = HERO_STANCE
 MARA = Style(S, hold=0.55, follow=(0.66, 0.42), weight=0.45, edge=1, tip=1.6)
@@ -280,5 +280,5 @@ def moves():
     base = merge(S, LEGS_NEUTRAL, {"root": (0, -0.04, 0), "hips": (6, 0, 0), "spine": (14, 0, 0), "chest": (4, 0, 0), "neck": (0, 0, 0), "head": (-16, 0, 0),
                                    "upperarm_R": (20, 0, -12), "forearm_R": (-30, 0, 0), "weapon@aim": (-12, 8, 0), "ikL": (0, 0.6, 0), "upperarm_L": (0, 0, 10), "forearm_L": (-40, 0, 0)})
     A += basics.runs(base, 0.52, 7.6, amp=62, knee=114, arm=44, sway=("weapon@aim", 3.0))
-    A += basics.falls(S, rise=0.7)
+    A += [a if a.name == "air" else lay(a) for a in basics.falls(S, rise=0.7)]
     return A

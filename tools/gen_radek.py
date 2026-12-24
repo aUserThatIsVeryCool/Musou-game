@@ -10,10 +10,9 @@ import chain_anim
 import gen_characters as C
 import gen_characters_extra as X
 import tailor
-from fighter_parts import DIGITS, fleece, grounded, lunge, ring, scaled_roots, torso, wool
-from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, breathe_overlay, buckle, frame, kerchief, make_skeleton, merge, outfit, run_overlay, torso_strap,
-                            weapon_origin)
-from gen_roster import fix_getup2, whistle
+from fighter_parts import DIGITS, fleece, lunge, ring, wool
+from gen_characters import Body, buckle, frame, kerchief, make_skeleton, merge, outfit, torso_strap, weapon_origin
+from gen_roster import whistle
 from glb import Anim, normalize, rot_x, rot_z, v3
 
 S = 1.02
@@ -224,7 +223,7 @@ def build_radek():
 
 
 # ---------------------------------------------------------------------------
-# His moves
+# His moves (tools/moves_radek.py)
 # ---------------------------------------------------------------------------
 
 DOWN = {"weapon@aim": (0, 78, 0)}           # the fist lets the chain hang
@@ -232,24 +231,6 @@ STANCE = merge(lunge(18, 22, 14, 22, turn=-16, spread=8), DOWN, {      # the pad
     "root": (0, -0.045, 0), "hips": (0, -16, 0), "spine": (5, -3, 0), "chest": (1, -5, 0), "neck": (0, 9, 0), "head": (-3, 14, 0),
     "upperarm_R": (10, 0, -24), "forearm_R": (-44, 0, 0), "hand_R": (0, 0, 0),
     "upperarm_L": (-34, -10, 18), "forearm_L": (-76, 0, 0), "hand_L": (4, 0, 0), "openL": (0.35, 0, 0), "ikL": (0, 0.10, 0)})
-ALOFT = {"upperarm_R": (-158, 0, -22), "forearm_R": (-26, 0, 0)}                                        # his right hand over his head
-LEFT_OUT = {"upperarm_L": (-24, 0, 62), "forearm_L": (-34, 0, 0), "openL": (0.7, 0, 0)}
-WHISTLE = {"upperarm_L": (-58, -50, 6), "forearm_L": (-138, 0, 0), "openL": (0.25, 0, 0)}              # two fingers at his lips
-SEND = {"upperarm_L": (-92, -12, 10), "forearm_L": (-6, 0, 0), "openL": (1.0, 0, 0)}                   # "Go!"
-
-
-def whip(a, path, led=None, lag=0.045, sag=0.03, arm=None, coil=None):
-    """The chain goes the way `path` (see chain_anim), and his arm with it."""
-    a.whip, a.lag, a.sag = path, lag, sag
-    if led is not None:
-        a.led = led
-    if arm is not None:
-        a.arm = arm
-    if coil is not None:
-        a.coil = coil
-    a.fps, a.chain = 60, None
-    a.overlay(chain_anim.Reach(a))
-    return a
 
 
 def radek_anims():

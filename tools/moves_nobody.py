@@ -14,8 +14,8 @@ import basics
 import clearance
 from gen_characters import LEGS_NEUTRAL, merge
 from gen_nobody import STANCE as S
-from glb import Anim, v3
-from moves import Fall, Gait, Move, Style, _Arm, _pose, smooth
+from glb import Anim, align, mat_to_quat, quat_to_mat, slerp, v3
+from moves import Fall, Gait, Move, Rise, Style, _Arm, _pose, smooth
 from sprint import Sprint
 
 NOBODY = Style(S, hold=0.42, follow=(0.62, 0.40), weight=0.35, tip=1.0, lead=(0.036, 0.018))
@@ -24,7 +24,7 @@ BOTH = Style(S, hold=0.42, follow=(0.62, 0.40), weight=0.35, tip=1.0, lead=(0.03
 TUCK = {"thigh_L": (-108, 0, 8), "shin_L": (126, 0, 0), "foot_L": (24, 0, 0), "thigh_R": (-96, 0, -8), "shin_R": (128, 0, 0), "foot_R": (28, 0, 0)}
 HOP = {"thigh_L": (-54, 0, 6), "shin_L": (52, 0, 0), "foot_L": (-4, 0, 0), "thigh_R": (-10, 0, -6), "shin_R": (50, 0, 0), "foot_R": (14, 0, 0)}
 
-HOME = {"L": (0.115, 0.17, 2), "R": (-0.085, -0.20, -40)}      # where his feet stand on guard, seen from the pelvis
+HOME = {"L": (0.212, 0.285, 0), "R": (-0.181, -0.226, -44)}     # where his feet stand on guard, seen from the pelvis
 
 
 class Rifle(Sprint):
@@ -86,9 +86,9 @@ def way(pace, until):
 
 
 def steps(rows, *rest):
-    """Steps set by hand: (foot, off, down, x, z[, yaw[, lift]]), x and z seen from the pelvis as it comes down; rest: (foot, off, down) back
-    to where it stands on guard."""
-    return list(rows) + [(s, t0, t1) + HOME[s] + (0.06,) for s, t0, t1 in rest]
+    """Steps set by hand (sprint.py): (foot, off, down, x, z[, yaw[, lift]]), x and z seen from the pelvis as it comes down; rest: (foot, off,
+    down) back to where it stands on guard."""
+    return list(rows) + [(s, t0, t1) + HOME[s] + (0.06, 0.0, True) for s, t0, t1 in rest]
 
 
 # --- the drill book ------------------------------------------------------------------------------------------------------------------
@@ -394,14 +394,16 @@ class Roll(Rifle):
     """Head over heels: what is lowest of him touches the ground, not less and not more."""
 
     def solve(self, sk, times):
+        rows, self.steps = self.steps, None
         frames = super().solve(sk, times)
+        self.steps = rows
         t0, t1 = self.free[0]
         low = np.zeros(len(frames))
         for i, ((L, off), t) in enumerate(zip(frames, times)):
             if t0 <= t <= t1:
                 G, P = _pose(sk, L, off)
                 low[i] = Fall._lowest(sk, G, P) * smooth(float(t), t0, t0 + 0.05) * (1.0 - smooth(float(t), t1 - 0.04, t1))
-        return [(L, np.asarray(off, float) - v3(0, d, 0)) for (L, off), d in zip(frames, low)]
+        return self.tread(sk, [(L, np.asarray(off, float) - v3(0, d, 0)) for (L, off), d in zip(frames, low)], times)
 
 
 def others():
@@ -437,9 +439,10 @@ def others():
     a.k(0.36, "out", pel=(0.0, -0.44, 0.12), hip=(-8, 376, 0), che=(-14, 406, 0), look=(0, 0, 0.6), r=(-60, 0.28, -0.24), aim=(16, -18), on=(1, 0.42), legs={"thigh_L": (-86, 0, 8), "shin_L": (92, 0, 0), "foot_L": (0, 0, 0), "thigh_R": (-20, 0, -8), "shin_R": (100, 0, 0), "foot_R": (20, 0, 0)})
     a.k(0.50, pel=(0.0, -0.20, 0.04), hip=(-14, 366, 0), che=(-24, 376, 0), look=(0, 0), r=(-80, 0.25, -0.32), aim=(6, -20), on=(1, 0.42))
     a.k(0.72, pose=S)
-    a.stand = [(0.0, 0.55, 0.26), (0.40, 0.60, 0.28), (0.52, None)]
-    a.front = [(0.0, "L"), (0.52, "=")]
+    a.stand = [(0.0, 0.55, 0.26)]
+    a.front = [(0.0, "L")]
     a.free = [(0.03, 0.37)]
+    a.steps = steps([], ("R", 0.44, 0.56), ("L", 0.56, 0.68))
     A.append(a)
     # a spring back, the point stays on them
     a = basics.dodge(NOBODY, 0.50, back=True)
@@ -530,9 +533,59 @@ def runs():
     return A
 
 
+TIP, HEEL = 1.04, -0.42                 # the ends of the rifle, seen from the wrist of its stock
+
+
+def lay(sk, frames, held=lambda i: 1.0):
+    """The rifle of a man who lies on the ground lies on it too, not in it: it turns in his fist, and his wrist gives a little. held: fn(number
+    of the frame) -> 1 while he has it in his hand, 0 once he has let go of it."""
+    k = float(sk.gpos["head"][1]) / 1.57
+    home, out = np.array(sk.local("weapon")), []
+    for i, (L, off) in enumerate(frames):
+        L = dict(L)
+        for _ in range(3):
+            G, P = _pose(sk, L, off)
+            Gh, Gw = G["hand_R"], G["weapon"]
+            at = P["hand_R"] + Gh @ L.get("at:weapon", home)
+            z, y = Gw[:, 2], at[1] / k - 0.028                     # (so thick is it)
+            up = min(max(z[1], -y / TIP), max(y, 0.0) / -HEEL)
+            flat = math.hypot(z[0], z[2])
+            if abs(up - z[1]) < 0.004 or flat < 1e-3:
+                break
+            s = math.sqrt(1.0 - up * up) / flat
+            R = align(z, v3(z[0] * s, up, z[2] * s))
+            q = mat_to_quat(R)
+            ang = 2.0 * math.degrees(math.acos(min(1.0, abs(float(q[3])))))
+            Gw = R @ Gw
+            Gn = quat_to_mat(slerp(np.array([0.0, 0.0, 0.0, 1.0]), q, min(1.0, 26.0 / max(ang, 1e-6)) * held(i))) @ Gh
+            L["hand_R"] = G["forearm_R"].T @ Gn
+            L["weapon"] = Gn.T @ Gw
+            if held(i) < 1.0:
+                L["at:weapon"] = Gn.T @ (Gh @ L.get("at:weapon", home) * (1.0 - held(i)) + Gn @ L.get("at:weapon", home) * held(i))
+        out.append((L, off))
+    return out
+
+
+class Down(Fall):
+    """A fall with the rifle in his hand (or, at the end, out of it)."""
+
+    def solve(self, sk, times):
+        frames = super().solve(sk, times)
+        gone = self.drop
+        return lay(sk, frames, (lambda i: 1.0) if gone is None else lambda i: 1.0 - smooth(float(times[i]), gone, gone + 0.25))
+
+
+class Up(Rise):
+    """Getting up again with it."""
+
+    def solve(self, sk, times):
+        return lay(sk, super().solve(sk, times))
+
+
 def falls():
     A = basics.falls(S, rise=0.9)
     for a in A:
+        a.__class__ = {Fall: Down, Rise: Up}.get(type(a), type(a))
         if a.name in ("knockdown", "knockdown_f"):              # he stays down as long as he always did
             a.length, a.tail = 0.7, a.length + a.tail - 0.7
     return A

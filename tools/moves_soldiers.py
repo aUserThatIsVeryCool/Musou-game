@@ -8,7 +8,7 @@ import math
 import basics
 from gen_characters import LEGS_NEUTRAL, LEGS_SQUAT, merge, run_overlay
 from glb import Anim
-from moves import Fall, Gait, Move, Rise, Style
+from moves import Fall, Gait, Move, Rise, Style, lay
 
 DROP = {"death": 0.16, "death_head": 0.22, "death_knees": 0.50, "death_spin": 0.20, "death_front": 0.20, "death_left": 0.18, "death_right": 0.18, "death_thrown": 0.12}
 CLIP = {"death": "death_back"}
@@ -58,7 +58,7 @@ def common(kind, S, st, drop=True):
     A.append(down)
     for n, clip, up in (("getup", "knockdown", SIT_UP), ("getup_land", "land", SIT_UP), ("getup_f", "knockdown_f", PUSH_UP), ("getup_land_f", "land_f", PUSH_UP)):
         A.append(Rise(n, clip, S, [(0.28, up), (0.54, SQUAT)], 0.8))
-    return A
+    return [lay(a) if isinstance(a, (Fall, Rise)) and not a.name.startswith("air") else a for a in A]
 
 
 def restless(st):

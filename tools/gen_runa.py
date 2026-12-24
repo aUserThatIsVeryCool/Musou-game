@@ -10,11 +10,9 @@ import faces
 import gen_characters as C
 import glb
 import people
-from fighter_parts import PAINT, grounded, lunge, ring, scaled_roots, torso
-from gen_characters import (DOUBLE_EDGE, LEGS_NEUTRAL, LEGS_SQUAT, Body, breathe_overlay, buckle, diamond, edged, make_skeleton, merge, outfit, place, pouch,
-                            run_overlay, sect, weapon_origin)
-from gen_roster import fix_getup2
-from glb import Anim, normalize, v3
+from fighter_parts import PAINT, lunge, ring
+from gen_characters import DOUBLE_EDGE, Body, buckle, diamond, edged, make_skeleton, merge, outfit, place, pouch, sect, weapon_origin
+from glb import normalize, v3
 from hair import direction
 
 S = 0.95
@@ -130,16 +128,12 @@ def owl_rifle(b):
             b.seg(W(z - 0.006, sx * 0.0276, -0.046), W(z + 0.040, sx * 0.0276, -0.016), 0.0032, 0.0016, "red", "weapon", out=(sx, 0, 0), bevel=0.0)
 
 
-def moves_runa_bolt():
-    from moves_runa import BoltHand
-    return BoltHand()
-
-
 def build_runa():
+    from moves_runa import BoltHand
     sk = make_skeleton(scale=S, extra=[("muzzle", "weapon", MUZZLE_PT)], build="woman")
     sk.static.add("muzzle")
     sk.aims = True                          # what she looks at through the scope is what she hits
-    sk.chain, sk.flat = moves_runa_bolt(), ()   # her right hand can let go of the grip and work the bolt
+    sk.chain, sk.flat = BoltHand(), ()      # her right hand can let go of the grip and work the bolt
     sk.loose = {"cape": {"drag": 1.05, "flutter": 0.30, "shape": (34.0, 14.0, 8.0)}}      # sacking and feathers weigh something
     b = Body(sk, scale=S, hi=True)
     K = outfit("runa")

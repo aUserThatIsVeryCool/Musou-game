@@ -4,8 +4,9 @@ footwork.py sets one foot before the other and carries each from here to there; 
 path, it trails behind like a plank. Here the feet stand where the steps of the move put them (Move.steps), but in between they go the way
 legs run: the heel comes up behind, the knee drives through, the foot reaches out and is already on its way back when it touches the ground.
 
-And a step may go round the other leg, for a turn that is stepped and not spun on one foot: an eighth entry in its row says how many metres
-to the left (+) or to the right of the straight way it goes. The foot turns with the body meanwhile.
+Two entries more a step may have. An eighth: how many metres to the left (+) or to the right of the straight way it goes, round the other leg,
+for a turn that is stepped and not spun on one foot (it turns with the body meanwhile). A ninth: True for the steps back into the stance, whose
+x and z are seen from where the pelvis is at the end of the clip and not from where it is when the foot comes down.
 
 Spins on one foot are still planned by footwork.py; Sprint.high says how high the foot comes that goes round (metres), and steps set by hand
 may lead into such a spin and out of it again."""
@@ -30,10 +31,14 @@ class Round(footwork.Plan):
             return self._spin(i, now, at)
         nxt = next((q[0] - 1 for q in spins if q[0] - 1 > i), self.n)
         rows = [r for r in rows if int(round(r[2] / self.dt)) <= nxt]
-        b = super()._by_hand(i, at, [r[:7] for r in rows])
+        plain = []
+        for r in rows:
+            d = (self.hip[-1] - self.hip[min(int(round(r[2] / self.dt)), self.n - 1)]) / self.k if len(r) > 8 and r[8] else (0.0, 0.0, 0.0)
+            plain.append((r[0], r[1], r[2], r[3] + d[0], r[4] + d[2]) + tuple(r[5:7]))
+        b = super()._by_hand(i, at, plain)
         for r in rows:
             t0, t1 = int(round(r[1] / self.dt)), int(round(r[2] / self.dt))
-            if len(r) < 8 or t0 < max(i, 1) or t1 >= b:
+            if len(r) < 8 or not r[7] or t0 < max(i, 1) or t1 >= b:
                 continue
             f = self.feet[r[0]]
             y0, y1 = footwork.wrap(f.yaw[t0 - 1] - self.yaw[t0 - 1]), footwork.wrap(f.yaw[t1] - self.yaw[t1])
@@ -61,7 +66,10 @@ class Sprint(Move):
 
     def solve(self, sk, times):
         self.footwork = None
-        frames = super().solve(sk, times)
+        return self.tread(sk, super().solve(sk, times), times)
+
+    def tread(self, sk, frames, times):
+        """The legs for the steps of the move, if they are more than footwork.py can do by itself."""
         rows = getattr(self, "steps", None) or ()
         if not (rows and self.span) and not self.high and not any(len(r) > 7 for r in rows):
             return frames

@@ -579,9 +579,16 @@ class Fall(Anim):
     def scaled(self, times):
         return {}
 
+    def _packed(self, sk):
+        """Whether something thick hangs on the figure's back, which it would lie on."""
+        k = float(sk.gpos["head"][1]) / 1.57
+        h = getattr(sk, "hull", None) or {}
+        back = [float((q[:, 2] + sk.gpos[b][2]).min()) for b, q in h.items() if b in ("chest", "spine")]
+        return bool(back) and min(back) < -0.205 * k
+
     def solve(self, sk, times):
         rows, fps, bones = falls()
-        Q, P_, W, H = rows[self.clip]
+        Q, P_, W, H = rows[self.clip + "_flat" if self.clip + "_flat" in rows and not self._packed(sk) else self.clip]
         k = float(sk.gpos["head"][1]) / 1.57
         tr = {b: Track([(0.0, tuple(float(x) for x in v), "smooth")]) for b, v in self.pose.items()}
         L0, off0 = glb.evaluate_pose(sk, tr, (), 0.0)
@@ -656,6 +663,50 @@ class Fall(Anim):
         if not hull:
             return 0.0
         return min(float((q @ G[b][1]).min()) + P[b][1] for b, q in hull.items() if b in G)
+
+
+def lay(a, bones=("weapon",)):
+    """A fall (or a Rise from it) in which whatever is still in the hands lies down with them (laid, below)."""
+    a.lays = bones
+    return a
+
+
+def laid(a, sk, solved, times):
+    """What somebody who lies there holds has its point on the ground, on that hand's side of the body: a sabre does not stand upright in the
+    fist of a man who lies on his face."""
+    up, near = isinstance(a, Rise), math.radians(80)
+    k = float(sk.gpos["head"][1]) / 1.57
+    frames = [(dict(L), off) for L, off in solved]
+    poses = [_pose(sk, {b: M for b, M in L.items() if np.shape(M) == (3, 3)}, off) for L, off in frames]
+    gone = getattr(a, "drop", None)
+    for b in a.lays:
+        if b not in sk.parent:
+            continue
+        hand = sk.parent[b]
+        length = max(0.35 * k, getattr(sk, "reach", {}).get(b, (0.0, 0.9 * k))[1])
+        P = poses[0 if up else -1][1]
+        trunk = P["head"] - P["hips"]
+        away = P[b] - P["chest"] + 0.5 * (P["upperarm" + hand[-2:]] - P["upperarm" + ("_L" if hand.endswith("_R") else "_R")])
+        aside = math.atan2(-trunk[2], trunk[0]) + (0.0 if -trunk[2] * away[0] + trunk[0] * away[2] >= 0.0 else math.pi)      # straight out from the body
+        yaw = [math.atan2(G[b][0, 2] - 0.15 * G[hand][0, 1], G[b][2, 2] - 0.15 * G[hand][2, 1]) - aside for G, _ in poses]
+        yaw = np.unwrap(yaw) if up else np.unwrap(yaw[::-1])[::-1]
+        yaw = yaw - 2.0 * math.pi * round(float(yaw[0 if up else -1]) / (2.0 * math.pi))
+        for (L, _), (G, P), t, y0 in zip(frames, poses, times, yaw):
+            if b == "weapon" and gone is not None and t >= gone:            # (from then on it is on its own way)
+                continue
+            p, z, trunk = P[b], G[b][:, 2], P["head"] - P["hips"]
+            low = max(-0.98, min(0.6, (0.015 * k - p[1]) / length))         # it slopes so much with its point on the ground
+            w = smooth(0.46 * k - p[1], 0.0, 0.22 * k) * smooth(0.52 * k - P["hips"][1], 0.0, 0.2 * k)
+            y = max(z[1], low) * (1.0 - w) + low * w
+            w = smooth(0.80 * k - P["hips"][1], 0.0, 0.24 * k) * smooth(math.hypot(trunk[0], trunk[2]) / float(np.linalg.norm(trunk)), 0.25, 0.6)
+            if up:                                                          # (while he rises he brings it round himself)
+                w *= 1.0 - smooth(float(t), 0.16 * a.length, 0.42 * a.length)
+            turn = (min(near, max(-near, y0)) - y0) * w
+            if abs(y - z[1]) < 1e-3 and abs(turn) < 1e-3:
+                continue
+            q, r = y0 + aside + turn, math.sqrt(1.0 - y * y)
+            L[b] = G[hand].T @ align(z, v3(math.sin(q) * r, y, math.cos(q) * r)) @ G[b]
+    return frames
 
 
 def pose_of(L, off, k=1.0):

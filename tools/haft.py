@@ -493,7 +493,7 @@ class HaftFall(Fall):
                     if was[1] < -1.2:
                         v[1] = -0.22 * was[1]
                     v[[0, 2]] *= max(0.0, 1.0 - 14.0 * h)
-                if on or b[1] < T.thick * k + 1e-3:
+                if b[1] < T.thick * k + 1e-3:
                     vb[[0, 2]] *= max(0.0, 1.0 - 14.0 * h)
                 s = float(np.linalg.norm(v))
                 v *= min(1.0, 14.0 * k / max(s, 1e-6))

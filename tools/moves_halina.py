@@ -123,7 +123,7 @@ class Wall(Move):
 
 
 class Ram(Sprint, Wall):
-    """A Move with the shield in which she runs, or spins with a foot that comes well off the ground."""
+    """A Move with the shield whose steps are set by hand (sprint.py): she runs, or steps round while she turns."""
 
 
 def swing(sk, frames, T, firm, start=None, ground=True):
@@ -278,13 +278,13 @@ OPEN = dict(hip=(-8, -2, 0), che=(-16, -6, -2), l=(20, 0.42, -0.16), aimL=(-6, 0
 BEAT = dict(hip=(2, 5, 0), che=(12, 10, 0), l=(16, 0.44, -0.16), aimL=(-18, 0), r=(-42, 0.48, -0.04), aim=(74, -6), look=(0, 0))
 
 # where her feet stand on guard, seen from the pelvis (for clips whose steps are set by hand)
-HOME = {"L": (0.26, 0.36, 0), "R": (-0.095, -0.355, -45)}
+HOME = {"L": (0.257, 0.366, -1), "R": (-0.090, -0.351, -45)}
 
 
 def strides(rows, *rest):
-    """Steps set by hand: (foot, off, down, x, z[, yaw[, lift]]), x and z seen from the pelvis as it comes down; rest: (foot, off, down) back
-    to where it stands on guard."""
-    return list(rows) + [(s, t0, t1) + HOME[s] + (0.05,) for s, t0, t1 in rest]
+    """Steps set by hand (sprint.py): (foot, off, down, x, z[, yaw[, lift]]), x and z seen from the pelvis as it comes down; rest: (foot, off,
+    down) back to where it stands on guard."""
+    return list(rows) + [(s, t0, t1) + HOME[s] + (0.05, 0.0, True) for s, t0, t1 in rest]
 
 
 def attacks():
@@ -315,14 +315,14 @@ def attacks():
     A.append(a)
 
     # 3  the shield thrown shut like a gate, left to right, its edge first
-    a = Wall("atk3", 0.62, HALINA, tail=0.42)
+    a = Ram("atk3", 0.62, HALINA, tail=0.42)
     a.k(0.10, "out", pel=(0.05, -0.21, -0.02), hip=(40, 6, 3), che=(66, 8, 8), l=(114, 0.50, -0.08), aimL=(134, 0, -8), r=(20, 0.34, -0.28), aim=(60, 20))
     a.k(0.205, "in", pel=(0.0, -0.21, 0.14), hip=(-4, 8, 0), che=(-4, 16, 0), l=(18, 0.62, -0.08), aimL=(58, 0, 0), r=(-74, 0.42, -0.32), aim=(-110, 24))
     a.k(0.27, "lin", pel=(-0.04, -0.21, 0.18), hip=(-28, 7, -3), che=(-44, 15, -6), l=(-14, 0.58, -0.06), aimL=(4, 0, 4), r=(-112, 0.44, -0.32), aim=(-158, 14))
     a.k(0.38, "out", pel=(-0.05, -0.18, 0.16), hip=(-37, 5, -3), che=(-60, 10, -8), l=(-27, 0.52, -0.05), aimL=(-28, 0, 6), r=(-120, 0.44, -0.28), aim=(-172, 6))
     a.k(0.62, pel=(-0.05, -0.16, 0.13), hip=(-35, 5, -3), che=(-56, 8, -7), l=(-25, 0.51, -0.08), aimL=(-26, 0, 3), r=(-120, 0.44, -0.30), aim=(-174, 6))
     a.k(1.04, pose=S)
-    a.front = [(0.0, "="), (0.02, "L"), (0.70, "=")]
+    a.steps = strides([("L", 0.03, 0.19, 0.14, 0.42, -8, 0.09), ("R", 0.11, 0.24, -0.11, -0.42, -50, 0.05)], ("L", 0.70, 0.83), ("R", 0.84, 0.97))
     a.hit(0.21)
     A.append(a)
 
@@ -364,7 +364,7 @@ def attacks():
     a.k(0.395, "lin", pel=(-0.02, -0.20, 0.17), hip=(-22, 8, -2), che=(-38, 14, -5), r=(-54, 0.62, 0.02), aim=(-86, -8), l=(34, 0.44, -0.34), aimL=(28, -4))
     a.k(0.485, "out", pel=(0.0, -0.40, 0.08), hip=(-8, 22, 0), che=(-10, 42, -2), r=(-92, 0.46, -0.22), aim=(-138, 0), l=(12, 0.42, -0.50), aimL=(0, 2), look=(0, -6))
     a.k(0.595, "in", pel=(0.0, 0.0, 0.22), hip=(-20, -4, 0), che=(-28, -10, -3), r=(-108, 0.46, -0.30), aim=(-168, 8), l=(4, 0.52, 0.32), aimL=(0, -12), look=(0, -12))
-    a.k(0.68, "out", pel=(0.0, 0.07, 0.24), hip=(-22, -8, 0), che=(-32, -18, -4), r=(-112, 0.46, -0.26), aim=(-174, 2), l=(3, 0.42, 0.48), aimL=(0, -18), look=(0, -20))
+    a.k(0.68, "out", pel=(0.0, 0.01, 0.24), hip=(-22, -8, 0), che=(-32, -18, -4), r=(-112, 0.46, -0.26), aim=(-174, 2), l=(3, 0.42, 0.48), aimL=(0, -18), look=(0, -20))
     a.k(0.98, pel=(0.0, -0.06, 0.15), hip=(-18, -2, 0), che=(-26, -4, -3), r=(-98, 0.44, -0.22), aim=(-130, -34), l=(12, 0.46, 0.06), aimL=(4, -8), look=(0, -8))
     a.k(1.40, pose=S)
     a.front = [(0.0, "="), (0.02, "R"), (0.42, "L"), (1.02, "=")]
@@ -373,18 +373,17 @@ def attacks():
     A.append(a)
 
     # 7  Gate Breaker: the shield goes up in both hands as high as she can reach and comes down on its edge
-    a = Wall("atk7", 1.25, HALINA, tail=0.45)
+    a = Ram("atk7", 1.25, HALINA, tail=0.45)
     a.k(0.15, "out", pel=(0.0, -0.32, -0.04), hip=(-8, 16, 0), che=(-10, 36, 0), l=(20, 0.42, -0.46), aimL=(8, 10), r=(-62, 0.36, -0.36), aim=(-30, -30), look=(0, -4))
-    a.k(0.40, "out", pel=(0.0, 0.08, 0.04), hip=(-8, -10, 0), che=(-12, -22, 0), l=(10, 0.24, 0.50), aimL=(0, -16), r=(-56, 0.24, 0.42), aim=(-8, -98), look=(0, 12))
-    a.k(0.50, "smooth", pel=(0.0, 0.11, 0.08), hip=(-8, -13, 0), che=(-10, -30, 0), l=(10, 0.14, 0.55), aimL=(0, -28), r=(-74, 0.21, 0.44), aim=(-8, -112), look=(0, 16))
+    a.k(0.40, "out", pel=(0.0, 0.01, 0.04), hip=(-8, -10, 0), che=(-12, -22, 0), l=(10, 0.24, 0.50), aimL=(0, -16), r=(-56, 0.24, 0.42), aim=(-8, -98), look=(0, 12))
+    a.k(0.50, "smooth", pel=(0.0, 0.0, 0.08), hip=(-8, -13, 0), che=(-10, -30, 0), l=(10, 0.14, 0.55), aimL=(0, -28), r=(-74, 0.21, 0.44), aim=(-8, -112), look=(0, 16))
     a.k(0.615, "in", pel=(0.0, -0.42, 0.34), hip=(-6, 20, 0), che=(-8, 44, 0), l=(8, 0.50, -0.30), aimL=(0, 4), r=(-34, 0.42, -0.18), aim=(-6, -82), look=(0, 0))
     a.k(0.70, "out", pel=(0.0, -0.48, 0.33), hip=(-6, 22, 0), che=(-8, 48, 0), l=(8, 0.48, -0.26), aimL=(0, 4), r=(-34, 0.42, -0.16), aim=(-6, -82), look=(0, -2))
     a.k(0.95, pel=(0.0, -0.44, 0.31), hip=(-6, 20, 0), che=(-8, 42, 0), l=(8, 0.48, -0.28), aimL=(0, 4), r=(-36, 0.42, -0.18), aim=(-6, -82), look=(0, -2))
     a.k(1.25, pel=(0.0, -0.22, 0.12), hip=(-12, 9, 0), che=(-16, 18, 0), l=(18, 0.45, -0.28), aimL=(6, 2), r=(-64, 0.40, -0.14), aim=(-16, -92), look=(0, 0))
     a.k(1.70, pose=S)
     a.plant(0.62, 0.98, (0, 4, 0))
-    a.front = [(0.0, "="), (0.16, "R"), (0.44, "L"), (1.14, "=")]
-    a.stand = [(0.45, 0.90, 0.36), (1.14, None)]
+    a.steps = strides([("L", 0.11, 0.265, 0.20, 0.32, 0, 0.09), ("R", 0.17, 0.41, -0.13, 0.10, -24, 0.12), ("L", 0.40, 0.59, 0.20, 0.48, 0, 0.20)], ("L", 1.18, 1.32), ("R", 1.33, 1.47))
     a.hit(0.62)
     A.append(a)
 
@@ -429,7 +428,7 @@ def attacks():
     A.append(a)
 
     # C3  Stamp: a jump, and with both feet the flat of the shield slapped on the ground
-    a = Wall("charge3", 1.05, HALINA, tail=0.45)
+    a = Ram("charge3", 1.05, HALINA, tail=0.45)
     a.k(0.14, "out", pel=(0.0, -0.36, -0.02), hip=(-8, 18, 0), che=(-10, 38, -2), l=(24, 0.42, -0.42), aimL=(10, 8), r=(-90, 0.42, -0.34), aim=(-140, 10), look=(0, -6))
     a.k(0.33, "out", pel=(0.0, 0.62, 0.14), hip=(-6, -14, 0), che=(-8, -30, 0), l=(6, 0.20, 0.52), aimL=(0, -38), r=(-60, 0.36, 0.36), aim=(-50, -80), look=(0, 24), legs=TUCK)
     a.k(0.495, "in", pel=(0.0, -0.50, 0.04), hip=(0, 42, 0), che=(0, 78, 6), l=(-18, 0.26, -0.62), aimL=(0, 88), r=(-74, 0.52, 0.10), aim=(-84, -44), look=(0, 14), legs=APART)
@@ -438,8 +437,9 @@ def attacks():
     a.k(1.05, pel=(0.0, -0.26, 0.06), hip=(-8, 14, 0), che=(-12, 26, 0), l=(18, 0.46, -0.40), aimL=(6, 26), r=(-80, 0.44, -0.12), aim=(-40, -80), look=(0, 0))
     a.k(1.50, pose=S)
     a.plant(0.50, 0.80, (0, 90, 0), before=0.03, after=0.14)
-    a.front = [(0.0, "="), (0.3, "L"), (0.98, "=")]
-    a.stand = [(0.3, 0.12, 1.02), (0.98, None)]
+    a.front = [(0.0, "="), (0.3, "L")]
+    a.stand = [(0.3, 0.12, 1.02)]
+    a.steps = strides([], ("L", 0.92, 1.09), ("R", 1.08, 1.25))
     a.hit(0.50)
     A.append(a)
 
@@ -458,8 +458,7 @@ def attacks():
     a.k(1.29, "out", pel=(0.02, -0.24, -0.14), hip=(6, 0, 2), che=(18, -6, 5), l=(46, 0.36, -0.18), aimL=(18, -12), r=(-92, 0.48, -0.06), aim=(-56, -80), openL=0.0, look=(0, 2))
     a.k(1.50, pel=(0.01, -0.17, -0.08), hip=(-6, 1, 1), che=(-4, 2, 2), l=(36, 0.41, -0.28), aimL=(12, 0), r=(-84, 0.42, -0.10), aim=(-30, -98), openL=0.0)
     a.k(1.95, pose=S)
-    a.front = [(0.0, "=")]
-    a.stand = [(0.36, 0.80, 0.32), (0.80, None)]
+    a.steps = strides([("L", 0.44, 0.545, 0.27, 0.30, 0, 0.08), ("R", 0.52, 0.64, -0.10, -0.44, -44, 0.05), ("R", 1.20, 1.32, -0.12, -0.42, -42, 0.06)], ("L", 1.56, 1.69), ("R", 1.70, 1.83))
     a.hit(0.39, 1.20)
     A.append(a)
 
@@ -480,7 +479,7 @@ def attacks():
     A.append(a)
 
     # C6  Make Way: two beats of the baton on the steel, her foot stamps with them, then she leans into it with both arms
-    a = Wall("charge6", 1.30, HALINA, tail=0.45)
+    a = Ram("charge6", 1.30, HALINA, tail=0.45)
     a.k(0.09, "out", pel=(-0.03, -0.05, -0.04), **OPEN)
     a.k(0.175, "in", pel=(0.0, -0.17, 0.03), **BEAT)
     a.k(0.27, "smooth", pel=(-0.03, -0.05, -0.04), **OPEN)
@@ -497,7 +496,7 @@ def attacks():
     A.append(a)
 
     # C7  The Wall Falls: up over their heads, and down flat on the shield with all of her
-    a = Wall("charge7", 1.75, HALINA, tail=0.5)
+    a = Ram("charge7", 1.75, HALINA, tail=0.5)
     a.k(0.18, "out", pel=(0.0, -0.42, -0.06), hip=(-6, 22, 0), che=(-8, 46, 0), l=(20, 0.42, -0.48), aimL=(8, 10), r=(-94, 0.44, -0.34), aim=(-150, 14), look=(0, -10))
     a.k(0.46, "out", pel=(0.0, 1.30, 0.12), hip=(-4, -14, 0), che=(-6, -30, 0), l=(6, 0.22, 0.51), aimL=(0, -34), r=(-56, 0.34, 0.40), aim=(-40, -84), look=(0, 10), legs=TUCK)
     a.k(0.66, "smooth", pel=(0.0, 1.55, 0.16), hip=(-2, 6, 0), che=(-4, -6, 0), l=(4, 0.34, 0.46), aimL=(0, 4), r=(-60, 0.42, 0.40), aim=(-56, -74), look=(0, 24), legs=TUCK)
@@ -509,12 +508,13 @@ def attacks():
     a.k(2.25, pose=S)
     a.plant(1.00, 1.34, (0, 90, 0), before=0.03, after=0.20)
     a.free = [(0.86, 1.38)]
-    a.stand = [(0.8, 0.60, 0.46), (1.78, None)]
+    a.stand = [(0.8, 0.60, 0.46)]
+    a.steps = strides([], ("L", 1.42, 1.66), ("R", 1.68, 1.88))
     a.hit(1.00)
     A.append(a)
 
     # Fury, Shield Wall: she beats the call, the others line up, then all of them go forward together, three times, and the wall comes down
-    a = Wall("musou", 2.60, HALINA, tail=0.5)
+    a = Ram("musou", 2.60, HALINA, tail=0.5)
     a.travel = way(lambda t: 4.4 if 1.0 < t < 2.1 else 0.0, 2.1)
     a.k(0.14, "out", pel=(-0.03, -0.04, -0.05), **OPEN)
     for h in (0.24, 0.46, 0.68):
@@ -593,18 +593,19 @@ def others():
     a.front = [(0.0, "L")]
     A.append(a)
 
-    # no roll with that thing on her arm: low behind the shield, and it takes whatever stands in the way
+    # no roll with that thing on her arm: three quick strides, low behind the shield, and it takes whatever stands in the way
     a = basics.dodge(HALINA, 0.50)
-    a.k(0.08, "out", pel=(0.0, -0.26, 0.10), hip=(-24, 22, 0), che=(-34, 40, -4), l=(8, 0.46, -0.12), aimL=(2, 12), r=(-104, 0.46, -0.30), aim=(-160, 10), look=(0, -6), legs=basics.LEAP)
-    a.k(0.22, pel=(0.0, -0.30, 0.12), hip=(-26, 20, 0), che=(-38, 38, -4), l=(6, 0.48, -0.12), aimL=(2, 12), r=(-108, 0.46, -0.30), aim=(-168, 8), look=(0, -6), legs=basics.REACH)
-    a.k(0.38, "out", pel=(0.0, -0.38, 0.02), hip=(-22, 12, 0), che=(-30, 24, -2), l=(14, 0.44, -0.20), aimL=(4, 2), r=(-96, 0.44, -0.24), aim=(-120, -20), look=(0, 0))
+    a.__class__, a.planted = Ram, []
+    a.k(0.07, "out", pel=(0.0, -0.22, 0.10), hip=(-24, 22, 0), che=(-34, 40, -4), l=(8, 0.46, -0.12), aimL=(2, 12), r=(-104, 0.46, -0.30), aim=(-160, 10), look=(0, -6))
+    a.k(0.22, pel=(0.0, -0.25, 0.12), hip=(-20, 20, 0), che=(-34, 38, -4), l=(6, 0.48, -0.12), aimL=(2, 12), r=(-108, 0.46, -0.30), aim=(-168, 8), look=(0, -6))
+    a.k(0.38, "out", pel=(0.0, -0.36, 0.02), hip=(-22, 12, 0), che=(-30, 24, -2), l=(14, 0.44, -0.20), aimL=(4, 2), r=(-96, 0.44, -0.24), aim=(-120, -20), look=(0, 0))
     a.k(0.72, pose=S)
-    a.front = [(0.0, "L")]
-    a.stand = [(0.0, 0.55, 0.28), (0.05, 0.96, 0.28), (0.46, 0.60, 0.30)]
-    a.free = [(0.02, 0.24)]
+    a.steps = strides([("L", 0.0, 0.13, 0.14, 0.42, 0, 0.12), ("R", 0.04, 0.225, -0.12, 0.16, -20, 0.2), ("L", 0.17, 0.32, 0.16, 0.44, 0, 0.14)], ("R", 0.46, 0.57), ("L", 0.58, 0.69))
+    a.sprint(0.0, 0.33, 0.22)
     A.append(a)
     # a hop back behind it, and the feet dig in
     a = basics.dodge(HALINA, 0.50, back=True)
+    a.__class__, a.planted = Ram, []
     a.k(0.05, "out", pel=(0.0, -0.18, 0.0), hip=(-20, 12, 0), che=(-26, 26, 0), l=(16, 0.40, -0.12), aimL=(4, 4), r=(-84, 0.42, -0.10), aim=(-40, -96), look=(0, 0))
     a.k(0.13, pel=(0.0, 0.0, -0.03), hip=(-20, 6, 0), che=(-26, 22, 0), l=(14, 0.48, -0.10), aimL=(4, 2), r=(-90, 0.46, -0.02), aim=(-50, -88), look=(0, 0))
     a.k(0.225, "in", pel=(0.0, -0.17, -0.02), hip=(-20, 16, 0), che=(-26, 34, 0), l=(14, 0.46, -0.16), aimL=(4, 8), r=(-86, 0.44, -0.06), aim=(-44, -92), look=(0, 0))
@@ -614,7 +615,8 @@ def others():
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
         a = basics.flinch(HALINA, n, 0.45, yaw, 0.9, travel=(1.8, 16.0))
-        a.extra.append(("aimL", basics.jolt((18.0, -12.0, 8.0), 0.0, 0.11, 0.42)))
+        a.__class__, a.planted = Ram, []
+        a.steps = strides([], ("R", 0.13, 0.26), ("L", 0.26, 0.39)) if n != "hit_b" else strides([], ("L", 0.08, 0.21), ("R", 0.22, 0.35))
         A.append(a)
 
     # the shield hangs at her side; the baton goes up, twice, and comes to rest on her shoulder

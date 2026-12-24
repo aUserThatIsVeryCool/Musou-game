@@ -61,12 +61,13 @@ class Reach(Haft):
 
     def solve(self, sk, times):
         frames, over, at = super().solve(sk, times), *_attitudes(sk)
+        bones = [b for b in at if b != "weapon_L" or self.style.second]
         mix = lambda A, B, w: quat_to_mat(slerp(mat_to_quat(A), mat_to_quat(B), w))
         out = []
         for (L, off), t in zip(frames, times):
             w, u = self._way(float(t))
             if w > 0.0:
-                L = {**L, **{b: mix(L[b], mix(over[b], at[b], u), w) for b in at}}
+                L = {**L, **{b: mix(L[b], mix(over[b], at[b], u), w) for b in bones}}
                 q = float(self.shakes(float(t)))
                 if q:
                     L["nozzle"], L["forearm_L"] = rot_x(math.radians(q)), L["forearm_L"] @ rot_x(math.radians(0.6 * q))
@@ -123,9 +124,19 @@ class Hose(Reach):
         self.there.append((t, t, before, after))
         return self
 
+    def holds(self, t):
+        return next(on for q, on in reversed(self.hand) if t >= q - 1e-6)
+
+    def solve(self, sk, times):
+        frames, still = super().solve(sk, times), _attitudes(sk)[1]["weapon_L"]
+        for (L, _), t in zip(frames, times):
+            if not self.holds(float(t)):                # nobody sees it: it keeps still in the hand (glb.steady_arms would turn the hand after it)
+                L["weapon_L"] = still
+        return frames
+
     def scaled(self, times):
         out = super().scaled(times)
-        held = [next(on for q, on in reversed(self.hand) if t >= q - 1e-6) for t in times]
+        held = [self.holds(float(t)) for t in times]
         out["scale:weapon_L"] = [[1.0 if h else 0.001] * 3 for h in held]
         out["scale:nozzle"] = [[0.001 if h else 1.0] * 3 for h in held]
         return out
