@@ -52,7 +52,7 @@ func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = DangerLane.shown(SHADER)
 	_mat = ShaderMaterial.new()
 	_mat.shader = _shader
 	_mat.render_priority = 2

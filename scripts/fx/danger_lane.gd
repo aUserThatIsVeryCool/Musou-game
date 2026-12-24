@@ -53,6 +53,12 @@ static func show_for(u: Node3D, lead: float, from: float, len: float, wide: floa
 	return l
 
 
+## Red light added to bright stone turns pale in the simple renderer, whose light ends at white: there it is laid over the
+## ground like paint.
+static func shown(code: String) -> String:
+	return code.replace("blend_add", "blend_mix") if RenderingServer.get_current_rendering_method() == "gl_compatibility" else code
+
+
 func _ready() -> void:
 	top_level = true
 	set_meta("fx_temp", true)
@@ -62,7 +68,7 @@ func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = shown(SHADER)
 	_mat = ShaderMaterial.new()
 	_mat.shader = _shader
 	_mat.render_priority = 2
