@@ -348,8 +348,19 @@ Once all six are free, the dockers let down **the drawbridge to Battery Point**.
    time everything the Directorate has left comes for you: barges on both sides of the island and columns over the bridge.
 3. The first shell falls short, the second sets her on fire, **the third sinks her**.
 
-Then Commodore Skarn climbs over the edge of the island. Bram, the foreman of the dockers' union, is the voice
-on the radio in this stage, and every fighter has their own words for the harbour and for Skarn.
+**Commodore Jorund Skarn** then climbs over the edge of the island, dripping wet, with his ship's anchor on its chain:
+
+- **At first** he sweeps with the anchor (often once more on the way back), smashes it into the stones, shoves away
+  whoever gets too close and casts it ten metres far along a red lane.
+- **From two thirds of his health** he calls up a **wave** that runs over the quay and takes everyone off their feet, his
+  own men too. And when he has cast the anchor, he **hauls it back** through whoever stands in its way.
+- **From one third** he whirls it round himself, three times and then into the ground.
+
+The anchor strikes where you see it, and nobody twice with the same blow. Every heavy one leaves him open while he pulls
+it out of the stones. While the anchor is far from his hand nothing interrupts him, but he feels it once he has it back.
+
+Bram, the foreman of the dockers' union, is the voice on the radio in this stage, and every fighter has their own words
+for the harbour.
 
 ### The Battle of Kaldor (stage 5)
 
@@ -817,8 +828,9 @@ Attack right after a block for a **counter**: the fighter's first charge attack,
 blade rings out; wide slams also draw their reach on the ground as a red ring that fills up until the blow
 lands. Officers sometimes put everything into a heavy swing, duelists into their thrust, and the bosses
 into their signature attacks (Brask's bull rush and launching slam, Marr's ambush from the smoke, Kreutz's
-lightning lunges, Vorn's leaping slam); armoured cars flash before they ram and mounted police before they
-charge. Dodge it: **a dodge through the blow at the last moment slows time** ("Evaded!", some Fury) and the
+lightning lunges, Skarn's anchor on its chain, Vorn's leaping slam); armoured cars flash before they ram and mounted
+police before they charge. What comes along a line, such as Skarn's anchor or the wave he calls up, draws a red lane on
+the ground: step out of it sideways. Dodge it: **a dodge through the blow at the last moment slows time** ("Evaded!", some Fury) and the
 next Attack is a counter.
 
 **Colour-blind mode** (Settings): red is hard to tell apart for many players, so the warning can use another
@@ -1048,6 +1060,8 @@ not made for this game, all of them public domain (CC0, see *Credits*):
 - `tools/gen_august.py`, `gen_halina.py`, `gen_nobody.py`, `gen_radek.py` (with Nine) and `gen_runa.py`: the five
   newcomers, on parts they share (`fighter_parts.py`). `rope_anim.py` lets August's hose hang and trail,
   `chain_anim.py` swings Radek's chain link by link.
+- `tools/gen_skarn.py`: Commodore Skarn, his sea coat and his ship's anchor. `anchor_anim.py` lets the anchor swing,
+  fly, bite into the stones and hang from its chain as something that heavy does.
 - `tools/gen_recruits.py`: Ivo Raszek (cavalry sabre and revolver), the grenadier and the machine gunner.
   `tools/gen_cavalry.py`: the police horse and the mounted policeman, with the rear, the charge, the stamp,
   the rider thrown from the saddle and the fall of horse and rider. `tools/gen_field.py`: the machine-gun
@@ -1107,6 +1121,10 @@ not made for this game, all of them public domain (CC0, see *Credits*):
   runs and stains. Trees have root flares, bark and lumpy leaf clumps.
 - `tools/gen_street.py`: what stands about in the streets: parked cars and lorries, handcarts, bicycles, poster
   columns, telegraph poles, tram masts, scaffolding, washing lines, bins, and set pieces such as the round kiln.
+- `tools/gen_ships.py`, `gen_docks.py` and `gen_harbour.py`: the harbour. The cruiser with turrets that turn and gun
+  barrels that rise, the landing barge with its ramp, the steamer, fishing boats and the unfinished ship on its slipway;
+  the coastal gun, the drawbridge, the portal cranes, sheds, the fish market, the Customs House, the granary, the
+  lighthouse, and what lies about on a quay.
 - `tools/gen_backdrop.py`: the 59 models past the edge of the maps: town houses, cottages, works, towers, cliffs and
   the landmarks on the horizon, made of few triangles.
 - `tools/gen_plants.py`: trees whose branches grow towards the light, firs, bushes and hedges, and the pictures of
