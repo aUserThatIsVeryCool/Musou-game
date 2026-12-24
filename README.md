@@ -357,7 +357,8 @@ Once all six are free, the dockers let down **the drawbridge to Battery Point**.
   whoever gets too close and casts it ten metres far along a red lane.
 - **From two thirds of his health** he calls up a **wave** that runs over the quay and takes everyone off their feet, his
   own men too. And when he has cast the anchor, he **hauls it back** through whoever stands in its way.
-- **From one third** he whirls it round himself, three times and then into the ground.
+- **From one third** he whirls it round himself, three times and then into the ground. A red ring on the stones shows how
+  far it reaches.
 
 The anchor strikes where you see it, and nobody twice with the same blow. Every heavy one leaves him open while he pulls
 it out of the stones. While the anchor is far from his hand nothing interrupts him, but he feels it once he has it back.
