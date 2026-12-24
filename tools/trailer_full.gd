@@ -340,6 +340,8 @@ func _roll(n: String, dur: float, events: Dictionary) -> void:
 	var used: Array = _cuts.get(n, [])
 	while Game.clock() - _shot_t0 < dur - 0.001:
 		var t := Game.clock() - _shot_t0
+		if _marks.has("stop"):
+			break
 		if not used.is_empty() and stills == 0.0:
 			if used.all(func(w): return t > w[1]):
 				break
@@ -369,7 +371,7 @@ func _still(n: String, t: float) -> void:
 	get_tree().root.get_texture().get_image().save_jpg("%s/%s.%s.%05.2f.jpg" % [out, take, n, t], 0.88)
 
 
-## Notes the moment when `so` comes true, as mark `n`.
+## Notes the moment when `so` comes true, as mark `n` ("stop" ends the shot).
 func watch(n: String, so: Callable) -> void:
 	while not so.call():
 		await get_tree().process_frame
@@ -996,6 +998,7 @@ func s_play() -> void:
 	battle.hud.add_child(mute)
 	battle.hud.dialogue.reparent(mute)
 	watch("thousand", func(): return Game.ko_count >= 1000)
+	watch("stop", func(): return _marks.has("thousand") and Engine.get_process_frames() > int(_marks.thousand) + 1.7 * FPS)
 	await _roll("play", 6.6, {1.0: func(): Game.ko_count = maxi(Game.ko_count, 975)})      # (the counter is not in the trailer yet)
 	_blank()
 
@@ -1072,15 +1075,15 @@ func s_look() -> void:
 func s_fire() -> void:
 	time_of_day(0.965)
 	wipe(Vector3(0, 0, -34), 60.0, 16.0)
-	stand(Vector3(0, 0, -23.5), NORTH)
+	stand(Vector3(0, 0, -23.0), NORTH)
 	for i in 3:
-		var f := soldier(Enemy.Kind.FLAMER, at((i - 1) * 2.8, 0, 11.0 + absf(i - 1) * 0.6), -_f, 400.0)
+		var f := soldier(Enemy.Kind.FLAMER, at((i - 1) * 2.4, 0, 12.6 + absf(i - 1) * 0.4), -_f, 30.0)
 		f.alert()
-		f.cooldown = 0.1 + 0.1 * i
-	await prerun(0.45)
+		f.cooldown = 0.0
+	await prerun(0.3)
 	walk(_f)
-	await film("fire", 3.4, along(Vector3(1.75, 1.0, -3.3), Vector3(1.45, 1.15, -2.7), Vector3(-0.35, 1.25, 5.0), Vector3(-0.35, 1.2, 5.0)),
-		{1.2: func(): go("charge3")}, {"fov": 47.0, "hand": 1.2, "jolt": 1.4})
+	await film("fire", 2.6, along(Vector3(1.75, 1.0, -3.4), Vector3(1.5, 1.2, -2.9), Vector3(-0.35, 1.25, 5.0), Vector3(-0.35, 1.25, 5.0)),
+		{0.62: func(): go("charge3")}, {"fov": 47.0, "hand": 1.2, "jolt": 1.4})
 
 
 ## The balloon has seen them: mortars fall on the works, and on the Directorate's own men.

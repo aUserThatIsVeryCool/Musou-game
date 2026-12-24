@@ -23,10 +23,11 @@ and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 
 All characters, places and organizations are fictional.
 
-**Trailer:** [watch `docs/trailer.mp4`](docs/trailer.mp4) (1080p, 110 seconds, recorded from the game): Ivo Raszek,
-the new enemies, the training yard and the outfits. The first trailer, about the campaign and its bosses, is
-[`docs/trailer_first.mp4`](docs/trailer_first.mp4) (88 seconds). How they are made, and the credits for their
-music and sounds, are in [`trailer/README.md`](trailer/README.md).
+**Trailer:** [watch `docs/trailer.mp4`](docs/trailer.mp4) (1080p, 2:39, recorded from the game): the whole game, with
+all five stages, nine fighters and five bosses. The two older trailers are
+[`docs/trailer_second.mp4`](docs/trailer_second.mp4) (110 seconds, Ivo Raszek and the new enemies) and
+[`docs/trailer_first.mp4`](docs/trailer_first.mp4) (88 seconds, the first campaign); they show the old characters and
+maps. How they are made, and the credits for their music and sounds, are in [`trailer/README.md`](trailer/README.md).
 
 [![Trailer: Red Banner: Uprising](docs/trailer_poster.jpg)](docs/trailer.mp4)
 
@@ -57,8 +58,8 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![Searchlights cut through the night at Blackwater Prison](docs/screenshots/searchlights_fog.jpg) | ![Rain: a burning car and a street lamp mirrored on the wet street](docs/screenshots/wet_streets.jpg) |
 
 *All pictures were taken in the game itself, by automated test runs and a few posed scenes, drawn in software with the
-Forward+ renderer at High quality. The trailers were recorded before the characters and the maps were rebuilt and
-still show the old ones. On a real GPU the game uses the Forward+ renderer with shadows, glow, ambient occlusion and,
+Forward+ renderer at High quality. The two older trailers were recorded before the characters and the maps were
+rebuilt and still show the old ones. On a real GPU the game uses the Forward+ renderer with shadows, glow, ambient occlusion and,
 at High quality, volumetric fog.*
 
 ## How to play
@@ -1035,10 +1036,10 @@ assets/
                   tools/portraits.tscn)
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
 tools/            Python asset generators, preview scenes, an automated play-through test and the
-                  trailer director (trailer.tscn); tools/data/ holds the public-domain human base
+                  trailers' directors (trailer.tscn, trailer_full.tscn); tools/data/ holds the public-domain human base
 tools/concepts/   the mockups the five newcomers were chosen from (not part of the game); the cards are in docs/concepts/
-trailer/          the trailer's edit, title cards, music and sounds (see trailer/README.md)
-docs/             screenshots and the trailer
+trailer/          the trailers' edits, title cards, music and sounds (see trailer/README.md)
+docs/             screenshots and the trailers
 ```
 
 ## Models and textures are our own
@@ -1371,7 +1372,8 @@ or looped. The battle ambience, the bullet whizz, the statue creak and crash and
 our own mixes of the recordings above. The complete list with source links, licenses and the changes we
 made is in [`assets/sfx/CREDITS.md`](assets/sfx/CREDITS.md).
 
-**Trailers:** music "Nerves" (the second trailer) and "Five Armies" (the first) Kevin MacLeod
+**Trailers:** music of the current trailer: 'Vanguard' by Scott Buckley - released under CC-BY 4.0.
+www.scottbuckley.com.au. Music "Nerves" (the second trailer) and "Five Armies" (the first) Kevin MacLeod
 (incompetech.com), licensed under Creative Commons: By Attribution 4.0 License,
 http://creativecommons.org/licenses/by/4.0/. Taiko hit "taiko1.aif" (the first trailer) by
 whatsanickname4u (https://freesound.org/s/95624/), CC-BY 3.0. The other trailer sounds are CC0 (Versilian

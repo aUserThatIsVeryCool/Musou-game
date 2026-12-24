@@ -1,34 +1,45 @@
-# Trailer
+# Trailers
 
-There are two trailers, both 1920×1080 at 30 fps. Every shot in them is real gameplay or one of the game's
-own cut-scenes, recorded from the game. This folder holds everything needed to make them again.
+There are three trailers, all 1920×1080 at 30 fps. Every shot in them is real gameplay, one of the game's own
+cut-scenes or a scene set up with the game's own figures, recorded from the game. This folder holds everything
+needed to make them again.
 
-- [`docs/trailer.mp4`](../docs/trailer.mp4) (about 110 seconds, to "Nerves"): the second trailer, for the
-  fourth fighter **Ivo Raszek**, the new enemies (machine-gun nests, grenadiers, mounted police), the
-  training yard and the outfits. Its edit is `edit.py`.
-- [`docs/trailer_first.mp4`](../docs/trailer_first.mp4) (about 88 seconds, to "Five Armies"): the first
-  trailer, the campaign and its four bosses. Its edit is `edit_first.py`.
+- [`docs/trailer.mp4`](../docs/trailer.mp4) (2:39, to "Vanguard"): **the current trailer**, about the whole game: five
+  stages, nine fighters, five bosses, the last blows, the sinking cruiser and the statue. Its edit is `edit.py`, its
+  director `tools/trailer_full.tscn`.
+- [`docs/trailer_second.mp4`](../docs/trailer_second.mp4) (about 110 seconds, to "Nerves"): the second trailer, for the
+  fourth fighter **Ivo Raszek**, the first new enemies (machine-gun nests, grenadiers, mounted police), the training
+  yard and the outfits. Its edit is `edit_second.py`.
+- [`docs/trailer_first.mp4`](../docs/trailer_first.mp4) (about 88 seconds, to "Five Armies"): the first trailer, the
+  first four stages and their bosses. Its edit is `edit_first.py`.
 
-## How it is made
+The two older ones were filmed with `tools/trailer.tscn`, before the characters and the maps were rebuilt. Filming
+their takes again gives today's characters and maps.
 
-1. **Film the takes.** `tools/trailer.tscn` loads a stage, hides the HUD, mutes the game's music
-   and runs a list of scripted shots with its own camera, while the hero fights by itself.
-   Godot's Movie Maker mode records every frame at a fixed 30 fps, however slowly the frame renders.
-   The first trailer has four takes, one per stage: `kaldor`, `foundry`, `prison` and `radio`, and a short
-   one, `camp`, with only the hero's reveal at the rebel camp (so that shot can be filmed again on its own).
-   The second trailer adds `ivo` (Ivo on the Kaldor stage: his story, his moves, a grenadier, the
-   machine-gun nest at night and the flank), `yard` (the training yard), `cavalry` (the mounted police)
-   and `mara_o`, `tomas_o`, `vesna_o` (the other fighters in alternate outfits); it reuses the boss fights,
-   two Fury attacks and the statue's fall from the first trailer's takes. In these takes every fighter is at
-   level 30, so every move is there.
+## How the current trailer is made
+
+1. **Look at the shots.** `tools/trailer_full.tscn` has one take per fighter (`mara`, `tomas`, `vesna`, `ivo`,
+   `august`, `halina`, `nobody`, `radek`, `runa`) and one for the menu (`menu`). Every shot sets its own scene, so any
+   of them can be filmed again on its own. As small pictures, two for every second:
 
    ```bash
-   godot --path . --rendering-method forward_plus --write-movie takes/kaldor.avi --fixed-fps 30 \
-       res://tools/trailer.tscn -- takes kaldor
+   godot --path . --fixed-fps 30 --resolution 960x540 res://tools/trailer_full.tscn -- previews halina stills=2
    ```
 
-   The project sets a fixed window size, so a temporary `override.cfg` in the project folder sets
-   the recording size (it is ignored by git):
+2. **Film the takes.** Godot's Movie Maker mode records every frame at a fixed 30 fps, however slowly it is drawn.
+   `cuts` first writes down which seconds of every shot the edit shows; only those are drawn:
+
+   ```bash
+   python3 trailer/build_trailer.py cuts previews takes
+   ```
+
+   ```bash
+   godot --path . --rendering-method forward_plus --write-movie takes/halina.avi --fixed-fps 30 \
+       res://tools/trailer_full.tscn -- takes halina
+   ```
+
+   The project sets a fixed window size, so a temporary `override.cfg` in the project folder sets the recording size
+   (it is ignored by git):
 
    ```ini
    [display]
@@ -39,36 +50,57 @@ own cut-scenes, recorded from the game. This folder holds everything needed to m
    movie_writer/mjpeg_quality=0.94
    ```
 
-   Each take writes `<take>.avi` and `<take>.json`: the frame range of every shot, and marked moments
-   inside a shot (such as `kill`, the frame an officer falls), so the edit can cut on them
-   (`clip("kaldor", "finisher", "kill-0.35")`). The takes are filmed with blood and gore at *Full*.
+   Each take writes `<take>.avi` and `<take>.json`: the frame range of every shot, and marked moments inside a shot
+   (such as `blow`, the last blow on a boss), so the edit can cut on them (`clip("ivo", "kreutz_last", "shot2-0.85")`).
+   A single shot can be filmed again on its own (add `only=ram` at the end, into another folder); put next to the
+   takes as `halina.ram.avi` and `halina.ram.json`, it is used instead of the one in the take.
 
-2. **Edit.** `build_trailer.py` cuts the shots out of the takes, puts them on the music, adds the
-   title cards and mixes the sound. It needs Python 3 with Pillow, and ffmpeg.
+3. **Edit.** `build_trailer.py` cuts the shots out of the takes, puts them on the beats of the music, adds the title
+   cards and mixes the sound. It needs Python 3 with Pillow, and ffmpeg.
 
    ```bash
    python3 trailer/build_trailer.py takes work docs/trailer.mp4
    ```
 
-   The first trailer is built the same way with its own edit:
+## The older trailers
 
-   ```bash
-   python3 trailer/build_trailer.py takes work_first docs/trailer_first.mp4 edit_first
-   ```
+They are filmed and built the same way, with their own director and edit:
+
+```bash
+godot --path . --rendering-method forward_plus --write-movie takes_old/kaldor.avi --fixed-fps 30 \
+    res://tools/trailer.tscn -- takes_old kaldor
+```
+
+```bash
+python3 trailer/build_trailer.py takes_old work_second docs/trailer_second.mp4 edit_second
+```
+
+```bash
+python3 trailer/build_trailer.py takes_old work_first docs/trailer_first.mp4 edit_first
+```
+
+The first trailer has the takes `kaldor`, `foundry`, `prison`, `radio` and `camp`. The second adds `ivo`, `yard`,
+`cavalry`, `mara_o`, `tomas_o` and `vesna_o` and reuses the boss fights, two Fury attacks and the statue's fall from
+the first trailer's takes. Both are filmed with blood and gore at *Full*; the current trailer shows blood only.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `edit.py` | The second trailer's edit: which shot plays when (the cuts sit on the beats of the music), the title cards, the music passages, the sound hits and the game-sound levels. |
-| `edit_first.py` | The first trailer's edit, in the same form. |
-| `build_trailer.py` | Renders the edit with ffmpeg: cuts, colour grade, titles, mix, loudness to −14 LUFS. |
-| `titles.py` | Draws the title cards with Pillow (statements, name cards, logo, credits). |
+| `edit.py` | The current trailer's edit: which shot plays when, the title cards, the music passages, the sound hits and the game-sound levels. |
+| `edit_second.py`, `edit_first.py` | The older trailers' edits, in the same form. |
+| `build_trailer.py` | Renders an edit with ffmpeg: cuts, colour grade, titles, mix, loudness to −14 LUFS. |
+| `cards.py` | The current trailer's moving title cards, in the style of the game's own menus. |
+| `titles.py` | The older trailers' title cards, and the picture for the README. |
 | `fonts/` | Bebas Neue and Oswald, both under the SIL Open Font License (licence texts included). |
 | `audio/` | The music and sound effects. All are real recordings under CC0 or CC BY; see `audio/CREDITS.md`. |
 
 ## Music and sound credits
 
+- Music of the current trailer (`audio/music_5.flac`):
+  'Vanguard' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+  **If you upload the trailer to YouTube, this line has to stand in the video's description** (the composer asks for
+  it on [his page](https://www.scottbuckley.com.au/library/vanguard/)).
 - Music of the second trailer (`audio/music_4.flac`): "Nerves" Kevin MacLeod (incompetech.com)
   Licensed under Creative Commons: By Attribution 4.0 License
   http://creativecommons.org/licenses/by/4.0/

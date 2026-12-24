@@ -291,6 +291,30 @@ def credits(lines):
     return Card(ls, leave=0.7)
 
 
+def poster(frame, note="TRAILER"):
+    """The picture for the README: a moment of the trailer, the title and a play button."""
+    im = frame.convert("RGBA").resize((W, H), Image.LANCZOS)
+    dark = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    dark.putalpha(Image.linear_gradient("L").resize((W, H)).point(lambda v: int(190 * max(0.0, (v / 255 - 0.5) * 2) ** 1.4)))
+    im.alpha_composite(dark)
+    block = red_block("RED BANNER", 168, pad=(0.32, 0.26), slant=0.24, grain=0.4)
+    strip = paper("UPRISING", 54, track=26, seed=4)
+    x, y = 84, H - 96 - strip.height - block.height
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    shadow.paste((0, 0, 0, 190), (x + 8, y + 12), block.split()[3])
+    im.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(16)))
+    im.alpha_composite(block, (x, y))
+    im.alpha_composite(strip, (x + 34, y + block.height - 14))
+    big = Image.new("RGBA", (640, 640), (0, 0, 0, 0))           # drawn large, for smooth edges
+    d = ImageDraw.Draw(big)
+    d.ellipse([20, 20, 620, 620], fill=(0, 0, 0, 130), outline=CREAM + (255,), width=30)
+    d.polygon([(235, 175), (235, 465), (480, 320)], fill=CREAM + (255,))
+    im.alpha_composite(big.resize((184, 184), Image.LANCZOS), (W - 184 - 110, y + 8))
+    w = plain(note, 46, track=8.0, weight="SemiBold")
+    im.alpha_composite(w, (W - 110 - 92 - w.width // 2, y + 8 + 184 - 2))
+    return im.convert("RGB")
+
+
 if __name__ == "__main__":
     import sys
     out = sys.argv[1]

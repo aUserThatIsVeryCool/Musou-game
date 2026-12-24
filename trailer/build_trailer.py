@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Edits the game trailer from the takes filmed by tools/trailer.gd.
+"""Edits the game's trailers from the takes filmed by tools/trailer_full.gd (the current one) and tools/trailer.gd.
     python3 trailer/build_trailer.py <takes_dir> <work_dir> <out.mp4> [<edit>]
     python3 trailer/build_trailer.py cuts <previews_dir> <takes_dir> [<edit>]
 The second form writes <takes_dir>/cuts.json: the seconds of every shot the edit shows (tools/trailer_full.gd then
 draws only those). <previews_dir> holds the .json files of small previews; they know the moments marked in the shots.
-<takes_dir> holds <take>.avi and <take>.json for every take the edit uses (see the header of
-tools/trailer.gd). The edit (which shot plays when), the title cards, the music and the sound hits are
-in edit.py next to this file (the current trailer); edit_first.py is the first trailer's edit
-(pass "edit_first" as <edit>). Needs ffmpeg/ffprobe and Pillow."""
+<takes_dir> holds <take>.avi and <take>.json for every take the edit uses (see the headers of the two
+directors). The edit (which shot plays when), the title cards, the music and the sound hits are in edit.py
+next to this file (the current trailer); edit_second.py and edit_first.py are the older trailers' edits
+(pass "edit_second" or "edit_first" as <edit>). Needs ffmpeg/ffprobe and Pillow."""
 import io
 import json
 import os
@@ -55,6 +55,11 @@ class Takes:
         self.offset = {}
         self.frames = {}
 
+    def file(self, take, shot):
+        """The take a shot is in - or its own film, <take>.<shot>.avi, if it was filmed again on its own."""
+        again = f"{take}.{shot}"
+        return again if os.path.exists(os.path.join(self.d, again + ".avi")) else take
+
     def load(self, take):
         if take in self.meta:
             return
@@ -68,6 +73,7 @@ class Takes:
 
     def span(self, take, shot, t0, dur):
         """First video frame and frame count of `dur` seconds starting `t0` seconds into the shot."""
+        take = self.file(take, shot)
         self.load(take)
         s = self.meta[take][shot]
         a = s["start"] - self.offset[take]
@@ -98,7 +104,7 @@ def render_segment(tk, seg, i, work):
              "-t", f"{n / FPS:.4f}", a])
         return v, a, n
     start, n = tk.span(seg["take"], seg["shot"], seg.get("at", 0.0), seg["dur"])
-    avi = os.path.join(tk.d, seg["take"] + ".avi")
+    avi = os.path.join(tk.d, tk.file(seg["take"], seg["shot"]) + ".avi")
     # reuse the pieces of an earlier build when nothing about them has changed
     st = os.stat(avi)
     key = json.dumps({k: v for k, v in seg.items() if k not in ("start", "label")} | {
@@ -162,8 +168,8 @@ def moment(shot, t0):
     return (shot["marks"][name] - shot["start"]) / FPS + (float(off) if sign == "+" else -float(off or 0.0))
 
 
-def cuts(previews, takes_dir, before=0.25, after=0.35):
-    """What the edit shows of every shot, with a little room for a later change of mind."""
+def cuts(previews, takes_dir, before=0.2, after=0.1):
+    """What the edit shows of every shot; the pictures just before let shadows and edges settle."""
     known, need, total = {}, {}, 0.0
     for s in edit.SEGMENTS:
         if s["kind"] != "clip":
@@ -287,9 +293,10 @@ def build(takes_dir, work, out):
         mix.append(f"[s{j}]")
         idx += 1
     fc.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=longest,"
-              f"atrim=end={total:.3f},afade=out:st={total - 1.5:.3f}:d=1.5[aout]")
+              f"atrim=end={total:.3f},afade=out:st={total - 1.5:.3f}:d=1.5,"
+              f"alimiter=limit=0.89:attack=3:release=90:level=disabled[aout]")       # music, blows and blasts together: no clipping
     raw = os.path.join(work, "mix_raw.wav")
-    cmd += ["-filter_complex", ";".join(fc), "-map", "[aout]", "-ac", "2", "-c:a", "pcm_s24le", raw]
+    cmd += ["-filter_complex", ";".join(fc), "-map", "[aout]", "-ac", "2", "-c:a", "pcm_f32le", raw]
     run(cmd)
     # loudness to -14 LUFS in two passes (measure, then one linear gain: no pumping)
     norm = "loudnorm=I=-14:TP=-1.5:LRA=11"
@@ -325,12 +332,13 @@ def build(takes_dir, work, out):
         run(two + ["-pass", "1", "-an", "-f", "null", "-"])
         run(two + ["-pass", "2", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out])
     print("wrote", out, f"({os.path.getsize(out) / 1e6:.1f} MB, {total:.1f} s)")
-    # a still for the README: <out>_poster.jpg
+    # a still for the README, without the title cards: <out>_poster.jpg
     if getattr(edit, "POSTER", None) is not None:
-        png = run_bytes(["ffmpeg", "-v", "error", "-ss", f"{at(edit.POSTER):.3f}", "-i", out, "-frames:v", "1",
+        png = run_bytes(["ffmpeg", "-v", "error", "-ss", f"{at(edit.POSTER):.3f}", "-i", video, "-frames:v", "1",
                          "-f", "image2pipe", "-vcodec", "png", "-"])
         still = os.path.splitext(out)[0] + "_poster.jpg"
-        titles.poster(Image.open(io.BytesIO(png))).resize((1280, 720), Image.LANCZOS).save(still, quality=86)
+        draw = getattr(edit, "poster", titles.poster)
+        draw(Image.open(io.BytesIO(png))).resize((1280, 720), Image.LANCZOS).save(still, quality=86)
         print("wrote", still)
 
 
