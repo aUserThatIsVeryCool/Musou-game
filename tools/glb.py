@@ -2187,15 +2187,22 @@ def _frames_at(skel, an, phases, feet, solid, fps):
         frames.append(evaluate_pose(skel, tracks, an.overlays, float(t), tt))
         if getattr(skel, "open", None):
             open_hands(skel, tracks, frames[-1][0], float(t), tt)
+    if getattr(an, "limbs", None):          # feet that stand still, hands that hold on to something (anchor_anim)
+        frames = an.limbs(skel, frames, an)
     frames = apply_springs(skel, frames, an)
     frames, ground_speed = ground_frames(skel, frames, an, feet)
     if getattr(skel, "real_hands", False):
         shown = {k[6:]: [v[0] for v in scales[k]] for k in scaled}
+        own = getattr(getattr(skel, "chain", None), "apply", None)
+        if own:
+            shown.update(skel.chain.shown(an, times))
         frames = clearance.apply(skel, frames, an, solid, shown)
         frames = cloth_anim.apply(skel, frames, an, ground_speed)
         frames = steady_arms(skel, frames, an.loop)
         frames = rope_anim.apply(skel, frames, an, shown)
-        if getattr(skel, "chain", None):
+        if own:
+            frames = own(skel, frames, an)
+        elif getattr(skel, "chain", None):
             import chain_anim
             frames = chain_anim.apply(skel, frames, an)
     return times, scaled, scales, frames, ground_speed

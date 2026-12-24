@@ -288,6 +288,14 @@ def _between(rest, o):
     return np.array(I), np.array(F), np.array(S), np.array(D)
 
 
+def floors(an, F, up):
+    """How high the ground is: at 0, or where an.floor = [(t, metres), ...] says (somebody who climbs out of a harbour)."""
+    if not getattr(an, "floor", None):
+        return up
+    t, y = np.array(an.floor, float).T
+    return np.interp(np.linspace(0, an.length, F), t, y) + up
+
+
 def _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, loop, floor, gust, k):
     """Positions (frames, chains, links, 3). A: anchors, T: where the points would be if the cloth were stiff, O:
     outward directions, B: axes of the cones, C0/C1/R0/R1: capsules, L: link lengths, near: distances to the next chain,
@@ -337,6 +345,8 @@ def _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, loop, floo
                 np.add.at(y[:, i], I1, e * q1[:, None])
                 np.add.at(y[:, i], I2, e * q2[:, None])
 
+    ground = floor if np.isscalar(floor) else float(floor[0])        # (or one height for each frame)
+
     def step(a, t_, o, b, c0, c1, w, u=None):
         nonlocal x, v
         acc = g + shape * (t_ - x) + q["drag"] * (w - v)
@@ -363,9 +373,9 @@ def _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, loop, floo
                 way = _within(d, way, cone[min(i, 1)])
                 y[:, i] = prev + way * L[:, i][:, None]
                 prev = y[:, i]
-            low = y[..., 1] < floor
+            low = y[..., 1] < ground
             if low.any():
-                y[..., 1] = np.where(low, floor, y[..., 1])
+                y[..., 1] = np.where(low, ground, y[..., 1])
         v = (y - x) / h
         sp = np.sqrt((v * v).sum(2, keepdims=True))
         v = v * np.minimum(1.0, 12.0 / np.maximum(sp, 1e-6))
@@ -386,6 +396,8 @@ def _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, loop, floo
         for i in range(0 if p else 1, last + (1 if loop and p < passes - 1 else 0)):
             i1 = i % (F - 1) if loop else i
             i0 = (i1 - 1) % (F - 1) if loop else i1 - 1
+            if not np.isscalar(floor):
+                ground = float(floor[i1])
             for s in range(SUB):
                 u = (s + 1) / SUB
                 mix = lambda Z: Z[i0] * (1 - u) + Z[i1] * u
@@ -475,7 +487,7 @@ def apply(skel, frames, an, speed=None):
         def gust(t):
             a, b = 2 * math.pi * f1 * t + ph, 2 * math.pi * f2 * t + ph * 0.6 + 1.0
             return amp * np.stack([0.9 * np.sin(b), 0.8 * np.sin(a), 0.6 * np.sin(a + 1.3)], 2)
-        X = _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, an.loop, 0.014 * k, gust, k)
+        X = _simulate(q, A, T, O, B, C0, C1, R0, R1, L, near, mids, wind, dt, an.loop, floors(an, F, 0.014 * k), gust, k)
         over = []
         if kind == "cape":
             now = [_pose(skel, *f) for f in out]

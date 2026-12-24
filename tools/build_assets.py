@@ -35,6 +35,7 @@ import gen_august as Q  # noqa: E402
 import gen_runa as U  # noqa: E402
 import gen_radek as K  # noqa: E402
 import gen_roster as V  # noqa: E402
+import gen_skarn as Z  # noqa: E402
 import gen_textures as T  # noqa: E402
 import glb  # noqa: E402
 from glb import write_character  # noqa: E402
@@ -80,6 +81,8 @@ def characters():
         "brask": (V.build_brask, V.brask_anims),
         "warden": (V.build_warden, V.warden_anims),
         "kreutz": (V.build_kreutz, V.kreutz_anims),
+        # Commodore Jorund Skarn with his ship's anchor (tools/gen_skarn.py)
+        "commodore": (Z.build_skarn, Z.skarn_anims),
         # Ivo the Deserter, the grenadier and the machine gunner (tools/gen_recruits.py)
         "ivo": (N.build_ivo, N.ivo_anims),
         "grenadier": (N.build_grenadier, N.grenadier_anims),
@@ -153,6 +156,9 @@ def main():
             else:
                 meta[name] = m
                 print(f"{name}: {tri} tris, {len(m)} anims", flush=True)
+
+    if "commodore" in names:  # his anchor by itself, for the entrance (tools/gen_skarn.py)
+        glb.write_static(os.path.join(MODELS, "skarn_anchor.glb"), Z.anchor_prop())
 
     for name, tex in (("flag_rebel", T.flag_rebel()), ("flag_regime", T.flag_regime())):
         if only and only not in name:

@@ -36,9 +36,13 @@ class Body:
         pos = np.concatenate([a[0] for a in arrs.values()]).astype(np.float64).reshape(-1, 3, 3)
         jnt = np.concatenate([a[3] for a in arrs.values()]).reshape(-1, 3)[:, 0]
         area = np.linalg.norm(np.cross(pos[:, 1] - pos[:, 0], pos[:, 2] - pos[:, 0]), axis=1) + 1e-12
-        mid = pos.mean(1)
         self.k = k = float(skel.gpos["head"][1]) / 1.57
         name = np.array(skel.names)[jnt]
+        for b, hand in getattr(skel, "held_as", {}).items():     # drawn on a bone of its own, but it lies in the hand (anchor_anim)
+            m = name == b
+            pos[m] += skel.gpos[hand] - skel.gpos[b]
+            name[m] = hand
+        mid = pos.mean(1)
         bone, cen, semi = [], [], []
 
         def slices(on, step, half, owner=None):
