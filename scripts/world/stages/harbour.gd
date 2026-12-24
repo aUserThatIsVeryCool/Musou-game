@@ -153,8 +153,10 @@ func _ambience() -> void:
 func _setup_stage() -> void:
 	atmosphere.mist_scale = 0.2
 	atmosphere.air_scale = 0.12
-	_env.glow_bloom = 0.03           # the sky is bright enough by itself
-	_env.glow_hdr_threshold = 1.1
+	# The noon sky must not glow over the docks like a mist: only flashes, fire and explosions do.
+	_env.glow_bloom = 0.0
+	_env.glow_intensity = 0.6
+	_env.glow_hdr_threshold = 2.4 if RenderingServer.get_current_rendering_method() == "forward_plus" else 1.6   # (the others hold less light)
 	cruiser = Cruiser.create(level, docks.sea, ANCHORAGE, 4.0)
 	coast = CoastGun.create(level, docks.gun, HarbourLevel.GUN)
 	coast.target = cruiser.model
