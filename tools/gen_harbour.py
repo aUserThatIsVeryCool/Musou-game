@@ -62,7 +62,7 @@ def shell_rack():
     g = Geo()
     rng = random.Random(41)
     for z in (-0.26, 0.0, 0.26):
-        g.rbox((0, 0.07, z), (2.36, 0.14, 0.16), "wood_tar", 0, "cloth", bevel=0.02)
+        g.rbox((0, 0.07, z), (2.36, 0.14, 0.16), "wood_tar_x", 0, "cloth", bevel=0.02)
     for k in range(10):
         plank(g, (-1.06 + k * 0.236, 0.155, -0.36), (-1.06 + k * 0.236, 0.155, 0.36), 0.21, 0.035, "wood_dark", up=UP)
     for i in range(5):
@@ -202,15 +202,16 @@ def coast_gun():
         beam(m, (x, 0.42, -2.9), (x, 0.6, -1.6), 0.1, 0.16, DARK, "cloth", up=UP, bevel=0.01)
         curve_tube(m, [(x * 1.27, 0.66, -1.95), (x * 1.27, 1.55, -1.95), (x * 1.27, 1.65, -2.05), (x * 1.27, 1.65, -2.9), (x * 1.27, 1.55, -3.0), (x * 1.27, 0.66, -3.0)], 0.024, LIGHT, "cloth", sides=6)
         rod(m, (x * 1.27, 1.15, -1.95), (x * 1.27, 1.15, -3.0), 0.018, LIGHT, "cloth", sides=5)
-    beam(m, (0.62, 0.66, -2.75), (0.5, 1.5, -2.75), 0.1, 0.1, DARK, "cloth", up=(0, 0, 1), bevel=0.012)
-    beam(m, (0.55, 1.42, -2.75), (0.0, 1.5, -2.75), 0.09, 0.09, DARK, "cloth", up=UP, bevel=0.012)
+    beam(m, (0.9, 0.66, -2.65), (0.9, 1.5, -2.65), 0.1, 0.1, DARK, "cloth", up=(0, 0, 1), bevel=0.012)
+    beam(m, (0.9, 1.1, -2.65), (0.9, 1.48, -2.2), 0.07, 0.07, DARK, "cloth", up=(1, 0, 0), bevel=0.012)
+    tx = 0.9                                                                  # the tray, swung out beside the breech
     prof = [v3(0.2 * math.cos(a), 1.72 + 0.17 * math.sin(a), 0) for a in np.linspace(math.pi * 1.0, math.pi * 2.0, 9)]
     for o, inn in ((0.0, False), (0.02, True)):
-        rows = [[p * v3(1 - o * 4, 1, 1) + v3(0, o, z) for p in prof] for z in (-3.35, -2.15)]
+        rows = [[p * v3(1 - o * 4, 1, 1) + v3(tx, o, z) for p in prof] for z in (-3.25, -2.05)]
         loft(m, rows, "steel_dark" if inn else SHIP, "cloth", smooth=True, close=False, flip=inn)
-    for z in (-3.3, -2.75, -2.2):
-        curve_tube(m, [p * v3(1.04, 1, 1) + v3(0, -0.01, z) for p in prof], 0.024, DARK, "cloth", sides=4)
-    shell(m, (0, 1.72, -2.72), (0, 0, 1), sides=14)
+    for z in (-3.2, -2.65, -2.1):
+        curve_tube(m, [p * v3(1.04, 1, 1) + v3(tx, -0.01, z) for p in prof], 0.024, DARK, "cloth", sides=4)
+    shell(m, (tx, 1.72, -2.62), (0, 0, 1), sides=14)
     crane = [(-1.75, 0.68, -1.45), (-1.75, 2.9, -1.45), (-1.68, 3.35, -1.62), (-1.35, 3.6, -1.95), (-0.75, 3.66, -2.45)]
     curve_tube(m, crane, 0.065, SHIP, "cloth", sides=8, r_end=0.045)
     beam(m, (-1.75, 2.35, -1.45), (-1.3, 3.55, -2.0), 0.04, 0.04, DARK, "cloth", bevel=0)
@@ -673,7 +674,7 @@ def drawbridge_leaf():
         z = -0.25 - (L - 0.55) * (k + 0.5) / n
         a = len(g.mats["cloth"]["pos"])
         e = rng.uniform(-0.02, 0.02)
-        plank(g, (-W + 0.2 + e, -0.035 + rng.uniform(-0.005, 0.005), z), (W - 0.2 + e, -0.035 + rng.uniform(-0.005, 0.005), z), (L - 0.55) / n - 0.018, 0.07, "wood_deck", up=UP)
+        plank(g, (-W + 0.2 + e, -0.035 + rng.uniform(-0.005, 0.005), z), (W - 0.2 + e, -0.035 + rng.uniform(-0.005, 0.005), z), (L - 0.55) / n - 0.018, 0.07, "wood_deck_x", up=UP)
         worn(g, "cloth", a, rng.uniform(0.55, 0.95), rng.uniform(0.0, 0.1))
     for x in (-1.5, 1.5):
         for k in range(3):
@@ -700,7 +701,410 @@ def drawbridge_leaf():
          shade=dict(voxel=0.12, reach=2.2, floor=0.45, strength=0.9, mottle=0.12))
 
 
-MODELS = [heavy_shell, shell_rack, shell_trolley, coast_gun, gun_pit, drawbridge_frame, drawbridge_leaf]
+# ---------------------------------------------------------------------------
+# bridges and gates of the basin
+# ---------------------------------------------------------------------------
+
+WATER = -1.5                                                                 # the water stands this far below the quay
+
+
+def lifebelt(g, c, n, r=0.3):
+    """A lifebuoy in red and white with its grab line; n: the way it faces."""
+    c, n = v3(c), normalize(v3(n))
+    u = normalize(np.cross(UP, n)) if abs(n[1]) < 0.9 else v3(1, 0, 0)
+    w = np.cross(n, u)
+    at = lambda a, q: c + (u * math.cos(a) + w * math.sin(a)) * q
+    for k in range(8):
+        a0 = 2 * math.pi * k / 8
+        curve_tube(g, [at(a0 + math.pi / 4 * t / 3, r) for t in range(4)], r * 0.2, "red" if k % 2 else "white", "cloth", sides=7, caps=False, smooth=False)
+    for k in range(4):
+        a0 = 2 * math.pi * (k + 0.25) / 4
+        curve_tube(g, [at(a0 + math.pi / 2 * t / 4, r * (1.18 + 0.16 * math.sin(math.pi * t / 4))) for t in range(5)], r * 0.035, "rope", "cloth", sides=4, caps=False)
+
+
+def board_deck(g, rng, x0, x1, hw, n, col="wood_deck", y=0.0, t=0.07, gap=0.012, lo=0.6, hi=1.0):
+    """A roadway along x: planks lying across, no two alike."""
+    w = (x1 - x0) / n
+    for k in range(n):
+        x = x0 + (k + 0.5) * w
+        a = len(g.mats["cloth"]["pos"])
+        e, d = rng.uniform(-0.05, 0.05), rng.uniform(-0.012, 0.0)
+        plank(g, (x, y - t / 2 + d, -hw + e), (x, y - t / 2 + d, hw + e), w - gap, t, col, up=UP)
+        worn(g, "cloth", a, rng.uniform(lo, hi), rng.uniform(0.0, 0.12))
+
+
+def _scow(g, bx, rng, planks, wale):
+    """A flat-bottomed lighter lying across the pontoon bridge: raked ends, wales, weed at the waterline, bollards."""
+    B, T0, Z = 1.42, -0.62, 6.3
+    top = lambda z: T0 + 0.2 * max((abs(z) - 4.2) / 2.1, 0.0) ** 1.6
+    bot = lambda z: -2.2 + 1.2 * max((abs(z) - 4.3) / 2.0, 0.0) ** 1.3
+    half = lambda z, y: (B - 0.14 * (1 - min((y + 2.2) / 1.3, 1.0))) * (1 - 0.13 * max((abs(z) - 3.8) / 2.5, 0.0) ** 1.7)
+    zs = [-6.3, -5.7, -5.1, -4.4, -3.4, -1.2, 1.2, 3.4, 4.4, 5.1, 5.7, 6.3]
+    bands = ((1.0, planks), (0.55, planks), (-1.28, "wood_tar_x"), (-1.62, "steel_weed"), (-1.95, "wood_tar_x"))
+    for side in (-1, 1):
+        rows = []
+        for z in zs:
+            t, b = top(z), bot(z)
+            ys = [t, t + (b - t) * 0.0 - 0.32, max(-1.28, b + 0.04), max(-1.62, b + 0.02), b]
+            ys = [max(y, b) for y in ys]
+            rows.append([v3(bx + side * half(z, y), y, z) for y in ys])
+        cols = (planks, planks, "steel_weed", "wood_tar_x")
+        for i in range(len(zs) - 1):
+            for j in range(4):
+                q = [rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]]
+                if np.linalg.norm(np.cross(q[2] - q[0], q[3] - q[1])) < 1e-7:
+                    continue
+                a = len(g.mats["cloth"]["pos"])
+                oriented(g, q, (side, 0.02, 0), cols[j])
+                worn(g, "cloth", a, 0.72 + 0.28 * ((math.sin(i * 7.7 + j * 3.1 + side + bx) * 437.5) % 1.0) if j != 2 else 0.9)
+        for y, w in ((-0.02, 0.12), (-0.42, 0.09)):                                            # wales
+            pts = [v3(bx + side * half(z, top(z) + y), top(z) + y, z) for z in zs]
+            for p, q in zip(pts, pts[1:]):
+                beam(g, p + v3(side * 0.03, 0, 0), q + v3(side * 0.03, 0, 0), 0.1, w, wale, "cloth", up=UP, bevel=0.012)
+        for z in (-5.9, 5.9):
+            S.bitts(g, (bx + side * 0.78, top(z) + 0.05, z), (0, 0, 1), 0.5, DARK)
+    for s in (-1, 1):                                                                        # ends, bottom, foredecks
+        z = s * 6.3
+        a = len(g.mats["cloth"]["pos"])
+        oriented(g, [(bx - half(z, bot(z)), bot(z), z), (bx + half(z, bot(z)), bot(z), z), (bx + half(z, top(z)), top(z), z), (bx - half(z, top(z)), top(z), z)], (0, -0.3, s), planks)
+        worn(g, "cloth", a, 0.85)
+        beam(g, (bx - half(z, top(z)) - 0.05, top(z) - 0.04, z + s * 0.03), (bx + half(z, top(z)) + 0.05, top(z) - 0.04, z + s * 0.03), 0.12, 0.2, wale, "cloth", up=UP, bevel=0.02)
+        S.tyre(g, (bx + 0.2 * s, top(z) - 0.5, z + s * 0.14), (0, 0.12, s), 0.36, 0.12, (bx + 0.2 * s, top(z), z + s * 0.08))
+        S.coil(g, (bx - 0.15, top(5.5 * s) + 0.03, s * 5.55), 0.24)
+        curve_tube(g, [(bx + 0.78 * s, top(5.9) + 0.25, s * 5.9), (bx + 0.9 * s, top(6.3) + 0.1, s * 6.35), (bx + 1.0 * s, WATER - 0.6, s * 7.3)], 0.03, "rope", "cloth", sides=5)
+    ringt = [v3(bx + sx * (half(z, top(z)) - 0.02), top(z) - 0.02, z) for sx in (-1, 1) for z in zs]
+    n = len(zs)
+    for i in range(n - 1):
+        a = len(g.mats["cloth"]["pos"])
+        oriented(g, [ringt[i], ringt[i + 1], ringt[n + i + 1], ringt[n + i]], UP, "wood_deck")
+        worn(g, "cloth", a, rng.uniform(0.55, 0.75))
+        oriented(g, [(bx - half(zs[i], bot(zs[i])), bot(zs[i]), zs[i]), (bx - half(zs[i + 1], bot(zs[i + 1])), bot(zs[i + 1]), zs[i + 1]), (bx + half(zs[i + 1], bot(zs[i + 1])), bot(zs[i + 1]), zs[i + 1]), (bx + half(zs[i], bot(zs[i])), bot(zs[i]), zs[i])], (0, -1, 0), "wood_tar")
+
+
+@tessellation(0.08, 14)
+def pontoon_bridge():
+    """One bay of the bridge of boats: two lighters across the roadway, sleepers and bearers, a plank deck with kerbs, posts
+    with two sagging ropes on either side. Bays follow each other every 10.4 m along x; ropes and kerbs run through."""
+    g = Geo()
+    rng = random.Random(1501)
+    E = 5.2
+    _scow(g, -2.6, rng, "wood_dark_x", "wood_deck")
+    _scow(g, 2.6, rng, "wood_ox_x", "wood_deck")
+    for bx in (-2.6, 2.6):
+        for dx in (-0.75, 0.75):
+            g.rbox((bx + dx, -0.5, 0), (0.24, 0.26, 9.7), "wood_dark", 0, "cloth", bevel=0.025)
+    for k in range(9):                                                                       # bearers
+        z = -4.5 + 1.125 * k
+        bbox(g, (0, -0.225, z), (2 * E, 0.29, 0.2), "wood_tar_x" if k % 8 else "wood_dark_x", "cloth", 0.0, "xXyzZ")
+        if k in (0, 8):
+            s = -1 if k == 0 else 1
+            for bx in (-3.35, -1.85, 1.85, 3.35):                                             # stirrups that hold them down
+                qbox(g, (bx, -0.3, z + s * 0.108), (0.07, 0.62, 0.016), "iron", "metal", "xXyY" + ("Z" if s > 0 else "z"))
+                rivets(g, [(bx, y, z + s * 0.118) for y in (-0.12, -0.3, -0.52)], (0, 0, s), "steel_dark", 0.02, "cloth")
+            for sx in (-1, 1):                                                                 # coupling plates between the bays
+                qbox(g, (sx * (E - 0.2), -0.22, z + s * 0.11), (0.4, 0.2, 0.02), "steel_ship_dk", "cloth", "xXyY" + ("Z" if s > 0 else "z"))
+                rivets(g, [(sx * (E - 0.2 + d), y, z + s * 0.122) for d in (-0.13, 0.1) for y in (-0.28, -0.16)], (0, 0, s), "steel_dark", 0.022, "cloth")
+    board_deck(g, rng, -E, E, 5.0, 38)
+    for sx in (-1, 1):                                                                          # an iron strap over the joint
+        bbox(g, (sx * (E - 0.05), 0.008, 0), (0.09, 0.016, 9.3), "steel_ship_dk", "cloth", 0.004, "xXY")
+        rivets(g, [(sx * (E - 0.05), 0.017, z) for z in np.linspace(-4.4, 4.4, 9)], UP, "steel_dark", 0.02, "cloth")
+    for s in (-1, 1):
+        z = s * 4.72
+        for x0, x1 in ((-E, -0.03), (0.03, E)):
+            a = len(g.mats["cloth"]["pos"])
+            g.rbox(((x0 + x1) / 2, 0.15, z), (x1 - x0, 0.17, 0.2), "wood_dark_x", 0, "cloth", bevel=0.03)
+            worn(g, "cloth", a, rng.uniform(0.8, 1.0))
+        for x in (-4.6, -2.6, -0.6, 0.6, 2.6, 4.6):
+            g.rbox((x, 0.035, z), (0.34, 0.09, 0.2), "wood_dark", 0, "cloth", bevel=0.015)
+            rivets(g, [(x, 0.238, z)], UP, "steel_dark", 0.03, "cloth")
+        zr = s * 4.88
+        for x in (-3.9, -1.3, 1.3, 3.9):
+            lean = rng.uniform(-0.03, 0.03)
+            a = len(g.mats["cloth"]["pos"])
+            beam(g, (x, -0.36, zr), (x + lean, 1.08, zr + s * 0.02), 0.11, 0.11, "wood", "cloth", up=(0, 0, 1), bevel=0.014)
+            worn(g, "cloth", a, rng.uniform(0.7, 1.0))
+            bbox(g, (x + lean, 1.05, zr + s * 0.02), (0.125, 0.16, 0.125), "white", "cloth", 0.014)
+            for y in (0.98, 0.55):
+                torus(g, (x + lean * 0.8, y, zr), UP, 0.075, 0.026, "rope", "cloth", seg=8, sides=4)
+        for y, sag in ((0.98, 0.09), (0.55, 0.07)):
+            pts = []
+            for k in range(-2, 2):
+                x0 = -3.9 + 2.6 * k + 2.6
+                pts += [v3(x0 + 2.6 * t, y - 4 * sag * t * (1 - t), zr + s * 0.02) for t in (0.0, 0.17, 0.34, 0.5, 0.66, 0.83)]
+            pts = [p for p in pts if -E - 1e-6 <= p[0] <= E + 1e-6]
+            pts = [v3(-E, y - sag, zr + s * 0.02)] + [p for p in pts if abs(p[0]) < E - 0.05] + [v3(E, y - sag, zr + s * 0.02)]
+            curve_tube(g, pts, 0.024, "rope", "cloth", sides=5, smooth=False, caps=False)
+    save("pontoon_bridge", g, ((0, 0.5, 4.86), (10.4, 1.2, 0.3)), ((0, 0.5, -4.86), (10.4, 1.2, 0.3)), shade=dict(voxel=0.09, reach=1.6, floor=0.42, strength=0.95, mottle=0.14))
+
+
+def plate_girder(g, z, x0, x1, y0, y1, col, corner=0.7, step=1.45, web=0.05, flange=0.36, rivet=0.36, inside=0):
+    """A riveted plate girder along x with rounded shoulders: web, flanges, stiffeners on both faces, rows of rivets."""
+    out = [(x0, y0), (x1, y0), (x1, y1 - corner), (x1 - corner * 0.8, y1), (x0 + corner * 0.8, y1), (x0, y1 - corner)]
+    poly = [tuple(p) for p in fillet_poly(out, [0.02, 0.02, 0.4, 0.4, 0.4, 0.4], 3)]
+    c2 = np.mean(np.array(poly), axis=0)
+    for s in (-1, 1):
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            oriented(g, [(c2[0], c2[1], z + s * web / 2), (a[0], a[1], z + s * web / 2), (b[0], b[1], z + s * web / 2)], (0, 0, s), col)
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        a, b = v3(a[0], a[1], z), v3(b[0], b[1], z)
+        if np.linalg.norm(b - a) < 0.03:
+            continue
+        o = normalize(np.cross(b - a, v3(0, 0, 1)))
+        o = o if o @ ((a + b) / 2 - v3(c2[0], c2[1], z)) > 0 else -o
+        w = v3(0, 0, flange / 2)
+        for p, q in ((0.0, -1), (0.035, 1)):
+            oriented(g, [a - w + o * p, b - w + o * p, b + w + o * p, a + w + o * p], o * q, col)
+        for sw in (-1, 1):
+            oriented(g, [a + w * sw, b + w * sw, b + w * sw + o * 0.035, a + w * sw + o * 0.035], (0, 0, sw), col)
+    n = int(round((x1 - x0 - 0.6) / step))
+    for k in range(n + 1):
+        x = x0 + 0.3 + (x1 - x0 - 0.6) * k / n
+        t = y1 if x0 + corner < x < x1 - corner else y1 - corner * 0.7
+        for s in (-1, 1):
+            beam(g, (x, y0 + 0.02, z + s * (web / 2 + 0.05)), (x, t - 0.02, z + s * (web / 2 + 0.05)), 0.05, 0.1, col, "cloth", up=(0, 0, 1), bevel=0)
+            rivets(g, [(x + 0.09, y, z + s * (web / 2 + 0.004)) for y in np.linspace(y0 + 0.16, t - 0.18, 7)], (0, 0, s), DARK, 0.024, "cloth")
+    for s in (-1, 1):
+        for y in (y0 + 0.09, y1 - 0.09):
+            rivets(g, [(x, y, z + s * (web / 2 + 0.004)) for x in np.arange(x0 + corner + 0.2, x1 - corner - 0.1, rivet)], (0, 0, s), DARK, 0.024, "cloth")
+    rivets(g, [(x, y1 + 0.036, z + s * flange * 0.32) for s in (-1, 1) for x in np.arange(x0 + corner + 0.2, x1 - corner - 0.1, rivet)], UP, DARK, 0.024, "cloth")
+
+
+@tessellation(0.07, 18)
+def lock_bridge():
+    """The road bridge over the lock: two riveted plate girders, cross girders and stringers, a plank deck with runners and
+    kerbs, white shoulders, lamp standards, lifebuoys, bearing shoes."""
+    g = Geo()
+    rng = random.Random(1502)
+    C, L, W = "wood_green", 9.3, 4.84
+    C = "steel_ship"
+    for s in (-1, 1):
+        z = s * W
+        plate_girder(g, z, -L, L, -0.95, 1.06, C)
+        for sx in (-1, 1):                                                                       # white shoulders, shoes
+            for q in (-1, 1):
+                pts = [(sx * (L - 0.02), -0.05), (sx * (L - 1.3), -0.05), (sx * (L - 1.3), 1.0), (sx * (L - 0.62), 1.0), (sx * (L - 0.2), 0.72), (sx * (L - 0.02), 0.36)]
+                cc = np.mean(np.array(pts), axis=0)
+                for a, b in zip(pts, pts[1:] + pts[:1]):
+                    oriented(g, [(cc[0], cc[1], z + q * 0.032), (a[0], a[1], z + q * 0.032), (b[0], b[1], z + q * 0.032)], (0, 0, q), "steel_white")
+            bbox(g, (sx * (L - 0.45), -1.06, z), (0.8, 0.22, 0.6), DARK, "cloth", 0.03)
+            # lamp standard on the girder's end (one at either side)
+            if sx * s > 0:
+                x = sx * (L - 0.95)
+                lathe(g, (x, 1.1, z), [(0.0, 0.0), (0.17, 0.0), (0.17, 0.05), (0.1, 0.1), (0.075, 0.3), (0.05, 0.4), (0.042, 1.75), (0.075, 1.8), (0.05, 1.86), (0.05, 1.95), (0.13, 2.0), (0.13, 2.03)], DARK, "cloth", sides=10)
+                lathe(g, (x, 3.13, z), [(0.12, 0.0), (0.17, 0.34), (0.2, 0.36), (0.2, 0.39), (0.09, 0.5), (0.05, 0.52), (0.05, 0.58), (0.0, 0.62)], DARK, "cloth", sides=8, colors=["window", DARK, DARK, DARK, DARK, DARK, DARK])
+        lifebelt(g, (s * 2.4, 0.42, z - s * 0.09), (0, 0, -s))
+        for k in range(16):
+            x = rng.uniform(-L + 1.5, L - 1.5)
+            for q in (-1, 1):
+                soft_streak(g, (x, 0.98 if rng.random() < 0.7 else 0.3, z + q * 0.03), (1, 0, 0), (0, 0, q), rng.uniform(0.12, 0.32), rng.uniform(0.4, 0.9), C, rng.uniform(0.4, 0.9))
+    for k in range(9):
+        x = -8.8 + 2.2 * k
+        ibeam(g, (x, -0.46, -W), (x, -0.46, W), 0.5, 0.22, 0.03, 0.025, C, UP, "cloth")
+        for s in (-1, 1):                                                                         # knees to the girders
+            t = [(x, -0.21, s * (W - 0.03)), (x, -0.21, s * (W - 0.62)), (x, 0.8, s * (W - 0.03))]
+            oriented(g, t, (1, 0, 0), C)
+            oriented(g, t, (-1, 0, 0), C)
+    for z in (-3.6, -2.4, -1.2, 0.0, 1.2, 2.4, 3.6):
+        beam(g, (-L, -0.145, z), (L, -0.145, z), 0.16, 0.13, "wood_tar_x", "cloth", up=UP, bevel=0, faces="xXyzZ")
+    for k in range(8):
+        x0, x1 = -8.8 + 2.2 * k, -6.6 + 2.2 * k
+        for a, b in ((-W, 0.0), (0.0, W)):
+            beam(g, (x0, -0.73, a), (x1, -0.73, b), 0.1, 0.02, C, "cloth", up=UP, bevel=0)
+            beam(g, (x0, -0.75, b), (x1, -0.75, a), 0.1, 0.02, C, "cloth", up=UP, bevel=0)
+    board_deck(g, rng, -L, L, W - 0.24, 66, y=0.0)
+    for z in (-1.5, 1.5):                                                                          # runners for the wheels
+        for k in range(4):
+            x0, x1 = -L + 0.15 + k * 4.6, -L + 0.15 + (k + 1) * 4.6 - 0.03
+            for dz in (-0.24, 0.0, 0.24):
+                a = len(g.mats["cloth"]["pos"])
+                plank(g, (x0, 0.012, z + dz), (x1, 0.012, z + dz), 0.225, 0.035, "wood_deck_x", up=UP)
+                worn(g, "cloth", a, rng.uniform(0.75, 1.0), 0.05)
+    for s in (-1, 1):
+        g.rbox((0, 0.09, s * (W - 0.42)), (2 * L - 0.3, 0.2, 0.2), "wood_dark_x", 0, "cloth", bevel=0.03)
+        rivets(g, [(x, 0.19, s * (W - 0.42)) for x in np.arange(-8.4, 8.5, 2.1)], UP, "steel_dark", 0.035, "cloth")
+    for sx in (-1, 1):                                                                              # chequered toe plates
+        bbox(g, (sx * (L - 0.12), 0.004, 0), (0.44, 0.03, 2 * W - 0.7), DARK, "cloth", 0.008, "YyxX")
+        for k in range(30):
+            qbox(g, (sx * (L - 0.12), 0.022, -4.35 + k * 0.3), (0.3, 0.012, 0.05), "steel_dark", "cloth", "YzZxX", rot=rot_y(0.5 if k % 2 else -0.5))
+    save("lock_bridge", g, ((0, 0.1, W), (2 * L, 2.0, 0.4)), ((0, 0.1, -W), (2 * L, 2.0, 0.4)), shade=dict(voxel=0.11, reach=2.0, floor=0.45, strength=0.9, mottle=0.12))
+
+
+@tessellation(0.07, 18)
+def lock_gates():
+    """The closed mitre gates of the lock: two leaves of planks on heavy rails, iron straps, a footway with a hand rail on
+    top, paddle gear, weed and a wet band at the waterline. They meet in a blunt point towards -z."""
+    g = Geo()
+    rng = random.Random(1503)
+    TOP, BOT, AP = -0.3, -4.0, 2.3
+    for side in (-1, 1):
+        heel, tip = v3(side * 8.86, 0, 0.0), v3(side * 0.05, 0, -AP)
+        d = tip - heel
+        LN = float(np.linalg.norm(d))
+        u = d / LN                                                                            # along the leaf, from the wall to the middle
+        n = normalize(np.cross(UP, u))
+        n = n if n[2] > 0 else -n                                                              # towards +z
+        with frame(g, heel, u if np.cross(UP, n) @ u > 0 else -u, n):
+            sg = 1 if np.cross(UP, n) @ u > 0 else -1
+            X = lambda t: sg * t
+            w = 0.36                                                                            # thickness of the leaf
+            m = 26
+            for k in range(m):                                                                  # upright planks, both faces
+                t0, t1 = 0.35 + (LN - 0.6) * k / m, 0.35 + (LN - 0.6) * (k + 1) / m - 0.02
+                for q in (-1, 1):
+                    f = rng.uniform(0.62, 1.0)
+                    rows = [(TOP - 0.12, f), (-1.28, f), (-1.42, f * 0.55), (-1.66, f * 0.6), (-1.75, f * 0.5), (BOT, f * 0.42)]
+                    for (ya, fa), (yb, fb) in zip(rows, rows[1:]):
+                        col = "steel_weed" if ya < -1.4 and yb > -1.7 else "wood_dark"
+                        r = [[(v3(X(t), y, q * w / 2), v3(0, 0, q), tint(ff)) for t in (t0, t1)] for y, ff in ((ya, fa), (yb, fb))]
+                        S.stained(g, r, col)
+                    qbox(g, ((X(t0) + X(t1)) / 2, (TOP + BOT) / 2, q * (w / 2 - 0.012)), (abs(t1 - t0) + 0.02, TOP - BOT - 0.2, 0.004), "wood_tar", "cloth", "Z" if q > 0 else "z")
+            for y, hh in ((TOP - 0.16, 0.32), (-1.25, 0.26), (-2.3, 0.3), (-3.4, 0.34)):           # rails
+                for q in (-1, 1):
+                    a = len(g.mats["cloth"]["pos"])
+                    g.rbox((X(LN / 2), y, q * (w / 2 + 0.07)), (LN - 0.4, hh, 0.16), "wood_dark_x" if y > -1.5 else "wood_tar_x", 0, "cloth", bevel=0.03)
+                    worn(g, "cloth", a, 0.95 if y > -1.4 else 0.7)
+            for t, r in ((0.12, 0.34), (LN - 0.16, 0.26)):                                          # heel post, mitre post
+                a = len(g.mats["cloth"]["pos"])
+                if t < 1:
+                    lathe(g, (X(t), BOT, 0), [(0.0, 0.0), (r, 0.0), (r, TOP - BOT - 0.05), (r * 0.8, TOP - BOT + 0.02), (0.0, TOP - BOT + 0.02)], "wood_dark", "cloth", sides=12, crease=40)
+                else:
+                    g.rbox((X(t), (TOP + BOT) / 2, 0), (0.42, TOP - BOT, 0.62), "wood_dark", 0, "cloth", bevel=0.06)
+                worn(g, "cloth", a, 0.85)
+            for y in (TOP - 0.16, -1.25, -2.3, -3.4):                                                # straps with bolts
+                for q in (-1, 1):
+                    for t0, ln in ((0.0, 1.5), (LN - 1.35, 1.2)):
+                        g.rbox((X(t0 + ln / 2), y, q * (w / 2 + 0.16)), (ln, 0.13, 0.025), "steel_dark", 0, "cloth", bevel=0.008)
+                        rivets(g, [(X(t0 + 0.2 + e * (ln - 0.4) / 3), y, q * (w / 2 + 0.174)) for e in range(4)], (0, 0, q), "iron", 0.032, "metal")
+            # footway on brackets, hand rail, paddle gear
+            for k in range(3):
+                a = len(g.mats["cloth"]["pos"])
+                plank(g, (X(0.5), TOP - 0.03, -0.3 + k * 0.31), (X(LN - 0.1), TOP - 0.03, -0.3 + k * 0.31), 0.29, 0.06, "wood_deck_x", up=UP)
+                worn(g, "cloth", a, rng.uniform(0.75, 1.0))
+            for k in range(6):
+                t = 0.9 + k * (LN - 1.5) / 5
+                beam(g, (X(t), TOP - 0.1, -0.45), (X(t), TOP - 0.1, 0.5), 0.1, 0.08, DARK, "cloth", up=UP, bevel=0)
+                rod(g, (X(t), TOP - 0.1, 0.47), (X(t), TOP + 1.02, 0.47), 0.032, "steel_white", "cloth", sides=6)
+            for y in (0.52, 1.02):
+                rod(g, (X(0.9), TOP + y, 0.47), (X(LN - 0.6), TOP + y, 0.47), 0.028, "steel_white", "cloth", sides=6, caps=True)
+            for t in (2.9, 5.9):
+                g.rbox((X(t), TOP + 0.42, -0.36), (0.34, 0.86, 0.24), DARK, 0, "cloth", bevel=0.04, taper=(0.8, 0.8))
+                g.rbox((X(t), TOP + 0.95, -0.36), (0.42, 0.2, 0.3), DARK, 0, "cloth", bevel=0.05)
+                rod(g, (X(t) + 0.02, TOP - 1.0, -0.42), (X(t) + 0.02, TOP + 1.35, -0.42), 0.035, "steel_dark", "metal", sides=6, caps=True)
+                rod(g, (X(t), TOP + 0.95, -0.22), (X(t), TOP + 0.95, 0.02), 0.03, "iron", "metal", sides=6, caps=True)
+                beam(g, (X(t), TOP + 0.95, 0.0), (X(t) + 0.2, TOP + 1.2, 0.0), 0.05, 0.03, "iron", "metal", up=(0, 0, 1), bevel=0.008)
+                rod(g, (X(t) + 0.2, TOP + 1.2, 0.0), (X(t) + 0.2, TOP + 1.2, 0.2), 0.025, "wood_dark", "cloth", sides=6, caps=True)
+            for y in np.arange(TOP - 0.5, -2.2, -0.32):                                               # rungs by the wall
+                rod(g, (X(1.75), y, w / 2 + 0.2), (X(2.2), y, w / 2 + 0.2), 0.02, "iron", "metal", sides=5, caps=True)
+    save("lock_gates", g, shade=dict(voxel=0.1, reach=1.8, floor=0.42, strength=0.95, mottle=0.14))
+
+
+@tessellation(0.06, 10)
+def slip_scaffold():
+    """Timber scaffolding along one side of the slip (the ship stands on its +z side): poles lashed with rope, three stagings
+    of planks with ladders, braces, a hoist with a plate on the hook, paint pots, a riveters' hearth, a tarpaulin."""
+    g = Geo()
+    rng = random.Random(1602)
+    X0, X1, ZF, ZB = -18.4, 18.4, 1.25, -1.25
+    n = 13
+    xs = [X0 + (X1 - X0) * k / n for k in range(n + 1)]
+    LEV = (2.35, 4.45, 6.55)
+
+    def pole(a, b, r=0.07, r1=None):
+        i = len(g.mats["cloth"]["pos"])
+        rod(g, a, b, r, "wood", "cloth", sides=6, caps=True, r1=r1 or r * 0.85)
+        worn(g, "cloth", i, rng.uniform(0.6, 1.0))
+
+    def lash(p, axis=UP):
+        torus(g, p, axis, 0.085, 0.022, "rope", "cloth", seg=7, sides=3)
+    tops = {}
+    for k, x in enumerate(xs):
+        for z in (ZF, ZB):
+            top = 7.7 + rng.uniform(0.0, 1.2)
+            dx = rng.uniform(-0.06, 0.06)
+            tops[(k, z)] = top
+            pole((x, 0, z), (x + dx, top, z + rng.uniform(-0.03, 0.03)), 0.08)
+            g.rbox((x, 0.03, z), (0.42, 0.06, 0.32), "wood_dark", 0, "cloth", bevel=0.01)
+            for y in LEV:
+                lash((x, y - 0.13, z))
+        for y in LEV:
+            pole((x + 0.1, y - 0.12, ZB - 0.35), (x + 0.1, y - 0.12, ZF + 0.35), 0.055)
+    for y in LEV:
+        for z, s in ((ZF, 1), (ZB, -1)):
+            for k in range(0, n, 3):
+                a, b = xs[k] - 0.35, xs[min(k + 3, n)] + 0.35
+                pole((a, y - 0.23 + rng.uniform(-0.02, 0.02), z + s * 0.12), (b, y - 0.23 + rng.uniform(-0.02, 0.02), z + s * 0.12), 0.06)
+        for k in range(0, n, 3):
+            pole((xs[k] - 0.3, y + 0.98, ZB - 0.12), (xs[min(k + 3, n)] + 0.3, y + 0.98 + rng.uniform(-0.04, 0.04), ZB - 0.12), 0.05)
+        gap = {2.35: 4, 4.45: 9, 6.55: 2}[y]                                                           # where the ladder comes up
+        for i in range(5):                                                                             # planks, laid with overlap
+            z = -0.98 + i * 0.49
+            x = X0 - 0.3
+            while x < X1 - 0.5:
+                ln = min(rng.uniform(3.6, 5.2), X1 + 0.3 - x)
+                if not (i < 2 and x < xs[gap] + 1.6 and x + ln > xs[gap] + 0.3):
+                    a = len(g.mats["cloth"]["pos"])
+                    plank(g, (x, y - 0.03 + rng.uniform(0, 0.02), z + rng.uniform(-0.02, 0.02)), (x + ln, y - 0.03 + rng.uniform(0, 0.02), z + rng.uniform(-0.02, 0.02)), 0.44, 0.05, "wood_deck_x", up=UP)
+                    worn(g, "cloth", a, rng.uniform(0.55, 1.0))
+                else:
+                    for x0, x1 in ((x, xs[gap] + 0.3), (xs[gap] + 1.6, x + ln)):
+                        if x1 - x0 > 0.3:
+                            plank(g, (x0, y - 0.03, z), (x1, y - 0.03, z), 0.44, 0.05, "wood_deck_x", up=UP)
+                x += ln - 0.05
+        yb = y - 2.1 if y > 3 else 0.0                                                                   # the ladder to it
+        xa = xs[gap] + 0.95
+        for dz in (-0.2, 0.2):
+            pole((xa - 0.75, yb, -0.75 + dz), (xa + 0.1, y + 0.95, -0.75 + dz), 0.032)
+        for r in range(int((y - yb + 0.8) / 0.3)):
+            t = (r + 0.7) * 0.3 / (y - yb + 0.95)
+            q = v3(xa - 0.75 + 0.85 * t, yb + (y - yb + 0.95) * t, -0.75)
+            rod(g, q - v3(0, 0, 0.2), q + v3(0, 0, 0.2), 0.018, "wood_deck", "cloth", sides=5)
+    for k in (0, 3, 6, 9, 12):                                                                              # long braces on the outside
+        a, b = (xs[k], 0.1, ZB - 0.2), (xs[k + 1], 6.6, ZB - 0.2)
+        pole(a, b, 0.055) if k % 2 == 0 else pole((xs[k + 1], 0.1, ZB - 0.2), (xs[k], 6.6, ZB - 0.2), 0.055)
+    for x in (X0, X1):
+        pole((x, 0.1, ZF), (x, 6.5, ZB), 0.05)
+    for x, z in ((X0 + 0.2, -1.6), (4.0, -1.75), (X1 - 0.4, -1.6)):                                          # rakers against the wind
+        pole((x, 0.0, z - 0.9 + 1.0), (x, 4.3, ZB - 0.1), 0.06)
+    # a jib with a tackle and a plate of the ship's side on the hook
+    jx = xs[7]
+    pole((jx, 8.2, ZB - 0.3), (jx, 8.35, 2.6), 0.08)
+    pole((jx, 6.7, ZF), (jx, 8.3, 2.2), 0.05)
+    lathe(g, (jx, 8.1, 2.45), [(0.0, -0.05), (0.13, -0.05), (0.09, 0.0), (0.13, 0.05), (0.0, 0.05)], "steel_dark", "cloth", sides=10, axis=(1, 0, 0))
+    rod(g, (jx, 8.0, 2.55), (jx, 5.75, 2.55), 0.022, "rope", "cloth", sides=4)
+    rod(g, (jx, 8.0, 2.35), (jx + 0.6, 4.6, 1.3), 0.02, "rope", "cloth", sides=4)
+    for sx in (-1, 1):
+        rod(g, (jx, 5.75, 2.55), (jx + sx * 0.75, 5.05, 2.55), 0.018, "steel_dark", "cloth", sides=4)
+    g.push(rot_y(0.12), v3(jx, 4.35, 2.55))
+    plate(g, [(-1.1, -0.7, 0.03), (1.1, -0.7, 0.03), (1.1, 0.7, 0.03), (-1.1, 0.7, 0.03)], 0.04, "steel_lead", bolts=0.24, bolt_col="steel_ship_dk")
+    g.pop()
+    # things on the stagings
+    for x, y, z, c in ((-14.2, 2.35, 0.7, "steel_lead"), (-13.8, 2.35, 0.5, "steel_ship"), (-3.1, 4.45, 0.8, "steel_lead"), (9.2, 2.35, 0.9, "steel_lead"), (13.7, 4.45, 0.6, "steel_ship_dk"), (3.0, 6.55, 0.7, "steel_lead")):
+        lathe(g, (x, y, z), [(0.0, 0.0), (0.13, 0.0), (0.16, 0.3), (0.145, 0.3), (0.14, 0.24), (0.0, 0.24)], "zinc", "metal", sides=10, colors=["zinc", "zinc", "zinc", c, c])
+        curve_tube(g, [(x - 0.155, y + 0.29, z), (x - 0.09, y + 0.45, z), (x + 0.09, y + 0.45, z), (x + 0.155, y + 0.29, z)], 0.008, "steel_dark", "metal", sides=4)
+    for x, y in ((-8.0, 4.45), (6.3, 2.35)):                                                                    # a riveters' hearth
+        for k in range(3):
+            a = 2 * math.pi * k / 3
+            rod(g, (x + 0.14 * math.cos(a), y + 0.6, 0.5 + 0.14 * math.sin(a)), (x + 0.28 * math.cos(a), y, 0.5 + 0.28 * math.sin(a)), 0.018, "iron", "metal", sides=5)
+        lathe(g, (x, y + 0.55, 0.5), [(0.0, 0.0), (0.22, 0.02), (0.32, 0.12), (0.32, 0.17), (0.28, 0.17), (0.26, 0.1), (0.0, 0.1)], "iron", "metal", sides=12, colors=["iron", "iron", "iron", "iron", "black", "black"])
+        lathe(g, (x, y + 0.64, 0.5), [(0.25, 0.0), (0.16, 0.06), (0.0, 0.09)], "soot", "cloth", sides=9)
+    for x, y, z, yaw in ((-10.6, 2.35, -0.6, 0.2), (11.6, 4.45, -0.7, -0.1), (0.8, 2.35, 0.8, 0.05)):
+        S.crate_box(g, (x, y, z), (0.7, 0.42, 0.42), "wood_dark", yaw, rng)
+    S.coil(g, (-5.6, 2.36, -0.7), 0.26)
+    S.coil(g, (14.9, 2.36, 0.2), 0.26)
+    tx0, tx1 = xs[10] + 0.1, xs[12] - 0.1                                                                         # a tarpaulin against the weather
+    rows = []
+    for i in range(9):
+        t = i / 8
+        rows.append([v3(tx0 + (tx1 - tx0) * t, y, ZB - 0.2 - 0.05 * math.sin(t * 17 + y) - (5.45 - y) * 0.05 * math.sin(t * 9.0)) for y in (5.45, 4.6, 3.7, 2.9 + 0.12 * math.sin(t * 12))])
+    a = len(g.mats["cloth"]["pos"])
+    loft(g, rows, "canvas_tarp", "cloth", smooth=True, close=False, crease=80)
+    loft(g, rows, "canvas_tarp", "cloth", smooth=True, close=False, crease=80, flip=True)
+    worn(g, "cloth", a, 0.85)
+    save("slip_scaffold", g, ((0, 3.8, 0), (37.6, 7.6, 2.9)), shade=dict(voxel=0.09, reach=1.6, floor=0.42, strength=0.9, mottle=0.14))
+
+
+MODELS = [heavy_shell, shell_rack, shell_trolley, coast_gun, gun_pit, drawbridge_frame, drawbridge_leaf,
+          pontoon_bridge, lock_bridge, lock_gates, slip_scaffold]
 
 
 def _build(job):

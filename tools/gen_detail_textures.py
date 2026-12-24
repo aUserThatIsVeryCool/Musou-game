@@ -8,7 +8,8 @@ glass with a room behind it.
 Writes (python3 tools/gen_detail_textures.py, also run by build_assets.py props):
     assets/textures/detail_classes.png  one texel per palette cell (same 16-column layout as the palette
                                         texture): R = class on matt materials, G = class on metal ones (255 = left plain:
-                                        lamps, skin), B = 2 for lit window glass
+                                        lamps, skin), B = 2 for lit window glass, 1 for boards that lie: the scan is
+                                        turned by a quarter (colours ending in "_x")
 Also holds the tileable noise that the character textures are made with (tools/gen_character_shading.py).
 """
 import math
@@ -135,6 +136,7 @@ RULES = [  # (substring, matt class, metal class)
 
 def palette_class(name):
     name = glb.OUTFIT_SRC.get(name, name)  # a fighter's outfit slot is still its garment's cloth
+    name = name.removesuffix("_x")
     if name in EXPLICIT:
         return EXPLICIT[name]
     for key, a, b in RULES:
@@ -151,7 +153,7 @@ def class_map():
         cell = img[i // glb.PAL_COLS, i % glb.PAL_COLS]
         cell[0] = NONE if a is None else CLASSES.index(a)
         cell[1] = NONE if b is None else CLASSES.index(b)
-        cell[2] = 2 if name in LIT_GLASS else 0
+        cell[2] = 2 if name in LIT_GLASS else int(name.endswith("_x"))
     return Image.fromarray(img, "RGBA")
 
 

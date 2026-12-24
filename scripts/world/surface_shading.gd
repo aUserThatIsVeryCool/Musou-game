@@ -126,11 +126,13 @@ void fragment() {
 //NEAR_FADE//
 	vec4 base = COLOR * tint;
 	int c = kind;
+	bool along = false;                               // boards that lie: ships' sides and decks, packing cases
 	if (kind < 0) {
 		base = texture(palette, UV) * tint * COLOR;   // COLOR: the tint of a whole building in the backdrop, else white
 		ivec2 cell = ivec2(UV * vec2(textureSize(palette, 0))) / 8;
-		vec2 cv = texelFetch(classes, cell, 0).rg * 255.0;
+		vec3 cv = texelFetch(classes, cell, 0).rgb * 255.0;
 		c = int((metal > 0.5 ? cv.y : cv.x) + 0.5);
+		along = abs(cv.z - 1.0) < 0.5;
 	}
 	vec3 n = normalize(onrm);
 	float wet = char_rim.a;
@@ -186,6 +188,11 @@ void fragment() {
 			vec3 t = i == 0 ? vec3(0.0, 0.0, -sign(n.x)) : (i == 1 ? vec3(1.0, 0.0, 0.0) : vec3(sign(n.z), 0.0, 0.0));
 			vec3 up = i == 1 ? vec3(0.0, 0.0, -sign(n.y)) : vec3(0.0, 1.0, 0.0);
 			if (w.w > 0.5 && i != 1) up.y = 1.0 / max(length(n.xz), 0.2);   // up the slope, not up in the air
+			if (along) {
+				vec3 side = t;
+				t = up;
+				up = -side;
+			}
 			Scan s = lay(int(a.x), opos, dx, dy, t, up, a.y);
 			if (c == ROCK) {                     // a second one, larger and shifted: a cliff shows no repeats
 				Scan o = lay(int(a.x), opos + vec3(3.7, 5.3, 4.1), dx, dy, t, up, a.y * 2.6);
