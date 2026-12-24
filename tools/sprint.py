@@ -2,7 +2,13 @@
 
 footwork.py sets one foot before the other and carries each from here to there; at ten metres a second and more a leg cannot follow such a
 path, it trails behind like a plank. Here the feet stand where the steps of the move put them (Move.steps), but in between they go the way
-legs run: the heel comes up behind, the knee drives through, the foot reaches out and is already on its way back when it touches the ground."""
+legs run: the heel comes up behind, the knee drives through, the foot reaches out and is already on its way back when it touches the ground.
+
+And a step may go round the other leg, for a turn that is stepped and not spun on one foot: an eighth entry in its row says how many metres
+to the left (+) or to the right of the straight way it goes. The foot turns with the body meanwhile.
+
+Spins on one foot are still planned by footwork.py; Sprint.high says how high the foot comes that goes round (metres), and steps set by hand
+may lead into such a spin and out of it again."""
 import math
 
 import numpy as np
@@ -14,10 +20,40 @@ from moves import Move, smooth
 LEGS = ("thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R")
 
 
+class Round(footwork.Plan):
+    """The plan of the feet, with steps that go round the other leg, and spins between steps set by hand."""
+
+    def _by_hand(self, i, at, rows):
+        spins = self._spins() if getattr(self.an, "high", None) else ()
+        now = next((q for q in spins if q[0] - 1 <= i <= q[1] + 1), None)
+        if now:
+            return self._spin(i, now, at)
+        nxt = next((q[0] - 1 for q in spins if q[0] - 1 > i), self.n)
+        rows = [r for r in rows if int(round(r[2] / self.dt)) <= nxt]
+        b = super()._by_hand(i, at, [r[:7] for r in rows])
+        for r in rows:
+            t0, t1 = int(round(r[1] / self.dt)), int(round(r[2] / self.dt))
+            if len(r) < 8 or t0 < max(i, 1) or t1 >= b:
+                continue
+            f = self.feet[r[0]]
+            y0, y1 = footwork.wrap(f.yaw[t0 - 1] - self.yaw[t0 - 1]), footwork.wrap(f.yaw[t1] - self.yaw[t1])
+            for q in range(t0, t1):
+                e = smooth((q - t0) / (t1 - t0))
+                f.pos[q, 0] += r[7] * self.k * math.sin(math.pi * e)
+                f.yaw[q] = self.yaw[q] + y0 + (y1 - y0) * e
+        return min(b, nxt)
+
+    def _spin(self, i, spin, at):
+        end = super()._spin(i, spin, at)
+        go = self.feet["R" if spin[2] > 0 else "L"]
+        go.lift[i:end] *= (getattr(self.an, "high", None) or 0.06) / 0.06
+        return end
+
+
 class Sprint(Move):
     """A Move whose steps (set by hand) are strides between t0 and t1: a.sprint(t0, t1[, lift])."""
 
-    span = None
+    span = high = None
 
     def sprint(self, t0, t1, lift=0.40):
         self.span = (t0, t1, lift)
@@ -26,10 +62,16 @@ class Sprint(Move):
     def solve(self, sk, times):
         self.footwork = None
         frames = super().solve(sk, times)
-        if self.span is None or not getattr(self, "steps", None):
+        rows = getattr(self, "steps", None) or ()
+        if not (rows and self.span) and not self.high and not any(len(r) > 7 for r in rows):
             return frames
-        done = footwork.apply(sk, [(dict(L), off) for L, off in frames], self)
-        done = strides(sk, frames, done, self, [float(t) for t in times], *self.span)
+        plain, footwork.Plan = footwork.Plan, Round
+        try:
+            done = footwork.apply(sk, [(dict(L), off) for L, off in frames], self)
+        finally:
+            footwork.Plan = plain
+        if rows and self.span:
+            done = strides(sk, frames, done, self, [float(t) for t in times], *self.span)
         self.footwork = False                        # (the feet are where they belong)
         return done
 

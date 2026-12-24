@@ -33,7 +33,7 @@ const ATK := {
 		{"radius": 3.4, "arc": 80, "offset": 1.8, "damage": 58, "kind": "heavy", "force": 1.0, "guard_break": true},
 		{"special": "shot", "sound": "rifle_shot", "range": 22.0, "width": 1.1, "pierce": 8, "damage": 128, "kind": "blast",
 			"lift": 6.0, "force": 13.0, "guard_break": true, "stop": true}]},
-	"charge1": {"cancel": 0.58, "lunge": 4.0, "lunge_t": 0.3, "armor": true, "hits": [
+	"charge1": {"cancel": 0.58, "lunge": 4.0, "lunge_t": 0.3, "lunge_from": 0.08, "armor": true, "hits": [
 		{"radius": 3.5, "arc": 160, "offset": 0.8, "damage": 48, "kind": "launch", "lift": 11.0, "force": 2.0,
 			"guard_break": true, "with": "butt", "fx": "small_wave"}]},
 	# Bayonet Drill: six straight thrusts as fast as he can, then a long lunge

@@ -5,6 +5,7 @@ import math
 import numpy as np
 
 import basics
+from arms import chan, limb, place, pole
 from basics import jolt
 from gen_characters import LEGS_NEUTRAL, merge
 from gen_runa import STANCE as S
@@ -17,6 +18,7 @@ RUNA = Style(S, hold=0.40, follow=(0.60, 0.40), weight=0.35, tip=1.2)
 # the scope; the eye seen from the head's joint; where the butt sits seen from the shoulder's joint
 BUTT, SIGHT, EYE, POCKET = v3(0, -0.055, -0.415), v3(0, 0.100, -0.135), v3(-0.035, 0.1415, 0.100), v3(-0.02, 0.075, 0.075)
 TILT = 35.0                                 # how far the head leans over to the stock (degrees)
+CRANE = math.cos(math.radians(46.0))        # and how far her neck may bend for it
 ELBOW = (-1.0, -0.45, -0.25)                # her right elbow stands out to the side, so that the forearm lies across the rifle and not along it
 # the way of the right hand when it works the bolt: up from the grip to the knob, lift, back, home, down, on the grip again
 PATH = Track([(0.0, (0, 0, 0), "smooth"), (0.20, (-0.050, 0.030, 0.105), "smooth"), (0.33, (-0.034, 0.080, 0.100), "smooth"), (0.56, (-0.040, 0.088, -0.020), "smooth"),
@@ -62,13 +64,6 @@ class Rifle(Move):
     def _back(self, t):
         return sum(jolt((0.026 * k,), q, q + 0.035, q + b * 0.8)(t)[0] for q, k, b in self.kicks)
 
-    def val(self, n, t, d=(0.0, 0.0, 0.0)):
-        v = np.array(Anim.sample(self._tr[n], t) if n in self._tr else d, float)
-        for c, fn in self.extra:
-            if c == n:
-                v = v + np.asarray(fn(t), float)
-        return v
-
     def _tracks(self, sk):
         if self.after is None and not any(r[0] <= 0.0 for r in self.rows):
             self.k(0.0, pose={})
@@ -78,10 +73,10 @@ class Rifle(Move):
         out = []
         for (L, off), t in zip(super().solve(sk, times), times):
             t = float(t)
-            w = min(1.0, max(0.0, float(self.val("stock", t)[0])))
+            w = min(1.0, max(0.0, float(chan(self, "stock", t)[0])))
             if w > 0.001:
                 L = self._shouldered(sk, dict(L), off, t, w)
-            c = float(self.val("cock", t)[0])
+            c = float(chan(self, "cock", t)[0])
             if abs(c) > 0.01:
                 L = dict(L, neck=L["neck"] @ rot_z(math.radians(0.4 * c)), head=L["head"] @ rot_z(math.radians(0.6 * c)))
             out.append((L, off))
@@ -96,10 +91,13 @@ class Rifle(Move):
         y, p, _ = ypr(Gw)
         Gh = turn_of(y, p) @ rot_z(math.radians(TILT))
         q = g + Gw @ SIGHT * k - Gh @ EYE * k - P["neck"]
-        far = float(np.linalg.norm(q))
-        miss = q * (1.0 - float(np.linalg.norm(sk.local("head"))) / max(far, 1e-6))
-        shift = miss * min(0.85, 0.06 * k / max(float(np.linalg.norm(miss)), 1e-6))
-        g, q = g - shift, normalize(q - shift)
+        n, up = normalize(q), C[:, 1]
+        c = float(n @ up)
+        if c < CRANE:                                       # further than that no neck bends: the butt goes up in the shoulder instead
+            n = up * CRANE + normalize(n - up * c) * math.sqrt(1.0 - CRANE * CRANE)
+        miss = q - n * float(np.linalg.norm(sk.local("head")))
+        miss *= min(0.9, 0.10 * k / max(float(np.linalg.norm(miss)), 1e-6))
+        g, q = g - miss, normalize(q - miss)
         g = P["weapon"] * (1.0 - w) + g * w
         Gn = quat_to_mat(slerp(mat_to_quat(C), mat_to_quat(Gh), 0.45))
         Gn = align(Gn[:, 1], q) @ Gn
@@ -111,28 +109,51 @@ class Rifle(Move):
 
     def _arms(self, sk, L, off, t, g, Gw):
         """The right hand at g with the rifle, the left one where it holds on."""
-        k = float(sk.gpos["head"][1]) / 1.57
-        arm = _Arm(sk)
-        rp, lp = self.val("elR", t), self.val("elL", t)
-        rp = rp if np.any(np.abs(rp) > 1e-3) else v3(ELBOW)
-        lp = lp if np.any(np.abs(lp) > 1e-3) else v3(0.45, -1.0, -0.2)
+        e = pole(self, "R", t)
         G, P = _pose(sk, L, off)
-        arm(L, G, P, "R", g, ("shaft", Gw[:, 2], False), rp)
+        _Arm(sk)(L, G, P, "R", g, ("shaft", Gw[:, 2], False), v3(ELBOW) if e is None else e)
         G, P = _pose(sk, L, off)
         L["weapon"] = G["hand_R"].T @ Gw
-        G, P = _pose(sk, L, off)
-        on = self.val("on", t)
-        wl = min(1.0, max(0.0, float(on[0])))
-        if wl > 0.01:
-            best = None
-            for q in np.linspace(on[1], min(on[1], 0.14), 8):
-                L3 = dict(L)
-                e, _ = arm(L3, G, P, "L", P["weapon"] + Gw[:, 2] * q * k, ("shaft", Gw[:, 2], True), lp, wl)
-                if best is None or e < best[0] - 1e-4:
-                    best = (e, L3)
-                if e <= 1e-4:
-                    break
-            L.update({b: best[1][b] for b in ("upperarm_L", "forearm_L", "hand_L")})
+        on = chan(self, "on", t)
+        if on[0] > 0.01:
+            L.update(hold(sk, L, off, float(on[1])))
+
+
+def hold(sk, L, off, along):
+    """The left arm holding the rifle, so far from the right hand, or as near to that as it reaches: {bone: rotation}."""
+    k = float(sk.gpos["head"][1]) / 1.57
+    arm = _Arm(sk)
+    G, P = _pose(sk, L, off)
+    z = G["weapon"][:, 2]
+    best = None
+    for q in np.linspace(along, min(along, 0.14), 8):
+        L2 = dict(L)
+        e, _ = arm(L2, G, P, "L", P["weapon"] + z * q * k, ("shaft", z, True), v3(0.45, -1.0, -0.2))
+        if best is None or e < best[0] - 1e-4:
+            best = (e, L2)
+        if e <= 1e-4:
+            break
+    return {b: best[1][b] for b in ("upperarm_L", "forearm_L", "hand_L")}
+
+
+def left(sk, frames, an):
+    """Her left hand when it lets go of the rifle (an.limbs, see glb._finish)."""
+    dt = an.length / (len(frames) - 1)
+    out = []
+    for i, (L, off) in enumerate(frames):
+        t = i * dt
+        on = chan(an, "on", t)
+        w = min(1.0, max(0.0, float(on[0])))
+        if w < 0.999:
+            G, P = _pose(sk, L, off)
+            a = dict(L)
+            limb(sk, a, G, P, "L", place(an, sk, P, chan(an, "l", t), t), pole(an, "L", t))
+            if w > 0.001:
+                b = hold(sk, L, off, float(on[1]))
+                a = {**a, **{n: quat_to_mat(slerp(mat_to_quat(a[n]), mat_to_quat(b[n]), w)) for n in b}}
+            L = a
+        out.append((L, off))
+    return out
 
 
 class BoltHand:
@@ -204,18 +225,19 @@ def attacks():
 
     # 2  a long step, lower, and the next one
     a = Rifle("atk2", 0.66, RUNA, tail=0.45)
-    a.k(0.08, "smooth", **{**LOW, "pel": (0.0, -0.16, 0.0), "aim": (5, 7)})
-    a.k(0.165, "out", **LOW)
-    a.k(0.66, **{**LOW, "pel": (0.0, -0.22, 0.05)})
+    a.k(0.08, "smooth", **{**LOW, "pel": (0.03, -0.17, 0.0), "aim": (6, 8)})
+    a.k(0.165, "out", **{**LOW, "pel": (0.05, -0.32, 0.12), "che": (-66, 9, 12)})
+    a.k(0.66, **{**LOW, "pel": (0.05, -0.29, 0.09), "che": (-66, 8, 10)})
     a.k(1.11, pose=S)
     a.front = [(0.0, "L")]
-    a.stand = [(0.0, 0.56, 0.24), (0.04, 0.92, 0.26), (0.72, 0.56, 0.24)]
+    a.stand = [(0.0, 0.56, 0.24), (0.03, 1.04, 0.30), (0.72, 0.56, 0.24)]
     a.bolt(-0.05, 0.11).shot(0.19, 1.3, 0.28).bolt(0.36, 0.62)
     a.hit(0.19)
     A.append(a)
 
     # 3  too close: the bayonet from right to left, the butt swings out behind it
     a = Rifle("atk3", 0.62, RUNA, tail=0.42)
+    a.fps = 60
     a.k(0.095, "out", pel=(-0.06, -0.21, -0.12), r=(-40, 0.27, -0.24), aim=(-100, -24, -20), on=(1, 0.38), stock=0, che=(-68, 4, -10), hip=(-44, 3, -5), look=(0, 2))
     a.k(0.19, "in", pel=(0.0, -0.27, 0.12), r=(-42, 0.31, -0.20), aim=(-16, 3, 0), on=(1, 0.36), che=(-8, 21, 0), hip=(4, 10, 0), look=(0, 0))
     a.k(0.25, "lin", pel=(0.05, -0.26, 0.20), r=(-16, 0.32, -0.20), aim=(66, 6, 10), on=(1, 0.34), che=(42, 19, 10), hip=(30, 8, 4))
@@ -230,7 +252,7 @@ def attacks():
     # 4  down on one knee where she stands: a shot from below that takes them off their feet
     up = {**KNEEL, "pel": (0.0, -0.475, 0.0), "hip": (-14, 3, 2), "che": (-62, 1, 5), "aim": (0, -9)}
     a = Rifle("atk4", 0.80, RUNA, tail=0.50)
-    a.k(0.09, "smooth", pel=(0.02, -0.30, 0.06), r=(-40, 0.27, -0.10), aim=(40, 12, 0), on=(1, 0.40), stock=0.3, che=(-14, 14, 2), hip=(2, 6, 0), look=(0, 0))
+    a.k(0.09, "smooth", pel=(0.02, -0.30, 0.06), r=(-46, 0.36, -0.24), aim=(46, 6, 0), on=(1, 0.36), stock=0, che=(-10, 14, 2), hip=(4, 6, 0), look=(0, 0))
     a.k(0.195, "out", **up)
     a.k(0.80, **{**up, "aim": (0, -5)})
     a.k(1.30, pose=S)
@@ -254,7 +276,7 @@ def attacks():
     a.k(1.31, pose=S)
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.50, 0.30), (0.40, 0.92, 0.32), (0.94, 0.56, 0.26)]
-    a.shot(0.25, 1.9, 0.26).bolt(0.55, 0.82)
+    a.bolt(-0.02, 0.15).shot(0.25, 1.9, 0.26).bolt(0.42, 0.68)
     a.hit(0.25)
     A.append(a)
 
@@ -268,7 +290,7 @@ def attacks():
     a.k(1.47, pose=S)
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.50, 0.24), (0.34, 1.00, 0.32), (1.08, 0.56, 0.26)]
-    a.bolt(-0.06, 0.09).shot(0.17, 1.25, 0.24).bolt(0.24, 0.45).shot(0.52, 1.5, 0.30).bolt(0.72, 0.98)
+    a.bolt(-0.06, 0.09).shot(0.17, 1.25, 0.24).bolt(0.24, 0.45).shot(0.52, 1.5, 0.28).bolt(0.66, 0.92)
     a.hit(0.17, 0.52)
     A.append(a)
 
@@ -284,12 +306,13 @@ def attacks():
     a.k(1.76, pose=S)
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.62, 0.24), (0.46, 0.86, 0.28), (1.34, 0.56, 0.26)]
-    a.shot(0.44, 1.5, 0.42, jump=20).bolt(0.86, 1.18)
+    a.bolt(-0.09, 0.13).shot(0.44, 1.5, 0.42, jump=20).bolt(0.62, 0.94)
     a.hit(0.44)
     A.append(a)
 
     # Talon: the bayonet from the ground up, with the legs behind it
     a = Rifle("charge1", 0.88, RUNA, tail=0.45)
+    a.fps = 60
     a.k(0.15, "out", pel=(-0.03, -0.36, -0.06), r=(-62, 0.28, -0.02), aim=(10, 52, 0), on=(1, 0.40), che=(-46, 34, -4), hip=(-28, 16, -2), look=(0, -4))
     a.k(0.25, "in", pel=(0.0, -0.24, 0.12), r=(-46, 0.34, -0.26), aim=(4, 6, 0), on=(1, 0.38), che=(-24, 18, 0), hip=(-14, 8, 0), look=(0, -6))
     a.k(0.32, "lin", pel=(0.0, 0.05, 0.20), r=(-30, 0.36, 0.08), aim=(2, -64, 0), on=(1, 0.38), che=(-8, -10, 2), hip=(-2, -6, 0), look=(0, -18))
@@ -340,17 +363,17 @@ def attacks():
     a = Rifle("charge4", 1.52, RUNA, tail=0.45)
     rest = dict(r=(-78, 0.34, -0.40), aim=(-14, -52), stock=0, on=(0, 0.40))
     a.k(0.14, "out", **AIM)
-    a.k(0.32, **AIM)
-    a.k(0.50, "smooth", pel=(0.0, -0.06, -0.02), hip=(-20, 0, 0), che=(-20, 2, 0), l=(8, 0.20, 0.13), look=(0, -2), **rest)
-    a.k(0.60, "smooth", pel=(0.0, -0.03, -0.03), hip=(-18, -3, 0), che=(-16, -8, 0), l=(6, 0.19, 0.16), look=(0, -14), **rest)
-    a.k(0.76, "smooth", pel=(0.0, -0.04, -0.03), hip=(-18, -3, 0), che=(-16, -7, 0), l=(6, 0.19, 0.16), look=(0, -12), **rest)
+    a.k(0.40, **AIM)
+    a.k(0.56, "smooth", pel=(0.0, -0.06, -0.02), hip=(-20, 0, 0), che=(-20, 2, 0), l=(8, 0.21, 0.13), look=(0, -2), **rest)
+    a.k(0.66, "smooth", pel=(0.0, -0.03, -0.03), hip=(-18, -3, 0), che=(-16, -8, 0), l=(6, 0.20, 0.16), look=(0, -14), **rest)
+    a.k(0.77, "smooth", pel=(0.0, -0.04, -0.03), hip=(-18, -3, 0), che=(-16, -7, 0), l=(6, 0.20, 0.16), look=(0, -12), **rest)
     a.k(0.88, "in", pel=(0.02, -0.24, 0.20), hip=(12, 9, 0), che=(24, 20, 4), l=(10, 0.52, -0.12), look=(0, 0), r=(-104, 0.40, -0.34), aim=(-40, -14), stock=0, on=(0, 0.40))
     a.k(1.22, pel=(0.02, -0.22, 0.18), hip=(12, 8, 0), che=(22, 17, 4), l=(8, 0.53, -0.10), look=(0, 0), r=(-104, 0.40, -0.36), aim=(-40, -12), stock=0, on=(0, 0.40))
     a.k(1.52, pel=(0.0, -0.14, 0.08), hip=(-6, 4, 0), che=(-4, 9, 0), l=(16, 0.42, -0.24), look=(0, 0), r=(-90, 0.30, -0.28), aim=(-14, -6), stock=0, on=(0.2, 0.40))
     a.k(1.97, pose=S)
     a.front = [(0.0, "L")]
-    a.stand = [(0.0, 0.56, 0.24), (0.36, 0.30, 0.26), (0.78, 0.92, 0.28), (1.56, 0.56, 0.26)]
-    a.shot(0.24, 1.4, 0.26)
+    a.stand = [(0.0, 0.56, 0.24), (0.42, 0.34, 0.26), (0.78, 0.92, 0.28), (1.56, 0.56, 0.26)]
+    a.shot(0.24, 1.4, 0.24).bolt(0.27, 0.47)
     a.hit(0.24, 0.87)
     A.append(a)
 
@@ -410,12 +433,13 @@ def attacks():
     a.k(0.955, **AIM)
     a.k(1.04, "out", **{**AIM, "pel": (0.0, -0.13, -0.10), "che": (-72, 1, -1), "hip": (-46, -1, 0)})
     a.k(1.16, "smooth", **{**AIM, "pel": (0.0, -0.12, -0.05)})
-    a.k(1.30, "smooth", **{**AIM, "pel": (0.0, -0.09, -0.03), "che": (-58, 3, 4), "aim": (2, 10), "stock": 0.15}, cock=22)                # and looks over the scope
-    a.k(1.60, **{**AIM, "pel": (0.0, -0.09, -0.03), "che": (-54, 4, 3), "aim": (3, 13), "stock": 0.1}, cock=22)
+    a.k(1.38, **{**AIM, "pel": (0.0, -0.11, -0.04)})
+    a.k(1.52, "smooth", **{**AIM, "pel": (0.0, -0.09, -0.03), "che": (-58, 3, 4), "aim": (2, 10), "stock": 0.15}, cock=22)                # and looks over the scope
+    a.k(1.80, **{**AIM, "pel": (0.0, -0.09, -0.03), "che": (-54, 4, 3), "aim": (3, 13), "stock": 0.1}, cock=22)
     a.k(2.16, pose=S)
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.34, 0.24), (0.60, 0.60, 0.24), (1.72, 0.56, 0.26)]
-    a.shot(0.92, 1.9, 0.36)
+    a.shot(0.92, 1.9, 0.36).bolt(1.18, 1.44)
     a.hit(0.92)
     A.append(a)
 
@@ -469,6 +493,25 @@ def others():
                 ("che", snaps((1.94, (7, 0, 0)), (3.10, (0, 0, 0)), quick=0.3))]
     A.append(a)
 
+    # nothing to do: the rifle comes up, and she goes along the horizon with the scope, slowly; once she stops for a moment. Then she lets it
+    # sink, and her head tips over to one side
+    a = Rifle("idle_b", 4.4, RUNA)
+
+    def scan(yaw, pitch=0.0):
+        return {**AIM, "pel": (-0.0006 * yaw, -0.07, 0.01), "hip": (-42 + 0.55 * yaw, 2, 2), "che": (-66 + 0.95 * yaw, 5, 6), "aim": (yaw, pitch)}
+    a.k(0.0, pose=S)
+    a.k(0.50, "smooth", **scan(-24, 1))
+    a.k(0.72, **scan(-24, 0))
+    a.k(1.62, **scan(9, -2))
+    a.k(1.98, **scan(10, -2))
+    a.k(2.72, **scan(40, 0))
+    a.k(2.90, **scan(41, 0))
+    a.k(3.20, "smooth", pel=(-0.01, -0.045, 0.0), hip=(-16, 0, 0), che=(-20, 4, 0), look=(26, 2), r=(-88, 0.22, -0.18), aim=(14, 10), on=(1, 0.40), stock=0)
+    a.k(4.40, pose=S)
+    a.extra += [("cock", snaps((3.18, (26, 0, 0)), (3.86, (0, 0, 0)))), ("look", snaps((3.18, (8, 0, 0)), (3.86, (0, 0, 0))))]
+    a.steps = []
+    A.append(a)
+
     # stalking: low, softly, the muzzle ahead of her
     a = Gait("walk", RUNA, (0, 1.8), T=0.94, duty=0.62, stand=(0.0, 0.15), lift=0.075, bob=0.014, sway=0.020, twist=5.0, carry=0.8)
     a.k(0.0, pel=(0, -0.09, 0), hip=(-10, 5, 0), che=(-20, 14, 0), look=(0, 0), r=(-92, 0.22, -0.24), aim=(12, 14), on=(1, 0.40))
@@ -489,7 +532,8 @@ def others():
     a.k(0.72, pose=S)
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.56, 0.30), (0.20, 0.86, 0.34), (0.54, 0.56, 0.26)]
-    a.free = [(0.02, 0.27)]
+    a.free = [(0.0, 0.27)]                      # (she turns from the very start: that is no spin on the ground)
+    a.fps = 60
     A.append(a)
     # a leap back, the rifle at the hip and on them
     a = basics.dodge(RUNA, 0.50, back=True)
@@ -506,8 +550,8 @@ def others():
     a.free = [(0.02, 0.25)]
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
-        a = basics.flinch(RUNA, n, 0.42, yaw, 1.05, travel=(2.4, 15.0))
-        a.extra = [q for q in a.extra if q[0] != "r"] + [("r", jolt((30.0, 0.09, -0.02), 0.0, 0.095, 0.38))]      # (the grip is close to her shoulder: it goes out, not up)
+        a = basics.flinch(RUNA, n, 0.45, yaw, 1.05, travel=(2.4, 15.0))
+        a.extra = [q for q in a.extra if q[0] != "r"] + [("r", jolt((30.0, 0.09, -0.02), 0.0, 0.095, 0.41))]      # (the grip is close to her shoulder: it goes out, not up)
         A.append(a)
 
     # the rifle stands before her, butt up: two strokes through a notch in the stock, and a look over her shoulder
@@ -555,8 +599,10 @@ def moves():
     base = merge(S, LEGS_NEUTRAL, {"root": (0, -0.05, 0), "hips": (6, 0, 0), "spine": (18, 0, 0), "chest": (4, 0, 0), "neck": (0, 0, 0), "head": (-20, 0, 0),
                                    "upperarm_R": (2, 6, -18), "forearm_R": (-84, 0, 0), "weapon@aim": (54, -30, 0)})
     A += basics.runs(base, 0.55, 7.2, amp=61, knee=110, arm=0, sway=("weapon@aim", 4.0), twist=11, bob=0.05)
-    A += basics.falls(S, rise=0.75)
+    A += basics.falls(S, rise=0.9)
     for a in A:
-        if isinstance(a, Move) and not any("elR" in r[2] for r in a.rows):
-            a.k(0.0, elR=ELBOW)
+        if isinstance(a, Move):
+            a.limbs = left
+            if not any("elR" in r[2] for r in a.rows):
+                a.k(0.001, elR=ELBOW)                       # (not at 0: a blow of the combo begins where the last one is)
     return A

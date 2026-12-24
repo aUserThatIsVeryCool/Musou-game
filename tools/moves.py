@@ -666,31 +666,43 @@ def pose_of(L, off, k=1.0):
 
 
 class Rise(Anim):
-    """Getting up: from where a fall ended through a few poses (joint angles) into the stance. The bones turn from one to the next by the
-    shortest way; as soon as he is over his feet they stand on the ground (footwork.py)."""
+    """Getting up: from where a fall ended through a few poses (joint angles) into the stance. The trunk turns from one to the next by the
+    shortest way. The feet are drawn up over the ground first; then the one that stands in front stays there, and the other is swept back (or
+    forward) under the body to its place while a hand and the front foot carry it."""
 
     def __init__(self, name, clip, stance, rows, length, mirror=False):
         super().__init__(name, length, stance)
         self.clip, self.rows, self.mirror = clip, rows, mirror
         self.springs = False
+        self.footwork = False
 
     def scaled(self, times):
         return {}
 
     def solve(self, sk, times):
+        import footwork
         k = float(sk.gpos["head"][1]) / 1.57
         end = Fall("x", self.clip, self.base, mirror=self.mirror, blend=0.0)
-        T = [end.length]
-        L0, off0 = end.solve(sk, T)[0]
+        L0, off0 = end.solve(sk, [end.length])[0]
         L0 = {b: M for b, M in L0.items() if np.shape(M) == (3, 3)}
-        keys = [(0.0, L0, np.asarray(off0, float))]
-        for t, p in self.rows + [(self.length, {})]:
+
+        def posed(p):
             q = {**self.base, **p}
             tr = {b: Track([(0.0, tuple(float(x) for x in v), "smooth")]) for b, v in q.items()}
             tr["root"] = Track([(0.0, tuple(float(x) * k for x in q.get("root", (0, 0, 0))), "smooth")])
             L, off = glb.evaluate_pose(sk, tr, (), 0.0)
-            keys.append((t, L, np.asarray(off, float)))
-        # the hands' grip as in the stance; fingers as they are
+            return L, np.asarray(off, float)
+        # which foot stands in front, and where both stand in the end
+        S = posed({})
+        G, P = footwork.legs_only(sk, *S)
+        ball = {s: P[f"foot_{s}"] + G[f"foot_{s}"] @ v3(0, -float(sk.gpos[f"foot_{s}"][1]), footwork.BALL * k) for s in "LR"}
+        front = "L" if ball["L"][2] >= ball["R"][2] else "R"
+        rows = []
+        for t, p in self.rows:                                  # (the poses are written with the left foot in front)
+            if front == "R":
+                p = {**p, **{b: tuple(x * c for x, c in zip(p[b[:-1] + ("R" if b[-1] == "L" else "L")], (1, -1, -1))) for b in LEGS if b in p}}
+            rows.append((t, *posed(p)))
+        keys = [(0.0, L0, np.asarray(off0, float))] + rows + [(self.length, *S)]
         out = []
         for t in times:
             t = float(t)
@@ -704,12 +716,49 @@ class Rise(Anim):
         fixed = []
         for (L, off), t in zip(out, times):
             G, P = _pose(sk, L, off)
-            low = Fall._lowest(sk, G, P)
+            low = Fall._lowest(sk, {b: M for b, M in G.items() if t < 1e-3 or not b.startswith(("shin", "foot"))}, P)
             w = 1.0 - smooth(float(t), 0.55 * self.length, 0.75 * self.length)
-            fixed.append(low * (w if low > 0 else 1.0) if G["hips"][1, 1] < 0.8 else min(low, 0.0))
+            fixed.append(low * (w if low > 0 else 1.0) if G["hips"][1, 1] < 0.8 and t < 1e-3 else min(low, 0.0))
         ker = np.exp(-0.5 * (np.arange(-3, 4) / 1.4) ** 2)
         fixed = np.convolve(np.pad(fixed, 3, mode="edge"), ker / ker.sum(), "valid")
-        return [(L, off - v3(0, d, 0)) for (L, off), d in zip(out, fixed)]
+        out = [(L, off - v3(0, d, 0)) for (L, off), d in zip(out, fixed)]
+        # the feet
+        t1 = rows[0][0]
+        ways = {}
+        for s in "LR":
+            q = []
+            for L, off in ((L0, np.asarray(off0, float)), rows[0][1:]):
+                G, P = footwork.legs_only(sk, L, off)
+                H, K, A = P[f"thigh_{s}"], P[f"shin_{s}"], P[f"foot_{s}"]
+                n = normalize(A - H)
+                v = (K - H) - n * float((K - H) @ n)
+                q.append((A, mat_to_quat(G[f"foot_{s}"]), normalize(v) if np.linalg.norm(v) > 0.01 else normalize(G[f"thigh_{s}"][:, 2])))
+            G, P = footwork.legs_only(sk, *S)
+            yaw = footwork.yaw_of(G[f"foot_{s}"])
+            A, Rf = footwork.ankle_at(sk, k, np.array([ball[s][0], ball[s][2]]), yaw, 0.0, 0.0, s)
+            a = math.radians(yaw)
+            q.append((A, mat_to_quat(Rf), normalize(v3(math.sin(a), 0.12, math.cos(a)))))
+            off_, down = (0.62, 0.88) if s == front else (0.40, 0.72)
+            ways[s] = q, max(t1, off_ * self.length), down * self.length
+        done = []
+        for (L, off), t in zip(out, times):
+            t = float(t)
+            for s in "LR":
+                (lie, sit, stand), ta, tb = ways[s]
+                if t <= t1:
+                    (A, a, x), (B, b, y), u, up = lie, sit, t / t1, (0.09, 0.22)
+                else:
+                    (A, a, x), (B, b, y), u, up = sit, stand, min(1.0, max(0.0, (t - ta) / (tb - ta))), (0.13, 0.30)
+                e = smooth(u)
+                far = math.hypot(B[0] - A[0], B[2] - A[2])
+                C = A * (1 - e) + B * e + v3(0, min(up[0] * k, up[1] * far) * math.sin(math.pi * u), 0)
+                Rf = quat_to_mat(slerp(a, b, e))
+                sole = min(float((Rf @ (v3(0, 0, z) * k - v3(0, float(sk.gpos[f"foot_{s}"][1]), 0)))[1]) for z in (footwork.HEEL, footwork.TOE))
+                C[1] = max(C[1], 0.004 - sole)
+                G, P = footwork.legs_only(sk, L, off)
+                footwork.bend(sk, L, G, P, s, C, Rf, normalize(x * (1 - e) + y * e + v3(0, 1e-3, 0)), 1.0)
+            done.append((L, off))
+        return done
 
 
 def chain(A, names, cancels):

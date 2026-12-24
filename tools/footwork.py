@@ -283,8 +283,8 @@ class Plan:
                 f = self.feet[s]
                 p, y = at[s][0], at[s][1]
                 if self.free[s][j]:
-                    if s not in left:
-                        left[s] = j, at[s][0].copy(), at[s][1]          # where it leaves the ground
+                    if s not in left:                                   # where it leaves the ground
+                        left[s] = (j, f.pos[j - 1].copy(), float(f.yaw[j - 1])) if j > 0 else (j, at[s][0].copy(), at[s][1])
                     m = j
                     while m < self.n - 1 and self.free[s][m]:
                         m += 1
@@ -293,7 +293,8 @@ class Plan:
                     u = smooth((j - left[s][0]) * self.dt, 0.05, 0.09) if i > 0 else 1.0
                     p = left[s][1] * (1.0 - u) + at[s][0] * u
                     y = left[s][2] + wrap(at[s][1] - left[s][2]) * u
-                    f.lift[j] = max(0.0, float(self.sole[s][j, 3])) if m < self.n - 1 or not self.free[s][m] else 0.0     # it comes down there
+                    up = smooth((j - left[s][0] + 1) * self.dt, 0.0, 0.10) if i > 0 else 1.0
+                    f.lift[j] = up * max(0.0, float(self.sole[s][j, 3])) if m < self.n - 1 or not self.free[s][m] else 0.0     # it comes down there
                     f.pitch[j] = -8.0 * u + 30.0 * (1.0 - u)
                 elif s in left:
                     del left[s]

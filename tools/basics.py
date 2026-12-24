@@ -113,7 +113,8 @@ def falls(S, rise=0.8, drop=True, weapon_gone=0.45, death="death_knees", poses=N
         a.tail, a.length = a.length - 0.6, 0.6
         A.append(a)
     A += [Fall("air", "air", S), Fall("land", "land", S, blend=0.0), Fall("land_f", "land_f", S, blend=0.0)]
-    A += [Rise("getup", "knockdown", S, [(rise * 0.34, R.SIT_UP), (rise * 0.66, R.SQUAT)], rise), Rise("getup_f", "knockdown_f", S, [(rise * 0.34, R.PUSH_UP), (rise * 0.66, R.SQUAT)], rise)]
+    for n, clip, up in (("getup", "knockdown", R.SIT_UP), ("getup_land", "land", R.SIT_UP), ("getup_f", "knockdown_f", R.PUSH_UP), ("getup_land_f", "land_f", R.PUSH_UP)):
+        A.append(Rise(n, clip, S, [(rise * 0.34, up), (rise * 0.66, R.SQUAT)], rise))       # (from where he lies, whichever way he has come down)
     A.append(Fall("death", death, S, drop=weapon_gone if drop else None))
     return A
 
@@ -153,6 +154,7 @@ def flinch(st, name, L, yaw, power=1.0, travel=(3.0, 16.0), low=0.0):
     jerk("r", (-10.0 * p, 0.03 * p, 0.10 * p), 0.0, top * 1.1, back)
     jerk("aim", (-16.0 * p, -20.0 * p, 0.0), 0.0, top * 1.3, back)
     jerk("l", (22.0 * p, 0.08 * p, 0.14 * p), 0.0, top * 1.1, back)
+    jerk("aimL", (16.0 * p, -20.0 * p, 0.0), 0.0, top * 1.3, back)
     if st.hold is not None:
         jerk("on", (-1.0, 0.0, 0.0), 0.0, 0.05, back * 0.9)
     v0, br = travel

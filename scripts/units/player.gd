@@ -261,7 +261,7 @@ const ATK_TOMAS := {
 			"guard_break": true, "fx": "small_wave"},
 		{"radius": 4.4, "arc": 360, "offset": 1.6, "damage": 60, "kind": "knockdown", "force": 9.0, "radial": true,
 			"guard_break": true, "fx": "wave", "stop": true}]},
-	"charge3": {"cancel": 0.9, "lunge": 6.0, "lunge_t": 0.55, "lunge_from": 0.17, "armor": true, "hits": [
+	"charge3": {"cancel": 0.9, "lunge": 6.0, "lunge_t": 0.55, "lunge_from": 0.21, "armor": true, "hits": [
 		{"radius": 6.2, "arc": 360, "launch_arc": 220, "offset": 0.6, "damage": 85, "kind": "launch", "lift": 9.0,
 			"force": 6.0, "radial": true, "guard_break": true, "fx": "wave", "stop": true}]},
 	"charge4": {"cancel": 1.2, "lunge": 1.8, "lunge_t": 1.1, "armor": true, "hits": [
@@ -276,7 +276,7 @@ const ATK_TOMAS := {
 		{"radius": 8.5, "arc": 360, "offset": 1.2, "damage": 150, "kind": "blast", "lift": 10.0, "force": 12.0,
 			"radial": true, "guard_break": true, "fx": "quake", "stop": true}]},
 	# Anvil Drop: a high leap and a two-handed slam (quake), then an aftershock that launches a wide ring
-	"charge6": {"cancel": 1.45, "lunge": 4.0, "lunge_t": 0.75, "lunge_from": 0.27, "armor": true, "hits": [
+	"charge6": {"cancel": 1.45, "lunge": 4.0, "lunge_t": 0.75, "lunge_from": 0.3, "armor": true, "hits": [
 		{"radius": 7.5, "arc": 360, "offset": 1.4, "damage": 140, "kind": "blast", "lift": 11.0, "force": 13.0,
 			"radial": true, "guard_break": true, "fx": "quake", "stop": true},
 		{"radius": 10.0, "arc": 360, "offset": 1.4, "damage": 55, "kind": "launch", "lift": 9.0, "force": 6.0,

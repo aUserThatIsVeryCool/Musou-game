@@ -1,19 +1,19 @@
 """August Brand, "the Fire Chief": head of Kaldor's fire brigade. His body (brass helmet, long axe, the canvas hose over his
-shoulder and the brass water tank on his back) and all his moves. The nozzle hangs at the side of the tank on the bone
-"nozzle"; when he uses it, it is in his left hand on "weapon_L" (one of the two is hidden: "scale:" tracks). The hose
-between tank and nozzle swings by itself (tools/rope_anim.py)."""
+shoulder and the brass water tank on his back) and the stance his moves start from (tools/moves_august.py). The nozzle hangs at
+the side of the tank on the bone "nozzle"; when he uses it, it is in his left hand on "weapon_L" (one of the two is hidden:
+"scale:" tracks). The hose between tank and nozzle swings by itself (tools/rope_anim.py)."""
 import math
 
 import numpy as np
 
 import gen_characters as C
 import rope_anim
-from fighter_parts import even, grounded, lunge, scaled_roots, spline, stride_keys, torso
-from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, LEGS_WIDE, Body, armband, breathe_overlay, collar, frame, kerchief, make_skeleton, merge, outfit, place,
-                            run_overlay, sect, shoulder_boards, sweep_arm, torso_strap, weapon_origin, wrap)
+from fighter_parts import even, lunge, spline
+from gen_characters import (Body, armband, frame, kerchief, make_skeleton, merge, outfit, place, sect, shoulder_boards, torso_strap, weapon_origin,
+                            wrap)
 from gen_recruits import HAND_PT
-from gen_roster import HIDE, fix_getup2
-from glb import Anim, normalize, rot_x, rot_y, rot_z, v3
+from gen_roster import HIDE
+from glb import normalize, rot_x, rot_y, rot_z, v3
 
 S = 1.045
 FACE = {"head/head-round": 0.45, "head/head-fat-incr": 0.6, "nose/nose-volume-incr": 0.7, "nose/nose-scale-horiz-incr": 0.45, "cheek/l-cheek-volume-incr": 0.7, "chin/chin-width-incr": 0.35,
@@ -302,358 +302,18 @@ def _who_holds(scales, f):
 
 
 # ---------------------------------------------------------------------------
-# His moves
+# His moves (tools/moves_august.py) start from this stance
 # ---------------------------------------------------------------------------
 
 HAFT = -0.33                                # where the left hand holds the axe: at the end of the haft
-ON, OFF = {"ikL": (1, HAFT, 0)}, {"ikL": (0, HAFT, 0)}
 STOWED = {"scale:weapon_L": (HIDE, 0, 0), "scale:nozzle": (1, 0, 0)}
-DRAWN = {"scale:weapon_L": (1, 0, 0), "scale:nozzle": (HIDE, 0, 0)}
-
-
-def at(yaw, pitch, roll=0.0, turn=0.0):
-    """Where the axe points (degrees: yaw to his left, pitch down) with the hips turned by `turn`. The blade leads downwards
-    with roll 0, to his left with 90, to his right with -90, upwards with 180."""
-    return {"weapon@aim": (yaw - turn, pitch, roll)}
-
-
-def jet(yaw=0.0, pitch=0.0, turn=0.0, twist=0.0, bend=-26.0, lift=None):
-    """The nozzle in his left hand pointing somewhere, the arm behind it; hips turned by `turn`, chest by `twist` more."""
-    up = -76.0 + pitch * 0.85 if lift is None else lift
-    return {"upperarm_L": (up - bend * 0.35, yaw - turn - twist, 6), "forearm_L": (bend, 0, 0), "hand_L": (0, 0, 0), "weaponL@aim": (yaw - turn, pitch, 0), "openL": (0, 0, 0)}
-
-
 SHOULDER = {  # the axe resting on his right shoulder
     "upperarm_R": (-26, 0, -20), "forearm_R": (-108, 0, 0), "hand_R": (0, 0, 0), "weapon@aim": (-16, -148, 90), "ikL": (0, HAFT, 0)}
-ASIDE = {  # held out of the way in his right hand while the left one works the nozzle
-    "upperarm_R": (18, 0, -40), "forearm_R": (-38, 0, 0), "hand_R": (0, 0, 0), "weapon@aim": (-46, -14, 40), "ikL": (0, HAFT, 0)}
 STANCE = merge(lunge(17, 24, 12, 22, turn=-12, spread=9), SHOULDER, STOWED, {
     "root": (0, -0.045, 0), "hips": (0, -12, 0), "spine": (1, -3, 0), "chest": (-3, -4, 0), "neck": (3, 8, 0), "head": (2, 10, 0),
     "upperarm_L": (10, 0, 20), "forearm_L": (-46, 0, 0), "hand_L": (0, 0, 0), "weaponL@aim": (0, 20, 0), "openL": (0.45, 0, 0)})
-RAISED = {  # high over his head, both hands
-    "upperarm_R": (-166, 0, -14), "forearm_R": (-30, 0, 0), "weapon@aim": (0, -128, 0), "ikL": (1, HAFT, 0),
-    "spine": (-12, 0, 0), "chest": (-7, 0, 0), "head": (-6, 0, 0), "root": (0, -0.01, -0.04)}
-CHOPPED = {  # the edge in the ground in front of him
-    "root": (0, -0.30, 0.18), "spine": (38, 0, 0), "chest": (13, 0, 0), "head": (-26, 0, 0), "upperarm_R": (-50, 0, -12),
-    "forearm_R": (-10, 0, 0), "weapon@aim": (0, 30, 0), "ikL": (1, HAFT, 0)}
-
-
-AT_TANK = {"upperarm_L": (-204, 28, 42), "forearm_L": (-128, 0, 0), "hand_L": (0, 0, 0), "openL": (0.5, 0, 0), "weaponL@aim": (0, -88, 0)}   # his hand on the nozzle over his shoulder
-
-
-def draw(a, t, body):
-    """Over his shoulder for the nozzle at the tank: the hand is there at `t`, then it holds the nozzle."""
-    a.key(t, merge(body, OFF, STOWED, AT_TANK), "out")
-    a.key(t + 0.001, merge(DRAWN, {"openL": (0, 0, 0)}), "lin")
-
-
-def stow(a, t, body):
-    """And back into its clips: there at `t`."""
-    a.key(t, merge(body, AT_TANK, {"openL": (0, 0, 0)}), "smooth")
-    a.key(t + 0.001, merge(STOWED, {"openL": (0.6, 0, 0)}), "lin")
 
 
 def august_anims():
-    A = []
-    S_ = STANCE
-
-    a = Anim("idle", 2.8, S_, loop=True)
-    a.overlay(breathe_overlay(2.8, amt=3.2, bob=0.011))
-    A.append(a)
-
-    # the fighter select: the axe on his shoulder, the nozzle ready in his left hand
-    P_ = merge(S_, lunge(20, 20, 8, 14, turn=-12, spread=12), DRAWN, {
-        "root": (0, -0.035, 0), "hips": (0, -12, 0), "spine": (-2, -3, 0), "chest": (-4, -4, 0), "neck": (4, 6, 0), "head": (6, 10, 0),
-        "upperarm_R": (-26, 0, -24), "forearm_R": (-104, 0, 0), "weapon@aim": (-24, -146, 90),
-        "upperarm_L": (-14, 0, 20), "forearm_L": (-58, 0, 0), "openL": (0, 0, 0), "weaponL@aim": (18, 22, 0)})
-    a = Anim("pose", 3.2, P_, loop=True)
-    a.overlay(breathe_overlay(3.2, amt=3.0, bob=0.009))
-    A.append(a)
-
-    a = Anim("run", 0.60, merge(S_, LEGS_NEUTRAL, {
-        "root": (0, -0.035, 0), "hips": (0, 0, 0), "spine": (11, 0, 0), "chest": (2, 0, 0), "neck": (0, 0, 0), "head": (-9, 0, 0),
-        "upperarm_L": (8, 0, 16), "forearm_L": (-76, 0, 0), "openL": (0.1, 0, 0)}), loop=True)
-    a.overlay(run_overlay(0.60, amp=54, knee=98, bob=0.058, arm=40, twist=7, lean=5, duty=0.25, speed=6.5))
-    A.append(a)
-
-    # --- light combo: axe work -----------------------------------------------------------------------------
-    a = Anim("atk1", 0.66, S_)  # from the right shoulder down across to the left
-    a.key(0.14, merge(lunge(30, 40, 20, 36, turn=-40), torso(-40, 2, -26, (0, -0.08, -0.03)), at(-104, -88, 62, -40), ON, {
-        "upperarm_R": (-128, -18, -44), "forearm_R": (-58, 0, 0)}), "out")
-    a.key(0.28, merge(lunge(66, 72, 32, 28, turn=26), torso(26, 24, 24, (0, -0.20, 0.13)), at(82, 32, 52, 26), ON, {
-        "upperarm_R": (-52, 36, -14), "forearm_R": (-14, 0, 0)}), "snap")
-    a.key(0.40, merge(torso(32, 24, 26, (0, -0.20, 0.13)), at(112, 38, 56, 32)), "out")
-    a.key(0.66, S_)
-    a.hit(0.24)
-    A.append(a)
-
-    a = Anim("atk2", 0.64, S_)  # and flat back again
-    a.key(0.13, merge(lunge(36, 46, 22, 36, turn=34), torso(34, 10, 30, (0, -0.12, 0.0)), at(138, 4, -84, 34), ON, {
-        "upperarm_R": (-58, 62, -18), "forearm_R": (-74, 0, 0)}), "out")
-    a.key(0.28, merge(lunge(34, 42, 40, 30, turn=-40, lead="R"), torso(-40, 14, -28, (0, -0.15, 0.12)), at(-92, 6, -92, -40), ON, {
-        "upperarm_R": (-70, -18, -18), "forearm_R": (-12, 0, 0)}), "snap")
-    a.key(0.39, merge(at(-122, 4, -92, -40), {"upperarm_R": (-64, -34, -24)}), "out")
-    a.key(0.64, S_)
-    a.hit(0.24)
-    A.append(a)
-
-    a = Anim("atk3", 0.82, S_)  # the woodcutter: up, and down into the ground
-    a.key(0.22, merge(lunge(22, 26, 10, 18, turn=0, spread=12), RAISED), "out")
-    a.key(0.38, merge(LEGS_SQUAT, CHOPPED), "snap")
-    a.key(0.54, {}, "smooth")
-    a.key(0.82, S_)
-    a.hit(0.37)
-    A.append(a)
-
-    a = Anim("atk4", 0.78, S_)  # the pick, from below: hooks them up
-    a.key(0.17, merge(lunge(44, 62, 24, 48, turn=30), torso(30, 34, 16, (0, -0.27, 0.0)), at(56, 62, 8, 30), ON, {
-        "upperarm_R": (-42, 34, -8), "forearm_R": (-20, 0, 0)}), "out")
-    a.key(0.33, merge(lunge(24, 22, 20, 16, turn=-24, lead="R"), torso(-24, -12, -16, (0, 0.03, 0.13)), at(-30, -112, 14, -24), ON, {
-        "upperarm_R": (-158, 0, -18), "forearm_R": (-20, 0, 0)}), "snap")
-    a.key(0.48, {"root": (0, 0.0, 0.13)}, "smooth")
-    a.key(0.78, S_)
-    a.hit(0.30)
-    A.append(a)
-
-    a = Anim("atk5", 1.00, S_)  # twice round at arm's length
-    a.chain = (0.016, 1.0)
-    wide = merge(lunge(46, 58, 24, 40), {"ikL": (1, HAFT, 0)}, sweep_arm(14, lift=-74, bend=-10))
-    a.key(0.12, merge(lunge(38, 48, 22, 38, turn=-46), torso(-46, 10, -24, (0, -0.15, 0)), at(-122, 4, 90, -46), ON, sweep_arm(-20, lift=-66, bend=-34)), "out")
-    a.key(0.22, merge(wide, torso(-20, 12, 0, (0, -0.17, 0.02), look=-20), {"weapon@aim": (42, 6, 90)}), "lin")
-    a.key(0.68, merge(wide, torso(-20 + 540, 12, 0, (0, -0.17, 0.12), look=520), {"weapon@aim": (72, 6, 90)}), "lin")
-    a.key(0.78, merge(sweep_arm(70, lift=-62, bend=-16), {"hips": (0, 566, 0), "weapon@aim": (112, 14, 90)}), "out")
-    a.key(1.00, merge(S_, {"hips": (0, 708, 0)}))
-    a.hit(0.32, 0.58)
-    A.append(a)
-
-    # Break the Door: the boot first, then the axe
-    a = Anim("atk6", 1.12, S_)
-    port = merge(ON, {"upperarm_R": (-38, 0, -30), "forearm_R": (-98, 0, 0), "weapon@aim": (62, -28, 90)})
-    a.key(0.12, merge(port, torso(0, -4, 0, (0, -0.02, -0.02)), {
-        "thigh_L": (-96, 0, 4), "shin_L": (104, 0, 0), "foot_L": (-14, 0, 0), "thigh_R": (4, 0, -8), "shin_R": (14, 0, 0), "foot_R": (-18, 0, 0)}), "out")
-    a.key(0.23, merge(port, torso(0, -22, 0, (0, -0.03, 0.10)), {
-        "thigh_L": (-94, 0, 2), "shin_L": (6, 0, 0), "foot_L": (-24, 0, 0), "thigh_R": (16, 0, -8), "shin_R": (10, 0, 0), "foot_R": (-26, 0, 0), "head": (14, 0, 0)}), "snap")
-    a.key(0.31, {}, "smooth")
-    a.key(0.52, merge(lunge(34, 34, 18, 22, turn=0, spread=12), RAISED, {"root": (0, -0.02, 0.10)}), "out")
-    a.key(0.68, merge(LEGS_SQUAT, CHOPPED, {"root": (0, -0.33, 0.34), "spine": (42, 0, 0)}), "snap")
-    a.key(0.84, {}, "smooth")
-    a.key(1.12, S_)
-    a.hit(0.22, 0.67)
-    A.append(a)
-
-    # Through the Roof: a run-up, a leap, and all of him behind the blade
-    a = Anim("atk7", 1.34, S_)
-    a.key(0.16, merge(LEGS_SQUAT, torso(0, 34, 0, (0, -0.32, -0.04)), at(-20, 150, 180, 0), ON, {"upperarm_R": (34, 0, -18), "forearm_R": (-14, 0, 0)}), "out")
-    a.key(0.44, merge(RAISED, {"root": (0, 0.82, 0.24), "spine": (-20, 0, 0), "chest": (-10, 0, 0), "head": (8, 0, 0), "upperarm_R": (-172, 0, -12), "forearm_R": (-50, 0, 0), "weapon@aim": (0, 206, 0),
-                               "thigh_L": (-74, 0, 10), "shin_L": (104, 0, 0), "foot_L": (10, 0, 0), "thigh_R": (-22, 0, -10), "shin_R": (92, 0, 0), "foot_R": (20, 0, 0)}), "out")
-    a.key(0.58, {"root": (0, 0.90, 0.32), "spine": (-24, 0, 0)}, "smooth")
-    a.key(0.74, merge(LEGS_SQUAT, CHOPPED, {"root": (0, -0.38, 0.50), "spine": (44, 0, 0), "weapon@aim": (0, 392, 0)}), "in")
-    a.key(1.00, {}, "smooth")
-    a.key(1.34, merge(S_, {"weapon@aim": (-16, 212, 90)}))
-    a.hit(0.74)
-    A.append(a)
-
-    # --- charge attacks -----------------------------------------------------------------------------------
-    # Fire Axe: wound up behind him, dragged through the dirt and up through whatever they hold in front of them
-    a = Anim("charge1", 1.14, S_)
-    a.key(0.0, {"weapon@aim": (-16, 212, 90)})
-    a.key(0.28, merge(lunge(56, 76, 20, 54, turn=-34), torso(-34, 34, -20, (0, -0.30, -0.08), look=-6), at(-14, 146, 180, -34), ON, {
-        "upperarm_R": (44, 0, -24), "forearm_R": (-18, 0, 0)}), "out")
-    a.key(0.36, {"root": (0, -0.32, -0.10), "weapon@aim": (20, 150, 180)}, "smooth")
-    a.key(0.43, merge(lunge(66, 80, 24, 42, turn=-16), torso(-16, 32, -10, (0, -0.30, 0.0), look=-2), at(-4, 122, 180, -16), {"upperarm_R": (12, 0, -14), "forearm_R": (-10, 0, 0)}), "lin")
-    a.key(0.49, merge(lunge(64, 74, 26, 34, turn=-4), torso(-4, 26, -4, (0, -0.26, 0.08), look=0), at(0, 60, 180, -4), {"upperarm_R": (-40, 0, -10), "forearm_R": (-8, 0, 0)}), "lin")
-    a.key(0.55, merge(lunge(40, 40, 24, 22, turn=8), torso(8, 6, 4, (0, -0.06, 0.16), look=0), at(4, -18, 180, 8), {"upperarm_R": (-96, 0, -10), "forearm_R": (-8, 0, 0)}), "lin")
-    a.key(0.61, merge(lunge(24, 16, 18, 12, turn=16), torso(16, -14, 8, (0, 0.12, 0.20), look=0), at(6, -88, 180, 16), {"upperarm_R": (-150, 0, -12), "forearm_R": (-10, 0, 0), "foot_L": (20, 0, 0), "foot_R": (10, 0, 0)}), "lin")
-    a.key(0.69, merge(torso(16, -20, 8, (0, 0.14, 0.20), look=0), at(6, -120, 180, 16), {"upperarm_R": (-174, 0, -12)}), "out")
-    a.key(0.80, {"root": (0, 0.06, 0.20)}, "smooth")
-    a.key(1.14, merge(S_, {"weapon@aim": (-16, -148, 90)}))
-    a.hit(0.52)
-    A.append(a)
-
-    # Water Cannon: the nozzle from the tank, and across the whole front from right to left
-    a = Anim("charge2", 1.62, S_)
-    brace = lambda turn: merge(lunge(58, 68, 34, 30, turn=turn, spread=13), ASIDE)
-    draw(a, 0.14, merge(lunge(28, 36, 16, 26, turn=-10), ASIDE, torso(-10, -4, -8, (0, -0.06, -0.02))))
-    a.key(0.32, merge(brace(-26), torso(-26, 4, -14, (0, -0.15, 0.02), look=-40), jet(-58, 5, -26, -14)), "out")
-    a.key(0.40, merge(torso(-28, 0, -16, (0, -0.15, -0.03), look=-44), jet(-62, 4, -28, -16)), "snap")            # the push of the water
-    a.key(0.76, merge(brace(8), torso(8, 3, 2, (0, -0.16, -0.01), look=0), jet(4, 5, 8, 2)), "smooth")
-    a.key(1.14, merge(brace(38), torso(38, 2, 14, (0, -0.15, -0.02), look=44), jet(64, 4, 38, 14)), "smooth")
-    a.key(1.26, merge(torso(38, 6, 12, (0, -0.13, 0.0), look=36), jet(58, 24, 38, 12, bend=-40)), "out")
-    stow(a, 1.45, merge(lunge(24, 30, 14, 24, turn=4), torso(4, 0, 4, (0, -0.06, 0.0)), ASIDE))
-    a.key(1.62, S_)
-    a.hit(0.42, 0.56, 0.70, 0.84, 0.98, 1.12)
-    A.append(a)
-
-    # Wet Powder: the nozzle opened to a fan and up into the air, once all the way round - it rains on everybody
-    a = Anim("charge3", 1.58, S_)
-    a.chain = (0.014, 1.0)
-    draw(a, 0.14, merge(lunge(28, 36, 16, 26, turn=-10), ASIDE, torso(-10, -4, -8, (0, -0.06, -0.02))))
-    rain = merge(lunge(34, 42, 22, 30, spread=13), ASIDE)
-    a.key(0.34, merge(rain, torso(-30, -8, 0, (0, -0.11, 0.0), look=-30, nod=-10), jet(-30, -34, -30, 0, bend=-18)), "out")
-    a.key(1.14, merge(rain, torso(-30 + 360, -8, 0, (0, -0.11, 0.0), look=330, nod=-10), jet(330, -34, 330, 0, bend=-18)), "lin")
-    a.key(1.24, merge(torso(342, -4, 0, (0, -0.09, 0.0), look=350), jet(350, -20, 342, 0, bend=-40)), "out")
-    stow(a, 1.42, merge(lunge(24, 30, 14, 24, turn=-10), torso(350, 0, 0, (0, -0.06, 0.0), look=360), ASIDE))
-    a.key(1.58, merge(S_, {"hips": (0, 348, 0)}))
-    a.hit(0.40, 0.55, 0.70, 0.85, 1.00, 1.14)
-    A.append(a)
-
-    # Clear the Way: three and a half turns, and a chop to end it
-    a = Anim("charge4", 1.56, S_)
-    a.chain = (0.016, 1.0)
-    a.key(0.14, merge(lunge(42, 54, 24, 42, turn=-48), torso(-48, 14, -24, (0, -0.19, 0)), at(-126, 10, 90, -48), ON, sweep_arm(-22, lift=-62, bend=-36)), "out")
-    a.key(0.24, merge(wide, torso(-24, 16, 0, (0, -0.22, 0.02), look=-24), sweep_arm(14, lift=-66, bend=-10), {"weapon@aim": (40, 14, 90)}), "lin")
-    a.key(1.02, merge(wide, torso(-24 + 1080, 8, 0, (0, -0.14, 0.12), look=1056), sweep_arm(20, lift=-84, bend=-10), {"weapon@aim": (66, -2, 90)}), "lin")
-    a.key(1.14, merge(lunge(26, 32, 18, 26), RAISED, {"hips": (0, 1080 - 8, 0), "root": (0, -0.02, 0.10)}), "out")
-    a.key(1.26, merge(LEGS_SQUAT, CHOPPED, {"hips": (0, 1080, 0), "root": (0, -0.32, 0.30)}), "snap")
-    a.key(1.38, {}, "smooth")
-    a.key(1.56, merge(S_, {"hips": (0, 1068, 0)}))
-    a.hit(0.32, 0.45, 0.58, 0.71, 0.84, 0.97, 1.25)
-    A.append(a)
-
-    # Burst Main: the pick turned down and driven through the cobbles into the pipe under the street
-    a = Anim("charge5", 1.62, S_)
-    a.key(0.20, merge(lunge(24, 28, 12, 20, spread=12), RAISED, {"weapon@aim": (0, -120, 90)}), "out")
-    a.key(0.46, merge(lunge(16, 14, 8, 10, spread=12), RAISED, {"spine": (-20, 0, 0), "chest": (-11, 0, 0), "head": (-14, 0, 0), "upperarm_R": (-174, 0, -12), "weapon@aim": (0, -142, 180), "root": (0, 0.04, -0.06),
-                                                               "foot_L": (22, 0, 0), "foot_R": (18, 0, 0)}), "smooth")
-    a.key(0.62, merge(LEGS_SQUAT, CHOPPED, {"root": (0, -0.36, 0.24), "spine": (44, 0, 0), "weapon@aim": (0, 34, 180)}), "snap")
-    lever = merge(LEGS_SQUAT, CHOPPED, {"root": (0, -0.30, 0.10), "spine": (20, -10, 0), "chest": (6, -8, 0), "upperarm_R": (-34, 0, -16), "forearm_R": (-46, 0, 0), "weapon@aim": (0, 58, 180)})
-    a.key(0.84, lever, "smooth")                      # and pulled back: it bursts
-    a.key(1.20, merge(lever, {"head": (-20, 0, 0)}), "smooth")
-    a.key(1.62, S_)
-    a.hit(0.61, 0.74, 0.86, 0.98, 1.10)
-    A.append(a)
-
-    # Water Lift: the nozzle at the ground carries him over them, the axe brings him down again
-    a = Anim("charge6", 1.86, S_)
-    draw(a, 0.13, merge(LEGS_SQUAT, ASIDE, torso(0, 14, 0, (0, -0.24, 0.0))))
-    down = {"upperarm_L": (-26, 0, 12), "forearm_L": (-30, 0, 0), "weaponL@aim": (0, 84, 0), "openL": (0, 0, 0)}
-    a.key(0.28, merge(LEGS_SQUAT, ASIDE, torso(0, 22, 0, (0, -0.30, 0.0)), down), "out")
-    a.key(0.44, merge(ASIDE, torso(0, 6, 0, (0, 0.80, 0.02)), down, {"upperarm_R": (-20, 0, -64), "thigh_L": (-30, 0, 8), "shin_L": (46, 0, 0), "foot_L": (30, 0, 0), "thigh_R": (6, 0, -8), "shin_R": (40, 0, 0), "foot_R": (34, 0, 0)}), "out")
-    a.key(0.74, merge(torso(0, 2, 0, (0, 2.10, 0.10)), down), "out")
-    stow(a, 0.88, merge(torso(0, -8, 0, (0, 2.30, 0.14)), {"upperarm_R": (-110, 0, -30), "forearm_R": (-70, 0, 0), "weapon@aim": (-10, -110, 20)}))
-    a.key(1.00, merge(RAISED, {"root": (0, 2.24, 0.24), "spine": (-22, 0, 0), "chest": (-10, 0, 0), "head": (14, 0, 0), "upperarm_R": (-172, 0, -12), "forearm_R": (-46, 0, 0), "weapon@aim": (0, -152, 0),
-                               "thigh_L": (-72, 0, 10), "shin_L": (106, 0, 0), "foot_L": (10, 0, 0), "thigh_R": (-34, 0, -10), "shin_R": (100, 0, 0), "foot_R": (14, 0, 0)}), "smooth")
-    a.key(1.18, merge(LEGS_SQUAT, CHOPPED, {"root": (0, -0.40, 0.42), "spine": (44, 0, 0)}), "in")
-    a.key(1.46, {}, "smooth")
-    a.key(1.86, S_)
-    a.hit(0.30, 0.46, 1.21, 1.34)
-    A.append(a)
-
-    # Full Pressure: feet planted, both ends of the valve open, and everything in front of him goes
-    a = Anim("charge7", 2.10, S_)
-    draw(a, 0.14, merge(lunge(28, 36, 16, 26, turn=-10), ASIDE, torso(-10, -4, -8, (0, -0.06, -0.02))))
-    # the axe set into the ground behind him as a prop
-    hold_ = merge(lunge(74, 84, 46, 22, turn=26, spread=13), ASIDE, {"upperarm_R": (40, 0, -30), "forearm_R": (-22, 0, 0), "weapon@aim": (-168, 30, 0)})
-    a.key(0.34, merge(hold_, torso(26, 24, 6, (0, -0.28, 0.08)), jet(0, 3, 26, 6, bend=-26)), "out")
-    a.key(0.42, merge(hold_, torso(26, 17, 6, (0, -0.27, 0.0)), jet(0, 1, 26, 6, bend=-44)), "snap")
-    for i in range(6):                                # it shakes him
-        s = 1 if i % 2 else -1
-        a.key(0.56 + 0.16 * i, merge(hold_, torso(26 + s * 2, 19 + s, 6, (0, -0.275 + 0.008 * s, 0.012 * i)), jet(3 * s, 2 + s, 26 + s * 2, 6, bend=-40 + 3 * s)), "smooth")
-    a.key(1.50, merge(hold_, torso(26, 28, 8, (0, -0.30, 0.18)), jet(0, 3, 26, 8, bend=-10)), "snap")
-    a.key(1.66, {}, "smooth")
-    stow(a, 1.90, merge(lunge(24, 30, 14, 24, turn=4), torso(4, 0, 4, (0, -0.06, 0.04)), ASIDE))
-    a.key(2.10, S_)
-    a.hit(*[round(0.44 + 0.13 * i, 3) for i in range(8)], 1.50)
-    A.append(a)
-
-    # --- musou: Hydrant - he splits the main under the street, pumps it open and rips the axe out again ---------
-    a = Anim("musou", 2.90, S_)
-    a.key(0.20, merge(lunge(20, 22, 10, 16, spread=13), RAISED, {"spine": (-18, 0, 0), "head": (-14, 0, 0)}), "out")
-    a.key(0.30, {}, "smooth")
-    a.key(0.44, merge(LEGS_SQUAT, CHOPPED, {"root": (0, -0.36, 0.20), "spine": (44, 0, 0)}), "snap")
-    a.key(0.60, {}, "smooth")
-    foot = {"thigh_L": (-84, 0, 8), "shin_L": (78, 0, 0), "foot_L": (6, 0, 0), "thigh_R": (14, 0, -12), "shin_R": (30, 0, 0), "foot_R": (-44, 0, 0)}
-    for i, h in enumerate((0.84, 1.16, 1.48, 1.80)):  # up and down with the haft, one boot on the head of the axe
-        a.key(h - 0.12, merge(foot, CHOPPED, {"root": (0, -0.22, 0.06), "spine": (24, 0, 0), "chest": (8, 0, 0), "head": (-22, 0, 0), "upperarm_R": (-64, 0, -14), "forearm_R": (-44, 0, 0), "weapon@aim": (0, 24, 0)}), "smooth")
-        a.key(h, merge(foot, CHOPPED, {"root": (0, -0.26, 0.02), "spine": (10, 0, 0), "chest": (2, 0, 0), "head": (-14, 0, 0), "upperarm_R": (-14, 0, -20), "forearm_R": (-62, 0, 0), "weapon@aim": (0, 50, 0)}), "snap")
-    a.key(2.10, merge(LEGS_SQUAT, CHOPPED, {"root": (0, -0.38, 0.10), "spine": (34, 0, 0), "weapon@aim": (0, 40, 180)}), "smooth")
-    a.key(2.36, merge(lunge(14, 10, 6, 8, spread=14), torso(0, -16, 0, (0, 0.10, 0.04), nod=-16), at(0, -112, 180, 0), {
-        "upperarm_R": (-176, 0, -10), "forearm_R": (-8, 0, 0), "ikL": (1, HAFT, 0), "foot_L": (16, 0, 0), "foot_R": (14, 0, 0)}), "snap")
-    a.key(2.60, {"root": (0, 0.02, 0.04), "foot_L": (0, 0, 0), "foot_R": (-10, 0, 0)}, "smooth")
-    a.key(2.90, S_)
-    a.hit(0.44, 0.84, 1.16, 1.48, 1.80, 2.34)
-    A.append(a)
-
-    # --- movement, reactions ---------------------------------------------------------------------------
-    a = Anim("dodge", 0.50, S_)  # shoulder first, the axe held to his chest
-    tucked = merge(port, {"upperarm_R": (-16, 0, -30), "forearm_R": (-92, 0, 0), "weapon@aim": (70, 26, 90)})
-    a.key(0.10, merge(tucked, {"root": (0, -0.36, 0), "spine": (48, 0, 0), "chest": (12, 0, 0), "head": (-30, 0, 0),
-                             "thigh_L": (-75, 0, 8), "shin_L": (110, 0, 0), "foot_L": (-30, 0, 0), "thigh_R": (20, 0, -8), "shin_R": (90, 0, 0), "foot_R": (-20, 0, 0)}), "out")
-    a.key(0.34, {}, "smooth")
-    a.key(0.50, S_)
-    A.append(a)
-
-    # guard: the haft level before his chest, the head of the axe to his left
-    Gd = merge(S_, lunge(40, 52, 24, 38, turn=-10, spread=13), torso(-10, 13, -4, (0, -0.13, 0)), {
-        "upperarm_R": (-40, 0, -30), "forearm_R": (-94, 0, 0), "weapon@aim": (86, -10, 96), "ikL": (1, 0.30, 0)})
-    a = Anim("guard", 0.6, Gd, loop=True)
-    a.overlay(breathe_overlay(0.6, amt=1.2, bob=0.005))
-    A.append(a)
-    a = Anim("guard_hit", 0.35, Gd)
-    a.key(0.06, merge(torso(-10, -2, 0, (0, -0.18, -0.13)), {"upperarm_R": (-24, 0, -32), "forearm_R": (-112, 0, 0), "weapon@aim": (82, -14, 96)}), "snap")
-    a.key(0.16, torso(-10, 7, -2, (0, -0.16, -0.10)), "out")
-    a.key(0.35, Gd, "smooth")
-    A.append(a)
-
-    a = Anim("hit", 0.45, S_)
-    a.key(0.08, {"spine": (-15, 6, 0), "chest": (-10, 0, 6), "head": (-22, 0, 0), "root": (0, -0.09, -0.07), "upperarm_L": (-10, 0, 46)}, "snap")
-    a.key(0.20, {"spine": (-8, 5, 0), "chest": (-5, 0, 4), "head": (-10, 0, 0)}, "out")
-    a.key(0.45, S_)
-    A.append(a)
-
-    a = Anim("knockdown", 0.7, S_)
-    a.key(0.17, {"root": (0, -0.2, -0.22), "hips": (-30, 0, 0), "spine": (-10, 0, 0), "upperarm_L": (-60, 0, 60), "upperarm_R": (-60, 0, -40),
-                 "thigh_L": (-40, 0, 10), "thigh_R": (-20, 0, -10), "head": (20, 0, 0)}, "out")
-    a.key(0.5, {"root": (0, -0.72, -0.60), "hips": (-88, 0, 0), "spine": (-5, 0, 0), "chest": (6, 0, 0), "neck": (8, 0, 0), "head": (22, 0, 0),
-                "upperarm_L": (-20, 0, 70), "forearm_L": (-30, 0, 0), "upperarm_R": (-20, 0, -58), "forearm_R": (-20, 0, 0), "weapon@aim": (-44, 84, 0),
-                "thigh_L": (-10, 0, 15), "shin_L": (20, 0, 0), "thigh_R": (-30, 0, -10), "shin_R": (50, 0, 0), "foot_L": (0, 0, 0), "foot_R": (0, 0, 0)}, "in")
-    a.key(0.7, {}, "smooth")
-    A.append(a)
-
-    a = Anim("getup", 0.9, S_)
-    A.append(a)
-
-    a = Anim("death", 2.3, S_)  # he props himself on the axe once more, then goes down over it
-    a.key(0.22, {"root": (0, -0.1, -0.1), "spine": (-18, 0, 0), "head": (-26, 0, 0), "upperarm_L": (-30, 0, 40), "upperarm_R": (-40, 0, -30)}, "out")
-    knees = {"root": (0, -0.5, -0.04), "hips": (8, 0, 0), "spine": (22, 0, 0), "chest": (6, 0, 0), "neck": (4, 0, 0), "head": (24, 0, 0),
-             "thigh_L": (-80, 0, 10), "shin_L": (115, 0, 0), "foot_L": (-30, 0, 0), "thigh_R": (-72, 0, -10), "shin_R": (122, 0, 0), "foot_R": (-30, 0, 0),
-             "upperarm_R": (-58, 0, -14), "forearm_R": (-38, 0, 0), "weapon@aim": (0, -78, 0), "upperarm_L": (-30, 0, 14), "forearm_L": (-40, 0, 0), "openL": (0.5, 0, 0)}
-    a.key(0.80, knees, "in")
-    a.key(1.30, merge(knees, {"root": (0, -0.52, -0.02), "head": (34, 0, 0), "spine": (28, 0, 0)}), "smooth")
-    a.key(1.74, merge(knees, {"root": (0, -0.80, 0.46), "hips": (86, 0, 0), "spine": (0, 0, 0), "chest": (0, 0, 0), "neck": (0, 0, 0), "head": (-8, 40, 0),
-                              "thigh_L": (0, 0, 10), "shin_L": (10, 0, 0), "thigh_R": (0, 0, -5), "shin_R": (30, 0, 0), "upperarm_R": (-150, 0, -34), "forearm_R": (0, 0, 0),
-                              "weapon@aim": (-70, 85, 0), "upperarm_L": (-120, 0, 40), "forearm_L": (-40, 0, 0), "foot_L": (40, 0, 0), "foot_R": (40, 0, 0)}), "in")
-    a.key(2.3, {}, "smooth")
-    A.append(a)
-
-    # victory: the axe grounded, both hands on it; he wipes his brow, tips the helmet back and gives them a wave
-    a = Anim("victory", 3.2, S_, loop=True)
-    ease = merge(LEGS_NEUTRAL, OFF, STOWED, {"root": (0, -0.01, 0), "hips": (0, 0, 0), "spine": (-2, 0, 0), "chest": (-3, 0, 0), "neck": (2, 0, 0), "head": (2, 0, 0),
-                                             "thigh_L": (-3, 6, 9), "thigh_R": (2, -8, -9), "upperarm_R": (-34, 0, -22), "forearm_R": (-52, 0, 0), "weapon@aim": (-8, 88, 0),
-                                             "upperarm_L": (6, 0, 18), "forearm_L": (-30, 0, 0), "openL": (0.4, 0, 0)})
-    brow = merge(ease, {"upperarm_L": (-96, -24, 26), "forearm_L": (-126, 0, 0), "head": (10, 6, 0), "neck": (6, 2, 0)})
-    wave = merge(ease, {"upperarm_L": (-162, 0, 24), "forearm_L": (-20, 0, 0), "openL": (0.9, 0, 0), "head": (-8, 8, 0), "chest": (-7, 0, 0)})
-    a.key(0.0, ease)
-    a.key(0.50, brow, "smooth")
-    a.key(1.00, merge(brow, {"forearm_L": (-112, 0, 0), "upperarm_L": (-104, -4, 34)}), "smooth")
-    a.key(1.50, wave, "smooth")
-    for i in range(3):
-        a.key(1.70 + 0.24 * i, merge(wave, {"forearm_L": (-20, 0, 26 if i % 2 == 0 else -14)}), "smooth")
-    a.key(2.60, ease, "smooth")
-    a.key(3.2, ease, "smooth")
-    a.overlay(breathe_overlay(3.2, amt=2.4))
-    A.append(a)
-
-    # sub-weapon throw: overhand with the left, the axe in his right hand
-    a = Anim("throw", 0.9, S_)
-    a.key(0.13, merge(ASIDE, {"upperarm_L": (14, -10, 14), "forearm_L": (-66, 0, 0), "openL": (0.4, 0, 0)}), "out")
-    a.key(0.30, merge(lunge(30, 36, 22, 40, turn=30), torso(30, -6, 18, (0, -0.1, -0.05)), ASIDE, {"upperarm_L": (-150, 30, 42), "forearm_L": (-106, 0, 0), "openL": (0.2, 0, 0)}), "out")
-    a.key(0.44, merge(lunge(58, 62, 30, 28, turn=-24, lead="R"), torso(-24, 20, -10, (0, -0.15, 0.10)), {
-        "upperarm_L": (-112, -10, 12), "forearm_L": (-14, 0, 0), "openL": (1, 0, 0), "upperarm_R": (30, 0, -30), "forearm_R": (-40, 0, 0), "weapon@aim": (-20, -10, 30)}), "snap")
-    a.key(0.56, {"upperarm_L": (-40, -20, 10), "forearm_L": (-20, 0, 0)}, "out")
-    a.key(0.9, merge(S_, {"openL": (0.45, 0, 0)}))
-    a.hit(0.44)
-    A.append(a)
-
-    fix_getup2(A, ("scale:weapon_L", "scale:nozzle", "ikL"))
-    return grounded(scaled_roots(A, S), but=("idle", "pose", "run", "dodge"))
+    import moves_august
+    return moves_august.moves()

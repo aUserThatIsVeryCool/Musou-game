@@ -15,8 +15,8 @@ CLIP = {"death": "death_back"}
 PUSH = lambda t: (0.0, 3.0 * min(0.25, max(0.0, t - 0.33)))         # how the game carries him into the blow (Enemy._attack_control)
 
 SIT_UP = {"root": (0, -0.80, -0.10), "hips": (-44, 0, 6), "spine": (26, 0, 0), "chest": (18, 0, 0), "neck": (10, 0, 0), "head": (6, 0, 0), "upperarm_L": (52, 0, 34),
-          "forearm_L": (-14, 0, 0), "upperarm_R": (-34, 0, -16), "forearm_R": (-70, 0, 0), "ikL": (0, 0.42, 0), "thigh_L": (-64, 0, 10), "shin_L": (104, 0, 0),
-          "foot_L": (2, 0, 0), "thigh_R": (-40, 0, -14), "shin_R": (84, 0, 0), "foot_R": (4, 0, 0)}
+          "forearm_L": (-14, 0, 0), "upperarm_R": (-34, 0, -16), "forearm_R": (-70, 0, 0), "ikL": (0, 0.42, 0), "thigh_L": (-92, 0, 10), "shin_L": (121, 0, 0),
+          "foot_L": (6, 0, 0), "thigh_R": (-80, 0, -14), "shin_R": (92, 0, 0), "foot_R": (20, 0, 0)}
 SQUAT = {**LEGS_SQUAT, "root": (0, -0.46, -0.02), "hips": (12, 0, 0), "spine": (28, 0, 0), "chest": (12, 0, 0), "neck": (0, 0, 0), "head": (-18, 0, 0),
          "upperarm_L": (-34, 0, 22), "forearm_L": (-50, 0, 0), "upperarm_R": (-26, 0, -18), "forearm_R": (-58, 0, 0), "ikL": (0, 0.42, 0)}
 PUSH_UP = {"root": (0, -0.62, 0.0), "hips": (58, 0, 0), "spine": (4, 0, 0), "chest": (-6, 0, 0), "neck": (-14, 0, 0), "head": (-20, 0, 0), "upperarm_L": (-78, 0, 14),
@@ -56,7 +56,8 @@ def common(kind, S, st, drop=True):
     down = Fall("down", "land", S, blend=0.0, length=0.5, at=1.28, loop=False)
     down.meta["loop"] = True
     A.append(down)
-    A += [Rise("getup", "land", S, [(0.28, SIT_UP), (0.54, SQUAT)], 0.8), Rise("getup_f", "land_f", S, [(0.28, PUSH_UP), (0.54, SQUAT)], 0.8)]
+    for n, clip, up in (("getup", "knockdown", SIT_UP), ("getup_land", "land", SIT_UP), ("getup_f", "knockdown_f", PUSH_UP), ("getup_land_f", "land_f", PUSH_UP)):
+        A.append(Rise(n, clip, S, [(0.28, up), (0.54, SQUAT)], 0.8))
     return A
 
 

@@ -16,7 +16,7 @@ const ATK := {
 		{"radius": 3.6, "arc": 200, "offset": 0.4, "damage": 42, "kind": "light", "force": 4.0}]},
 	"atk2": {"cancel": 0.33, "lunge": 3.2, "lunge_t": 0.2, "hits": [
 		{"radius": 3.6, "arc": 200, "offset": 0.4, "damage": 42, "kind": "light", "force": 4.0}]},
-	"atk3": {"cancel": 0.5, "lunge": 4.5, "lunge_t": 0.3, "hits": [
+	"atk3": {"cancel": 0.5, "lunge": 4.5, "lunge_t": 0.3, "lunge_from": 0.1, "hits": [
 		{"radius": 3.4, "arc": 150, "offset": 1.1, "damage": 62, "kind": "heavy", "force": 5.0, "fx": "small_wave"}]},
 	"atk4": {"cancel": 0.44, "lunge": 3.0, "lunge_t": 0.25, "hits": [
 		{"radius": 3.5, "arc": 140, "offset": 0.8, "damage": 48, "kind": "launch", "lift": 9.0, "force": 2.5}]},
@@ -31,7 +31,7 @@ const ATK := {
 		{"special": "axe", "radius": 4.0, "arc": 150, "offset": 1.4, "damage": 96, "kind": "blast", "lift": 7.0,
 			"force": 10.0, "guard_break": true, "fx": "wave", "stop": true}]},
 	# Through the Roof: a run-up, a leap, all of him behind the blade
-	"atk7": {"cancel": 1.0, "lunge": 8.0, "lunge_t": 0.62, "hits": [
+	"atk7": {"cancel": 1.0, "lunge": 8.0, "lunge_t": 0.62, "lunge_from": 0.14, "hits": [
 		{"special": "axe", "radius": 5.6, "arc": 360, "offset": 1.6, "damage": 152, "kind": "blast", "lift": 9.0,
 			"force": 11.0, "radial": true, "guard_break": true, "fx": "quake", "stop": true}]},
 	# Fire Axe: up from the ground, through a shield if there is one

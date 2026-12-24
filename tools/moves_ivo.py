@@ -17,8 +17,6 @@ S = {                           # en garde: side-on, the point at their eyes
     "upperarm_L": (14, 5, 28), "forearm_L": (-41, 9, -27), "hand_L": (0, 0, 0), "weapon_L": (0, 0, 0), "scale:weapon_L": IVO_STANCE["scale:weapon_L"],
     "thigh_L": (-6, 28, 14), "shin_L": (44, 0, 0), "foot_L": (-34, -4, -14), "thigh_R": (-33, -29, 0), "shin_R": (52, 0, 0), "foot_R": (-20, -4, 1)}
 IVO = Style(S, follow=(0.55, 0.34), weight=0.4, edge=-1, tip=0.8)
-
-
 ELBOW = (0.55, -0.15, -1.0)     # an arm that hangs or swings back has its elbow behind it
 
 
@@ -258,7 +256,7 @@ def charges():
 
     # C3  Cavalry Sweep: down on his haunches, the blade all the way round at the height of a horse's knees, and up with it
     a = Gun("charge3", 1.00, IVO, tail=0.44)
-    a.k(0.140, "out", pel=(0.02, -0.46, 0.0), r=(66, 0.42, -0.34), aim=(134, 12), l=(120, 0.42, -0.38), gun=(120, 36), che=(60, 36, 7), hip=(46, 16, 3), look=(0, -4), turn=0)
+    a.k(0.140, "out", pel=(0.02, -0.43, 0.0), r=(66, 0.42, -0.34), aim=(134, 12), l=(120, 0.42, -0.38), gun=(120, 36), che=(60, 36, 7), hip=(46, 16, 3), look=(0, -4), turn=0)
     a.k(0.265, "in", pel=(0.0, -0.44, 0.04), r=(-6, 0.66, -0.46), aim=(-8, 12), l=(108, 0.54, -0.20), gun=(100, 10), che=(10, 32, -4), hip=(10, 14, -2), look=(0, -4), turn=-130)
     a.k(0.420, "lin", pel=(0.0, -0.40, 0.06), r=(-54, 0.73, -0.36), aim=(-68, 6), l=(96, 0.58, -0.10), gun=(92, 0), che=(-12, 24, -8), hip=(-8, 10, -3), look=(0, -4), turn=-318)
     a.k(0.525, "out", pel=(-0.01, -0.20, 0.08), r=(-78, 0.73, 0.02), aim=(-102, -22), l=(90, 0.54, -0.20), gun=(82, 16), che=(-26, 8, -8), hip=(-10, 4, -3), look=(0, -4), turn=-360)
@@ -332,7 +330,7 @@ def charges():
         y = 1.18 + 0.20 * math.sin(math.pi * (i + 0.6) / 6.2)
         a.k(h, "lin", pel=(0.0, y, 0.08), r=(-82, 0.62, 0.30), aim=(-96, -30), gun=(52, 54), arm=(1, 0.56, 1), che=(6, 14, -8), hip=(4, 2, -4), look=(48, 26), turn=100 + 62 * i, legs=KNEE if i < 2 else TUCK if i < 4 else OTHER)
         a.kick(h, 0.45)
-    a.k(1.020, "out", pel=(0.0, 1.00, 0.10), r=(-24, 0.18, 0.50), aim=(-14, -152), l=(118, 0.50, -0.10), gun=(120, 10), arm=(0, 0.5, 0), che=(0, -20, 0), hip=(10, -10, 0), look=(0, 20), turn=720 - 360, legs=TUCK)
+    a.k(1.020, "out", pel=(0.0, 1.00, 0.10), r=(-24, 0.18, 0.50), aim=(-14, -152), l=(118, 0.50, -0.10), gun=(120, 10), arm=(0, 0.5, 0), che=(0, -20, 0), hip=(10, -10, 0), look=(0, 20), turn=360, legs=TUCK)
     a.k(1.155, "in", pel=(0.0, -0.40, 0.32), r=(-2, 0.64, -0.24), aim=(0, 19), l=(158, 0.58, -0.10), gun=(164, 16), che=(34, 38, 2), hip=(30, 17, 0), look=(0, 4), turn=360, legs=LAND)
     a.k(1.220, "out", pel=(0.0, -0.47, 0.34), r=(2, 0.58, -0.47), aim=(4, 26), l=(160, 0.58, -0.08), gun=(166, 14), che=(38, 43, 3), hip=(32, 18, 1), look=(0, 4), turn=360)
     a.k(1.70, pel=(0.0, -0.36, 0.26), r=(0, 0.56, -0.45), aim=(4, 32), l=(156, 0.52, -0.18), gun=(158, 28), che=(34, 32, 2), hip=(31, 14, 0), look=(0, 2), turn=360)
@@ -353,7 +351,7 @@ def fury():
     L0 = dict(r=(76, 0.42, -0.10), aim=(142, -10), che=(66, 8, 7), hip=(48, 4, 2), l=(130, 0.42, -0.40), gun=(130, 50), arm=(0, 0.5, 0))
     a.k(0.150, "out", pel=(0.0, -0.32, -0.04), r=(-104, 0.48, -0.40), aim=(-150, 24), l=(98, 0.40, -0.40), gun=(50, 40), che=(-38, 32, -5), hip=(-12, 15, -1), look=(0, -6))
     seq = [("cut", 0.32), ("shot", 0.48), ("back", 0.62), ("cut", 0.78), ("shot", 0.94), ("back", 1.10), ("duel", 1.26), ("cut", 1.42), ("shot", 1.58)]
-    for i, (kind, h) in enumerate(seq):
+    for kind, h in seq:
         if kind == "cut":
             a.k(h - 0.075, "out", pel=(-0.02, -0.14, -0.06), **R0)
             a.k(h, "in", pel=(0.0, -0.22, 0.14), r=(-4, 0.66, -0.10), aim=(-6, 6), l=(136, 0.46, -0.38), gun=(146, 50), che=(28, 16, 3), hip=(28, 7, 1))
@@ -440,13 +438,13 @@ def others():
     return A
 
 
-SLIDE = {"thigh_R": (-47, 0, -6), "shin_R": (9, 0, 0), "foot_R": (-12, 0, 0), "thigh_L": (-52, 34, 34), "shin_L": (128, 0, 0), "foot_L": (24, 0, 0)}
+SLIDE = {"thigh_R": (-59, 0, -6), "shin_R": (9, 0, 0), "foot_R": (-12, 0, 0), "thigh_L": (-52, 34, 34), "shin_L": (128, 0, 0), "foot_L": (24, 0, 0)}
 BACK = {"thigh_R": (-46, 0, -6), "shin_R": (40, 0, 0), "foot_R": (24, 0, 0), "thigh_L": (-10, 16, 10), "shin_L": (62, 0, 0), "foot_L": (34, 0, 0)}
 
 
 def waiting():
     """Nobody comes: he lets the point sink, turns the cylinder under his thumb, chamber by chamber, sights along the barrel, and is on guard again."""
-    a = Gun("idle_b", 4.6, IVO)
+    a = Gun("idle_b", 4.5, IVO)
     a.soft = False
     ease = dict(pel=(0.03, -0.055, -0.03), hip=(30, -1, 2), r=(-62, 0.46, -0.46), aim=(-26, 46))
     look_at = dict(l=(56, 0.42, -0.07), gun=(-22, -30, 16), arm=(0, 0.5, 0.8), elL=(0.6, -1.0, -0.3))          # (out at his left: one sees it from behind)
@@ -460,8 +458,8 @@ def waiting():
     a.k(2.55, pel=(0.02, -0.05, 0.0), hip=(6, -1, 0), che=(-20, 0, 0), look=(3, 1, 1), l=(12, 0.46, 0.03), gun=(4, -1, 0), arm=(0, 0.5, 1), elL=(0.5, -1.0, -0.2), r=(-74, 0.46, -0.46), aim=(-44, 46))
     a.k(3.20, pel=(0.02, -0.05, 0.0), hip=(6, -1, 0), che=(-21, 0, 0), look=(5, 1, 1), l=(12, 0.46, 0.03), gun=(9, 0, 0), arm=(0, 0.5, 1), elL=(0.5, -1.0, -0.2), r=(-74, 0.46, -0.46), aim=(-44, 45))
     a.k(3.62, pel=(0.01, -0.06, 0.0), hip=(20, 0, 0), che=(8, 0, 0), look=(0, -1, 1), l=(60, 0.36, -0.32), gun=(12, 8), arm=(0, 0.5, 0.6), elL=ELBOW, r=(-66, 0.48, -0.40), aim=(-60, 24))
-    a.k(4.05, pel=(0.0, -0.08, 0.0), hip=(32, 0, 0), che=(26, 1, 0), look=(0, -1, 1), l=(98, 0.35, -0.50), gun=(40, 60), arm=(0, 0.5, 0), r=(-34, 0.46, -0.20), aim=(-30, -74))
-    a.k(4.60, pose=S)
+    a.k(3.98, pel=(0.0, -0.08, 0.0), hip=(32, 0, 0), che=(26, 1, 0), look=(0, -1, 1), l=(98, 0.35, -0.50), gun=(40, 60), arm=(0, 0.5, 0), r=(-34, 0.46, -0.20), aim=(-30, -74))
+    a.k(4.50, pose=S)
     a.twirl = [(3.34, 3.86, 2)]
     w = 2 * math.pi / 2.3                                        # he breathes meanwhile
     a.extra += [("che", lambda t: (0.0, -1.3 * math.sin(w * t), 0.0)), ("r", lambda t: (0.0, 0.0, 0.006 * math.sin(w * t)))]
@@ -469,7 +467,7 @@ def waiting():
 
 
 def victory():
-    """The fencer's greeting: the hilt to the chin, the blade upright, then swept down and out; the revolver goes round once and is still."""
+    """The fencer's greeting: the hilt to the chin, the blade upright, then swept down and out; the revolver goes round his finger, and the sabre is back on his shoulder."""
     a = Gun("victory", 6.0, IVO, loop=True)
     a.soft = False
     rest = dict(pel=(-0.02, -0.02, 0.0), hip=(14, -1, -2), che=(8, -4, 1), look=(0, -5), r=(-42, 0.29, -0.17), aim=(12, -141), l=(78, 0.30, -0.56), gun=(24, 66))

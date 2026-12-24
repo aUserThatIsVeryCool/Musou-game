@@ -44,7 +44,7 @@ def beaten(S, st, hit=0.45, death="death_knees", drop=0.55, death_len=2.2):
         a.tail, a.length = a.length - 0.7, 0.7
         A.append(a)
     import moves_soldiers as R
-    for n, c, p in (("getup", "knockdown", R.SIT_UP), ("getup_f", "knockdown_f", R.PUSH_UP)):
+    for n, c, p in (("getup", "knockdown", R.SIT_UP), ("getup_land", "land", R.SIT_UP), ("getup_f", "knockdown_f", R.PUSH_UP), ("getup_land_f", "land_f", R.PUSH_UP)):
         A.append(Rise(n, c, S, [(0.32, p), (0.62, R.SQUAT)], 0.9))
     A += [Fall("land", "land", S, blend=0.0), Fall("land_f", "land_f", S, blend=0.0)]
     A.append(Fall("death", death, S, drop=drop, length=death_len))

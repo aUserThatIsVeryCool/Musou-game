@@ -24,8 +24,6 @@ POUNCE = {"thigh_L": (-84, 0, 12), "shin_L": (96, 0, 0), "foot_L": (24, 0, 0), "
 KNEE = {"thigh_L": (-72, 0, 8), "shin_L": (84, 0, 0), "foot_L": (30, 0, 0), "thigh_R": (14, 0, -6), "shin_R": (22, 0, 0), "foot_R": (46, 0, 0)}
 TWIST = {"thigh_L": (-54, 0, 10), "shin_L": (92, 0, 0), "foot_L": (32, 0, 0), "thigh_R": (2, 0, -6), "shin_R": (24, 0, 0), "foot_R": (44, 0, 0)}
 LAND = {"thigh_L": (-78, 0, 12), "shin_L": (88, 0, 0), "foot_L": (-8, 0, 0), "thigh_R": (-16, 0, -14), "shin_R": (80, 0, 0), "foot_R": (-26, 0, 0)}
-
-
 QUICK = ("atk7", "atk8", "charge3", "charge4", "charge5", "charge7", "musou", "dodge", "dodge_back")       # twice as many frames: the legs turn too far in 1/30 s
 
 
@@ -88,29 +86,41 @@ class Tumble(Move):
 
 
 def lay(a, bones, length):
-    """A fall in which whatever is still in the hands stays above the ground, and lies down with the hand that holds it."""
-    fall = a.solve
+    """A fall in which whatever is still in the hands stays above the ground, lies down with the hand that holds it, and on that hand's side of
+    the body, never across underneath it."""
+    fall, near, up = a.solve, math.radians(78), a.name.startswith("getup")
 
     def solve(sk, times):
         k = float(sk.gpos["head"][1]) / 1.57
-        out = []
+        frames = fall(sk, times)
         gone = getattr(a, "drop", None)                         # (from then on the right one is on its own way)
-        for (L, off), t in zip(fall(sk, times), times):
-            G, P = _pose(sk, {b: m for b, m in L.items() if np.shape(m) == (3, 3)}, off)
-            L = dict(L)
-            for b in bones:
+        poses = [_pose(sk, {b: m for b, m in L.items() if np.shape(m) == (3, 3)}, off) for L, off in frames]
+        out = [(dict(L), off) for L, off in frames]
+        for b in bones:
+            hand = sk.parent[b]
+            P = poses[0 if up else -1][1]                       # as it lies there (getting up: as it lay)
+            trunk = P["head"] - P["hips"]
+            away = P[b] - P["chest"] + 0.5 * (P["upperarm" + hand[-2:]] - P["upperarm" + ("_L" if hand.endswith("_R") else "_R")])
+            aside = math.atan2(-trunk[2], trunk[0]) + (0.0 if -trunk[2] * away[0] + trunk[0] * away[2] >= 0.0 else math.pi)      # straight out from the body
+            yaw = []
+            for G, P in poses:                                  # (straight up or down: where the hand points)
+                yaw.append(math.atan2(G[b][0, 2] - 0.15 * G[hand][0, 1], G[b][2, 2] - 0.15 * G[hand][2, 1]) - aside)
+            yaw = np.unwrap(yaw) if up else np.unwrap(yaw[::-1])[::-1]
+            yaw = yaw - 2.0 * math.pi * round(float(yaw[0 if up else -1]) / (2.0 * math.pi))
+            for i, ((G, P), t) in enumerate(zip(poses, times)):
                 if b == "weapon" and gone is not None and t >= gone:
                     continue
-                p, z, hand = P[b], G[b][:, 2], sk.parent[b]
+                p, z, trunk = P[b], G[b][:, 2], P["head"] - P["hips"]
                 low = max(-0.98, min(0.6, (0.012 * k - p[1]) / (length * k)))          # so much it slopes with the point on the ground
                 w = smooth(0.46 * k - p[1], 0.0, 0.22 * k) * smooth(0.52 * k - P["hips"][1], 0.0, 0.2 * k)
                 y = max(z[1], low) * (1.0 - w) + low * w
-                if abs(y - z[1]) < 1e-3:
+                w = smooth(0.80 * k - P["hips"][1], 0.0, 0.24 * k) * smooth(math.hypot(trunk[0], trunk[2]) / float(np.linalg.norm(trunk)), 0.25, 0.6)
+                turn = (min(near, max(-near, yaw[i])) - yaw[i]) * w
+                if abs(y - z[1]) < 1e-3 and abs(turn) < 1e-3:
                     continue
-                side = v3(z[0], 0.0, z[2]) + 0.15 * v3(-G[hand][0, 1], 0.0, -G[hand][2, 1])          # (straight up or down: where the hand points)
-                side = side / max(float(np.linalg.norm(side)), 1e-6) * math.sqrt(1.0 - y * y)
-                L[b] = G[hand].T @ align(z, v3(side[0], y, side[2])) @ G[b]
-            out.append((L, off))
+                q = yaw[i] + aside + turn
+                r = math.sqrt(1.0 - y * y)
+                out[i][0][b] = G[hand].T @ align(z, v3(math.sin(q) * r, y, math.cos(q) * r)) @ G[b]
         return out
     a.solve = solve
     return a
@@ -202,7 +212,7 @@ def attacks():
     a.k(0.460, "out", pel=(0.0, -0.45, 0.32), r=(68, 0.44, -0.48), aim=(110, 36), l=(-34, 0.52, -0.54), aimL=(-44, 50), che=(-30, 48, -7), hip=(-20, 20, -2), look=(0, 2))
     a.k(0.65, pel=(0.0, -0.38, 0.25), r=(62, 0.44, -0.46), aim=(100, 36), l=(-36, 0.50, -0.50), aimL=(-50, 46), che=(-28, 40, -6), hip=(-18, 17, -2), look=(0, 0))
     a.k(1.07, pose=S)
-    a.front = [(0.0, "="), (0.2, "R"), (0.33, "R"), (0.74, "=")]
+    a.front = [(0.0, "="), (0.2, "R"), (0.74, "=")]
     a.stand = [(0.0, 0.50, 0.32), (0.2, 0.74, 0.38), (0.74, 0.66, 0.32)]
     a.free = [(0.10, 0.235)]
     a.hit(0.26, 0.4)
@@ -225,7 +235,7 @@ def attacks():
     a.hit(0.18, 0.32, 0.46, 0.66)
     A.append(a)
 
-    # 8  Cross Fang: both blades together, down, up, down, up, a step each; then a flip backwards that rips them up once more
+    # 8  Cross Fang: both blades together, down, up, down, up, on the run; then a flip backwards that rips them up once more
     a = Tumble("atk8", 1.00, VESNA, tail=0.45)
     out = dict(r=(-58, 0.46, 0.38), aim=(-124, -58), l=(58, 0.46, 0.40), aimL=(124, -58))
     low = dict(r=(34, 0.52, -0.42), aim=(48, 42), l=(-34, 0.52, -0.34), aimL=(-48, 36))
@@ -406,7 +416,7 @@ def fury():
     a.k(2.13, "out", pel=(0.0, -0.40, 0.0), r=(-104, 0.56, -0.40), aim=(-140, 20), l=(104, 0.56, -0.40), aimL=(140, 20), che=(0, 50, 0), hip=(0, 24, 0), look=(0, -6))
     a.k(2.225, "out", pel=(0.0, 0.62, 0.06), r=(-26, 0.16, 0.48), aim=(-16, -152), l=(26, 0.16, 0.48), aimL=(16, -152), che=(0, -28, 0), hip=(0, -14, 0), look=(0, 20), legs=POUNCE)
     a.k(2.30, "in", pel=(0.0, -0.42, 0.22), r=(-14, 0.60, -0.40), aim=(-10, 36), l=(14, 0.60, -0.40), aimL=(10, 36), che=(0, 52, 0), hip=(0, 23, 0), look=(0, 4), legs=LAND)
-    a.k(2.36, "out", pel=(0.0, -0.52, 0.22), r=(-24, 0.58, -0.50), aim=(-28, 40), l=(24, 0.58, -0.50), aimL=(28, 40), che=(0, 56, 0), hip=(0, 25, 0), look=(0, 4))
+    a.k(2.36, "out", pel=(0.0, -0.52, 0.22), r=(-24, 0.58, -0.50), aim=(-28, 35), l=(24, 0.58, -0.50), aimL=(28, 35), che=(0, 56, 0), hip=(0, 25, 0), look=(0, 4))
     a.k(2.60, pel=(0.0, -0.46, 0.19), r=(-28, 0.57, -0.49), aim=(-32, 38), l=(28, 0.57, -0.49), aimL=(32, 38), che=(0, 50, 0), hip=(0, 22, 0), look=(0, 2))
     a.k(3.15, pose=S)
     a.front = [(0.0, "=")] + [(h - 0.10, "R" if i % 2 == 0 else "L") for i, h in enumerate(hits)] + [(2.15, "L")]
@@ -446,7 +456,7 @@ def others():
     a.travel = lambda t: (0.0, 17.0 * (min(t, 0.36) - min(t, 0.36) ** 2 / 0.72))
     curl = dict(r=(-58, 0.40, -0.16), aim=(-92, 0), l=(58, 0.40, -0.16), aimL=(92, 0), look=(0, 40))
     a.k(0.045, "out", pel=(0.0, -0.36, 0.10), r=(-50, 0.46, -0.20), aim=(-80, 6), l=(50, 0.46, -0.20), aimL=(80, 6), che=(0, 66, 0), hip=(0, 38, 0), look=(0, 34), flip=(0, 0))
-    a.k(0.085, "lin", pel=(0.0, -0.36, 0.14), **curl, che=(0, 74, 0), hip=(0, 20, 0), legs=BALL, flip=(58, 0))
+    a.k(0.085, "lin", pel=(0.0, -0.27, 0.14), **curl, che=(0, 74, 0), hip=(0, 20, 0), legs=BALL, flip=(58, 0))
     a.k(0.130, "lin", pel=(0.0, -0.36, 0.16), **curl, che=(0, 74, 0), hip=(0, 8, 0), legs=BALL, flip=(136, 0))
     a.k(0.235, "lin", pel=(0.0, -0.36, 0.16), **curl, che=(0, 74, 0), hip=(0, 6, 0), legs=BALL, flip=(290, 0))
     a.k(0.325, "out", pel=(0.0, -0.52, 0.10), r=(-70, 0.56, -0.26), aim=(-100, 4), l=(70, 0.56, -0.26), aimL=(100, 4), che=(0, 62, 0), hip=(0, 26, 0), look=(0, -4), legs=LAND, flip=(360, 0))
@@ -454,8 +464,8 @@ def others():
     a.k(0.66, pose=S)
     a.front = [(0.0, "L")]
     a.stand = [(0.0, 0.50, 0.32), (0.36, 0.56, 0.34)]
-    a.free = [(0.045, 0.30)]
-    a.floor = [(0.085, 0.30)]
+    a.free = [(0.03, 0.30)]
+    a.floor = [(0.115, 0.30)]
     A.append(a)
 
     # a cat's leap backwards, eyes on them, down on all fours but for the blades

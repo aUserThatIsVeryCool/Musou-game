@@ -260,6 +260,14 @@ func _face_down() -> bool:
 	return i >= 0 and (skeleton.global_basis * skeleton.get_bone_global_pose(i).basis).z.y < -0.1
 
 
+## Gets up from exactly where he lies: struck down or come down after a flight, on his back or on his face.
+func _rise_clip() -> String:
+	var n := "getup_land" if cur_anim.begins_with("land") or cur_anim == "down" else "getup"
+	if cur_anim.ends_with("_f") or not (cur_anim in ["knockdown", "land", "down"]) and _face_down():
+		n += "_f"
+	return n if has_anim(n) else ("getup_f" if n.ends_with("_f") and has_anim("getup_f") else "getup")
+
+
 func _tumbling() -> bool:
 	return cur_anim.begins_with("air")
 
@@ -522,7 +530,7 @@ func _update_state(delta: float) -> void:
 				state_time = 0.0
 				if getup_invuln:
 					invuln = true
-				play("getup_f" if _face_down() and has_anim("getup_f") else "getup", 0.15, 1.0, true)
+				play(_rise_clip(), 0.15, 1.0, true)
 		State.GETUP:
 			if state_time >= anim_length("getup") * 0.95:
 				if getup_invuln:

@@ -361,6 +361,15 @@ class _Fist:
         return self.R
 
 
+def _shoved(v, by, most=0.8):
+    """The speed of something his body shoves aside: away from him with `most` metres a second at best, it is not flung away."""
+    n = float(np.linalg.norm(by))
+    if n < 1e-6:
+        return v
+    by = by / n
+    return v + by * max(0.0, min(n, most) - float(v @ by))
+
+
 class HaftFall(Fall):
     """A fall with a tool like this in the fist. The iron falls by itself: it swings round the hand that holds it, strikes the ground, jumps
     a little and lies there; let go (`drop`), it falls beside him."""
@@ -440,7 +449,8 @@ class HaftFall(Fall):
                 if held and self.drop is not None and t > self.drop:
                     held = False
                     b, vb = p - d * E, (palm[i] - palm[i - 1]) / dt
-                x0, b0 = x.copy(), b.copy()
+                    v, vb = (q * min(1.0, 2.5 / max(float(np.linalg.norm(q)), 1e-6)) for q in (v, vb))      # (it drops, nobody throws it)
+                x0, b0, px, pb = x.copy(), b.copy(), np.zeros(3), np.zeros(3)
                 v = v * (1.0 - 0.6 * h) - v3(0, self.g * k * h, 0)
                 vb = vb * (1.0 - 0.6 * h) - v3(0, self.g * k * h, 0)
                 x, b = x + v * h, b + vb * h
@@ -470,17 +480,20 @@ class HaftFall(Fall):
                         j = int(deep.argmax())
                         if deep[j] > 0:
                             push = w[j] / max(n[j], 1e-6) * deep[j] * 0.6
-                            x = x + push * min(1.0 / s, 2.5) * (1.0 if held else s)
+                            q = push * min(1.0 / s, 2.5) * (1.0 if held else s)
+                            x, px = x + q, px + q
                             if not held:
-                                b = b + push * (1.0 - s)
+                                q = push * (1.0 - s)
+                                b, pb = b + q, pb + q
                     if x[1] < low(d):
                         x[1], on = low(d), True
-                v, was = (x - x0) / h, v
-                vb = (b - b0) / h
+                v, was = _shoved((x - x0 - px) / h, px / h), v
+                vb = _shoved((b - b0 - pb) / h, pb / h)
                 if on:                                          # it strikes the ground, jumps a little, scrapes to a halt
                     if was[1] < -1.2:
                         v[1] = -0.22 * was[1]
                     v[[0, 2]] *= max(0.0, 1.0 - 14.0 * h)
+                if on or b[1] < T.thick * k + 1e-3:
                     vb[[0, 2]] *= max(0.0, 1.0 - 14.0 * h)
                 s = float(np.linalg.norm(v))
                 v *= min(1.0, 14.0 * k / max(s, 1e-6))
@@ -495,18 +508,19 @@ class HaftFall(Fall):
 
 
 class HaftRise(Rise):
-    """Getting up with the tool for a crutch: its head stays where it lies until he is on his feet, then he takes it up."""
+    """Getting up with the tool for a crutch: its head stays where it lies until he is on his feet, then he takes it up. fell: what else is
+    said about the fall he gets up from (of a HaftFall): the tool has to lie where it left it."""
 
-    def __init__(self, name, clip, st, rows, length, lift=(0.52, 0.94), mirror=False):
+    def __init__(self, name, clip, st, rows, length, lift=(0.52, 0.94), mirror=False, fell=None):
         super().__init__(name, clip, st.stance, rows, length, mirror)
-        self.st, self.lift, self.tool = st, lift, st.tool
+        self.st, self.lift, self.tool, self.fell = st, lift, st.tool, dict(fell or {})
 
     def solve(self, sk, times):
-        st = self.st
+        st, fell = self.st, self.fell
 
         class End(HaftFall):
             def __init__(self, name, clip, stance, mirror=False, **kw):
-                super().__init__(name, clip, st, mirror=mirror)
+                super().__init__(name, clip, st, mirror=mirror, **fell)
         old, moves.Fall = moves.Fall, End
         try:
             return super().solve(sk, times)
@@ -552,16 +566,16 @@ class HaftRise(Rise):
         return out
 
 
-def falls(st, rise=0.8, down=0.65, weapon_gone=0.45, rows=None, rows_f=None):
+def falls(st, rise=0.8, down=0.65, weapon_gone=0.45):
     """basics.falls with the tool in the fist. down: how long the game counts a knockdown (from then on until he gets up)."""
     import moves_soldiers as R
-    A = []
-    for n in ("knockdown", "knockdown_f"):
-        a = HaftFall(n, n, st)
-        a.tail, a.length = a.length - down, down
-        A.append(a)
-    A += [HaftFall("air", "air", st, g=0.0), HaftFall("land", "land", st, blend=0.0), HaftFall("land_f", "land_f", st, blend=0.0, way=(-0.35, 0.25, -0.9))]
-    A.append(HaftRise("getup", "knockdown", st, rows or [(rise * 0.34, R.SIT_UP), (rise * 0.66, R.SQUAT)], rise))
-    A.append(HaftRise("getup_f", "knockdown_f", st, rows_f or [(rise * 0.34, R.PUSH_UP), (rise * 0.66, R.SQUAT)], rise))
+    how = {"knockdown": {}, "land": dict(blend=0.0), "knockdown_f": {}, "land_f": dict(blend=0.0, way=(-0.35, 0.25, -0.9))}
+    A = [HaftFall(n, n, st, **kw) for n, kw in how.items()]
+    for a in A:
+        if a.name.startswith("knockdown"):
+            a.tail, a.length = a.length - down, down
+    A.append(HaftFall("air", "air", st, g=0.0))
+    for n, clip, up in (("getup", "knockdown", R.SIT_UP), ("getup_land", "land", R.SIT_UP), ("getup_f", "knockdown_f", R.PUSH_UP), ("getup_land_f", "land_f", R.PUSH_UP)):
+        A.append(HaftRise(n, clip, st, [(rise * 0.34, up), (rise * 0.66, R.SQUAT)], rise, fell=how[clip]))
     A.append(HaftFall("death", "death_knees", st, drop=weapon_gone))
     return A

@@ -625,6 +625,30 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
 - **Animals:** the guard dogs are shepherds with a real coat, round eyes and a harness; the police horses are
   sculpted down to the muscles, with reins, saddle and a face plate, under riders in full riot gear.
 
+### How they move
+
+- **Feet that stand:** whoever swings a hammer stands on the ground while doing it. A foot stays where it was put
+  down; when the body goes too far, the other one takes a real step. Lunges, leaps and spins are stepped, too.
+- **Blows with the whole body:** hips and shoulders turn first, then come the hands and the blade. Tomas hangs back
+  against his hammer, Vesna strikes from a crouch, Ivo lunges like a fencer, Halina is always behind her shield, the
+  Nobody moves by the drill book, Radek follows the pull of his chain. Each blow of a combo begins where the last one
+  ended, and a blow that is not followed by another swings out (you can already act again by then).
+- **Falls from physics:** fifteen falls were worked out with a simulated body: struck down forwards, backwards and to
+  either side, spun round, knees giving way, thrown off the feet, tumbling through the air, landing on the back or on
+  the face. Which one it is depends on where the blow came from and how hard it was. Dropped weapons fall by
+  themselves, and whoever lies on their face gets up from their face.
+- **Walking, running, stopping:** push the stick a little and your fighter walks, a little more and they jog, all the
+  way and they run; out of a run they brake with a foot dug in. Behind the guard they step in all four directions.
+  Soldiers sidestep and back off with their eyes on you, bosses stride towards you between their blows.
+- **Nobody stands like a statue:** everybody breathes, shifts their weight and looks about, and heads follow whoever they
+  are fighting. Stand still for a while, and your fighter does something of their own: Mara lays the glaive over her
+  shoulder and straightens her scarf. Badly hurt, they stand bent and out of breath.
+- **Hits have a direction:** a blow from the left throws the upper body to the right; those in armour do not stagger, but
+  you see it land.
+- **Townsfolk, dogs, horses:** people throw stones with their whole body, cheer in three ways and look up from their
+  hiding place now and then; dogs sniff the ground, shake themselves and roll over when they are struck; horses toss
+  their heads and swat at flies.
+
 ### Blood and gore
 
 The **Blood and gore** setting (Off / Blood / Full, default Full) controls all of this. Off looks and sounds
@@ -987,6 +1011,7 @@ scripts/
                   crowd.gd (cheap simulation and batched, GPU-animated drawing of far-off soldiers),
                   char_shading.gd (the shared character shader: occlusion, materials, cloth folds, rim light,
                   own light, blood), face_life.gd (blinking, talking, shouting faces),
+                  body_life.gd (heads that follow the enemy, armoured bodies that jolt under a blow),
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
   world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 5),
                   stages/ (foundry, prison, radio, harbour: mission + map per stage), level.gd (city builder,
@@ -1070,8 +1095,25 @@ not made for this game, all of them public domain (CC0, see *Credits*):
     in a fall or a hit reaction the arms and head trail behind.
   - The head, scarves and the dog's tail sit on damped springs, so they drag and settle.
   - Running and walking are planted with leg IK. The foot stays fixed on the ground while the body
-    passes over it, the knee takes the weight, the heel peels off and the toes push. The cycle's ground
-    speed is exported, and the game sets each runner's playback speed from it, so feet don't slide.
+    passes over it, the knee takes the weight, the heel peels off and the toes push; then the heel comes up behind,
+    the knee drives forward and the shin swings out. The cycle's ground speed is exported, and the game sets each
+    runner's playback speed from it, so feet don't slide.
+  - A clip can run on after the game has given control back (its "tail"), so recoveries are seen without slowing
+    anybody down.
+- How they move:
+  - `moves.py`: a blow is written the way a fencer thinks: where the hands go and where the blade points, how far hips
+    and chest wind up, where the weight is. The joints are solved from that, hips first and hands last; heavy bodies lag
+    and swing past, a cutting edge leads.
+  - `footwork.py`: plans the feet of every clip. It finds where the body rests, tries out the step sequences between
+    those stances and takes the one a person would take; one foot turns on its ball in a spin, both push off and land in
+    a leap. It knows how far the game carries the fighter during each blow.
+  - `basics.py`: what everybody does, each in their own stance (standing, guarding, braking, dodging, being hit).
+    `moves_mara.py`, `moves_tomas.py` and so on: the moves of each fighter; `moves_soldiers.py`, `moves_bosses.py`,
+    `moves_people.py`, `moves_animals.py`: everybody else's.
+  - `falls.py`: the falls. A jointed body with an adult's masses and joint limits is struck in the physics library
+    [MuJoCo](https://mujoco.org) (Apache 2.0; only a tool here, nothing of it is in the game), 96 times for each fall with
+    slightly different blows; the most natural one goes into `data/falls.npz`. Needed only to make new falls.
+  - `anim_check.py`: measures every clip: how far feet slide, whether they hover or sink.
 - `tools/gen_roster.py`: Vesna and the bosses Brask, Marr and Kreutz. `tools/gen_characters_extra.py`: attack
   dogs, riot police, the duelist and the foundry workers (also as militia, with a pipe wrench and a furnace
   bar).
@@ -1192,9 +1234,10 @@ and animals. All models share one colour palette
 `scripts/data/asset_meta.gd`, which holds the animation hit timings, the ground speed of every run and walk
 cycle, and the collision boxes.
 
-In the game, units also lean into acceleration and bank into turns. Every looping animation (idle, run,
+In the game, units also lean into acceleration and bank into turns; `scripts/units/body_life.gd` turns heads towards
+whoever they fight and jolts armoured bodies when they are struck. Every looping animation (idle, run,
 walk) starts at a random point in its cycle, and idles run at a slightly different tempo per person, so
-squads and crowds never move in lockstep.
+squads and crowds never move in lockstep. When somebody changes from a walk into a run, the feet keep step.
 
 ## Automated test
 

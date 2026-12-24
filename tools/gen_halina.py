@@ -1,17 +1,15 @@
 """Halina Mur, "the Wall": a sergeant of the riot police who carries her shield for the other side. The body, the big
-steel shield with the red hand on it, and all her moves. The shield hangs on the bone "shield_L" in her left fist and is
-placed by the tracks "shield@at" / "shield@aim" (glb.SPECIAL_TRACKS)."""
+steel shield with the red hand on it, and how she stands; her moves: moves_halina.py. The shield hangs on the bone
+"shield_L" in her left fist and is placed by the tracks "shield@at" / "shield@aim" (glb.SPECIAL_TRACKS)."""
 import math
 
 import numpy as np
 
 import gen_characters_extra as X
-from fighter_parts import grounded, ring, scaled_roots, stride_keys
-from gen_characters import (LEGS_NEUTRAL, LEGS_SQUAT, Body, armband, breathe_overlay, buckle, kerchief, make_skeleton, merge, outfit, pouch, run_overlay,
-                            sweep_arm)
+from fighter_parts import ring
+from gen_characters import Body, armband, buckle, kerchief, make_skeleton, merge, outfit, pouch
 from gen_recruits import HAND_PT
-from gen_roster import HIDE, fix_getup2
-from glb import Anim, Skeleton, normalize, v3
+from glb import Anim, Skeleton, v3
 from hair import direction
 
 HS = 1.075  # ~1.99 m
@@ -197,7 +195,7 @@ def build_halina():
 
 
 # ---------------------------------------------------------------------------
-# Halina's moves
+# How she stands
 # ---------------------------------------------------------------------------
 
 def sh(x, y, z, yaw=0.0, pitch=0.0, roll=0.0, turn=0.0, pole=None):

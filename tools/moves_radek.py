@@ -7,9 +7,10 @@ import numpy as np
 
 import basics
 import chain_anim
+from arms import chan, limb, place, pole
 from gen_characters import LEGS_NEUTRAL, merge
 from gen_radek import STANCE as S
-from glb import Anim, align, normalize, v3
+from glb import Anim, normalize, v3
 from moves import Fall, Gait, Move, Style, _pose, smooth
 
 RADEK = Style(S, hold=None, follow=(0.55, 0.36), weight=1.0, lead=(0.050, 0.028))
@@ -18,47 +19,9 @@ MOUTH = (28, 0.15, 0.185)                   # two fingers at his lips
 
 # --- his arms -------------------------------------------------------------------------------------------------------------------------
 
-def elbow(n, sg):
-    """Which way the elbow points when the hand lies in the direction n from the shoulder (both seen from the chest; sg: 1 left, -1 right): down
-    when the hand is ahead, back when it hangs, ahead when it is overhead. Carried along from one direction to the next, so that it never
-    jumps; the only place where it could is behind his back."""
-    return align(normalize(v3(0.55 * sg, 0.0, 0.84)), n) @ v3(0.60 * sg, -1.0, 0.0)
-
-
-def limb(sk, L, G, P, s, palm, pole=None):
-    """Puts a palm somewhere. The elbow is a hinge (the upper arm rolls so that the forearm bends the way it can) and the fist goes on from the
-    forearm, as it does when something heavy pulls at it."""
-    ua, fa, hd = f"upperarm_{s}", f"forearm_{s}", f"hand_{s}"
-    a0, f0 = sk.local(fa), sk.local(hd)
-    la, lf = float(np.linalg.norm(a0)), float(np.linalg.norm(f0)) + sk.grip
-    A, C = P[ua], G[sk.parent[ua]]
-    d = palm - A
-    far = float(np.linalg.norm(d))
-    n = d / max(far, 1e-9)
-    far = min(max(far, abs(la - lf) + 0.05), (la + lf) * 0.992)
-    e = C @ (elbow(C.T @ n, 1.0 if s == "L" else -1.0) if pole is None else pole)
-    e = normalize(e - n * float(e @ n))
-    x = (la * la - lf * lf + far * far) / (2 * far)
-    E = A + n * x + e * math.sqrt(max(la * la - x * x, 1e-8))
-    u, v = normalize(E - A), normalize(A + n * far - E)
-    bend = normalize(u * float(e @ u) - e)
-    a, z = normalize(a0), v3(0, 0, 1)
-    z = normalize(z - a * float(z @ a))
-    Gu = np.column_stack([u, bend, np.cross(u, bend)]) @ np.column_stack([a, z, np.cross(a, z)]).T
-    L[ua], L[fa], L[hd] = C.T @ Gu, Gu.T @ align(Gu @ normalize(f0), v) @ Gu, np.eye(3)
-
-
-def chan(an, n, t, d=(0.0, 0.0, 0.0)):
-    v = np.array(Anim.sample(an._tr[n], t) if n in an._tr else d, float)
-    for c, fn in an.extra:
-        if c == n:
-            v = v + np.asarray(fn(t), float)
-    return v
-
-
-def arms(sk, frames, an):
-    """Where his hands are, worked out once more with these arms (an.limbs, see glb._finish): the right one where the swing of the chain needs
-    it, the left one where it is keyed, or on the chain beside the other (channel `on`)."""
+def both(sk, frames, an):
+    """His arms (an.limbs, see glb._finish): the right hand where the swing of the chain needs it, the left one where it is keyed, on the chain
+    beside the other (channel `on`), or on something that is there beside him (an.touch: fn(t) -> place in metres, weight)."""
     k = float(sk.gpos["head"][1]) / 1.57
     dt = an.length / (len(frames) - 1)
     way = led = None
@@ -70,7 +33,7 @@ def arms(sk, frames, an):
         t = i * dt
         L = dict(L)
         G, P = _pose(sk, L, off)
-        palm, pull = P["weapon"].copy(), v3(0, -1, 0)
+        palm, pull = place(an, sk, P, chan(an, "r", t), t), v3(0, -1, 0)
         w = min(1.0, max(0.0, led(t))) if led else 0.0
         if w > 0.0:
             y, p, _ = way(t + an.lag)
@@ -78,15 +41,16 @@ def arms(sk, frames, an):
             w = min(1.0, max(0.0, float(own(t)[0]))) if own else w
             if w > 0.0:
                 palm = palm * (1.0 - w) + reach(an, t, k, P, G["chest"], y, p) * w
-        rest = P["hand_L"] - G["hand_L"][:, 1] * sk.grip
-        el = [chan(an, "el" + s, t) for s in "LR"]
-        limb(sk, L, G, P, "R", palm, el[1] if float(np.abs(el[1]).max()) > 1e-3 else None)
-        on = chan(an, "on", t)
+        limb(sk, L, G, P, "R", palm, pole(an, "R", t))
+        rest, on = place(an, sk, P, chan(an, "l", t), t), chan(an, "on", t)
+        if getattr(an, "touch", None):
+            q, b = an.touch(t)
+            rest = rest * (1.0 - b) + q * b
         b = min(1.0, max(0.0, float(on[0])))
         if b > 0.0:                                          # it takes hold of the chain
             G2, P2 = _pose(sk, L, off)
             rest = rest * (1.0 - b) + (P2["hand_R"] - G2["hand_R"][:, 1] * sk.grip + pull * float(on[1]) * k) * b
-        limb(sk, L, G, P, "L", rest, el[0] if float(np.abs(el[0]).max()) > 1e-3 else None)
+        limb(sk, L, G, P, "L", rest, pole(an, "L", t))
         L["weapon"] = np.eye(3)
         out.append((L, off))
     return out
@@ -115,7 +79,7 @@ def reach(an, t, k, P, C, y, p):
 
 class Swing(Move):
     """A Move whose right hand swings the long chain. Where the end of the chain is over time says swing() (whip, led, arm, lag, sag and coil as
-    in chain_anim.py). The hand goes ahead of it (arms), and the body leans away from where it pulls. Two channels more:
+    in chain_anim.py). The hand goes ahead of it (reach), and the body leans away from where it pulls. Two channels more:
 
         out     metres      how far the hand is from the chest while it swings the chain (chain_anim.R0 if not keyed)
         aloft   weight      1: the hand circles over his head instead"""
@@ -369,7 +333,7 @@ def attacks():
     # Leash: the collar flies out and closes; both hands haul it in, all his weight behind his heels; and the padded arm waits for them
     a = Swing("charge6", 1.62, tail=0.45)
     a.k(0.13, "out", pel=(-0.08, -0.14, -0.15), hip=(-42, 0, -4), che=(-68, -4, -10), l=(6, 0.52, 0.0), out=0.56)
-    a.k(0.31, "in", pel=(0.03, -0.26, 0.22), hip=(20, 12, 2), che=(26, 24, 5), l=(98, 0.42, -0.18), out=0.68)
+    a.k(0.31, "in", pel=(0.03, -0.26, 0.22), hip=(20, 12, 2), che=(26, 24, 5), l=(98, 0.42, -0.18), on=(0, 0.30), out=0.68)
     a.k(0.41, "smooth", pel=(0.0, -0.24, 0.10), hip=(-4, 5, 0), che=(-8, 8, 0), l=(8, 0.60, -0.14), on=(0.7, 0.30), out=0.60, r=(-14, 0.52, -0.18))
     a.k(0.61, "out", pel=(-0.04, -0.37, -0.32), hip=(-40, -18, -5), che=(-62, -34, -12), on=(1, 0.24), l=(-20, 0.42, -0.20), r=(-84, 0.36, -0.30), look=(0, 6))
     a.k(0.73, "smooth", pel=(0.05, -0.24, -0.14), hip=(18, 0, 2), che=(42, -4, 6), on=(0, 0.30), l=(84, 0.34, -0.06), elL=(1.0, -0.2, -0.6), r=(-66, 0.42, -0.36), look=(0, 0))
@@ -394,7 +358,7 @@ def attacks():
         a.k(t, "smooth", pel=(-0.05, -0.24 - 0.02 * i, -0.02), hip=(-26, 7, -2), che=(-40, 17, -5), l=(6, 0.52, -0.08), out=0.58)
         a.k(t + 0.135, "smooth", pel=(-0.05, -0.10 - 0.02 * i, -0.05), hip=(-28, -4, -2), che=(-44, -9, -6), l=(4, 0.52, 0.0), out=0.60)
     a.k(0.74, "smooth", pel=(-0.02, -0.38, -0.02), hip=(-20, 15, -2), che=(-30, 32, -4), l=(10, 0.46, -0.20), out=0.60, look=(0, -6))
-    a.k(0.87, "out", pel=(0.0, 0.46, 0.06), hip=(-8, -14, 0), che=(-14, -30, -2), l=(20, 0.26, 0.48), look=(0, 14), r=(-24, 0.14, 0.50),
+    a.k(0.87, "out", pel=(0.0, 0.46, 0.06), hip=(-8, -14, 0), che=(-14, -30, -2), l=(20, 0.26, 0.48), look=(0, 14), on=(0, 0.10), r=(-24, 0.14, 0.50),
         legs={"thigh_L": (-40, 0, 9), "shin_L": (76, 0, 0), "foot_L": (26, 0, 0), "thigh_R": (14, 0, -9), "shin_R": (84, 0, 0), "foot_R": (34, 0, 0)})
     a.k(1.00, "in", pel=(0.0, -0.46, 0.26), hip=(4, 26, 0), che=(6, 56, 2), l=(4, 0.52, -0.30), look=(0, 8), on=(1, 0.10), r=(-6, 0.54, -0.34), out=0.66)
     a.k(1.09, "out", pel=(0.0, -0.51, 0.26), hip=(4, 28, 0), che=(6, 60, 2), look=(0, 8), on=(1, 0.10), r=(-6, 0.50, -0.42))
@@ -419,12 +383,13 @@ def attacks():
     a.k(0.17, "out", pel=(0.0, -0.03, -0.04), hip=(-10, -3, 0), che=(-14, -10, 0), l=MOUTH, look=(0, -8), r=(-100, 0.46, -0.44))
     a.k(0.32, pel=(0.0, -0.03, -0.04), hip=(-10, -3, 0), che=(-14, -13, 0), l=MOUTH, look=(0, -12), r=(-100, 0.46, -0.44))
     a.k(0.47, pel=(0.0, -0.01, -0.06), hip=(-8, -7, 0), che=(-10, -21, 0), l=(26, 0.15, 0.195), look=(0, -22), r=(-102, 0.46, -0.42))
-    a.k(0.61, "smooth", pel=(0.03, -0.14, -0.04), hip=(-20, 1, -2), che=(-28, 0, -4), l=(66, 0.52, -0.02), look=(0, -2), aloft=0.6, r=(-120, 0.40, 0.10))
+    a.k(0.54, "smooth", pel=(0.02, -0.08, -0.05), hip=(-14, -3, 0), che=(-18, -10, -2), l=(34, 0.44, 0.0), look=(0, -10), r=(-116, 0.46, -0.24))
+    a.k(0.62, "smooth", pel=(0.03, -0.14, -0.04), hip=(-20, 1, -2), che=(-28, 0, -4), l=(62, 0.54, -0.02), look=(0, -2), aloft=0.6, r=(-120, 0.40, 0.10))
     a.k(0.80, "smooth", pel=(0.0, -0.15, 0.0), hip=(-10, 0, 0), che=(-12, -5, 0), l=(76, 0.58, 0.0), look=(0, -4), aloft=1, r=(-60, 0.16, 0.46))
     a.k(1.40, "smooth", pel=(0.0, -0.12, 0.0), hip=(-10, -1, 0), che=(-12, -7, 0), l=(80, 0.60, 0.06), look=(0, -5), aloft=1, r=(-60, 0.16, 0.46))
     a.k(1.98, "smooth", pel=(0.0, -0.17, 0.0), hip=(-12, 1, 0), che=(-14, -4, 0), l=(70, 0.58, 0.02), look=(0, -4), aloft=1, r=(-60, 0.16, 0.46))
     a.k(2.09, "smooth", pel=(0.0, -0.40, -0.02), hip=(-14, 14, 0), che=(-20, 26, -2), l=(40, 0.46, -0.06), look=(0, -10), aloft=1, r=(-40, 0.16, 0.48))
-    a.k(2.24, "out", pel=(0.0, 0.46, 0.05), hip=(-8, -15, 0), che=(-12, -31, -2), l=(20, 0.26, 0.48), look=(0, 14), aloft=0, r=(-24, 0.14, 0.50),
+    a.k(2.24, "out", pel=(0.0, 0.46, 0.05), hip=(-8, -15, 0), che=(-12, -31, -2), l=(20, 0.26, 0.48), look=(0, 14), aloft=0, on=(0, 0.10), r=(-24, 0.14, 0.50),
         legs={"thigh_L": (-40, 0, 9), "shin_L": (76, 0, 0), "foot_L": (26, 0, 0), "thigh_R": (14, 0, -9), "shin_R": (84, 0, 0), "foot_R": (34, 0, 0)})
     a.k(2.40, "in", pel=(0.0, -0.47, 0.26), hip=(4, 26, 0), che=(6, 57, 2), l=(4, 0.52, -0.30), look=(0, 8), on=(1, 0.10), r=(-6, 0.54, -0.34), aloft=0)
     a.k(2.49, "out", pel=(0.0, -0.52, 0.26), hip=(4, 28, 0), che=(6, 61, 2), look=(0, 8), on=(1, 0.10), r=(-6, 0.50, -0.42))
@@ -447,9 +412,157 @@ def attacks():
     return A
 
 
+# --- everything else ------------------------------------------------------------------------------------------------------------------
+
+# the bite sleeve before his face, shoulder first. Dogs have hung on it for thirty years
+GUARD = merge(S, {"root": (0, -0.15, 0), "hips": (0, -30, 0), "spine": (13, -5, 0), "chest": (4, -6, 0), "neck": (0, 18, 0), "head": (-9, 22, 0),
+                  "upperarm_L": (-88, -14, 22), "forearm_L": (-92, 0, 0), "upperarm_R": (24, 0, -30), "forearm_R": (-60, 0, 0)})
+SLEEVE = (0.9, 0.10, 0.30)                  # the elbow of the padded arm when it covers him
+
+
+class Last(Fall):
+    """He goes down on his knees and falls over to the side where she always walks; and there his hand goes out once more."""
+
+    def solve(self, sk, times):
+        k = float(sk.gpos["head"][1]) / 1.57
+        out = []
+        for (L, off), t in zip(super().solve(sk, times), times):
+            q = smooth(float(t), 1.30, 2.15)
+            if q > 0.0:
+                L = dict(L)
+                G, P = _pose(sk, L, off)
+                palm = P["hand_L"] - G["hand_L"][:, 1] * sk.grip
+                goal = P["upperarm_L"] + v3(0.40, 0.0, 0.42) * k
+                goal[1] = 0.055 * k
+                palm = palm * (1.0 - q) + goal * q + v3(0, 0.05 * math.sin(math.pi * q), 0)
+                limb(sk, L, G, P, "L", palm, G["chest"].T @ v3(-0.5, 0.6, 0.6))
+            out.append((L, off))
+        return out
+
+
+def others():
+    A = []
+    w = 2 * math.pi
+
+    # he stands like a man who has stood in kennel yards for forty years; the chain swings a little from his fist
+    a = basics.idle(RADEK, 5.6, look=1.0, sway=1.25, breath=1.15, grip=0.6)
+    a.extra.append(("r", lambda t: (1.6 * math.sin(w * t / 1.4), 0.010 * math.sin(w * t / 1.4 + 0.8) - 0.010 * math.sin(0.8), 0.0)))
+    A.append(a)
+
+    # nothing to do: he lets the chain run through his fingers, whistles softly for Nine, pats his thigh, and gathers it up again hand over hand
+    a = Move("idle_b", 4.4, RADEK)
+    a.k(0.0, pose=S)
+    a.k(0.36, pel=(0.015, -0.035, 0.0), hip=(-10, 1, 2), che=(-14, 6, -2), look=(-22, 26), r=(-62, 0.44, -0.34), l=(2, 0.48, -0.24))
+    a.k(0.95, pel=(0.025, -0.045, 0.0), hip=(-9, 2, 2), che=(-12, 9, -3), look=(-20, 34), r=(-60, 0.44, -0.30), l=(6, 0.44, -0.30))
+    a.k(1.30, "smooth", pel=(0.035, -0.035, 0.0), hip=(-4, 0, 3), che=(4, 3, 3), look=(38, 14), r=(-70, 0.46, -0.40), l=(38, 0.17, 0.17))
+    a.k(1.66, pel=(0.035, -0.030, 0.0), hip=(-4, -1, 3), che=(4, 1, 3), look=(44, 12), r=(-70, 0.46, -0.40), l=(38, 0.17, 0.175))
+    a.k(1.80, "smooth", l=(46, 0.42, -0.06))
+    a.k(1.98, "smooth", pel=(0.040, -0.055, 0.0), hip=(0, 3, 4), che=(10, 11, 7), look=(56, 28), r=(-72, 0.46, -0.41), l=(76, 0.34, -0.50))
+    for t in (2.12, 2.34):
+        a.k(t, "in", l=(78, 0.255, -0.605))
+        a.k(t + 0.11, "out", l=(76, 0.335, -0.52))
+    a.k(2.62, "smooth", pel=(0.0, -0.045, 0.0), hip=(-20, 2, 0), che=(-36, 11, -2), look=(-34, 28), on=(0, 0.30), r=(-46, 0.37, -0.16), l=(-6, 0.40, -0.40))
+    a.k(2.80, "smooth", on=(1, 0.32), r=(-45, 0.36, -0.11), che=(-44, 12, -3))
+    a.k(3.08, "smooth", on=(1, 0.05), r=(-48, 0.37, -0.28), pel=(-0.01, -0.055, 0.0), hip=(-24, 3, 0), che=(-46, 15, -4), look=(-36, 30))
+    a.k(3.25, "smooth", on=(1, 0.32), r=(-45, 0.36, -0.12), che=(-44, 12, -3))
+    a.k(3.53, "smooth", on=(1, 0.05), r=(-50, 0.38, -0.29), pel=(-0.01, -0.050, 0.0), hip=(-24, 2, 0), che=(-44, 13, -3), look=(-32, 26))
+    a.k(3.78, "smooth", on=(0, 0.10), l=(0, 0.46, -0.26), r=(-66, 0.42, -0.38), hip=(-19, 1, 0), che=(-32, 8, -1), look=(-10, 8))
+    a.k(4.40, pose=S)
+    a.steps = []
+    a.fps = 60
+    a.coil = [(0.0, 0.64), (0.34, 0.64), (0.95, 1.75), (2.80, 1.75), (3.08, 1.20), (3.25, 1.20), (3.53, 0.64), (4.40, 0.64)]
+    a.damp = 3.4
+    A.append(a)
+
+    # a heavy, even walk; the chain swings from his fist, the padded arm hangs a little away from him
+    a = Gait("walk", RADEK, (0, 1.8), T=0.98, duty=0.62, stand=(0.0, 0.20), lift=0.080, bob=0.026, sway=0.034, twist=6.0, carry=0.0)
+    a.k(0.0, pel=(0, -0.045, 0), hip=(0, 3, 0), che=(0, 7, 0), look=(0, 0), r=(-74, 0.36, -0.54), l=(62, 0.36, -0.50))
+    q = w / a.length
+    a.extra += [("r", lambda t: (30.0 * math.sin(q * (t - 0.34)), 0.02, 0.02 * math.sin(q * (t - 0.34)))), ("l", lambda t: (-26.0 * math.sin(q * (t - 0.30)), 0.02, -0.02 * math.sin(q * (t - 0.30))))]
+    A.append(a)
+    G = basics.guarded(RADEK, GUARD, 2.4)
+    for a in G:
+        a.k(0.0, elL=SLEEVE)
+    A += G
+    A.append(basics.brake(RADEK, v=7.0, L=0.66))
+
+    # shoulder first behind the padded arm, low, like somebody who goes through a door
+    a = basics.dodge(RADEK, 0.50)
+    ram = dict(elL=SLEEVE, look=(0, -6))
+    a.k(0.05, "out", pel=(0.0, -0.18, 0.08), hip=(-22, 20, -2), che=(-40, 40, -4), l=(-8, 0.40, 0.20), r=(-128, 0.44, -0.30), legs=basics.LEAP, **ram)
+    a.k(0.16, pel=(0.0, -0.20, 0.11), hip=(-26, 22, -4), che=(-50, 42, -8), l=(-10, 0.40, 0.22), r=(-134, 0.46, -0.28), legs=basics.LEAP, **ram)
+    a.k(0.25, pel=(0.0, -0.27, 0.08), hip=(-24, 18, -3), che=(-46, 38, -6), l=(-8, 0.40, 0.20), r=(-132, 0.46, -0.30), legs=basics.REACH, **ram)
+    a.k(0.36, "out", pel=(0.0, -0.42, 0.0), hip=(-24, 14, -2), che=(-42, 30, -4), l=(-4, 0.42, 0.10), r=(-122, 0.46, -0.34), look=(0, 0), elL=SLEEVE)
+    a.k(0.50, pel=(0.0, -0.32, 0.0), hip=(-22, 9, 0), che=(-36, 20, -2), l=(2, 0.46, 0.0), r=(-112, 0.46, -0.40), look=(0, 0), elL=(0.8, -0.5, 0.0))
+    a.k(0.74, pose=S, elL=(0.6, -1.0, 0.0))
+    a.front = [(0.0, "L")]
+    a.stand = [(0.0, 0.56, 0.30), (0.05, 0.94, 0.32), (0.56, 0.44, 0.30)]
+    a.free = [(0.02, 0.255)]
+    A.append(a)
+    # and back out of reach, the sleeve still up
+    a = basics.dodge(RADEK, 0.50, back=True)
+    off = {"thigh_L": (-66, 16, 10), "shin_L": (48, 0, 0), "foot_L": (20, 0, 0), "thigh_R": (-44, 12, -10), "shin_R": (90, 0, 0), "foot_R": (30, 0, 0)}
+    up = dict(l=(-6, 0.42, 0.14), elL=SLEEVE, r=(-126, 0.46, -0.30), look=(0, 0))
+    a.k(0.05, "out", pel=(0.0, -0.13, -0.02), hip=(-28, 10, -2), che=(-42, 24, -4), legs=off, **up)
+    a.k(0.14, "smooth", pel=(0.0, -0.08, -0.08), hip=(-28, -2, -2), che=(-42, 8, -4), legs=off, **up)
+    a.k(0.23, "smooth", pel=(0.0, -0.17, -0.08), hip=(-28, 2, -2), che=(-42, 14, -4), legs={**off, "thigh_L": (-56, 16, 10), "shin_L": (32, 0, 0), "foot_L": (6, 0, 0), "thigh_R": (-12, 12, -10), "shin_R": (56, 0, 0), "foot_R": (8, 0, 0)}, **up)
+    a.k(0.36, "out", pel=(0.0, -0.42, -0.06), hip=(-28, 15, -2), che=(-44, 33, -4), **up)
+    a.k(0.50, pel=(0.0, -0.33, -0.02), hip=(-26, 10, 0), che=(-40, 22, -2), l=(0, 0.45, 0.04), elL=(0.8, -0.5, 0.0), r=(-114, 0.46, -0.38), look=(0, 0))
+    a.k(0.74, pose=S, elL=(0.6, -1.0, 0.0))
+    a.front = [(0.0, "L")]
+    a.stand = [(0.0, 0.50, 0.32), (0.18, 0.86, 0.38), (0.56, 0.44, 0.30)]
+    a.free = [(0.02, 0.25)]
+    A.append(a)
+    for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
+        A.append(basics.flinch(RADEK, n, 0.45, yaw, 0.92, travel=(2.2, 14.0)))
+
+    # down on one knee beside Nine, a hand on her neck: she sits 0.66 to his left (RadekKit.celebrate, main_menu.gd: NINE_AT)
+    a = Move("victory", 3.6, RADEK, loop=True)
+    a.k(0.0, pel=(0.02, -0.485, 0.0), hip=(24, 3, 2), che=(44, 15, 5), look=(74, 22), r=(-34, 0.40, -0.36), l=(80, 0.55, -0.16))
+    a.soft = False
+    basics.live(a, 3.6, breath=1.2, look=0.0, sway=0.35, grip=0.2)
+    stroke = lambda t: 0.5 - 0.5 * math.cos(w * t / 1.2)
+    a.touch = lambda t: (v3(0.59, 0.855 - 0.115 * stroke(t), 0.185 - 0.165 * stroke(t)), 1.0)
+    a.extra += [("look", lambda t: (-58.0 * (smooth(t, 1.75, 2.10) - smooth(t, 2.85, 3.25)), -20.0 * (smooth(t, 1.75, 2.10) - smooth(t, 2.85, 3.25)), 0.0))]
+    a.steps = []
+    a.begin = {"L": (0.33, 0.44, 26.0), "R": (-0.06, -0.26, -20.0)}
+    A.append(a)
+
+    # how he waits in the fighter select: she sits beside him there as well, his hand lies on her head
+    a = Move("pose", 4.0, RADEK, loop=True)
+    a.k(0.0, pel=(0.035, -0.035, 0.0), hip=(-2, 2, 4), che=(4, 8, 9), look=(4, 0), r=(-78, 0.46, -0.44), l=(68, 0.52, -0.38))
+    a.soft = False
+    basics.live(a, 4.0, breath=1.2, look=0.0, sway=0.6, grip=0.4)
+    a.touch = lambda t: (v3(0.615 + 0.006 * math.sin(2 * w * t / 4.0), 0.995, 0.30 + 0.022 * math.sin(3 * w * t / 4.0)), 1.0)
+    a.extra += [("look", lambda t: (50.0 * (smooth(t, 1.40, 1.90) - smooth(t, 2.80, 3.30)), 30.0 * (smooth(t, 1.40, 1.90) - smooth(t, 2.80, 3.30)), 0.0)),
+                ("che", lambda t: (6.0 * (smooth(t, 1.45, 2.0) - smooth(t, 2.80, 3.40)), 4.0 * (smooth(t, 1.45, 2.0) - smooth(t, 2.80, 3.40)), 0.0))]
+    a.stand = [(0.0, 0.22, 0.34)]
+    A.append(a)
+
+    # overhand with the padded arm
+    a = Move("throw", 0.9, RADEK, tail=0.38)
+    a.k(0.12, "out", pel=(0.0, -0.10, -0.02), hip=(-4, 4, 0), che=(-4, 9, 0), l=(92, 0.30, -0.46), look=(0, 6), r=(-96, 0.46, -0.44))
+    a.k(0.22, "smooth", pel=(-0.02, -0.12, -0.08), hip=(16, 1, 2), che=(28, 0, 5), l=(116, 0.54, -0.10), look=(0, 0), r=(-80, 0.46, -0.44))
+    a.k(0.33, "smooth", pel=(-0.05, -0.15, -0.14), hip=(34, -3, 4), che=(54, -10, 9), l=(128, 0.52, 0.22), look=(0, -4), r=(-64, 0.48, -0.40))
+    a.k(0.44, "in", pel=(0.0, -0.23, 0.18), hip=(-10, 11, 0), che=(-16, 25, -4), l=(12, 0.58, 0.20), look=(0, 0), r=(-104, 0.48, -0.40))
+    a.k(0.54, "out", pel=(0.0, -0.25, 0.21), hip=(-22, 13, 0), che=(-36, 30, -6), l=(-16, 0.52, -0.26), look=(0, 0), r=(-120, 0.48, -0.38))
+    a.k(0.90, pel=(0.0, -0.14, 0.08), hip=(-20, 6, 0), che=(-30, 14, -2), l=(0, 0.48, -0.24), r=(-108, 0.48, -0.42))
+    a.k(1.28, pose=S)
+    a.front = [(0.0, "="), (0.14, "L")]
+    a.stand = [(0.0, 0.50, 0.32), (0.34, 0.86, 0.34), (0.98, 0.44, 0.30)]
+    a.hit(0.44)
+    A.append(a)
+    return A
+
+
 def moves():
-    A = attacks()
+    A = attacks() + others()
     for a in A:
         if isinstance(a, Move):
-            a.limbs = arms
+            a.limbs = both
+    base = merge(S, LEGS_NEUTRAL, {"root": (0, -0.04, 0), "hips": (6, 0, 0), "spine": (15, 0, 0), "chest": (4, 0, 0), "neck": (0, 0, 0), "head": (-17, 0, 0),
+                                   "upperarm_R": (10, 0, -18), "forearm_R": (-60, 0, 0), "upperarm_L": (-2, 0, 16), "forearm_L": (-78, 0, 0)})
+    A += basics.runs(base, 0.56, 7.5, amp=57, knee=106, arm=34, twist=10, bob=0.055, lean=5)
+    A += [a for a in basics.falls(S, rise=0.9, drop=False) if a.name != "death"]
+    A.append(Last("death", "death_knees", S, mirror=True))
     return A

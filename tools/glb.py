@@ -1913,21 +1913,32 @@ def _foot_verts(skel, geo):
     return out
 
 
+HULL_BONES = {"hips", "spine", "chest", "neck", "head"} | {f"{b}_{s}" for b in ("upperarm", "forearm", "hand", "thigh", "shin", "foot") for s in "LR"}
+HULL_REACH = {"head": ((0.0, 0.10, 0.01), 0.150), "hips": ((0.0, 0.0, 0.0), 0.225), "thigh_L": ((0.0, -0.20, 0.0), 0.30), "thigh_R": ((0.0, -0.20, 0.0), 0.30)}
+
+
 def hull(skel, geo, dirs=60):
-    """The outermost points of the body and its kit, bone by bone (what a fallen body lies on): {bone: points seen from it}."""
+    """The outermost points of the body and its kit, bone by bone (what a fallen body lies on): {bone: points seen from it}. Nobody lies propped
+    up on the brim of a cap or on a scabbard: they give way (HULL_REACH: middle and radius of what counts, for a figure of 1.85 m)."""
     arrs = geo.arrays()
     pos = np.concatenate([a[0] for a in arrs.values()]).astype(np.float64)
     jnt = np.concatenate([a[3] for a in arrs.values()])
+    k = float(skel.gpos["head"][1]) / 1.57 if "head" in skel.gpos else 1.0
     q = np.arange(dirs) + 0.5
     y, a = 1 - 2 * q / dirs, q * math.pi * (1 + 5 ** 0.5)
     D = np.stack([np.cos(a) * np.sqrt(1 - y * y), y, np.sin(a) * np.sqrt(1 - y * y)], 1)
     out = {}
     for ji, b in enumerate(skel.names):
-        if b.startswith(("weapon", "shield", "scarf", "cloth", "coat", "cape", "apron", "hair", "chain", "rope", "hose", "muzzle", "fingers", "thumb")) or b in getattr(skel, "flat", ()):
+        if b not in HULL_BONES:
             continue
         m = jnt == ji
         if m.sum() > 3:
             p = pos[m] - skel.gpos[b]
+            if b in HULL_REACH:
+                mid, r = HULL_REACH[b]
+                near = np.linalg.norm(p - np.array(mid) * k, axis=1) < r * k
+                if near.sum() > 3:
+                    p = p[near]
             out[b] = p[np.unique((p @ D.T).argmax(0))]
     return out
 

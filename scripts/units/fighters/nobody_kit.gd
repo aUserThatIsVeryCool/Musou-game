@@ -8,6 +8,7 @@ extends FighterKit
 const STILL := 1.1              # seconds of standing still until they have lost him
 const MARCH := 2.4              # how fast he can walk unnoticed (m/s)
 const SHOW := 0.25              # running for this long gives him away
+const EYES := 26.0              # metres from which its soldiers could see him at all
 const AMBUSH := 2.3             # what the first blow from hiding is worth
 const RUSH := Vector2(0.2, 0.76)        # Over the Top: when he runs (seconds) ...
 const RUSH_SPEED := 17.0                # ... and how fast
@@ -19,6 +20,8 @@ const STAY := 26.0              # seconds they fight on for the uprising
 
 var _still := 0.0
 var _hid := false
+var _watched := true            # soldiers of the regime are near
+var _look_t := 0.0
 var _run := 0.0
 var _strike := false            # the attack now running comes out of hiding
 var _said := -20.0
@@ -41,7 +44,12 @@ func tick(delta: float) -> void:
 			_hide()
 	else:
 		_still = 0.0
-	rest = "hide" if _hid or _still > 0.45 else "idle"      # he falls in: heels together, rifle across the chest
+	# he falls in: heels together, rifle across the chest. With nobody there to be fooled he stands at ease.
+	_look_t -= delta
+	if _look_t <= 0.0:
+		_look_t = 0.4
+		_watched = not Game.units_near(p.global_position, EYES, Game.TEAM_REGIME).is_empty()
+	rest = "hide" if _watched and (_hid or _still > 0.45) else "idle"
 
 
 func hidden() -> bool:
@@ -52,7 +60,7 @@ func _hide() -> void:
 	_hid = true
 	_run = 0.0
 	var fooled := false
-	for u in Game.units_near(p.global_position, 26.0, Game.TEAM_REGIME):
+	for u in Game.units_near(p.global_position, EYES, Game.TEAM_REGIME):
 		var e := u as Enemy
 		if e and not e.dead and e.target == p and not e._knows(p):
 			fooled = true
@@ -142,7 +150,7 @@ func control(n: String, t: float, delta: float) -> bool:
 			# the drill moves forward step by step, the last lunge is a long one
 			if p._wish.length() > 0.2:
 				p.face(p._wish, 2.4, delta)
-			p.extra_vel = p.forward() * (12.0 if t > 0.96 and t < 1.1 else (2.2 if t < 0.9 else 0.0))
+			p.extra_vel = p.forward() * (12.0 if t > 0.93 and t < 1.07 else (2.2 if t < 0.9 else 0.0))
 			return true
 		"charge6":
 			if t > RUSH.x and t < RUSH.y:
@@ -158,7 +166,7 @@ func control(n: String, t: float, delta: float) -> bool:
 			p.invuln = true
 			if p._wish.length() > 0.2:
 				p.face(p._wish, 3.0, delta)
-			if t > 2.05 and t < 2.27:
+			if t > 2.02 and t < 2.24:
 				p.extra_vel = p.forward() * 9.0
 			return true
 	return false

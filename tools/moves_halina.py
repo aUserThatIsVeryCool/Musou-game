@@ -123,7 +123,7 @@ class Wall(Move):
 
 
 class Ram(Sprint, Wall):
-    """A Move with the shield in which she runs."""
+    """A Move with the shield in which she runs, or spins with a foot that comes well off the ground."""
 
 
 def swing(sk, frames, T, firm, start=None, ground=True):
@@ -444,7 +444,8 @@ def attacks():
     A.append(a)
 
     # C4  Shield Throw: once round like a hammer thrower, the shield flies out flat - and comes back to her hand
-    a = Wall("charge4", 1.50, HALINA, tail=0.45)
+    a = Ram("charge4", 1.50, HALINA, tail=0.45)
+    a.high = 0.11
     a.show("shield_L", (0.0, True), (0.395, False), (1.195, True))
     a.k(0.12, "out", pel=(0.05, -0.28, -0.04), hip=(36, 8, 4), che=(62, 14, 8), l=(116, 0.56, -0.20), aimL=(30, -66), r=(-20, 0.44, -0.10), aim=(-10, -40), turn=0, openL=0.0)
     a.k(0.25, "in", pel=(0.0, -0.22, 0.02), hip=(20, 8, 2), che=(34, 10, 8), l=(98, 0.62, -0.08), aimL=(12, -78), r=(-70, 0.52, -0.16), aim=(-90, -6), turn=-140)
@@ -463,18 +464,18 @@ def attacks():
     A.append(a)
 
     # C5  Turnstile: four turns with the shield out to the left and the baton to the right, and the edge of the shield to stop
-    a = Wall("charge5", 1.52, HALINA, tail=0.45)
+    a = Ram("charge5", 1.52, HALINA, tail=0.45)
+    a.high = 0.12
     a.k(0.13, "out", pel=(0.03, -0.24, 0.0), hip=(34, 6, 3), che=(56, 8, 6), l=(112, 0.54, -0.10), aimL=(40, -10), r=(-10, 0.40, -0.10), aim=(30, -20), turn=0)
     a.k(0.26, "in", pel=(0.0, -0.18, 0.02), hip=(4, 4, 3), che=(8, 5, 5), l=(92, 0.60, -0.08), aimL=(8, 0), r=(-94, 0.60, -0.04), aim=(-104, -4), turn=-110)
     a.k(0.84, "lin", pel=(0.0, -0.13, 0.05), hip=(4, 2, 3), che=(8, 2, 5), l=(90, 0.60, -0.02), aimL=(4, 0), r=(-94, 0.60, 0.0), aim=(-100, -8), turn=-1140)
-    a.k(1.02, "out", pel=(0.0, 0.06, 0.08), hip=(-8, -10, 0), che=(-12, -26, 0), l=(10, 0.20, 0.52), aimL=(0, -20), r=(-66, 0.23, 0.42), aim=(-8, -108), look=(0, 14), turn=-1440)
+    a.k(1.02, "out", pel=(0.0, -0.01, 0.08), hip=(-8, -10, 0), che=(-12, -26, 0), l=(10, 0.20, 0.52), aimL=(0, -20), r=(-66, 0.23, 0.42), aim=(-8, -108), look=(0, 14), turn=-1440)
     a.k(1.135, "in", pel=(0.0, -0.42, 0.30), hip=(-6, 20, 0), che=(-8, 44, 0), l=(8, 0.50, -0.30), aimL=(0, 4), r=(-34, 0.42, -0.18), aim=(-6, -82), look=(0, 0), turn=-1440)
     a.k(1.22, "out", pel=(0.0, -0.48, 0.29), hip=(-6, 22, 0), che=(-8, 48, 0), l=(8, 0.48, -0.26), aimL=(0, 4), r=(-34, 0.42, -0.16), aim=(-6, -82), look=(0, -2), turn=-1440)
     a.k(1.52, pel=(0.0, -0.34, 0.20), hip=(-8, 14, 0), che=(-10, 32, 0), l=(12, 0.46, -0.30), aimL=(2, 4), r=(-46, 0.42, -0.16), aim=(-10, -86), look=(0, -2), turn=-1440)
     a.k(1.97, pose=S)
     a.plant(1.14, 1.40, (0, 4, 0))
-    a.stand = [(0.05, 0.50, 0.36), (1.0, 0.86, 0.36), (1.52, None)]
-    a.front = [(0.0, "="), (0.95, "L"), (1.52, "=")]
+    a.steps = strides([("L", 0.995, 1.12, 0.20, 0.44, 0, 0.12), ("R", 1.08, 1.21, -0.14, -0.44, -40, 0.05)], ("L", 1.56, 1.70), ("R", 1.70, 1.84))
     a.hit(0.28, 0.46, 0.64, 0.82, 1.14)
     A.append(a)
 
@@ -604,14 +605,12 @@ def others():
     A.append(a)
     # a hop back behind it, and the feet dig in
     a = basics.dodge(HALINA, 0.50, back=True)
-    a.k(0.06, "out", pel=(0.0, -0.20, 0.0), hip=(-20, 12, 0), che=(-26, 26, 0), l=(16, 0.40, -0.12), aimL=(4, 4), r=(-84, 0.42, -0.10), aim=(-40, -96), look=(0, 0))
-    a.k(0.15, pel=(0.0, -0.05, -0.03), hip=(-20, 8, 0), che=(-26, 24, 0), l=(14, 0.48, -0.10), aimL=(4, 2), r=(-90, 0.46, -0.02), aim=(-50, -88), look=(0, 0), legs=HOP)
-    a.k(0.255, "in", pel=(0.0, -0.22, -0.02), hip=(-20, 16, 0), che=(-26, 34, 0), l=(14, 0.46, -0.16), aimL=(4, 8), r=(-86, 0.44, -0.06), aim=(-44, -92), look=(0, 0), legs=HOP)
-    a.k(0.36, "out", pel=(0.0, -0.36, 0.02), hip=(-20, 18, 0), che=(-26, 36, 0), l=(16, 0.42, -0.24), aimL=(4, 10), r=(-82, 0.40, -0.12), aim=(-36, -100), look=(0, 0))
+    a.k(0.05, "out", pel=(0.0, -0.18, 0.0), hip=(-20, 12, 0), che=(-26, 26, 0), l=(16, 0.40, -0.12), aimL=(4, 4), r=(-84, 0.42, -0.10), aim=(-40, -96), look=(0, 0))
+    a.k(0.13, pel=(0.0, 0.0, -0.03), hip=(-20, 6, 0), che=(-26, 22, 0), l=(14, 0.48, -0.10), aimL=(4, 2), r=(-90, 0.46, -0.02), aim=(-50, -88), look=(0, 0))
+    a.k(0.225, "in", pel=(0.0, -0.17, -0.02), hip=(-20, 16, 0), che=(-26, 34, 0), l=(14, 0.46, -0.16), aimL=(4, 8), r=(-86, 0.44, -0.06), aim=(-44, -92), look=(0, 0))
+    a.k(0.35, "out", pel=(0.0, -0.35, 0.02), hip=(-20, 18, 0), che=(-26, 36, 0), l=(16, 0.42, -0.24), aimL=(4, 10), r=(-82, 0.40, -0.12), aim=(-36, -100), look=(0, 0))
     a.k(0.72, pose=S)
-    a.front = [(0.0, "L")]
-    a.stand = [(0.05, 0.66, 0.34), (0.50, None)]
-    a.free = [(0.045, 0.25)]
+    a.steps = strides([("R", 0.015, 0.19, -0.13, -0.30, -40, 0.15), ("L", 0.04, 0.25, 0.16, 0.10, 0, 0.15), ("R", 0.255, 0.38, -0.12, -0.40, -42, 0.06)], ("L", 0.50, 0.62))
     A.append(a)
     for n, yaw in (("hit", 0.0), ("hit_b", 180.0), ("hit_l", 90.0), ("hit_r", -90.0)):
         a = basics.flinch(HALINA, n, 0.45, yaw, 0.9, travel=(1.8, 16.0))
@@ -682,8 +681,13 @@ def rebels():
         a.__class__ = {Fall: Toppled, Rise: Risen, Move: Wall}.get(type(a), type(a))
         if isinstance(a, Wall):
             a.planted = []
+        # as long as it has always taken them (a little longer than the other rebels: the shield)
         if a.name.startswith("knockdown"):
             a.length, a.tail = 0.7, a.length + a.tail - 0.7
+        elif a.name.startswith("getup"):
+            a.rows, a.length = [(t * 0.9 / a.length, p) for t, p in a.rows], 0.9
+        elif a.name.startswith("hit"):
+            a.length = 0.45
         A.append(a)
     A += [a for a in runs() if a.name == "run"] + [a for a in guarded(GUARD) if a.name in ("guard", "guard_hit")]
     for a in attacks():
