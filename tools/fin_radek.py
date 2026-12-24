@@ -87,7 +87,7 @@ def sits(a, t0, x, z, yaw):
 # The bosses: caught, disarmed, held - and all five metres of it
 # ---------------------------------------------------------------------------------------------------------------------------
 
-CATCH = {"brask": (0.45, 0.38, 0.0), "general": (1.07, 0.42, 0.85)}      # hammers: below the head (metres along the shaft, from it to his
+CATCH = {"brask": (0.45, 0.38, 0.0), "general": (1.07, 0.42, 0.85), "commodore": (0.20, 0.38, 0.0)}      # hammers: below the head (metres along the shaft, from it to his
 # hips, how far behind he waits until the first swing is past)
 
 
@@ -151,10 +151,11 @@ def boss(victim):
     d = bar(tp)
     away = normalize(np.cross(d, v3(0, 1, 0)))                  # the way the blow goes, level
     away = away if away[2] < 0 else -away
+    room = 0.05 if victim == "commodore" else 0.0               # (iron as thick as a wrist)
     def fist(s, t):
         d = bar(t)
         up = v3(0.10, 1.0, -0.15) - d * float(d @ v3(0.10, 1.0, -0.15))
-        return b.wpt(u, t) + normalize(up) * (0.19 if s > 0 else -0.20) - away * 0.07
+        return b.wpt(u, t) + normalize(up) * (0.19 + room if s > 0 else -0.20 - room) - away * 0.07
     xh, zh = p[0] + away[0] * side, p[2] + away[2] * side           # he turns to it: the steel goes by in front of his chest
     a.pose(0.0, {}, at=(xh - 0.10 * back, zh - back), yaw=6)
     a.key(0.0, **READY, **SLEEVE)
@@ -165,7 +166,7 @@ def boss(victim):
     else:
         a.step(tp - 0.42, tp - 0.20, "R", xh - 0.22, zh - 0.18, -24, h=0.05)
     a.step(tp - 0.22, tp, "L", xh + 0.21, zh + 0.17, 16, h=0.05)
-    a.key(tp - 0.26, "smooth", pel=(xh - 0.02, 0.92, zh - 0.02 - 0.36 * back), hips=(2, 2, 0), spine=(2, 6, 0), chest=(-2, 6, 0), RH=(-0.06, 0.54, 0.40), W=(40, -40, 0), LH=(0.24, 0.28, 0.42), RP=(-0.7, 0.9, 0.0), LP=(0.6, -1.0, 0.0), openL=0.0)
+    a.key(tp - 0.26, "smooth", pel=(xh - 0.02, 0.92, zh - 0.02 - 0.36 * back), hips=(2, 2, 0), spine=(2, 6, 0), chest=(-2, 6, 0), RH=(-0.06, 0.54, 0.40) if victim != "commodore" else (-0.12, 0.48, 0.24), W=(40, -40, 0), LH=(0.24, 0.28, 0.42), RP=(-0.7, 0.9, 0.0), LP=(0.6, -1.0, 0.0), openL=0.0)
     a.key(tp, "in", pel=(xh, 0.90, zh), hips=(2, 16, 0), spine=(3, 12, 0), chest=(0, 12, 0))
     a.pin_weapon(tp, tt - 0.07, lambda t: (fist(1, t), None), a=0.14, b=0.10)          # the right fist above it, the left one below
     a.pin_hand("L", tp, tt - 0.07, lambda t: (fist(-1, t), None), a=0.14, b=0.10, name="left fist", tol=0.06)

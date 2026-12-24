@@ -23,7 +23,7 @@ def sh(x, y, z, yaw=0.0, pitch=0.0, roll=0.0):
     return dict(LH=(x, y, z), WL=(yaw, pitch, roll))
 
 
-THICK = {"brask": 0.18, "general": 0.22}                                              # from the middle of a hammer's head to its side
+THICK = {"brask": 0.18, "general": 0.22, "commodore": 0.09}                                             # from the middle of a hammer's head to its side
 
 
 def block(a, b, t, u, hold=0.24, up=0.24, lean=-6.0):
@@ -96,7 +96,9 @@ def boss(victim):
     tm = fr(tu + 0.90)                              # the ram
     tg = fr(tm + 0.62)                              # he lies on his back
     ts = fr(tg + 0.90)                              # the lower rim comes down
-    u = last_blow(b, tp)
+    iron = "grip" in q                              # (an anchor: its stock passes the shield upright, and it falls well clear of him)
+    b.apart = iron
+    u = last_blow(b, tp, turned=0.33, back=0.10) if iron else last_blow(b, tp)
     # -- the boss ---------------------------------------------------------------------------------------------------------
     b.key(tp + 0.05, "out", W=(q["hit"][0] + 5, q["hit"][1] - 8, 0))
     for i, dz in enumerate((-0.43, -0.39)):         # he leans on it, it does not move
@@ -111,7 +113,7 @@ def boss(victim):
     b.hold(tr + b.lead, "pel", "hips", "spine", "chest", "neck", "head", "LH", "RH", "W")
     # he folds round the baton
     b.key(tr + 0.13, "snap", pel=(0.10 * k, 0.78, -0.24 * k), hips=(26, 6, 10), spine=(26, 6, 12), chest=(16, 4, 8), neck=(6, 0, 0), head=(4, 0, 4), LH=(0.10, 0.02, 0.26), LP=(1.0, -0.6, 0.0),
-          RH=(-0.42, 0.10, 0.20), W=(-64, 26, 0))
+          RH=(-0.42, 0.10, 0.20), W=(-64, 26, -70 if iron else 0))
     # he looks up, and that is a mistake
     b.key(tu - 0.03, "smooth", pel=(0.09 * k, 0.80, -0.22 * k), hips=(18, 4, 6), spine=(16, 4, 6), chest=(6, 2, 4), neck=(-10, 0, 0), head=(-20, 0, 0), LH=(0.26, 0.06, 0.22))
     b.hold(tu + b.lead * 0.5, "pel", "hips", "spine", "chest", "neck", "head", "LH", "RH", "W")
@@ -141,7 +143,8 @@ def boss(victim):
     b.key(0, breath=1.0)
     b.key(ts, breath=1.0)
     b.key(ts + 0.1, breath=0.0)
-    throw_weapon(b, tu + 0.06, tu + 0.74, (1.15 * k, 0.05 * k, 0.55 * k), look_matrix((0.8, 0.0, 0.5)), top=0.7, turns=1.0, axis=(0.3, 0.2, 0.9))
+    throw_weapon(b, tu + 0.06, tu + 0.74, (1.15 * k, 0.05 * k, 0.55 * k) if not iron else (1.75 * k, 0.0, 0.10 * k), look_matrix((0.8, 0.0, 0.5)), top=0.7, turns=1.0,
+                 axis=(0.3, 0.2, 0.9))
     b.other = a
     b.solve()
     # -- Halina -----------------------------------------------------------------------------------------------------------

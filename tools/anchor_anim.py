@@ -22,6 +22,8 @@ forearm, round which the rest of it is wound:
     an.lag              seconds the ring trails the hand (0.05)
     an.route            fn(t, fist, ring) -> points: a line that it lies along instead
     an.slack            metres between the fist (or the ring) and his forearm
+    an.others           somebody else whom the chain must not pass through: (starts, ends, radius, radius) of capsules, the first two
+                        with a row for every frame (the finishers)
 
 His limbs (limbs(), called for every clip that has an.limbs = limbs):
 
@@ -199,6 +201,10 @@ class Tackle:
                 j[1] = max(self.r, j[1] - 0.5 * smooth(np.linalg.norm(d) / most, 0.90, 1.4))
             E[f] = j * (1 - w) + hand[f] * w
         C0, C1, S0, S1 = chain_anim._solids(self, poses, F)
+        more = getattr(an, "others", None)
+        if more is not None:
+            C0, C1 = np.concatenate([C0, more[0]], 1), np.concatenate([C1, more[1]], 1)
+            S0, S1 = np.r_[S0, more[2] + self.r], np.r_[S1, more[3] + self.r]
         n = len(self.slack)
         long_ = max(float(getattr(an, "slack", self.hang)), 1.02 * float(np.linalg.norm(E - arm, axis=1).max()))
         long_ = min(long_, most)

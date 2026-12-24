@@ -85,7 +85,7 @@ def bolt(a, t):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 # u: where on their weapon the rifle stops it (m), gap: how far apart the middles of the two lie then
-STOP = {"brask": (0.46, 0.100), "warden": (0.50, 0.075), "kreutz": (0.55, 0.065), "general": (0.66, 0.105)}
+STOP = {"brask": (0.46, 0.100), "warden": (0.50, 0.075), "kreutz": (0.55, 0.065), "general": (0.66, 0.105), "commodore": (0.22, 0.080)}
 
 
 def boss(victim):
@@ -100,7 +100,7 @@ def boss(victim):
     tg = fr(tf + 0.50)                              # he lies on his back
     tk = fr(tf + 0.93)                              # the bolt
     # -- the boss ---------------------------------------------------------------------------------------------------------
-    last_blow(b, tp)
+    last_blow(b, tp, turned=0)                      # (over his head an anchor lies better flat)
     u, gap = STOP[victim]
     # straight down from above: caught on the rifle over the other's brow
     over = lambda dy, dz: v3(0.10, 1.70 + gap + dy, -0.90 * k - u * 0.95 + dz)

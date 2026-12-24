@@ -9,7 +9,7 @@ import math
 
 import gen_finishers as F
 from finisher_rig import Act, Track, euler_of, look_matrix, rad, sstep
-from gen_finishers import fr, fwd, kneel, last_blow, left, rig, throw_weapon, walk
+from gen_finishers import REACH, THICK, fr, fwd, grounded, kneel, last_blow, left, rig, throw_weapon, walk
 from glb import euler_deg, normalize, rot_x, rot_y, rot_z, v3
 
 FORE, MUZZLE, BORE = 0.40, 1.05, 0.033
@@ -118,19 +118,6 @@ def rack(a, t):
 # The bosses: not there, one for the knee, and one more
 # ---------------------------------------------------------------------------------------------------------------------------
 
-def grounded(b, t0, t1, reach, thick, a=0.06, out=0.26):
-    """Whatever his arm does, the far end of his weapon stays on the ground."""
-    def axes(t):
-        P, H, _ = b._pelvis(t)
-        g = P + H @ (b.at("RH", t) * b.rig.k)
-        p = math.asin(min(0.95, max(0.0, (g[1] - thick) / reach)))
-        d = H @ v3(math.sin(rad(b.at("W", t)[0])) * math.cos(p), -math.sin(p), math.cos(rad(b.at("W", t)[0])) * math.cos(p))
-        return None, look_matrix(d)
-    b.pin_weapon(t0, t1, axes, a=a, b=out)
-
-
-REACH = {"brask": 1.10, "warden": 0.69, "kreutz": 1.24, "general": 1.95}              # from the fist to where the weapon meets the ground
-THICK = {"brask": 0.13, "warden": 0.04, "kreutz": 0.08, "general": 0.20}
 EASY = dict(hips=(0, -10, 0), spine=(3, -2, 0), chest=(0, -2, 0), neck=(2, 6, 0), head=(0, 6, 0), RH=(-0.20, 0.04, 0.14), W=(48, 34, 0), shaft=(1, FORE), RP=(-0.7, -0.8, -0.6), LP=(0.7, -0.9, -0.2))
 
 
@@ -189,7 +176,7 @@ def boss(victim):
     b.key(0, breath=1.0)
     b.key(ts, breath=1.0)
     b.key(ts + 0.1, breath=0.0)
-    grounded(b, tp, tk + 0.46, REACH[victim], THICK[victim])
+    grounded(b, tp, tk + 0.46, REACH[victim], THICK[victim], tilt=0.8 if "grip" in q else 0.0)
     throw_weapon(b, tb + 0.06, tb + 0.80, (1.75 * k, max(0.05, THICK[victim]), 0.10 * k), look_matrix((0.8, 0.0, 0.5)) @ rot_z(rad(90)), top=0.6, turns=1.0, axis=(0.12, 1.0, 0.1))
     b.other = a
     b.solve()
