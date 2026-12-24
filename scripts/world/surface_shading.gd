@@ -351,7 +351,8 @@ static var _tex := {}
 ## the engine draws their shadows and their depth the cheap way, and they cover most of the picture.
 const SOLID := ["blast_furnace", "factory_hall", "ministry", "cell_block", "prison_gate", "prison_wall", "radio_house",
 	"relay_station", "tribune", "gate", "wall", "smokestack", "guard_house", "booth", "tram", "rail_wagon", "armored_loco",
-	"coal_pile", "fountain", "statue", "rail_track", "quay_railing", "rubble"]
+	"coal_pile", "fountain", "statue", "rail_track", "quay_railing", "rubble",
+	"customs_house", "granary", "dock_shed_a", "dock_shed_b", "lighthouse", "freighter", "slip_hull", "cruiser", "far_ship"]
 
 
 ## Gives every mesh under `inst` its scanned surfaces (once: the meshes are shared by all instances of a model).
