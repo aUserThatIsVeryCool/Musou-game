@@ -770,7 +770,7 @@ def deck_gun(g, c, yaw, col=LIGHT):
 def aa_tub(g, c, r=1.55, yaw=0.0, wall=1.05, col=LIGHT):
     """A round tub with twin light guns pointing up."""
     c = v3(c)
-    lathe(g, c, [(r * 0.72, -0.5), (r, -0.1), (r, wall), (r - 0.07, wall + 0.03), (r - 0.09, wall), (r - 0.09, 0.05), (0.0, 0.05)], col, "cloth", sides=14, colors=[col, col, DARK, col, col, DARK])
+    lathe(g, c, [(0.0, -0.5), (r * 0.72, -0.5), (r, -0.1), (r, wall), (r - 0.07, wall + 0.03), (r - 0.09, wall), (r - 0.09, 0.05), (0.0, 0.05)], col, "cloth", sides=14, colors=[DARK, col, col, DARK, col, col, DARK])
     g.push(rot_y(yaw), c)
     lathe(g, (0, 0.05, 0), [(0.42, 0.0), (0.2, 0.25), (0.16, 0.95)], DARK, "cloth", sides=8)
     g.rbox((0, 1.15, 0), (0.7, 0.42, 0.5), DARK, 0, "cloth", bevel=0.06, rot=euler_deg(0, 0, 35))
@@ -1102,7 +1102,7 @@ def _cruiser_bottom(g, h):
         rod(g, a, b, 0.2, B, "cloth", sides=7)
         for dz in (0.0, -1.7 * s):
             beam(g, (-47.2, -3.75, z), (-46.6, -1.6, z + dz), 0.1, 0.5, B, "cloth", up=(0, 0, 1), bevel=0)
-        lathe(g, b, [(0.34, 0.6), (0.36, 0.2), (0.3, -0.3), (0.0, -0.75)], "bronze", "metal", sides=9, axis=(1, 0, 0))
+        lathe(g, b, [(0.0, -0.75), (0.3, -0.3), (0.36, 0.2), (0.34, 0.6)], "bronze", "metal", sides=9, axis=(1, 0, 0))
         for k in range(3):
             w = 2 * math.pi * k / 3 + 0.4 * s
             d = v3(0, math.cos(w), math.sin(w))
@@ -1390,7 +1390,7 @@ def _cruiser_masts(g, h, rng):
     for k in range(5):
         a = 2 * math.pi * k / 5
         rod(g, (x + 0.1 + math.cos(a) * 1.6, 22.7, math.sin(a) * 1.6), (x + 0.1 + math.cos(a) * 1.6, 23.9, math.sin(a) * 1.6), 0.05, LIGHT, "cloth", sides=4)
-    lathe(g, (x + 0.1, 23.9, 0), [(1.95, 0.0), (1.95, 0.1), (0.5, 0.42), (0.0, 0.42)], DARK, "cloth", sides=16)
+    lathe(g, (x + 0.1, 23.9, 0), [(0.0, 0.0), (1.95, 0.0), (1.95, 0.1), (0.5, 0.42), (0.0, 0.42)], DARK, "cloth", sides=16)
     rod(g, (x - 0.5, 23.6, 0), (x - 0.8, 32.0, 0), 0.17, SHIP, "cloth", sides=7, r1=0.07)
     lathe(g, (x - 0.8, 32.0, 0), [(0.07, 0.0), (0.16, 0.05), (0.16, 0.12), (0.0, 0.2)], DARK, "cloth", sides=7)
     for y, w in ((26.3, 5.0), (29.2, 3.3)):
@@ -1398,7 +1398,7 @@ def _cruiser_masts(g, h, rng):
         lathe(g, (xx, y, 0), [(0.03, -w), (0.11, -w * 0.3), (0.11, w * 0.3), (0.03, w)], SHIP, "cloth", sides=6, axis=(0, 0, 1))
         for sz in (-1, 1):
             rod(g, (xx, y + 1.3, 0), (xx, y, sz * w * 0.8), 0.025, "steel_dark", "cloth", sides=3)
-    lathe(g, (x - 0.55, 25.2, 0), [(0.55, 0.0), (0.55, 0.12), (0.2, 0.2), (0.0, 0.2)], DARK, "cloth", sides=9)
+    lathe(g, (x - 0.55, 25.2, 0), [(0.0, 0.0), (0.55, 0.0), (0.55, 0.12), (0.2, 0.2), (0.0, 0.2)], DARK, "cloth", sides=9)
     torus(g, (x + 1.0, 26.0, 0), (0, 0, 1), 0.62, 0.05, "bronze", "metal", seg=14, sides=4)                       # direction finder
     rod(g, (x + 1.0, 24.3, 0), (x + 1.0, 25.4, 0), 0.07, SHIP, "cloth")
     ladder(g, x - 0.33, 0, 10.0, 21.0, (-1, 0, 0), 0.4, DARK, standoff=0.12, rung=0.42)
@@ -1524,7 +1524,7 @@ def landing_barge():
             qbox(g, (x, 0.42, s * 2.39), (0.05, 0.4, 0.05), D, "cloth", "zZxX")
         for x in (-6.75, 6.75):
             bitts(g, (x, 0.9, s * 1.78 if x < 0 else s * 2.02), (1, 0, 0), 0.42)
-    lathe(g, (-7.3, -0.5, 0), [(0.14, 0.4), (0.12, 0.0), (0.0, -0.18)], "bronze", "metal", sides=8, axis=(1, 0, 0))
+    lathe(g, (-7.3, -0.5, 0), [(0.0, -0.18), (0.12, 0.0), (0.14, 0.4)], "bronze", "metal", sides=8, axis=(1, 0, 0))
     for k in range(3):
         a = 2 * math.pi * k / 3
         oriented(g, [(-7.3, -0.5, 0), (-7.36, -0.5 + 0.36 * math.cos(a - 0.4), 0.36 * math.sin(a - 0.4)), (-7.22, -0.5 + 0.36 * math.cos(a + 0.4), 0.36 * math.sin(a + 0.4))], (1, 0, 0), "bronze", "metal")
@@ -1536,7 +1536,8 @@ def landing_barge():
         qbox(g, ((x0 + x1) / 2, 0.88, 0), (x1 - x0, 0.05, w * 2), D, "cloth", "Y")
     for s in (1, -1):                                                           # waterways between the planks and the ship's side
         for a, b in zip(lines, lines[1:]):
-            q = [a[0], b[0], v3(b[0][0], 0.9, 0.0 if b[0][0] <= -7.4 else 2.1), v3(a[0][0], 0.9, 0.0 if a[0][0] <= -7.4 else 2.1)]
+            inner = lambda x: 0.0 if x <= -7.4 else 1.8 if x <= -6.0 else 2.1
+            q = [a[0], b[0], v3(b[0][0], 0.9, inner(b[0][0])), v3(a[0][0], 0.9, inner(a[0][0]))]
             oriented(g, [v3(p[0], 0.895, p[2] * s) for p in q], UP, D)
     n = 14
     for k in range(n):                                                          # planks run fore and aft
@@ -1611,6 +1612,7 @@ def landing_barge():
             qbox(g, (-6.9 + k * 0.2, 1.36, s * 0.845), (0.11, 0.34, 0.02), "black", "cloth", "zZ")
         cowl(g, (-6.0, 1.62, s * 0.55), 0.17, 0.75, (1, 0, s * 0.3), L)
     curve_tube(g, [(-6.9, 1.6, 0), (-6.9, 2.9, 0), (-7.0, 3.15, 0), (-7.25, 3.3, 0)], 0.09, "rust_dark", "cloth", sides=8, caps=False)
+    lathe(g, (-7.22, 3.282, 0), [(0.088, 0.0), (0.0, 0.0)], "black", "cloth", sides=8, axis=(-0.857, 0.514, 0))
     torus(g, (-6.75, 0.97, 1.45), UP, 0.22, 0.05, "rope", "cloth", seg=12, sides=5)
     torus(g, (-6.75, 1.05, 1.45), UP, 0.19, 0.05, "rope", "cloth", seg=12, sides=5)
     for x, z in ((-2.75, 1.75), (-2.5, 1.8), (-2.7, -1.78)):
@@ -1783,7 +1785,7 @@ def derrick(g, foot, head, col, hook=2.0, guy=None):
             rod(g, v3(guy) + v3(q, 0, 0), head + v3(q, 0, 0), 0.02, "steel_dark", "cloth", sides=3)
     if hook:
         rod(g, head, head - v3(0, hook, 0), 0.02, "steel_dark", "cloth", sides=3)
-        lathe(g, head - v3(0, hook, 0), [(0.0, 0.16), (0.09, 0.1), (0.09, -0.08), (0.0, -0.16)], "black", "cloth", sides=6)
+        lathe(g, head - v3(0, hook, 0), [(0.0, -0.16), (0.09, -0.08), (0.09, 0.1), (0.0, 0.16)], "black", "cloth", sides=6)
         curve_tube(g, [head - v3(0, hook + 0.16, 0), head - v3(0.09, hook + 0.32, 0), head - v3(0, hook + 0.42, 0), head - v3(-0.1, hook + 0.32, 0)], 0.03, "steel_dark", "cloth", sides=4)
 
 
@@ -1865,7 +1867,7 @@ def freighter():
     # rudder, screw
     for s in (-1, 1):
         oriented(g, [(-28.2, 0.6, s * 0.14), (-28.0, -3.3, s * 0.14), (-30.0, -3.3, s * 0.14), (-30.2, 0.3, s * 0.14)], (0, 0, s), "steel_boot")
-    lathe(g, (-27.6, -1.9, 0), [(0.42, 0.7), (0.4, 0.1), (0.24, -0.25), (0.0, -0.4)], "bronze", "metal", sides=9, axis=(1, 0, 0))
+    lathe(g, (-27.6, -1.9, 0), [(0.0, -0.4), (0.24, -0.25), (0.4, 0.1), (0.42, 0.7)], "bronze", "metal", sides=9, axis=(1, 0, 0))
     for k in range(4):
         a = math.pi / 2 * k + 0.4
         d, t = v3(0, math.cos(a), math.sin(a)), v3(0.5, -math.sin(a) * 0.85, math.cos(a) * 0.85)
@@ -2067,7 +2069,9 @@ def funnel_plain(g, x, y0, y1, r, col, rake=0.05, band="wood_teal"):
           (y1, 0.95, "soot"), (y1 - 1.8, 0.93, "soot")]
     rows = [ring(y, k) for y, k, _ in lv]
     loft(g, rows[:9], col, "cloth", smooth=True, crease=42, colors=[c for _, _, c in lv[:8]])
-    loft(g, rows[8:], "soot", "cloth", smooth=True, inward=True, crease=60)
+    loft(g, rows[9:], "soot", "cloth", smooth=True, inward=True, crease=60)
+    for i in range(n):
+        g._oriented([rows[8][i], rows[8][(i + 1) % n], rows[9][(i + 1) % n], rows[9][i]], UP, "black", 0, "cloth")
     c0 = v3(cx(y1 - 1.8), y1 - 1.8, 0)
     for i in range(n):
         g._oriented([c0, rows[-1][i], rows[-1][(i + 1) % n]], UP, "black", 0, "cloth")
@@ -2309,6 +2313,8 @@ def _cutter(name, hull, strake, house, bottom, number, ncol, seed, layout):
             oriented(g, [e0[k], e0[k + 1], e1[k + 1], e1[k]], (0, 0, -side), hull)
         cap = h.edge(st, rail, side, 0.04, 0.03)
         curve_tube(g, cap, 0.075, "wood_deck_x", "cloth", sides=6, smooth=False)
+        if side > 0:
+            g.rbox((cap[-1][0] - 0.05, cap[-1][1], 0), (0.22, 0.17, 2 * cap[-1][2] + 0.18), "wood_deck_x", 0, "cloth", bevel=0.035)
         curve_tube(g, h.edge(st, lambda x: deck(x) - 0.03, side, -0.03), 0.055, "wood_tar_x", "cloth", sides=6, smooth=False)
         for x in np.arange(-4.6, 5.0, 0.95):                                             # timber heads
             z = side * (h.half(x, 1.0) - 0.1)
@@ -2557,7 +2563,7 @@ def slip_hull():
         for side in (-1, 1):
             for s0, s1 in zip(st, st[1:]):
                 xm = (h.x_of(s0, 1.0) + h.x_of(s1, 1.0)) / 2
-                if abs(xm) > BULK or j < 4 or closed((xm,), side, 0, 0, j):
+                if abs(xm) > BULK + 1.0 or j < 4 or closed((xm,), side, 0, 0, j):
                     continue
                 q = []
                 for s_, f in ((s0, lv[j]), (s1, lv[j]), (s1, lv[j + 1]), (s0, lv[j + 1])):
@@ -2617,7 +2623,7 @@ def slip_hull():
             bbox(g, (x - sx * 0.05, 1.4, z), (0.1, 5.1, 0.07), "steel_lead", "cloth", 0.0, ("x" if sx > 0 else "X") + "zZ")
     lathe(g, (-1.8, 0.95, 0), [(0.0, -1.75), (1.6, -1.75), (1.72, -1.68), (1.72, -0.6), (1.76, -0.58), (1.76, -0.5), (1.72, -0.48), (1.72, 1.68), (1.6, 1.75), (0.0, 1.75)], "steel_ship_dk", "cloth", sides=22, axis=(1, 0, 0), crease=30)
     for y, z in ((0.3, -0.7), (0.3, 0.7), (1.6, 0.0)):
-        lathe(g, (-0.05, y, z), [(0.0, 0.03), (0.34, 0.03), (0.42, 0.0), (0.42, -0.05)], "rust", "cloth", sides=14, axis=(1, 0, 0))
+        lathe(g, (-0.05, y, z), [(0.42, -0.05), (0.42, 0.0), (0.34, 0.03), (0.0, 0.03)], "rust", "cloth", sides=14, axis=(1, 0, 0))
     lathe(g, (-2.0, 2.6, 0), [(0.62, 0.0), (0.62, 1.9), (0.55, 1.9), (0.55, 1.2), (0.0, 1.2)], "steel_lead", "cloth", sides=14, colors=["steel_lead", "steel_lead", "black", "black"])
     for z in (-1.1, 1.1):
         bbox(g, (-1.8, -0.75, z), (3.0, 0.8, 0.4), "steel_ship_dk", "cloth", 0.03, "xXzZ")
@@ -2636,7 +2642,7 @@ def slip_hull():
     curve_tube(g, [(stem(y) - 0.02, y, 0) for y in (4.85, 3.0, 1.0, -0.4, -1.6, -2.6, -3.35)], 0.13, "steel_ship_dk", "cloth", sides=6)
     bbox(g, (-0.4, -3.55, 0), (33.0, 0.4, 0.28), "steel_ship_dk", "cloth", 0.03, "xXyzZ")
     curve_tube(g, [(-16.8, -3.5, 0), (-16.95, -1.6, 0), (-16.95, 0.2, 0)], 0.16, "steel_ship_dk", "cloth", sides=6)
-    lathe(g, (-16.95, -1.5, 0), [(0.36, 0.7), (0.34, 0.0), (0.2, -0.12), (0.1, -0.14), (0.1, -0.75), (0.0, -0.75)], "steel_ship", "metal", sides=12, axis=(1, 0, 0), crease=30)
+    lathe(g, (-16.95, -1.5, 0), [(0.0, -0.75), (0.1, -0.75), (0.1, -0.14), (0.2, -0.12), (0.34, 0.0), (0.36, 0.7)], "steel_ship", "metal", sides=12, axis=(1, 0, 0), crease=30)
     # chalk: frame numbers, orders, a tick and a cross, the yard number at the bow
     for side in (-1, 1):
         for x, y, t, H in ((-13.0, -0.6, "F 9", 0.42), (-9.3, 0.5, "A 3", 0.5), (-8.0, -1.7, "OK", 0.4), (7.6, 0.4, "B 5", 0.5), (9.6, -0.7, "CUT", 0.42), (12.4, 0.45, "F 35", 0.42), (-6.9, 2.0, "F 16", 0.34), (7.4, 1.9, "F 27", 0.34)):

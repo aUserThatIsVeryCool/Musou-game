@@ -111,7 +111,7 @@ def hoist(g, x, y, z1, rope_to, col="steel_ship_dk", hood="slate", w=1.1):
     lathe(g, (x, y - 0.42, zz), [(0.0, -0.05), (0.17, -0.05), (0.13, 0.0), (0.17, 0.05), (0.0, 0.05)], "iron", "metal", sides=10, axis=(1, 0, 0))
     rod(g, (x, y - 0.5, zz + 0.15), (x, rope_to, zz + 0.15), 0.025, "rope", "cloth", sides=4)
     rod(g, (x, y - 0.5, zz - 0.15), (x, rope_to - 0.6, zz - 0.1), 0.02, "rope", "cloth", sides=4)
-    lathe(g, (x, rope_to, zz + 0.15), [(0.0, 0.12), (0.07, 0.06), (0.07, -0.08), (0.0, -0.13)], "black", "cloth", sides=7)
+    lathe(g, (x, rope_to, zz + 0.15), [(0.0, -0.13), (0.07, -0.08), (0.07, 0.06), (0.0, 0.12)], "black", "cloth", sides=7)
     curve_tube(g, [(x, rope_to - 0.12, zz + 0.15), (x + 0.1, rope_to - 0.25, zz + 0.15), (x + 0.02, rope_to - 0.37, zz + 0.15), (x - 0.1, rope_to - 0.28, zz + 0.15)], 0.022, "iron", "metal", sides=5)
 
 
@@ -576,8 +576,8 @@ def fish_hall():
         a, b, n = v3(a), v3(b), v3(n)
         L = np.linalg.norm(b - a)
         with frame(g, a, normalize(b - a), n):
-            bbox(g, (L / 2, 0.45, 0.0), (L, 0.9, 0.3), B, "stone", 0.02, "zZ")
-            bbox(g, (L / 2, 0.95, 0.0), (L, 0.12, 0.4), ST, "stone", 0.03, "zZyY")
+            bbox(g, (L / 2, 0.45, 0.0), (L, 0.9, 0.3), B, "stone", 0.02, "zZxX")
+            bbox(g, (L / 2, 0.95, 0.0), (L, 0.12, 0.4), ST, "stone", 0.03, "zZyYxX")
             m = int(L / 0.24)
             for k in range(m + 1):
                 x = 0.06 + (L - 0.12) * k / m
@@ -1256,7 +1256,7 @@ def lighthouse():
     N = 12
     with polygonal():
         lathe(g, (0, y2, 0), [(1.42, 0.0), (1.42, 0.5), (1.5, 0.52), (1.5, 0.6), (1.34, 0.62)], RD, "cloth", sides=N, crease=20)
-        lathe(g, (0, y2, 0), [(0.0, 0.08), (1.3, 0.08)], "steel_dark", "cloth", sides=N, crease=20)
+        lathe(g, (0, y2, 0), [(1.3, 0.08), (0.0, 0.08)], "steel_dark", "cloth", sides=N, crease=20)
         lathe(g, (0, y2, 0), [(1.34, 0.6), (1.34, 0.1)], WH, "cloth", sides=N, crease=20)
     q = [v3(math.cos(2 * math.pi * k / N) * 1.42, y2 + 0.6, math.sin(2 * math.pi * k / N) * 1.42) for k in range(N)]
     HL = 1.95
@@ -1305,13 +1305,13 @@ def lighthouse():
             p = [n * (r * 0.72) + u * s * r * 0.69 + v3(0, yl + y, 0) for r, y in ((0.5, -0.82), (0.86, -0.15), (0.86, 0.15), (0.5, 0.82))]
             for c, d in zip(p, p[1:]):
                 rod(g, c, d, 0.02, "gold", "metal", sides=4)
-    lathe(g, (0, yl, 0), [(0.0, -0.82), (0.56, -0.82), (0.56, -0.9), (0.3, -0.94), (0.26, -1.4), (0.42, -1.46), (0.42, -1.52)], "bronze", "metal", sides=16, crease=35)
+    lathe(g, (0, yl, 0), [(0.42, -1.52), (0.42, -1.46), (0.26, -1.4), (0.3, -0.94), (0.56, -0.9), (0.56, -0.82), (0.0, -0.82)], "bronze", "metal", sides=16, crease=35)
     torus(g, (0, yl + 0.84, 0), UP, 0.46, 0.03, "gold", seg=16, sides=4)
     # fog bell and lifebelt on the gallery
     b = v3(-1.9, y1 + 1.75, 1.75)
     rod(g, (-2.3, y1, 1.4), (-2.3, y1 + 1.95, 1.4), 0.04, "steel_dark", "cloth", sides=5)
     beam(g, (-2.34, y1 + 1.93, 1.37), (-1.82, y1 + 1.93, 1.82), 0.05, 0.08, "steel_dark", "cloth", up=UP, bevel=0)
-    lathe(g, b, [(0.0, 0.1), (0.07, 0.08), (0.11, 0.0), (0.13, -0.16), (0.2, -0.32), (0.18, -0.33), (0.1, -0.16), (0.0, -0.02)], "bronze", "metal", sides=14)
+    lathe(g, b, [(0.0, -0.02), (0.1, -0.16), (0.18, -0.33), (0.2, -0.32), (0.13, -0.16), (0.11, 0.0), (0.07, 0.08), (0.0, 0.1)], "bronze", "metal", sides=14)
     # the keeper's house
     X0, X1, Z0, Z1, EH, RH = -4.95, -1.35, -4.9, 0.35, 2.75, 4.5
     xm = (X0 + X1) / 2
@@ -1445,7 +1445,7 @@ def dock_crane():
             for q in (-1, 1):
                 qbox(g, (x, 6.22, z + q * 0.12), (0.04, 1.0, 0.18), C, "cloth", "zZxX")
                 rivets(g, [(x + 0.09, 5.88 + 0.17 * j, z + q * 0.03) for j in range(5)], (0, 0, q), "steel_dark", 0.018, "cloth")
-        lathe(g, (0, 5.74, z), [(0.0, 0.0), (0.1, -0.02), (0.13, -0.1), (0.09, -0.16)], "steel_dark", "metal", sides=10)          # lamps under the portal
+        lathe(g, (0, 5.74, z), [(0.09, -0.16), (0.13, -0.1), (0.1, -0.02), (0.0, 0.0)], "steel_dark", "metal", sides=10)          # lamps under the portal
         lathe(g, (0, 5.58, z), [(0.0, -0.06), (0.07, -0.03), (0.085, 0.02)], "glow_yellow", "glow", sides=8)
     qbox(g, (0, YD - 0.03, 0), (2 * X + 0.9, 0.06, 7.3), "steel_dark", "cloth", "yYxXzZ")
     for x in np.arange(-5.0, 5.1, 1.0):
@@ -1676,7 +1676,7 @@ def dock_crane():
         rod(j, tip + v3(sx * 0.13, 0.0, 0), tip + v3(sx * 0.08, -1.0, 0), 0.02, "black", "metal", sides=4)
     bbox(j, tip + v3(0, -1.22, 0), (0.24, 0.5, 0.4), "yellow", "cloth", 0.05)
     lathe(j, tip + v3(0, -1.22, 0), [(0.0, -0.17), (0.12, -0.17), (0.12, 0.17), (0.0, 0.17)], "steel_dark", "metal", sides=10, axis=(1, 0, 0), crease=30)
-    lathe(j, tip + v3(0, -1.47, 0), [(0.06, 0.0), (0.14, -0.05), (0.17, -0.16), (0.14, -0.27), (0.05, -0.32)], "black", "cloth", sides=12)
+    lathe(j, tip + v3(0, -1.47, 0), [(0.05, -0.32), (0.14, -0.27), (0.17, -0.16), (0.14, -0.05), (0.06, 0.0)], "black", "cloth", sides=12)
     curve_tube(j, [tip + v3(0, -1.78, 0), tip + v3(0.0, -1.9, 0.02), tip + v3(0, -1.98, 0.13), tip + v3(0, -2.12, 0.14), tip + v3(0, -2.2, 0.02), tip + v3(0, -2.15, -0.1), tip + v3(0, -2.05, -0.12)], 0.035, "iron", "metal", sides=6, r_end=0.015)
     boxes = [((sx * X, 2.9, sz * (Z - 0.05)), (0.55, 5.8, 0.95)) for sx in (-1, 1) for sz in (-1, 1)]
     boxes += [((sx * X, 0.45, sz * Z), (0.44, 0.9, 2.0)) for sx in (-1, 1) for sz in (-1, 1)]

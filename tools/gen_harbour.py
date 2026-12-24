@@ -86,6 +86,7 @@ def shell_rack():
         pts = [a + (b - a) * t + v3(0, -0.14 * (1 - (2 * t - 1) ** 2), 0) for t in np.linspace(0, 1, 9)]
         curve_tube(g, pts, 0.013, "steel_dark", "metal", sides=4, caps=False)
     S.quad_sign(g, (0, 1.24, 0.385), 0.5, 0.2, "yellow", "24 CM", "black")
+    qbox(g, (0, 1.24, 0.38), (0.5, 0.2, 0.008), "steel_dark", "cloth", "z")
     save("shell_rack", g, ((0, 0.75, 0), (2.4, 1.5, 0.8)), shade=dict(voxel=0.035, reach=0.9, floor=0.4, strength=0.9, mottle=0.12))
 
 
