@@ -182,6 +182,15 @@ _join("runa", {"main": ("canvas_owl", (("fold", "canvas_owl_fold"), ("dark", "ca
                "second": ("brown_dark", (("fold", "brown_dark_fold"),)), "accent": _RED})
 _join("radek", {"main": ("suede_sheep", (("fold", "suede_sheep_fold"), ("dark", "suede_sheep_dark"))),
                 "second": ("olive_dark", (("fold", "olive_dark_fold"),)), "accent": _RED})
+# ships, boats and the harbour (tools/gen_ships.py, tools/gen_harbour.py); last again, so that no other colour's cell moves
+PALETTE.update({
+    "steel_ship": (98, 105, 113), "steel_ship_lt": (122, 129, 134), "steel_ship_dk": (64, 70, 77),       # the cruiser's greys
+    "steel_boot": (98, 42, 34), "steel_weed": (52, 54, 42),                                             # red-brown bottom paint, slime
+    "steel_hull": (36, 38, 42), "steel_buff": (190, 156, 100), "steel_white": (204, 202, 192),           # merchant ships
+    "steel_lead": (166, 70, 44),                                                                          # red lead primer
+    "wood_deck": (150, 130, 102), "wood_tar": (52, 43, 36),                                               # scrubbed planks, tarred piles
+    "wood_teal": (50, 88, 92), "wood_ox": (124, 42, 36), "wood_white": (206, 202, 188), "wood_green": (50, 80, 60),   # painted boats
+    "weed": (58, 70, 40), "canvas_sail": (116, 66, 42), "canvas_tarp": (92, 98, 82)})
 
 
 def _palette_index():
