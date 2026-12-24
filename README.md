@@ -645,9 +645,9 @@ breath, nothing hurts them any more, and the soldiers around them step back and 
 your attack key hangs over them. Walk up and press **Attack** (Charge and Fury work too), and your fighter gives
 them the last blow in a short film with its own cameras, slow motion, faces and sounds.
 
-- **Ninety films, ten for each fighter.** Every pair moves together: the blade arrives where the shoulder is, the
-  hand closes round the wrist, and every boss has their own version, because a tall Vorn falls differently from a
-  slight Marr.
+- **Ninety-nine films, eleven for each fighter.** Every pair moves together: the blade arrives where the shoulder is,
+  the hand closes round the wrist, and every boss has their own version, because a tall Vorn falls differently from a
+  slight Marr, and Skarn's anchor stays on its chain wherever it flies.
 
   | Fighter | Against a boss (about 7 seconds) |
   |---|---|
