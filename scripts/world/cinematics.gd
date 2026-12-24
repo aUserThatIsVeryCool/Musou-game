@@ -383,6 +383,97 @@ func boss_entrance(boss: Enemy) -> void:
 	_end()
 
 
+## Commodore Skarn comes out of the harbour: first his anchor flies over the edge of the quay and bites into the stones, then
+## he climbs up its chain and tears it out again. `boss` stands where he ends up, his back to the water, the edge a metre
+## behind him.
+func climb_entrance(boss: Enemy) -> void:
+	if not is_instance_valid(boss) or not boss.has_anim("rise"):
+		await boss_entrance(boss)
+		return
+	_begin("skarn", 1.0)
+	var at: Vector3 = boss.global_position
+	var f: Vector3 = boss.forward()
+	var r := f.cross(Vector3.UP)
+	var edge := at - f
+	var bite := at + f * 2.75                  # where the anchor holds
+	var info: Dictionary = boss.entrance_info() if boss.has_method("entrance_info") else {}
+	battle.hud.dialogue.clear()
+	battle.audio.set_mode("none")
+	boss.puppet = true
+	boss.visible = false
+	_frame_subject(boss, 2.2)
+	const UP := 1.0                            # when the anchor comes, and when he does
+	const CLIMB := UP + 1.5
+	var fly := {
+		0.1: func(): Sfx.event("chain_run", edge + Vector3(0, -1.5, 0), -5.0),
+		UP: func():
+			boss.visible = true
+			CharShading.set_soaked(boss.meshes, 1.0)
+			boss.play("rise_in", 0.0, 1.0, true),
+		UP + 0.05: func():
+			Fx.splash(edge - f * 1.3 + Vector3(0, -1.2, 0), Vector3.UP, 1.6)
+			Sfx.event("swing_anchor", edge),
+		UP + 0.86: func():
+			_strike(at + f * 3.1, 1.0)
+			battle.audio.set_mode("boss"),
+		UP + 1.12: func(): Sfx.event("anchor_drag", bite),
+		UP + 1.3: func(): _strike(bite, 0.4),
+		CLIMB: func(): boss.play("rise", 0.0, 1.0, true)}
+	# 1. the empty edge, the burning sea behind it
+	if not await _shot(CLIMB + 0.35, func(t: float):
+			var e := _smooth(t)
+			return [at + f * lerpf(8.4, 7.4, e) + r * lerpf(1.7, 1.3, e) + Vector3(0, lerpf(0.75, 0.55, e), 0),
+				at - f * 2.0 + Vector3(0, lerpf(1.7, 0.9, _smooth(clampf(t * 1.6, 0.0, 1.0))), 0)], fly):
+		# 2. his hands, his face
+		if not await _shot(1.75, func(t: float):
+				var e := _smooth(t)
+				return [at + r * lerpf(2.5, 2.7, e) + f * lerpf(0.2, 0.7, e) + Vector3(0, lerpf(0.4, 0.75, e), 0),
+					edge - f * lerpf(0.3, 0.0, e) + Vector3(0, lerpf(0.05, 0.95, e), 0)],
+				{0.5: func(): Sfx.event("splash_body", edge + Vector3(0, -1.0, 0), -8.0)}):
+			# 3. he stands up, and the anchor comes out of the ground
+			await _shot(2.1, func(t: float):
+				var e := _smooth(t)
+				return [at + f * lerpf(5.0, 4.3, e) - r * lerpf(1.9, 1.5, e) + Vector3(0, lerpf(0.5, 0.4, e), 0),
+					at + Vector3(0, lerpf(0.8, 1.6, e), 0)],
+				{0.05: Water.drip.bind(boss, 9.0),
+				1.2: func():
+					_strike(bite, 0.7)
+					Sfx.event("chain_run", bite)})
+	if not is_instance_valid(boss):
+		_end()
+		return
+	boss.visible = true
+	boss.puppet = false
+	boss.play("idle", 0.15 if not _skipped else 0.0)
+	var dry := boss.create_tween()             # his coat dries slowly in the sun
+	dry.tween_method(func(v: float): CharShading.set_soaked(boss.meshes, v), 1.0, 0.5, 4.0)
+	dry.tween_method(func(v: float): CharShading.set_soaked(boss.meshes, v), 0.5, 0.0, 60.0)
+	battle.audio.set_mode("boss")
+	if info.has("line") and not _skipped:
+		Game.talk(info.get("speaker", "skarn"), info.line)
+	if not _skipped:
+		await _shot(4.6, func(t: float):
+			var e := _smooth(t)
+			return [at + f * lerpf(4.9, 3.1, e) + r * lerpf(1.9, 1.1, e) + Vector3(0, lerpf(0.55, 1.0, e), 0),
+				at + Vector3(0, lerpf(1.6, 1.9, e), 0)], {0.5: func():
+					if is_instance_valid(boss):
+						boss.cinematic_roar(false)
+						Sfx.play("battle_cry", boss.global_position, 4.0, 0.62, 0.0)
+						Game.rumble(0.6, 1.0, 0.6)
+						battle.hud.title_card(String(info.get("title", boss.display_name.to_upper())),
+								String(info.get("subtitle", "")), 2.8)})
+	_end()
+
+
+## The anchor in the stones: sparks, dust and a jolt.
+func _strike(at: Vector3, power: float) -> void:
+	Sfx.event("anchor_slam", at, linear_to_db(power))
+	Fx.hit_spark(at + Vector3(0, 0.2, 0), Color(1.0, 0.75, 0.4), power > 0.9)
+	Fx.dust(at, 0.5 + 0.8 * power)
+	Game.shake(0.8 * power)
+	Game.rumble(0.5 * power, 0.9 * power, 0.35)
+
+
 # --- ending ------------------------------------------------------------------------------------------------------
 
 func ending() -> void:

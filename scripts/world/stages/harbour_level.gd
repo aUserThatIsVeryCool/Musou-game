@@ -664,15 +664,15 @@ func _h_battery() -> void:
 	_footprints.append(Rect2(LIGHTHOUSE.x - 5, LIGHTHOUSE.z - 5, 10, 10))
 	for c in [["sandbags", Vector3(-9, 0, -101), 0.0], ["sandbags", Vector3(9, 0, -101), 0.0], ["sandbags", Vector3(-22, 0, -121), 90.0],
 			["shell_rack", Vector3(31.4, 0, -112), 180.0], ["shell_rack", Vector3(34.2, 0, -112), 180.0], ["shell_trolley", Vector3(27, 0, -110), 200.0],
-			["guard_house", Vector3(38, 0, -126), -90.0], ["tent", Vector3(-20, 0, -102), 0.0], ["crate", Vector3(4, 0, -131), 10.0],
-			["crate", Vector3(5.4, 0, -130.4), 45.0], ["hedgehog", Vector3(12, 0, -103), 0.0], ["cable_drum", Vector3(-43, 0, -103), 0.0],
+			["guard_house", Vector3(38, 0, -126), -90.0], ["tent", Vector3(-20, 0, -102), 0.0], ["crate", Vector3(10, 0, -131), 10.0],
+			["crate", Vector3(11.4, 0, -130.4), 45.0], ["hedgehog", Vector3(12, 0, -103), 0.0], ["cable_drum", Vector3(-43, 0, -103), 0.0],
 			["booth", Vector3(-6, 0, -106), 0.0], ["anchor_old", Vector3(42, 0, -104), 0.0]]:
 		place(c[0], c[1], c[2])
 	barrel_spots.append_array([Vector3(8, 0, -118), Vector3(-26, 0, -128), Vector3(38, 0, -106)])
 	add_speaker(Vector3(14, 0, -100.6), 0.0)
-	# boulders break the sea on the outer side
+	# boulders break the sea on the outer side (but for the gap where Skarn climbs ashore, his wreck behind him)
 	var rocks: Array = []
-	for i in 7:
+	for i in [0, 1, 2, 5, 6]:
 		rocks.append(Transform3D(Basis(Vector3.UP, (0.0 if i % 2 else PI) + rng.randf_range(-0.12, 0.12)),
 				Vector3(-39.0 + 13.0 * i, Sea.LEVEL - rng.randf_range(0.3, 0.8), -139.0 + rng.randf_range(-0.8, 0.8))))
 	# the breakwaters either side of the harbour mouth
@@ -711,7 +711,7 @@ func _boat(n: String, p: Vector3, yaw: float, length: float, beam: float, lively
 func _h_water() -> void:
 	sea = Sea.new()
 	add_child(sea)
-	var hulls := [Rect2(62, -90, 11.4, 63), Rect2(-46, -142, 92, 6), Rect2(-232, -115, 146, 7), Rect2(86, -115, 146, 7), Rect2(PONTOON.position + Vector2(0, 1), PONTOON.size - Vector2(0, 2))]
+	var hulls := [Rect2(62, -90, 11.4, 63), Rect2(-46, -142, 39, 6), Rect2(19, -142, 27, 6), Rect2(-232, -115, 146, 7), Rect2(86, -115, 146, 7), Rect2(PONTOON.position + Vector2(0, 1), PONTOON.size - Vector2(0, 2))]
 	sea.build(self, _land_far(), hulls, COAST)
 	# the fishing fleet lies in the old basin, the rowing boats at the steps
 	_boat("fishing_cutter_a", Vector3(-66, 0, 3.2), 4.0, 12.0, 3.8)

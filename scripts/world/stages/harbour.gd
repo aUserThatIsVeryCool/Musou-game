@@ -78,7 +78,7 @@ const MARINES := [1.0, 0.35, 0.35, 0.06, 0.0, 0.0, 0.12]
 const DUEL_AT := Vector3(0, 0, 14)
 const SWIM := 30                 # soldiers to throw into the harbour (bonus)
 const ANCHORAGE := Vector3(6, 0, -238)
-const LANDFALL := Vector3(2, 0, -130)       # where Skarn comes ashore
+const LANDFALL := Vector3(2, 0, -133)       # where Skarn comes ashore: a metre inside the edge
 
 var docks: HarbourLevel
 var cruiser: Cruiser
@@ -624,10 +624,10 @@ func _start_boss() -> void:
 	if ended:
 		return
 	_spawn_boss("skarn" if Boss.INFO.has("skarn") else "vorn", LANDFALL)
-	_spawn_squad(LANDFALL + Vector3(-14, 0, 6), 5, [0.6, 0.2, 1.0], false)
-	_spawn_squad(LANDFALL + Vector3(12, 0, 10), 5, [1.0, 0.3, 0.5], false)
+	_spawn_squad(LANDFALL + Vector3(-14, 0, 9), 5, [0.6, 0.2, 1.0], false)
+	_spawn_squad(LANDFALL + Vector3(12, 0, 13), 5, [1.0, 0.3, 0.5], false)
 	if not Game.skip_cutscenes:
-		await cine.boss_entrance(boss)
+		await cine.climb_entrance(boss)
 		if ended or not is_instance_valid(boss):
 			return
 	boss.alert()

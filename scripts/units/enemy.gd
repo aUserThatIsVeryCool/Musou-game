@@ -1483,7 +1483,7 @@ func _on_damaged(h: Dictionary) -> void:
 
 
 ## Entrance roar for a cut-scene: the animation and the shock ring, no damage.
-func cinematic_roar() -> void:
+func cinematic_roar(dusty := true) -> void:
 	_interrupt()
 	state = State.ATTACK
 	state_time = 0.0
@@ -1492,7 +1492,7 @@ func cinematic_roar() -> void:
 	attack_len = anim_length("roar")
 	_hit_i = 0
 	play("roar", 0.1, 1.0, true)
-	Fx.shockwave(global_position, 8.0, Color(1, 0.2, 0.1), 0.8)
+	Fx.shockwave(global_position, 8.0, Color(1, 0.2, 0.1), 0.8, dusty)
 	Game.shake(0.6)
 
 
