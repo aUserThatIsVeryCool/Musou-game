@@ -39,12 +39,14 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![Runa Lind, the Owl: one shot through a whole row](docs/screenshots/runa_radio.jpg) | ![Finisher: the Wall over Overseer Brask](docs/screenshots/finisher_halina.jpg) |
 | ![Finisher: the Fire Chief turns the hose on Colonel Kreutz](docs/screenshots/finisher_august.jpg) | ![Finisher: No. 307 stops Overseer Brask's club with his rifle](docs/screenshots/finisher_nobody.jpg) |
 | ![Finisher: Tomas brings the hammer down on Colonel Kreutz](docs/screenshots/finisher_kreutz.jpg) | ![Finisher: Mara vaults over Grand Marshal Vorn](docs/screenshots/finisher_vorn.jpg) |
+| ![Finisher: Mara under Commodore Skarn's anchor](docs/screenshots/finisher_skarn.jpg) | ![Finisher: Nine holds the commodore while Radek tears the anchor out of his hands](docs/screenshots/finisher_radek.jpg) |
 | ![The campaign: five stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
 | ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
 | ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Main menu: the fighter you played last, the others at the fire](docs/screenshots/main_menu.jpg) |
 | ![Stage 4, The Harbour: the docks, the drawbridge to Battery Point and the cruiser in the roads](docs/screenshots/harbour_view.jpg) | ![Water is a weapon: Halina rams a squad over the edge of the quay](docs/screenshots/harbour_water.jpg) |
 | ![The cruiser shells the quay: get out of the red rings, the soldiers do not](docs/screenshots/harbour_shelling.jpg) | ![The captured coastal gun hits the cruiser "Obedience"](docs/screenshots/harbour_hit.jpg) |
+| ![Commodore Skarn climbs out of the sea while his ship goes down behind him](docs/screenshots/harbour_skarn.jpg) | ![He brings the sea with him: dodge through the wave](docs/screenshots/harbour_wave.jpg) |
 | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) | ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) |
 | ![Fury attack](docs/screenshots/fury_attack.jpg) | ![A liberated district: the Old Market under the rebels' flag](docs/screenshots/liberated_district.jpg) |
 | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) | ![The prisoner convoy: free it before it reaches the Ministry](docs/screenshots/prisoner_convoy.jpg) |
