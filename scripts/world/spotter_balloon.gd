@@ -70,6 +70,11 @@ func _on_spotted(pos: Vector3) -> void:
 	strike(pos, randi_range(4, 6), 7.0)
 
 
+## The circle that announces a shell (Cruiser): it lands in `life` seconds and spares nobody within `r` metres.
+static func shell_mark(root: Node, p: Vector3, life: float, r: float) -> void:
+	_warning(root, p, life, r)
+
+
 ## A mortar barrage around pos: warning circles first, then the shells land one by one.
 static func strike(pos: Vector3, n: int, spread: float) -> void:
 	var root: Node = Game.battle if Game.battle else Game.level
@@ -95,12 +100,13 @@ static func strike(pos: Vector3, n: int, spread: float) -> void:
 			Combat.blast(null, p, 4.5, 110.0 * Game.difficulty, "blast", 8.0, 9.0, -1))
 
 
-## A pulsing red circle on the ground where a shell will land.
-static func _warning(root: Node, p: Vector3, life: float) -> void:
+## A pulsing red circle on the ground (or on the water) where a shell will land in `life` seconds.
+static func _warning(root: Node, p: Vector3, life: float, r := 4.5) -> void:
+	p.y = Water.surface(p)
 	var mi := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 4.1
-	tm.outer_radius = 4.5
+	tm.inner_radius = r - 0.4
+	tm.outer_radius = r
 	tm.rings = 32
 	tm.ring_segments = 4
 	mi.mesh = tm
@@ -116,8 +122,8 @@ static func _warning(root: Node, p: Vector3, life: float) -> void:
 	mi.global_position = p + Vector3(0, 0.08, 0)
 	var dot := MeshInstance3D.new()
 	var dm := CylinderMesh.new()
-	dm.top_radius = 4.3
-	dm.bottom_radius = 4.3
+	dm.top_radius = r - 0.2
+	dm.bottom_radius = r - 0.2
 	dm.height = 0.01
 	dot.mesh = dm
 	var m2 := m.duplicate() as StandardMaterial3D

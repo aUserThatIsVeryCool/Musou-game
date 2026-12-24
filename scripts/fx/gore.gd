@@ -332,7 +332,9 @@ static func _rain_amount() -> float:
 
 ## Height of the ground (the Ministry's steps rise in front of it).
 static func _ground_y(p: Vector3) -> float:
-	return Level.step_lift(p) if Game.level != null else 0.0
+	if Game.level == null:
+		return 0.0
+	return Sea.LEVEL if Water.under(p) else Level.step_lift(p)
 
 
 func _update_tint() -> void:
@@ -679,7 +681,7 @@ func _cap(kind: String) -> int:
 ## A decal of the ring `kind` ("splat" or "pool"): a new one while under the cap, else the oldest reused.
 func _mark(kind: String, pos: Vector3, size: Vector2, yaw: float, shape: String, life: float, alpha: float,
 		grow: float) -> Mark:
-	if _cam_dist(pos) > NEAR:
+	if _cam_dist(pos) > NEAR or pos.y < -0.8:   # too far off, or it fell into the water
 		return null
 	var list: Array = _marks[kind]
 	var cap := _cap(kind)

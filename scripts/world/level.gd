@@ -117,8 +117,21 @@ const PLACEHOLDER := {
 	"radio_house": Vector3(36, 16, 20), "radio_mast": Vector3(3, 40, 3), "relay_station": Vector3(6, 4, 5),
 	"billboard": Vector3(6.4, 6, 0.5), "tram": Vector3(12, 3.4, 2.6), "kiosk": Vector3(2.6, 3, 2.6),
 	"balloon": Vector3(5, 8, 14), "winch": Vector3(2.6, 3.2, 7),
+	"cruiser": Vector3(124, 12, 14), "landing_barge": Vector3(15, 1.8, 4.8), "coast_gun": Vector3(4, 4, 10), "gun_pit": Vector3(1, 1, 1),
+	"drawbridge_frame": Vector3(0.4, 0.3, 0.4), "drawbridge_leaf": Vector3(9, 0.4, 18), "slip_hull": Vector3(40, 8, 8), "slip_scaffold": Vector3(38, 9, 3),
+	"pontoon_bridge": Vector3(10.4, 0.04, 10), "lock_bridge": Vector3(18.6, 0.04, 10), "lock_gates": Vector3(18, 0.1, 1.2), "freighter": Vector3(64, 8, 11),
+	"fishing_cutter_a": Vector3(12, 3, 3.8), "fishing_cutter_b": Vector3(12, 3, 3.8), "rowboat": Vector3(4.2, 0.7, 1.5),
+	"dock_crane": Vector3(0.6, 24, 0.6), "lighthouse": Vector3(7, 24, 7), "dock_shed_a": Vector3(28, 12, 14), "dock_shed_b": Vector3(22, 8, 12),
+	"fish_hall": Vector3(26, 9, 14), "customs_house": Vector3(26, 16, 14), "granary": Vector3(30, 28, 16), "breakwater": Vector3(12, 3, 7),
+	"far_ship": Vector3(70, 9, 9), "net_rack": Vector3(5, 2.4, 0.8), "signal_mast": Vector3(0.5, 14, 0.5), "bollard": Vector3(0.5, 0.7, 0.5),
+	"quay_fender": Vector3(2.4, 0.3, 0.4), "quay_ladder": Vector3(0.5, 0.9, 0.1),
 }
 const NO_COLLISION := ["rail_track", "searchlight", "balloon"]
+
+## The brink of a quay (see HarbourLevel): a physics layer of its own that no ray looks at. It holds back whoever walks,
+## not whoever is thrown (Unit._brink).
+const EDGE := 16
+const DROWNED := -3.6         # how deep whoever goes over the edge sinks
 
 ## Watchtowers stand free: no prop within this distance of a tower's centre (its legs stand 1.5 m out, so two
 ## metres of open ground all round to walk up to it and hack at the legs, and nothing growing out of them).
@@ -128,7 +141,7 @@ const TOWER_CLEAR := 3.5
 const MOVABLE := ["crate", "car_wreck", "sandbags", "barricade", "rubble", "hedgehog", "steel_beams", "coal_pile",
 	"bench", "tent", "apc", "booth", "tree_dead", "tree", "tree_b", "tree_c", "tree_yellow", "poplar", "pine_a", "pine_b", "hedge", "barrel", "market_stall", "kennel", "campfire", "car_black", "car_green", "car_red", "lorry_army", "lorry_open", "handcart", "bins",
 	"coal_sacks", "crate_stack", "planter", "cafe_table",
-	"kiosk"]
+	"kiosk", "fish_crates", "net_rack", "cable_drum", "lobster_pots", "anchor_old"]
 
 ## Ministry steps (Kaldor only): units climb them in Unit._physics_process.
 static var steps := true
@@ -179,6 +192,7 @@ var keep_open: Array = []       # [Rect2] ... and the ways onto bridges, through
 var ivy_walls: Array = []       # [foot of the wall, outward normal, height, half the width]: walls ivy grows on (Plants)
 var tram_lines: Array = []      # [Vector3 a, Vector3 b]: tram tracks set into the road (StreetDressing)
 var destructibles: Array = []   # Destructible: loudspeakers, billboards, doors, winches ...
+var deep := false               # there is water here to be thrown into (over_water)
 var gate_open := false
 var gate_pos := GATE_POS         # the stage's gate (Kaldor: the Ministry gate)
 var train: Node3D                # Kaldor: the armoured train in the rail yard (ArmouredTrain)
@@ -832,6 +846,44 @@ static func step_lift(p: Vector3) -> float:
 
 func is_open(p: Vector3) -> bool:
 	return not _solid(world_to_cell(p))
+
+
+# --- water one can fall into (HarbourLevel) -----------------------------------------------------------------
+
+func over_water(_p: Vector3) -> bool:
+	return false
+
+
+## The nearest place on dry land.
+func ashore(p: Vector3) -> Vector3:
+	return p
+
+
+## Many copies of a small prop, drawn in one go and without collision. `xfs`: where they stand (Transform3D).
+func scatter(n: String, xfs: Array, shadow := false) -> void:
+	if xfs.is_empty():
+		return
+	var inst: Node3D = scene(n).instantiate()
+	surface_detail(inst, n)
+	for m in inst.find_children("*", "MeshInstance3D", true, false):
+		var own := Transform3D.IDENTITY
+		var k: Node3D = m
+		while k != inst:
+			own = k.transform * own
+			k = k.get_parent()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = (m as MeshInstance3D).mesh
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, (xfs[i] as Transform3D) * own)
+		var mi := MultiMeshInstance3D.new()
+		mi.name = n
+		mi.multimesh = mm
+		mi.material_override = (m as MeshInstance3D).material_override
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		props_root.add_child(mi)
+	inst.free()
 
 
 # --- ground ---------------------------------------------------------------------------------------------

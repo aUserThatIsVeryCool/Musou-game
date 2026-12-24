@@ -528,6 +528,8 @@ class Field extends Node3D:
 		return (b * c).y - (absf(b.x.y) * e.x + absf(b.y.y) * e.y + absf(b.z.y) * e.z)
 
 	func _ground_at(p: Vector3) -> float:
+		if Water.under(p):
+			return Level.DROWNED
 		var g := Level.step_lift(p)
 		var space := get_world_3d().direct_space_state if is_inside_tree() else null
 		if space != null:

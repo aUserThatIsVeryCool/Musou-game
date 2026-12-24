@@ -1521,6 +1521,11 @@ func _on_broken() -> void:
 	officers.erase(self)   # nobody takes heart from them any more
 
 
+## Ordinary soldiers can be thrown off a quay; officers, duelists and bosses hold on to something.
+func _can_fall() -> bool:
+	return not kind in [Kind.BOSS, Kind.MOUNTED] and not scripted and (dead or not named and not kind in [Kind.OFFICER, Kind.DUELIST])
+
+
 func _on_death(h: Dictionary) -> void:
 	_release()
 	officers.erase(self)
@@ -1551,7 +1556,10 @@ func _on_death(h: Dictionary) -> void:
 		if kind == Kind.DUELIST:
 			pk.kind = "supply"
 		get_parent().add_child(pk)
-		pk.global_position = Vector3(global_position.x, 0.0, global_position.z)
+		var at := global_position
+		if _quay != null and _quay.over_water(at):
+			at = _quay.ashore(at)
+		pk.global_position = Vector3(at.x, 0.0, at.z)
 	if (kind == Kind.OFFICER or kind == Kind.DUELIST) and src == Game.player and not h.get("finisher", false):
 		src.officer_finisher(self)
 	if named and kind == Kind.OFFICER:

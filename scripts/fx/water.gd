@@ -62,6 +62,17 @@ static func _host() -> Node:
 	return Game.level if Game.level != null and is_instance_valid(Game.level) else null
 
 
+## Whether there is water below `p` instead of ground (the harbour).
+static func under(p: Vector3) -> bool:
+	var lv := Game.level as Level
+	return lv != null and lv.deep and lv.over_water(p)
+
+
+## The height of the ground, or of the water, at `p`.
+static func surface(p: Vector3) -> float:
+	return Sea.LEVEL if under(p) else Level.step_lift(p)
+
+
 static func _far(at: Vector3, most := NEAR) -> bool:
 	return Fx._cam_dist(at) > most
 
@@ -69,7 +80,7 @@ static func _far(at: Vector3, most := NEAR) -> bool:
 ## Wet ground: a dark, glossy patch that dries again. The oldest makes room for a new one.
 static func puddle(at: Vector3, radius: float, secs := 11.0) -> void:
 	var host := _host()
-	if host == null or _far(at):
+	if host == null or _far(at) or under(at):
 		return
 	_puddles = _puddles.filter(func(q): return is_instance_valid(q))
 	var m: MeshInstance3D
@@ -158,10 +169,10 @@ static func geyser(at: Vector3, high: float, wide: float, hold: float) -> Geyser
 	g.high = high
 	g.wide = wide
 	g.hold = hold
-	g.position = Vector3(at.x, Level.step_lift(at), at.z)
+	g.position = Vector3(at.x, surface(at), at.z)
 	host.add_child(g)
 	puddle(at, wide * 1.7)
-	Fx.splash(at + Vector3(0, 0.1, 0), Vector3.UP, 1.4)
+	Fx.splash(g.position + Vector3(0, 0.1, 0), Vector3.UP, 1.4)
 	return g
 
 

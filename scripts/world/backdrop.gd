@@ -40,6 +40,7 @@ var _sky: StageSky
 var _tick := 0.0
 var _chunks := {}             # "layer x z" -> {"center": Vector3, "far": bool, "parts": {part: [[arrays, transform, turn, tint]]}}
 var _last := {}               # kind -> the model picked last (never the same twice in a row)
+var _coast := -1e6            # z of the shore: no land north of it
 var _trees := {}              # Vector2i square -> [[tree, position, size, how yellow]] (Plants.wood)
 var pieces := 0               # models placed (tests)
 
@@ -49,7 +50,8 @@ var pieces := 0               # models placed (tests)
 ## the horizon (1 = rolling country); "trees": which trees grow here (Plants.FAR); "ground": [kind, look, tint] of the land out to the horizon;
 ## "river": Rect2 whose z range is a river running west-east out of the map; "clear": more Rect2s to keep free;
 ## "land": landmarks [[model, x, z, yaw in degrees, scale (, tint)], ...]; "vistas": {side: [model, ...]}, what stands at
-## the end of the streets that leave the map on that side (in the order of the level's list of streets; "" = nothing).
+## the end of the streets that leave the map on that side (in the order of the level's list of streets; "" = nothing);
+## "sea": the z of a coast. North of it is nothing but water, which the stage brings along (Sea).
 func build(lv: Level, st: Dictionary) -> void:
 	level = lv
 	style = st
@@ -58,6 +60,8 @@ func build(lv: Level, st: Dictionary) -> void:
 	_materials()
 	for r in st.get("clear", []):
 		_clear.append(r)
+	_coast = float(st.get("sea", -1e6))
+	_clear.append(Rect2(-2e6, -2e6, 4e6, 2e6 + _coast - 3.0))
 	_ways_out()
 	_far_ground()
 	for l in st.get("land", []):
@@ -361,6 +365,7 @@ func _far_ground() -> void:
 
 
 func _land(r: Rect2, g: Array) -> void:
+	r = r.intersection(Rect2(-1e6, _coast, 2e6, 2e6))
 	if r.size.x > 0.5 and r.size.y > 0.5:
 		level.ground(r, -0.02, String(g[0]), String(g[1]), g[2])
 
@@ -628,14 +633,19 @@ render_mode unshaded, fog_disabled, cull_disabled, shadows_disabled;
 uniform vec3 haze = vec3(0.1);       // the stage's haze: colour (linear) and density
 uniform float density = 0.004;
 uniform float lights = 0.0;          // the windows out there: 0 by day, 1 at night
+uniform float coast = -1e6;          // north of this z lies the sea: the hills run out into it as headlands
 varying float vy;
 varying float layer;
 varying vec2 at;                     // metres along the horizon, height of the building there
 varying vec3 air;
 void vertex() {
-	vy = VERTEX.y;
 	layer = UV.x;
 	at = UV2;
+	if (VERTEX.y > -50.0) {
+		float z = (MODEL_MATRIX * vec4(VERTEX, 1.0)).z;
+		VERTEX.y = mix(-14.0, VERTEX.y, layer < 1.5 ? smoothstep(coast - 120.0, coast + 40.0, z) : smoothstep(coast + 4.0, coast + 46.0, z));
+	}
+	vy = VERTEX.y;
 	// the same haze that lies over the last real houses (Environment's fog, aerial perspective 0.5): half its own colour,
 	// half that of the sky right behind, blurred along the horizon so that no cloud shows in a hill
 	vec3 d = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD;
@@ -688,6 +698,7 @@ func _horizon() -> void:
 	sh.code = HILL_SHADER.replace("//SKY//", StageSky.SAMPLER)
 	_hill_mat = ShaderMaterial.new()
 	_hill_mat.shader = sh
+	_hill_mat.set_shader_parameter("coast", _coast)
 	_hills = MeshInstance3D.new()
 	_hills.mesh = st.commit()
 	_hills.material_override = _hill_mat

@@ -123,7 +123,7 @@ func _physics_process(delta: float) -> void:
 		var body: Vector3 = against.call(d.last, d.at) if against.is_valid() else Vector3.INF
 		if body != Vector3.INF:
 			_lands(d, body, -d.vel.normalized())
-		elif d.at.y <= Level.step_lift(d.at) + 0.03:
+		elif d.at.y <= Water.surface(d.at) + 0.03:
 			_lands(d, d.at, Vector3.UP)
 		elif (i + _turns) % 3 == 0:          # walls: every packet looks back over the way it came since it last did
 			_look(d)

@@ -27,6 +27,7 @@ const SKIES := {
 	"rose": {"sun": 208.5, "horizon": Vector3(0.46, 0.50, 0.60), "top": Vector3(0.97, 1.05, 1.27), "shift": 5.0, "squeeze": 1.6},
 	"moon_clouds": {"sun": 215.5, "horizon": Vector3(0.99, 0.98, 1.00), "top": Vector3(0.83, 0.96, 1.16), "shift": 16.0, "squeeze": 1.6,
 		"tint": Vector3(0.62, 0.8, 1.25)},
+	"noon": {"sun": 214.1, "horizon": Vector3(1.05, 1.13, 1.37), "top": Vector3(1.16, 1.28, 1.71), "squeeze": 1.6},
 	"overcast": {"sun": 168.4, "horizon": Vector3(0.64, 0.59, 0.55), "top": Vector3(1.42, 1.41, 1.42), "shift": 4.0, "squeeze": 1.8, "drift": 2.0},
 }
 const RAIN := "overcast"

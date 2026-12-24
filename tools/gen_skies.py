@@ -34,6 +34,7 @@ SKIES = {
     "overcast": "overcast_soil_puresky",
     "evening": "evening_road_01_puresky",
     "rose": "citrus_orchard_road_puresky",
+    "noon": "kloofendal_48d_partly_cloudy_puresky",
 }
 # (column of the 4096, degrees above the horizon that houses and hills reach there)
 SKYLINE = {

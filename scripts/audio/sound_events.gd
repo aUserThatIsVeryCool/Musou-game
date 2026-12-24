@@ -24,6 +24,7 @@ const CATS := {
 	"gun": {"max": 5, "prio": 3, "unit": 14.0, "far": 140.0, "cut": 5000.0, "bus": &"Combat"},
 	"gun_far": {"max": 3, "prio": 1, "unit": 40.0, "far": 400.0, "cut": 3000.0, "bus": &"World"},
 	"blast": {"max": 3, "prio": 5, "unit": 22.0, "far": 260.0, "cut": 4000.0, "bus": &"Combat"},
+	"naval": {"max": 4, "prio": 5, "unit": 90.0, "far": 900.0, "cut": 5000.0, "bus": &"World"},
 	"misc": {"max": 10, "prio": 2, "unit": 8.0, "far": 90.0, "cut": 9000.0, "bus": &"Combat"},
 	"world": {"max": 6, "prio": 2, "unit": 12.0, "far": 160.0, "cut": 6000.0, "bus": &"World"},
 	"ui": {"max": 4, "prio": 9, "unit": 10.0, "far": 1e6, "cut": 20000.0, "bus": &"UI"},
@@ -310,6 +311,39 @@ const EVENTS := {
 	# the grenadiers: a lit fuse (a warning, so it carries) and the grenade landing
 	"grenade_fuse": {"cat": "misc", "max": 3, "cd": 0.1, "layers": [{"g": "grenade_fuse", "v": -6.0, "p": [0.95, 1.05]}]},
 	"grenade_bounce": {"cat": "misc", "max": 3, "cd": 0.05, "layers": [{"g": "grenade_bounce", "v": -2.0, "p": [0.92, 1.08]}]},
+	# --- the harbour -----------------------------------------------------------------------------------------------
+	"body_splash": {"cat": "impact", "max": 3, "cd": 0.08, "layers": [
+		{"g": "splash_body", "v": 0.0, "p": [0.92, 1.08], "fb": "water_burst", "fbp": 1.3, "fbv": -5.0}]},
+	"water_blast": {"cat": "blast", "max": 3, "cd": 0.06, "duck": [-4.0, 0.2, 0.8], "layers": [
+		{"g": "water_blast", "v": 2.0, "p": [0.95, 1.05], "fb": "water_burst", "fbp": 0.65, "fbv": 1.0}]},
+	# the cruiser: its broadside, the shells on their way in
+	"naval_gun": {"cat": "naval", "max": 2, "cd": 0.2, "duck": [-4.0, 0.3, 1.2], "layers": [
+		{"g": "naval_gun", "v": 1.0, "p": [0.96, 1.03], "fb": "explosion", "fbp": 0.6, "fbv": 0.0}]},
+	"naval_gun_far": {"cat": "naval", "max": 3, "cd": 0.1, "layers": [
+		{"g": "naval_gun_far", "v": 2.0, "p": [0.95, 1.04], "fb": "explosion", "fbp": 0.5, "fbv": -5.0}]},
+	"shell_incoming": {"cat": "world", "max": 3, "cd": 0.1, "layers": [
+		{"g": "shell_incoming", "v": 0.0, "p": [0.94, 1.06], "fb": "mortar_whistle", "fbp": 0.8, "fbv": 0.0}]},
+	# the coastal gun
+	"coast_gun": {"cat": "blast", "max": 2, "cd": 0.3, "duck": [-9.0, 0.6, 1.6], "layers": [
+		{"g": "coast_gun", "v": 5.0, "p": [0.98, 1.02], "fb": "explosion", "fbp": 0.55, "fbv": 5.0}]},
+	"gun_load": {"cat": "misc", "max": 2, "cd": 0.2, "layers": [
+		{"g": "gun_load", "v": 2.0, "p": [0.96, 1.04], "fb": "clang", "fbp": 0.55, "fbv": 0.0}]},
+	"ship_groan": {"cat": "naval", "max": 2, "cd": 1.0, "layers": [{"g": "ship_groan", "v": 2.0, "p": [0.94, 1.04]}]},
+	"ship_sink": {"cat": "naval", "max": 1, "cd": 4.0, "layers": [{"g": "ship_sink", "v": 4.0, "p": [0.99, 1.01]}]},
+	"ship_horn": {"cat": "naval", "max": 1, "cd": 3.0, "layers": [{"g": "ship_horn", "v": -1.0, "p": [0.97, 1.03]}]},
+	"buoy_bell": {"cat": "world", "max": 1, "cd": 3.0, "layers": [{"g": "buoy_bell", "v": -6.0, "p": [0.97, 1.03]}]},
+	"gull": {"cat": "world", "max": 3, "cd": 0.4, "layers": [{"g": "gull", "v": -7.0, "p": [0.93, 1.08]}]},
+	# the berths: a hull goes down the slip, a load comes down, a landing barge runs onto the quay, the bridge drops
+	"hull_launch": {"cat": "naval", "max": 1, "cd": 3.0, "duck": [-5.0, 2.0, 2.0], "layers": [
+		{"g": "hull_launch", "v": 4.0, "p": [1.0, 1.0], "fb": "statue_creak", "fbp": 0.5, "fbv": 4.0}]},
+	"cargo_crash": {"cat": "blast", "max": 2, "cd": 0.5, "duck": [-5.0, 0.4, 1.0], "layers": [
+		{"g": "cargo_crash", "v": 3.0, "p": [0.97, 1.03], "fb": "statue_crash", "fbp": 0.9, "fbv": 2.0}]},
+	"barge_land": {"cat": "impact", "max": 2, "cd": 0.4, "layers": [
+		{"g": "barge_land", "v": 3.0, "p": [0.95, 1.05], "fb": "door_break", "fbp": 0.6, "fbv": 2.0}]},
+	"drawbridge_move": {"cat": "naval", "max": 1, "cd": 2.0, "layers": [
+		{"g": "drawbridge_move", "v": 2.0, "p": [1.0, 1.0], "fb": "statue_creak", "fbp": 0.6, "fbv": 2.0}]},
+	"drawbridge_slam": {"cat": "blast", "max": 1, "cd": 1.0, "duck": [-4.0, 0.3, 0.8], "layers": [
+		{"g": "drawbridge_slam", "v": 3.0, "p": [0.98, 1.02], "fb": "door_break", "fbp": 0.5, "fbv": 4.0}]},
 	# --- mounted police (the gallop is the positional loop horse_gallop_loop) ------------------------------------
 	"horse_neigh": {"cat": "shout", "max": 2, "cd": 1.5, "layers": [{"g": "horse_neigh", "v": -3.0, "p": [0.95, 1.05]}]},
 	"horse_snort": {"cat": "pain", "max": 2, "cd": 0.8, "layers": [{"g": "horse_snort", "v": -6.0, "p": [0.93, 1.07]}]},

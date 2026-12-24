@@ -89,6 +89,9 @@ func _ready() -> void:
 	day.name = "DayCycle"
 	add_child(day)
 	day.grade = _mood()
+	var own_day := _day_keys()
+	if not own_day.is_empty():
+		day.keys = own_day
 	day.setup(_env, _sun, level.lamp_lights)
 	day.set_now(_start_time())
 	weather = Weather.new()
@@ -185,6 +188,11 @@ func _start_time() -> float:
 ## The stage's colour mood (DayCycle.grade). Kaldor: dusk to dawn, a light teal-and-amber split.
 func _mood() -> Dictionary:
 	return {"shadows": Color(0.96, 0.99, 1.04), "highlights": Color(1.04, 1.0, 0.95), "saturation": 1.0}
+
+
+## The stage's own table of the day (rows like DayCycle.KEYS), if dusk, night and dawn won't do.
+func _day_keys() -> Array:
+	return []
 
 
 func _start_yaw() -> float:

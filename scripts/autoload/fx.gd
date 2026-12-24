@@ -573,6 +573,33 @@ func _debris(pos: Vector3, size: float, color: Color, hot := false) -> void:
 	_fire(p, pos + Vector3(0, 0.3, 0))
 
 
+## Somebody (or something) falls into the harbour: a crown of water, a spout and a ring that runs outwards.
+func plunge(pos: Vector3, size: float = 1.0) -> void:
+	var p := Vector3(pos.x, Sea.LEVEL + 0.05, pos.z)
+	Sfx.event("body_splash", p, 3.0 * (size - 1.0), 1.0 / clampf(sqrt(size), 0.8, 1.3))
+	if _cam_dist(p) > DETAIL:
+		return
+	splash(p, Vector3.UP, 1.5 * size)
+	_floor_ring(p, 2.4 * size, Color(0.78, 0.86, 0.9), 0.9)
+	if get_tree().get_node_count_in_group("spouts") < 6:
+		var g := Water.geyser(p, 1.9 * size, 0.75 * size, 0.02)
+		if g:
+			g.add_to_group("spouts")
+
+
+## A shell (or a charge) goes off in the water: a white column that falls back as spray. No fire, no harm.
+func water_blast(pos: Vector3, size: float = 1.0) -> void:
+	var p := Vector3(pos.x, Water.surface(pos) + 0.05, pos.z)
+	Sfx.event("water_blast", p, 3.0 * (size - 1.0), 1.0 / clampf(sqrt(size), 0.8, 1.3))
+	get_tree().call_group("birds", "bang", p, 14.0 + 10.0 * size)
+	if _cam_dist(p) < FAR:
+		for i in 3:
+			splash(p + Vector3(randf_range(-0.8, 0.8), 0.2, randf_range(-0.8, 0.8)) * size, Vector3.UP, 1.6 + 0.8 * size)
+		_floor_ring(p, 6.0 * size, Color(0.78, 0.86, 0.9), 1.3)
+		Water.geyser(p, 8.0 * size, 2.4 * size, 0.12)
+	Game.shake(0.25 * size)
+
+
 func _make_ground_ring() -> Array:
 	var p := _ps(FxAssets.quad("shock", 2.0, 2.0, true), 1, 0.45)
 	p.scale_amount_curve = FxAssets.curve([Vector2(0, 0.1), Vector2(0.18, 0.6), Vector2(0.5, 0.88), Vector2(1, 1)])

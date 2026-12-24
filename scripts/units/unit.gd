@@ -88,6 +88,7 @@ var _prev_yaw := 0.0
 var dormant := false
 var scripted := false            # keeps acting during cut-scenes
 var sinking := false   # corpse sinking into the ground: physics off
+var overboard := false # it has gone over the edge of a quay (see the end of this file)
 var ground_y := 0.0     # floor height (snipers stand on watchtower platforms)
 var last_attacker: Node
 var _path: PackedVector3Array = PackedVector3Array()
@@ -108,8 +109,10 @@ const SMOOTH_RANGE := 45.0       # units this close to the hero are drawn smooth
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | Level.EDGE
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var lv := Game.level as Level
+	_quay = lv if lv != null and is_instance_valid(lv) and lv.deep else null
 	add_child(_make_shape())
 	hp = max_hp
 	if model_name != "":
@@ -297,6 +300,12 @@ func visual_origin() -> Vector3:
 	return global_position + (_smooth_offset() if is_processing() else Vector3.ZERO)
 
 
+## It has been carried here: the smoothing starts from this place.
+func stand_here() -> void:
+	_tick_from = global_position
+	_tick_yaw = rotation.y
+
+
 ## Turns the smoothing on near the hero and off further away (it costs a little every frame).
 func set_smoothing(on: bool) -> void:
 	if on == is_processing():
@@ -391,9 +400,14 @@ func _move(delta: float) -> void:
 	if not dead and (state == State.IDLE or state == State.MOVE):
 		hv = move_dir * move_speed
 	hv += extra_vel + knock
-	var grounded := (position.y <= ground_y + 0.001 or is_on_floor()) and vy <= 0.0
+	var floor_y := ground_y if _quay == null or ground_y > 1.0 else _quay_floor()
+	if overboard:
+		hv = _drop_in(hv, delta)
+		if sinking:
+			return
+	var grounded := (position.y <= floor_y + 0.001 or is_on_floor()) and vy <= 0.0
 	knock = knock.move_toward(Vector3.ZERO, (16.0 if grounded else 3.0) * delta)
-	if not dead and not dormant and not broken:
+	if not dead and not dormant and not broken and not overboard:
 		hv += _separation()
 	if ground_y > 1.0 and not dead:  # perched on a watchtower platform: nothing pushes it off sideways
 		hv = Vector3.ZERO
@@ -406,14 +420,14 @@ func _move(delta: float) -> void:
 	# came down on the ground, or on something standing on it (sandbags, a crate, a tower platform).
 	# Floating motion never reports a floor, so look for a collision that faces up.
 	var on_thing := false
-	if vy < 0.0 and position.y > ground_y + 0.02:
+	if vy < 0.0 and position.y > floor_y + 0.02:
 		for i in get_slide_collision_count():
 			if get_slide_collision(i).get_normal().y > 0.6:
 				on_thing = true
 				break
-	if position.y <= ground_y or on_thing:
+	if position.y <= floor_y or on_thing:
 		if not on_thing:
-			position.y = ground_y
+			position.y = floor_y
 		if vy < 0.0:
 			var impact := vy
 			vy = 0.0
@@ -421,6 +435,71 @@ func _move(delta: float) -> void:
 				_on_land(impact)
 			elif dead and cur_anim == "air" and has_anim("down"):
 				play("down", 0.15)   # a short drop: no dust, it just ends lying down
+
+
+# --- the edge of a quay --------------------------------------------------------------------------
+# Where there is water beside the paving (Level.deep), the brink - a physics layer of its own - holds back whoever walks,
+# but not whoever is thrown: he goes over it, falls and drowns.
+
+const THROWN := 3.5              # m/s: a blow this hard carries a soldier over the edge
+var _quay: Level                 # the level, if there is water in it
+var _held := true                # the brink holds this one back at the moment
+
+
+## Whether this one can end up in the water at all. Override.
+func _can_fall() -> bool:
+	return false
+
+
+## The height it comes down on: the paving, or the bottom of the harbour.
+func _quay_floor() -> float:
+	if overboard:
+		return Level.DROWNED
+	var loose := _can_fall() and (dead or state == State.AIR or knock.length_squared() > THROWN * THROWN)
+	if _held == loose:
+		_held = not loose
+		collision_mask = (1 | Level.EDGE) if _held else 1
+	if position.y + minf(vy, 0.0) * 0.03 > 0.3 or not _quay.over_water(position):
+		return ground_y
+	if not _can_fall():
+		var p := _quay.ashore(global_position)   # it has no business there (a film that ended beyond the edge)
+		global_position = Vector3(p.x, global_position.y, p.z)
+		return ground_y
+	if position.y <= 0.02 or dead:
+		overboard = true
+		if not dead and state != State.AIR:
+			state = State.AIR
+			state_time = 0.0
+			play("air" if has_anim("air") else "knockdown", 0.15, 1.0, true)
+	return Level.DROWNED
+
+
+## On the way down: clear of the quay wall, then into the water.
+func _drop_in(hv: Vector3, delta: float) -> Vector3:
+	if position.y < Sea.LEVEL + 0.35:
+		_go_under()
+		return Vector3.ZERO
+	var nxt := position + hv * (delta + 0.12)
+	if position.y < 0.0 and not _quay.over_water(nxt):
+		knock = Vector3.ZERO
+		return Vector3.ZERO
+	return hv
+
+
+func _go_under() -> void:
+	sinking = true
+	velocity = Vector3.ZERO
+	Fx.plunge(global_position, 1.0)
+	if is_instance_valid(Game.battle) and Game.battle.has_method("went_under"):
+		Game.battle.went_under(self)
+	if not dead:
+		var by: Unit = last_attacker if is_instance_valid(last_attacker) and last_attacker is Unit else null
+		var h := {"damage": hp + 1.0, "kind": "knockdown", "dir": Vector3.DOWN, "source": by, "no_finisher": true, "water": true,
+			"drowned": true, "guard_break": true}
+		hp = 0.0
+		_on_damaged(h)
+		_die(h, Vector3.ZERO)
+	create_tween().tween_property(self, "position:y", Level.DROWNED, 1.5).set_ease(Tween.EASE_IN)
 
 
 func _separation() -> Vector3:
@@ -592,6 +671,8 @@ func _on_damaged(_h: Dictionary) -> void:
 func _react(kind: String, dir: Vector3, h: Dictionary) -> void:
 	var force: float = float(h.get("force", 3.0)) / weight
 	var lift: float = float(h.get("lift", 7.0))
+	if overboard:
+		return
 	if kind == "burn":  # flames: damage without flinching
 		knock += dir * 0.6
 		return
@@ -677,7 +758,9 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	var kind := String(h.get("kind", "light"))
 	var force: float = float(h.get("force", 3.0)) / weight
 	knock = dir * maxf(force, 2.5) * 1.2
-	if state == State.AIR or position.y > ground_y + 0.05 or kind in ["launch", "blast"]:
+	if overboard:
+		pass   # falling, or in the water already
+	elif state == State.AIR or position.y > ground_y + 0.05 or kind in ["launch", "blast"]:
 		vy = maxf(vy, float(h.get("lift", 7.0)) * (1.0 if kind == "blast" else 0.6))
 		position.y = maxf(position.y, ground_y + 0.02)
 		play("air" if has_anim("air") else "death", 0.08, 1.0, true)
