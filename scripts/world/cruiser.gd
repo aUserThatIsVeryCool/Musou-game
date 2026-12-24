@@ -146,7 +146,7 @@ func salvo(at: Vector3, n: int, wide := false) -> void:
 		var delay := 0.32 * i + randf() * 0.08
 		_shoot(delay)
 		SpotterBalloon.shell_mark(_root(), p, delay + FLIGHT + 0.25, MARK_R)
-		_later(delay + FLIGHT - 1.15, func(): Sfx.event("shell_incoming", p + Vector3(0, 8, 0)))
+		_later(delay + FLIGHT - 1.88, func(): Sfx.event("shell_incoming", p + Vector3(0, 8, 0)))    # it swells until the shell strikes
 		_later(delay + FLIGHT + 0.25, _lands.bind(p))
 
 

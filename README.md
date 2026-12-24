@@ -39,7 +39,7 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![Runa Lind, the Owl: one shot through a whole row](docs/screenshots/runa_radio.jpg) | ![Finisher: the Wall over Overseer Brask](docs/screenshots/finisher_halina.jpg) |
 | ![Finisher: the Fire Chief turns the hose on Colonel Kreutz](docs/screenshots/finisher_august.jpg) | ![Finisher: No. 307 stops Overseer Brask's club with his rifle](docs/screenshots/finisher_nobody.jpg) |
 | ![Finisher: Tomas brings the hammer down on Colonel Kreutz](docs/screenshots/finisher_kreutz.jpg) | ![Finisher: Mara vaults over Grand Marshal Vorn](docs/screenshots/finisher_vorn.jpg) |
-| ![The campaign: four stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
+| ![The campaign: five stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
 | ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
 | ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Main menu: the fighter you played last, the others at the fire](docs/screenshots/main_menu.jpg) |
@@ -65,7 +65,7 @@ at High quality, volumetric fog.*
 
 ### The campaign
 
-Four stages, played in order; each cleared stage unlocks the next. Every stage is a big map (about
+Five stages, played in order; each cleared stage unlocks the next. Every stage is a big map (about
 180 to 350 m across) with **650 to 1,000 Directorate soldiers** to beat on the way. Progress and the best result
 of every stage and fighter are saved to `user://progress.cfg`. **Campaign** in the main menu lists the stages with
 your best rank; under them stand the place, the task in one sentence, the boss and your best run, and the
@@ -76,7 +76,8 @@ your best rank; under them stand the place, the task in one sentence, the boss a
 | **1. The Foundry** | Ironworks, sunrise | Free six workshops, from the coke ovens and the ore yard (with an armoured car) to the workers' quarter (the workers rise with you), deal with the spotter balloon and its mortars, then defuse three charges on the blast furnace within 2:00 while relief columns march on it | **Overseer Brask**: shield wall, then bull rushes, then molten slag |
 | **2. Blackwater Prison** | Prison, deep night | Knock out three searchlight towers without being seen (a beam that finds you raises the alarm and the dogs come), get through the gate, smash open three cell blocks and free Ilya. Then **break out**: through the work gate, across the exercise yard and down the quarry road past three roadblocks to the quarry halt (Ilya holds the work gate with the freed prisoners) | **Warden Ilse Marr**: baton and pistol, then dogs and tear gas, then ambushes from the smoke |
 | **3. Radio Kaldor** | Boulevard of Unity, dusk | Take the two relay stations and the three strongpoints round them (Old Arcades, Press House, Tram Depot, which also stops the armoured tram), then hold the plaza for 2 minutes against 13 marching waves while Dana broadcasts Ilya's call to rise (the broadcast stops while soldiers reach the transmitter) | **Colonel Anton Kreutz**, in a duel ring: parries, then riot police and side-steps, then lightning lunges |
-| **4. The Battle of Kaldor** | The whole city, dusk to dawn | Cross the river, liberate 7 of the 9 outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
+| **4. The Harbour** | Docks, high noon | Free the six strongpoints of the docks while the cruiser *Obedience* shells the quays and lands marines from barges; every strongpoint you take hurts the fleet. Cross the drawbridge to Battery Point, take the Directorate's own coastal gun and sink the cruiser with three shells (see *The Harbour*) | **Commodore Jorund Skarn** climbs out of the water with his ship's anchor: waves over the quay, then the anchor cast on its chain, then the whirl |
+| **5. The Battle of Kaldor** | The whole city, dusk to dawn | Cross the river, liberate 7 of the 9 outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
 
 Every boss changes tactics at 66 % and 33 % health, announced with a roar and a banner.
 
@@ -316,7 +317,41 @@ A pouch of four throwables, refilled by supply boxes (amber ring) that fallen so
 - **Dynamite** (2): a short fuse, then a big blast that also brings down watchtowers.
 - **Signal flare** (1): a red flare goes up and four comrades come running from the side streets.
 
-### The Battle of Kaldor (stage 4)
+### The Harbour (stage 4)
+
+Noon, the day after the broadcast. The Grand Marshal's reserves come by sea: the cruiser *Obedience* lies in the roads
+and puts marines ashore. The map is about 250 x 250 m: two streets of warehouses in the south, then the Long
+Quay, and beyond it the shipyard, the Coal Pier and the Crane Quay, with three basins between them.
+
+**Water is a weapon.** A soldier who is knocked over the edge of a quay or a bridge falls in with a splash and is gone
+(thirty of them are a bonus goal). Your fighter never falls in, and neither do your comrades.
+
+**The cruiser shells you.** Red rings show where the shells will come down; you hear them whistle before they strike.
+They hurt soldiers just as much, so lure a squad into a ring and leave it. Landing barges come in at three berths,
+with twelve marines each. Meet them at the edge of the quay.
+
+**Every strongpoint you take hurts the fleet:**
+
+| Strongpoint | What happens |
+|---|---|
+| Shipyard | The workers let the unfinished ship go down the slip: she blocks the west basin and rams a barge on the way |
+| Crane Quay | The crane swings its load over the berth and drops it on a barge |
+| Fish Market | The fishing boats put out and lie across the middle basin: no more landings at the Coal Pier |
+| Customs House | The cruiser loses the men who gave it the ranges. It fires blind: less often, and the shells fall further off |
+| Granary | Food for you and four more comrades |
+| Coal Pier | Dynamite, a banner and four stokers for your side |
+
+Once all six are free, the dockers let down **the drawbridge to Battery Point**. Take it, and the coastal gun is yours:
+
+1. Stand on the ring behind the gun to **fire** it. The first shell is in the breech already.
+2. The dockers need about 20 seconds to load the next one, and they only work while no soldier is near the gun. In that
+   time everything the Directorate has left comes for you: barges on both sides of the island and columns over the bridge.
+3. The first shell falls short, the second sets her on fire, **the third sinks her**.
+
+Then Commodore Skarn climbs over the edge of the island. Bram, the foreman of the dockers' union, is the voice
+on the radio in this stage, and every fighter has their own words for the harbour and for Skarn.
+
+### The Battle of Kaldor (stage 5)
 
 The city is about 350 x 290 m. You start south of the river; three bridges are the only ways across (a
 soldier knocked into the river doesn't come back). North of it lie the tenements with their narrow alleys,
@@ -874,7 +909,7 @@ that grows with their level.
 
 | Line | What is behind it |
 |---|---|
-| **Campaign** | the four stages, the difficulty, then the fighter select. A gold tag says when somebody new has joined |
+| **Campaign** | the five stages, the difficulty, then the fighter select. A gold tag says when somebody new has joined |
 | **Training Yard** | the fighter select, then the yard |
 | **Photos** | the photo album (see *Photo mode*), with the number of pictures |
 | **Extras** | The Story, How to Play (your own buttons in one table, and three tips) and the Credits |
@@ -902,7 +937,7 @@ saved to `user://settings.cfg` (with how often each prompt has been shown).
 
 ```
 project.godot
-scenes/           main_menu.tscn, battle.tscn (stage 4), stage_foundry/prison/radio.tscn (all built in code)
+scenes/           main_menu.tscn, battle.tscn (stage 5), stage_foundry/prison/radio/harbour.tscn (all built in code)
 scripts/
   autoload/       game.gd (units, spatial queries, morale, input map), campaign.gd (stages, unlocks,
                   records), loader.gd (the loading card between the menu and a stage), settings.gd (saved options,
@@ -917,14 +952,14 @@ scripts/
                   enemy.gd (grunt / rifle / shield / officer / flamethrower / sniper / dog / riot police /
                   duelist / grenadier / machine gunner), mounted_police.gd (rider and horse: wheel, rear,
                   charge, trample, unhorsing), loose_horse.gd (the horse bolting), training_dummy.gd,
-                  boss.gd (the four bosses and their phases), armored_car.gd, ally.gd,
+                  boss.gd (the five bosses and their phases), armored_car.gd, ally.gd,
                   militia.gd (townspeople defending their outpost), prisoner.gd,
                   crowd.gd (cheap simulation and batched, GPU-animated drawing of far-off soldiers),
                   char_shading.gd (the shared character shader: occlusion, materials, cloth folds, rim light,
                   own light, blood), face_life.gd (blinking, talking, shouting faces),
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
-  world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 4),
-                  stages/ (foundry, prison, radio: mission + map per stage), level.gd (city builder,
+  world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 5),
+                  stages/ (foundry, prison, radio, harbour: mission + map per stage), level.gd (city builder,
                   A* grid, liberated districts), backdrop.gd (the city past the map edge, the skyline
                   and the hills), ground_shading.gd (the ground shader: relief, wear, grime at the walls, rain),
                   surface_shading.gd (scanned walls, roofs, wood and metal, worn places, rooms behind the
@@ -938,7 +973,9 @@ scripts/
                   puddles and light streaks in the rain), wanted_poster.gd (the wanted poster, drawn live),
                   battle_audio.gd (dynamic music, loudspeakers, crowd, moments of silence), barrel.gd, pickup.gd,
                   train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram), mg_nest.gd (the
-                  machine-gun nest), stages/training_yard.gd + training_level.gd (the drill yard)
+                  machine-gun nest), stages/training_yard.gd + training_level.gd (the drill yard),
+                  sea.gd (the harbour's water: waves, foam at the quays), cruiser.gd (the cruiser: salvos, hits,
+                  sinking), landing_barge.gd, coast_gun.gd (the gun, its crew and loading), gulls.gd
   ui/             hud.gd (the battle HUD, pause menu, full map), ui_kit.gd (the poster look: colours, fonts,
                   sizes, torn paper, slide / fade), hud_status.gd (health banner, Fury fuse),
                   hud_overlay.gd (objective diamond, officer names, danger arrows, lock-on),
@@ -954,7 +991,7 @@ scripts/
   fx/             fx_assets.gd (shared particle materials and shaders), weapon_trail.gd, projectile.gd,
                   thrown.gd (sub-weapons), effects.gd (fire, smoke, gas), gore.gd (blood sprays,
                   splatters and pools, blood on characters, lens drops), water_jet.gd + water.gd (the fire hose,
-                  splashes, wet clothes), flying_shield.gd, trip_wire.gd, owl_mark.gd
+                  splashes, foam, columns of water, wet clothes), flying_shield.gd, trip_wire.gd, owl_mark.gd
   data/           asset_meta.gd (generated: animation timings, collision boxes), fighters.gd (all nine fighters:
                   order, cards, colours, what unlocks them), fighters/ (one file per newcomer: health, blows,
                   moves, outfits, radio lines), progression.gd (fighter
@@ -1131,8 +1168,8 @@ outpost and defeats the boss) and saves screenshots:
 godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots tomas
 ```
 
-The arguments pick the fighter (`mara`, `tomas`, `vesna`, `ivo`, `august`, `halina`, `nobody`, `radek` or `runa`), the stage (`stage=foundry`, `stage=prison` or
-`stage=radio`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes and the
+The arguments pick the fighter (`mara`, `tomas`, `vesna`, `ivo`, `august`, `halina`, `nobody`, `radek` or `runa`), the stage (`stage=foundry`, `stage=prison`,
+`stage=radio` or `stage=harbour`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes and the
 boss finishers instead of skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
 `rain` or `clear`. Three short modes test single features: `allytest` (the camp's rebels against waves of
 shield troopers), `towertest` (the hero brings down a watchtower), `touch` (simulated fingers on the touch

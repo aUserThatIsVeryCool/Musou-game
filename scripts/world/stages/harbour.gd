@@ -351,12 +351,12 @@ func _drop_items(at: Vector3, kinds: Array) -> void:
 ## The ship on the stocks goes down the slip, across the mouth of the west basin - and over a barge that is coming in.
 func _launch() -> void:
 	_radio("The yard hands are knocking out the wedges - there she goes!")
+	Sfx.event("hull_launch", HarbourLevel.SLIP + Vector3(10, 3, 0))        # timber groans first, the water follows in the film
 	await get_tree().create_timer(2.2, false).timeout
 	if ended:
 		return
 	var prey := _barge_on("yard", 0.66)
 	_shut_berth("yard", prey)
-	Sfx.event("hull_launch", HarbourLevel.SLIP + Vector3(10, 3, 0))
 	docks.launch_hull(6.4)
 	await _film("launch", 7.6, func(t: float):
 		var e := smoothstep(0.0, 1.0, t)
@@ -396,7 +396,7 @@ func _drop() -> void:
 		return
 	var prey := _barge_on("cranes", 0.93)
 	_shut_berth("cranes", prey)
-	var motor := Sfx.loop3d(docks.cranes[2], "crane_loop", -2.0, 130.0, 14.0)
+	var motor := Sfx.loop3d(docks.cranes[2], "crane_loop", 3.0, 130.0, 14.0)
 	if motor:
 		_later(3.2, motor.queue_free)
 	docks.drop_load(4.2)
@@ -431,11 +431,11 @@ func _open_battery() -> void:
 	MgNest.create(level, units_root, Vector3(-13, 0, -105), 42.0)
 	var hinge := HarbourLevel.HINGE
 	Sfx.event("drawbridge_move", hinge + Vector3(0, 3, 0))
-	docks.lower_bridge(5.0)
-	await _film("bridge", 6.4, func(t: float):
+	docks.lower_bridge(6.0)
+	await _film("bridge", 7.4, func(t: float):
 		var e := smoothstep(0.0, 1.0, t)
 		return [Vector3(lerpf(-12, -7.5, e), lerpf(2.2, 3.4, e), lerpf(-65, -69, e)), Vector3(0, lerpf(9.0, 1.6, smoothstep(0.1, 0.85, t)), -90)],
-		{4.95: func():
+		{5.95: func():
 			Sfx.event("drawbridge_slam", hinge + Vector3(0, 0, -17))
 			Fx.dust(hinge + Vector3(-2.5, 0.2, -17), 1.8)
 			Fx.dust(hinge + Vector3(2.5, 0.2, -17), 1.8)

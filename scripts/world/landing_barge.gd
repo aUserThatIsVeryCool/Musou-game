@@ -139,7 +139,10 @@ func _touch() -> void:
 	_s = _curve.get_baked_length()
 	var bow := global_transform * Vector3(HINGE, 0, 0)
 	Fx.splash(bow, Vector3.UP, 1.4)
+	Water.foam(bow, 3.4, 5.0)
+	Sfx.event("barge_land", bow + Vector3(0, 1, 0))          # the chains run, and after a second the ramp drops
 	var t := create_tween()
+	t.tween_interval(0.5)
 	if _ramp:
 		t.tween_property(_ramp, "rotation:z", REST, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	else:
@@ -147,7 +150,6 @@ func _touch() -> void:
 	await t.finished
 	if not is_inside_tree() or state != LANDING:
 		return
-	Sfx.event("barge_land", bow + Vector3(0, 1, 0))
 	Fx.dust(bow + global_basis.x * (GAP + 0.3) + Vector3(0, 1.6, 0), 1.0)
 	Sfx.event("enemy_charge", bow + Vector3(0, 2.6, 0), 2.0)
 	state = UNLOADING
