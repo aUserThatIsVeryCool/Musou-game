@@ -43,6 +43,7 @@ music and sounds, are in [`trailer/README.md`](trailer/README.md).
 | ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
 | ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Main menu: the fighter you played last, the others at the fire](docs/screenshots/main_menu.jpg) |
+| ![Stage 4, The Harbour: the docks, the drawbridge to Battery Point and the cruiser in the roads](docs/screenshots/harbour_view.jpg) | ![Water is a weapon: Halina rams a squad over the edge of the quay](docs/screenshots/harbour_water.jpg) |
 | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) | ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) |
 | ![Fury attack](docs/screenshots/fury_attack.jpg) | ![A liberated district: the Old Market under the rebels' flag](docs/screenshots/liberated_district.jpg) |
 | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) | ![The prisoner convoy: free it before it reaches the Ministry](docs/screenshots/prisoner_convoy.jpg) |
