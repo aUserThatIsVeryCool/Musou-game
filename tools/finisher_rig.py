@@ -25,7 +25,8 @@ victim round the origin looking along -Z, both scenes put at the same spot by th
     RP LP    which way the elbows point, in the chest's frame
     openL openR fingers 0 closed .. 1 flat (rigs with real fingers)
 
-A long chain in the right hand (skel.chain) hangs and swings by itself (chain_anim: whip, led, coil as there) or lies along a
+An anchor (Commodore Skarn's) is the weapon in the right hand, its chain hangs from it by itself (anchor_anim; `slack`, `out`, `way`
+.. as there); let go, it lies on the ground as anchors do. A long chain in the right hand (skel.chain) hangs and swings by itself (chain_anim: whip, led, coil as there) or lies along a
 line that the take gives (`lay`): round a wrist, taut to a hatch. A third one without hands, a dog, has a path and the names
 of the clips it plays (`Pet`); its own file holds those.
 """
@@ -44,6 +45,23 @@ UP = v3(0, 1, 0)
 FK = {"uaR": "upperarm_R", "faR": "forearm_R", "haR": "hand_R", "uaL": "upperarm_L", "faL": "forearm_L", "haL": "hand_L",
       "thL": "thigh_L", "shL": "shin_L", "foL": "foot_L", "thR": "thigh_R", "shR": "shin_R", "foR": "foot_R",
       "spine": "spine", "chest": "chest", "neck": "neck", "head": "head"}
+
+
+def bulk(act, n):
+    """A fighter the way somebody else's chain meets them: capsules (starts, ends, radius, radius), a row for each of n frames."""
+    sk, k = act.rig.sk, act.rig.k
+    rows = [("hips", (0.05, 0, 0), (-0.05, 0, 0), 0.160, 0.160), ("spine", (0, 0, 0), (0, 0.14, 0), 0.155, 0.155), ("chest", (0.05, -0.06, 0), (0.05, 0.16, 0), 0.150, 0.130),
+            ("chest", (-0.05, -0.06, 0), (-0.05, 0.16, 0), 0.150, 0.130), ("head", (0, 0.05, 0.01), (0, 0.15, 0.01), 0.115, 0.115)]
+    for s in "LR":
+        for b, c, r0, r1 in (("upperarm", "forearm", 0.070, 0.060), ("forearm", "hand", 0.055, 0.045), ("thigh", "shin", 0.100, 0.080), ("shin", "foot", 0.100, 0.080)):
+            rows.append((f"{b}_{s}", (0, 0, 0), sk.local(f"{c}_{s}") / k, r0, r1))
+        rows.append((f"foot_{s}", (0, -0.03, -0.04), (0, -0.05, 0.14), 0.080, 0.060))
+    gp = [act.gp[min(i, len(act.gp) - 1)] for i in range(n)]
+    ends = [np.array([[P[r[0]] + G[r[0]] @ (np.asarray(r[j], float) * k) for r in rows] for G, P in gp]) for j in (1, 2)]
+    return ends[0], ends[1], np.array([r[3] for r in rows]) * k, np.array([r[4] for r in rows]) * k
+
+
+TACKLE = ("out", "whip", "way", "fly", "roll", "pin", "stuck", "dig", "fist", "sag", "lag", "damp", "route", "slack", "floor")      # see anchor_anim
 SPECIAL = ("weapon@aim", "ikL", "ikL@pole", "weaponL@aim", "shield@at", "shield@aim", "shield@pole")
 
 
@@ -131,10 +149,12 @@ class Act:
         self.feet, self.meets = [], []
         self.items = {}
         self.extra = []             # (channel, fn(t) -> 3 values) added to the keys
+        self.turn = None            # fn(t): degrees the weapon is turned round its shaft on top of all that (hold() does not take it over)
         self.breath = breath
         self.auto_edge = True
         self.no_edge = []           # (t0, t1): the roll as keyed
         self.log = []
+        self.apart = False          # True: the chain of an anchor does not pass through the other one
         self.lay = None             # fn(t, the hand) -> (points along the chain, weight), see chain_anim
         self.pet = None             # a Pet
         self.fr = None              # solved frames: (local, off, {bone: translation})
@@ -507,6 +527,8 @@ class Act:
         k = self.rig.k
         c, o = ("W", "RH") if bone == "weapon" else ("WL", "LH")
         y, x, z = self.at(c, t)
+        if self.turn and bone == "weapon":
+            z += self.turn(t)
         return P0 + H @ (self.at(o, t) * k), H @ euler_deg(x, y, z)
 
     def _choke(self, t, bone="weapon"):
@@ -811,7 +833,8 @@ class Act:
                 fr = mix
         fr = cloth_anim.apply(sk, fr, an, None)
         fr = rope_anim.apply(sk, fr, an, shown)
-        if getattr(sk, "chain", None):
+        own = getattr(getattr(sk, "chain", None), "apply", None)        # (an anchor on its chain: below, when it is known where it lies)
+        if getattr(sk, "chain", None) and not own:
             import chain_anim
             for n in ("whip", "led", "coil", "lag", "sag", "damp", "lay"):
                 if getattr(self, n, None) is not None:
@@ -832,6 +855,14 @@ class Act:
                     tr[b] = G[h].T @ (w - P[h])
                     L[b] = G[h].T @ (G0[h] @ old[0][b])
             out.append((L, off, tr))
+        if own:
+            for n in TACKLE:
+                if getattr(self, n, None) is not None:
+                    setattr(an, n, getattr(self, n))
+            if self.apart and self.other is not None and self.other.gp is not None:
+                an.others = bulk(self.other, len(out))
+            fr = own(sk, [(L, off) for L, off, _ in out], an, [tr for _, _, tr in out])
+            out = [(L, off, {**tr, **{b: L.pop("at:" + b) for b in sk.flat if "at:" + b in L}}) for (L, off), (_, _, tr) in zip(fr, out)]
         self.fr = out
 
     # -- checks ---------------------------------------------------------------------------------------------------------

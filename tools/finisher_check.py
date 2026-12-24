@@ -74,13 +74,25 @@ def through(X, tris, p0, p1):
     a, e1, e2, d = a[k], b[k] - a[k], c[k] - a[k], p1 - p0
     h = np.cross(d, e2)
     det = (e1 * h).sum(1)
-    det = np.where(np.abs(det) < 1e-14, 1e-14, det)
+    flat = np.abs(det) < 1e-12                       # (a triangle without an area, or one seen exactly from its edge)
+    det = np.where(flat, 1.0, det)
     u = ((p0 - a) * h).sum(1) / det
     q = np.cross(p0 - a, e1)
     v, t = (q @ d) / det, (e2 * q).sum(1) / det
-    ok = (u >= 0) & (v >= 0) & (u + v <= 1) & (t >= 0) & (t <= 1)
+    ok = ~flat & (u >= 0) & (v >= 0) & (u + v <= 1) & (t >= 0) & (t <= 1)
     o = np.argsort(t[ok])
     return t[ok][o], k[ok][o]
+
+
+def lines(rig, weapon, balls):
+    """A weapon as lines in its own frame: from the hand to its point; an anchor also has arms and a stock."""
+    x, y = np.median(balls[:, :2], axis=0)
+    out = [(np.array([x, y, max(balls[:, 2].min(), 0.10)]), np.array([x, y, balls[:, 2].max()]))]
+    if rig.name == "commodore" and weapon == "weapon":
+        import gen_skarn as S
+        arm = [np.array([p[0], 0.0, p[1]]) * rig.k for p in (S.arm_at(q) for q in np.linspace(-66, 66, 9))]
+        out += list(zip(arm, arm[1:])) + [(np.array([0.0, -0.34, S.STOCK_Z]) * rig.k, np.array([0.0, 0.34, S.STOCK_Z]) * rig.k)]
+    return out
 
 
 def check(take):
@@ -91,19 +103,24 @@ def check(take):
     for own, other in ((a, b), (b, a)):
         tris, main = mesh(other.rig.name)[3:]
         for weapon, balls in own.rig.solid.held.items():
-            x, y = np.median(balls[:, :2], axis=0)
-            z0, z1 = max(balls[:, 2].min(), 0.10), balls[:, 2].max()
-            now = None
+            parts, now = lines(own.rig, weapon, balls), None
             for i in range(min(own.n, other.n)):
                 G, P = own.gp[i]
-                p0, p1 = (P[weapon] + G[weapon] @ np.array([x, y, z]) for z in (z0, z1))
-                near = min(np.linalg.norm((p0 + p1) / 2 - other.gp[i][1][q]) for q in ("hips", "head", "hand_L", "hand_R", "foot_L", "foot_R"))
-                t, k = through(posed(other, i), tris, p0, p1) if near < (z1 - z0) / 2 + 0.7 else ((), ())
-                if not len(t):
+                cm, bones, X = 0.0, set(), None
+                for q0, q1 in parts:
+                    p0, p1 = P[weapon] + G[weapon] @ q0, P[weapon] + G[weapon] @ q1
+                    size = np.linalg.norm(q1 - q0)
+                    if min(np.linalg.norm((p0 + p1) / 2 - other.gp[i][1][q]) for q in ("hips", "head", "hand_L", "hand_R", "foot_L", "foot_R")) >= size / 2 + 0.7:
+                        continue
+                    X = posed(other, i) if X is None else X
+                    t, k = through(X, tris, p0, p1)
+                    if len(t):
+                        cm += ((t[-1] - t[0]) if len(t) > 1 else 1 - t[0]) * size * 100
+                        bones |= set(main[tris[k, 0]])
+                if not bones:
                     now = None
                     continue
-                cm = ((t[-1] - t[0]) if len(t) > 1 else 1 - t[0]) * (z1 - z0) * 100
-                where = "+".join(np.unique(main[tris[k, 0]]))
+                where = "+".join(sorted(bones))
                 if now is None:
                     now = [own.rig.name, i * own.dt, i * own.dt, cm, where]
                     rows.append(now)

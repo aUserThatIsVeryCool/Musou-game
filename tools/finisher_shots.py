@@ -24,7 +24,7 @@ from glb import normalize, v3  # noqa: E402
 RATE = 10               # camera keys a second (the game draws a curve through them)
 PICTURE = 0.83          # how much of the picture's height the black bars leave (Hud.letterbox)
 # how far above the head bone the picture has to go (else 0.225): helmets, hoods and high hair in full, a cap's crown may be cut
-CROWN = {"brask": 0.24, "warden": 0.25, "kreutz": 0.25, "general": 0.26, "officer": 0.25, "duelist": 0.23, "riot_police": 0.25,
+CROWN = {"brask": 0.24, "warden": 0.25, "kreutz": 0.25, "general": 0.26, "commodore": 0.25, "officer": 0.25, "duelist": 0.23, "riot_police": 0.25,
          "august": 0.40, "nobody": 0.32, "runa": 0.31, "radek": 0.31, "halina": 0.285}
 
 
@@ -296,6 +296,8 @@ def tomas_boss(f, k):
     f.shot(ts + 0.92, f.T, (v3(0.62, 0.50, e[2] - 2.05), v3(0.72, 0.56, e[2] - 2.65)), f.mix(f.A("chest", (0, 0.1, 0), 0.4), f.B("chest", r=0.4), 0.08), (38, 36), "a", blur=1.0)
     f.flow(1.14, (tc, 0.30, 0.08, 0.03, 0.12), (th, 0.35, 0.07, 0.03, 0.12), (tu, 0.15, 0.12, 0.05, 0.10), (tu + 0.25, 0.42, 0.15, 0.10, 0.18), (ts - 0.16, 0.55, 0.12, 0.05, 0.06), (ts, 0.20, 0.05, 0.05, 0.22))
     f.ev(0.10, "gasp_b", f.eB(0.1)).ev(tc - 0.24, "swing_b", b.wpt(0.6, tc - 0.24)).ev(tc, "grab", b.pt("forearm_R", (0, -0.17, 0), tc), (0, 0.3, -1), 1.0, 0.06)
+    if "drop" in m:                                                    # (an anchor does not wait to be knocked out of his hand)
+        f.ev(m["drop"], "clang", b.pt("weapon", (0, 0, 0.5), m["drop"]))
     f.ev(tc + 0.30, "effort_b", f.eB(tc + 0.3)).ev(th - 0.10, "effort_a", f.eA(th)).ev(th, "butt", f.mix(f.A("head", r=0), f.B("head", r=0))(th), (0, 0.2, 1), 1.0, 0.07).ev(th + 0.05, "pain_b", f.eB(th))
     f.ev(tu - 0.20, "swing_a", a.wpt(1.3, tu - 0.15), power=1.0).ev(tu - 0.14, "shout_a", f.eA(tu))
     f.ev(tu, "smash", b.pt("head", (0, -0.05, 0.08), tu), (0, 1.0, 0.35), 1.0, 0.09).ev(tu + 0.05, "ko_b", f.eB(tu)).ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.3)
@@ -409,7 +411,7 @@ def ivo_boss(f, k):
     # the weapon goes round, and away
     f.shot(tp + 0.20, t1 - 0.12, ((-2.35, 1.05, -1.95), (-2.15, 0.85, -1.75)), f.mix(f.mix(f.A("chest", r=0.3), f.B("chest", r=0.3)), f.B("weapon", r=0.3), 0.22), (46, 48), "")
     # past the knee into the muzzle
-    x = -0.42 * k if b.rig.name in ("warden", "general") else 0.0   # (round the skirts of a long coat)
+    x = -0.42 * k if b.rig.name in ("warden", "general", "commodore") else 0.0   # (round the skirts of a long coat)
     f.shot(t1 - 0.12, tst - 0.06, ((-0.90 + x, 0.42, 0.55), (-0.84 + x, 0.40, 0.45)), f.mix(f.A("chest", (0, -0.1, 0)), f.B("shin_L"), 0.25), (40, 38), "a")
     # it sticks where he cannot reach it
     f.shot(tst - 0.06, ts - 0.42, (v3(wp[0] + 0.75, 0.20, wp[2] + 1.05), v3(wp[0] + 0.62, 0.18, wp[2] + 0.85)), f.mix(f.B("chest", r=0.3), f.A("chest", r=0.3), 0.25), (38, 35), "b", blur=0.7)

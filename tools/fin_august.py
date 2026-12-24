@@ -17,8 +17,8 @@ BUTT = -0.445
 SHOULDERED = dict(RH=(-0.396, 0.473, 0.213), W=(-28, -148, 90), RP=(-0.55, -1.0, -0.45))        # the axe on his right shoulder, as he stands and waits
 LOW = dict(LH=(0.38, 0.02, 0.14), WL=(18, 46, 0), LP=(0.8, -1.0, -0.5))                          # the nozzle at his side
 HANGING = dict(LH=(0.31, -0.06, 0.09), LP=(0.45, -1.0, -0.6))                                   # the empty hand
-BELLY = {"brask": 0.185, "general": 0.185}                                                     # how far the belly stands out
-SHOULDER = {"brask": 0.195, "general": 0.205}                                                  # ... and how far from the neck he can be hit
+BELLY = {"brask": 0.185, "general": 0.185, "commodore": 0.20}                                                     # how far the belly stands out
+SHOULDER = {"brask": 0.195, "general": 0.205, "commodore": 0.20}                                                  # ... and how far from the neck he can be hit
 
 
 def begin(a, x, z, yaw=0.0, nozzle=False):

@@ -133,11 +133,39 @@ def stand(a, t, x, z, yaw, h=0.95, e="smooth", wide=0.13, front=None, gap=0.0, t
     return a.key(t, e, **keys)
 
 
-def drop_weapon(b, t0, p1, G1, t1=None, spin=0.0, bounce=0.05, length=None, up=0.0, bone="weapon"):
-    """The weapon slips from the hand at t0 and comes to rest at p1 with the axes G1."""
+def lying(b, p1, G1, bone="weapon"):
+    """How a thing that has left his hand comes to rest: as asked, but an anchor lies on its arms and one end of its stock."""
+    p1, G1 = v3(p1), np.asarray(G1)
+    if b.rig.name != "commodore" or bone != "weapon":
+        return p1, G1
+    import anchor_anim
+    pitch, roll, h = anchor_anim.LIES
+    G = anchor_anim.frame_of(math.degrees(math.atan2(G1[0, 2], G1[2, 2])), pitch, roll)
+    return v3(p1[0], (h - G[1, 2] * anchor_anim.CROWN) * b.rig.k, p1[2]), G
+
+
+def grounded(b, t0, t1, reach, thick, a=0.06, out=0.26, tilt=0.0):
+    """Whatever his arm does, the far end of his weapon stays on the ground (reach: from the fist to there, thick: half of it,
+    tilt: -1..1, how far an anchor leans over sideways, as a share of what its lower arm allows)."""
+    def axes(t):
+        P, H, _ = b._pelvis(t)
+        g = P + H @ (b.at("RH", t) * b.rig.k)
+        p = math.asin(min(0.95, max(0.0, (g[1] - thick) / reach)))
+        d = H @ v3(math.sin(rad(b.at("W", t)[0])) * math.cos(p), -math.sin(p), math.cos(rad(b.at("W", t)[0])) * math.cos(p))
+        lean = math.degrees(math.asin(min(0.8, 0.817 * math.tan(p)))) * tilt
+        return None, look_matrix(d) @ R._rot(v3(0, 0, 1), rad(lean))
+    b.pin_weapon(t0, t1, axes, a=a, b=out)
+
+
+REACH = {"brask": 1.10, "warden": 0.69, "kreutz": 1.24, "general": 1.95, "commodore": 1.34}              # from the fist to where the weapon meets the ground
+THICK = {"brask": 0.13, "warden": 0.04, "kreutz": 0.08, "general": 0.20, "commodore": 0.09}
+
+
+def drop_weapon(b, t0, p1, G1, t1=None, spin=0.0, bounce=0.05, length=None, up=0.0, bone="weapon", late=1.0):
+    """The weapon slips from the hand at t0 and comes to rest at p1 with the axes G1 (late: above 1 it turns towards the end)."""
     from glb import mat_to_quat, quat_to_mat, slerp
     fall = t1 - t0 if t1 else 0.42
-    p1, G1 = v3(p1), np.asarray(G1)
+    p1, G1 = lying(b, p1, G1, bone)
     last = (math.ceil(t0 / b.dt - 1e-6) - 1) * b.dt        # the last frame in which it was in the hand
 
     def fly(t):
@@ -149,7 +177,7 @@ def drop_weapon(b, t0, p1, G1, t1=None, spin=0.0, bounce=0.05, length=None, up=0
             return p1 + v3(0, hop, 0), G1
         p = p0 * (1 - u) + p1 * u
         p[1] = p0[1] + (p1[1] - p0[1]) * u * u + up * 4 * u * (1 - u)
-        G = quat_to_mat(slerp(mat_to_quat(G0), mat_to_quat(G1), u))
+        G = quat_to_mat(slerp(mat_to_quat(G0), mat_to_quat(G1), u ** late))
         if spin:                                          # (whole turns: it leaves the hand the way it lay in it)
             G = R._rot(G1[:, 0], rad(360.0 * round(spin / 360.0)) * (1 - u)) @ G
         return p, G
@@ -161,7 +189,10 @@ def drop_weapon(b, t0, p1, G1, t1=None, spin=0.0, bounce=0.05, length=None, up=0
 # ---------------------------------------------------------------------------------------------------------------------------
 
 # reach: how far ahead of the pelvis the fist is when the last blow is stopped (1.85 m body), u: where along the weapon it is stopped (m),
-# grip / dir: how the weapon props them up while they kneel
+# prop: how the weapon props them up while they kneel, two: where the left hand holds it (0: not at all),
+# roll: how far it is turned round its shaft for that blow (an anchor strikes with a fluke, and passes a neck edge on),
+# grip: where he holds it then (an anchor by its ring, so that the stock is in front of his fist like the guard of a sword
+# and not in his chest), side: how it goes up beside him
 BOSS = {
     "brask": dict(u=0.86, fist=(-0.04, 0.42, 0.50), wind=((-0.30, 0.86, -0.12), (-30, -118, 0)), hit=(-36, 6, 0),
                   prop=((-0.34, 0.26, 0.34), (-24, 38, 0)), two=0.0),
@@ -171,6 +202,8 @@ BOSS = {
                    prop=((-0.36, 0.10, 0.30), (-20, 62, 0)), two=0.0),
     "kreutz": dict(u=0.74, fist=(-0.06, 0.44, 0.56), wind=((-0.34, 0.80, -0.02), (-34, -110, 0)), hit=(-36, 6, 0),
                    prop=((-0.36, 0.34, 0.30), (-14, 48, 0)), two=0.0),
+    "commodore": dict(u=0.24, fist=(-0.06, 0.41, 0.55), wind=((-0.30, 0.86, -0.12), (-30, -118, 0)), hit=(-38, 8, 0),
+                      prop=((-0.42, 0.36, 0.34), (-14, 50, 30)), two=0.0, grip=-0.30, side=((-0.44, 0.42, 0.40), (-78, 0, 20)), roll=90),
     "officer": dict(u=0.55, fist=(-0.06, 0.42, 0.54), wind=((-0.34, 0.78, -0.02), (-34, -110, 0)), hit=(-34, 6, 0),
                     prop=((-0.36, 0.16, 0.32), (-14, 42, 0)), two=0.0),
     "duelist": dict(u=0.55, fist=(-0.06, 0.42, 0.54), wind=((-0.34, 0.78, -0.02), (-34, -110, 0)), hit=(-34, 6, 0),
@@ -188,13 +221,18 @@ def beaten(b, t, x=0.0, z=0.0, yaw=180.0):
           shaft=(q["two"] and 1.0, q["two"]), RP=(-0.7, -1.0, -0.2))
     if "openL" in b.keys or getattr(b.rig.sk, "open", None):
         b.key(t, openL=0.4)
+    if "grip" in q:
+        b.key(t, choke=q["grip"])
     return b
 
 
-def last_blow(b, t, x=0.0, z=0.0):
+def last_blow(b, t, x=0.0, z=0.0, turned=0.9, back=0.36, more=0.0):
     """From the knee up and one more swing from high right, stopped at t (the fist and the weapon stay where the hero stops
-    them). Returns where along the weapon it is stopped."""
+    them; turned: for how long after that it keeps its roll, back: how long it takes to turn back, more: degrees on top of
+    that roll). Returns where along the weapon it is stopped."""
     q, k = BOSS[b.rig.name], b.rig.k
+    if q.get("roll") and turned:
+        b.turn = lambda s: (q["roll"] + more) * R.window(s, t - 0.34, t - 0.08, t + turned, t + turned + back)
     beaten(b, 0.0, x, z)
     b.look_at(0.1, t + 0.6, lambda s: b.other.pt("head", (0, 0.06, 0), s), a=0.15)
     w = t - 0.24
@@ -213,6 +251,9 @@ def last_blow(b, t, x=0.0, z=0.0):
     b.key(t - 0.34, fL=b.at("fL", 0.0))
     b.key(0.14 * t / 0.6, LH=(0.24, 0.06, 0.44))
     b.key(w, LH=(0.46, 0.44, 0.56))
+    if "side" in q:                                  # (an anchor needs room: it goes up beside him)
+        b.key(0.42 * w, W=q["side"][1], RH=q["side"][0])
+        b.key(t - 0.11, RH=(-0.33, 0.78, 0.36))      # ... and comes down past his head
     return q["u"]
 
 
@@ -284,7 +325,9 @@ def arc(p0, p1, top):
 def throw_weapon(b, t0, t1, p1, G1, top=1.0, turns=2.0, axis=(1, 0, 0), bounce=0.05, bone="weapon"):
     """The weapon flies out of the hand at t0, tumbling, and comes to rest at p1 with the axes G1 at t1 (turns: whole ones, so that it
     leaves the hand the way it lay in it)."""
-    p1, G1, ax = v3(p1), np.asarray(G1), normalize(v3(axis))
+    (p1, G1), ax = lying(b, p1, G1, bone), normalize(v3(axis))
+    if b.rig.name == "commodore" and bone == "weapon":            # three hundredweight of iron do not flutter
+        top, turns, bounce = top * 0.6, math.copysign(1.0, turns), bounce * 0.6
     last = (math.ceil(t0 / b.dt - 1e-6) - 1) * b.dt
 
     def fly(t):
@@ -334,19 +377,22 @@ def mara_boss(victim):
     tl = fr(tv + 0.52)                              # she lands behind him
     tu, ti = tl + 0.30, fr(tl + 0.54)               # he is up on his knees, the blade arrives
     tx = fr(ti + 0.80)                              # and is pulled out
-    last_blow(b, tp)
+    last_blow(b, tp, turned=0.35, back=0.14)
     # -- the boss ---------------------------------------------------------------------------------------------------------
     b.key(tp + 0.10, "out", W=(q["hit"][0], q["hit"][1] - 3, 0))
     b.key(tp + 0.26, pel=(0.02 * k, 0.80, -0.46 * k), hips=(18, 14, 2), spine=(16, 12, 3), W=(q["hit"][0] + 4, q["hit"][1] + 2, 0))
-    b.key(td, "in", pel=(-0.02 * k, 0.76, -0.54 * k), hips=(30, 10, 0), spine=(24, 4, 0), chest=(14, 2, 0), RH=(-0.10, -0.03, 0.54),
-          W=(-40, 23 if victim == "general" else 30 + 6 / k, 0), LH=(0.40, 0.16, -0.06), neck=(-10, -4, 0), head=(-16, -4, 0))
+    way = [(-0.10, -0.03, 0.54), (-40, 23 if victim == "general" else 30 + 6 / k, 0), (-0.30, 0.02, 0.48), (-76, 24, 0), (-0.22, -0.38, 0.66), (26, 2, 0)]
+    if victim == "commodore":                       # (the arms and the stock of an anchor need more room, and it stays at his side)
+        way = [(-0.36, 0.00, 0.36), (-62, 32, 0), (-0.44, 0.04, 0.26), (-96, 24, 0), (-0.42, -0.10, 0.50), (-58, 15, 0)]
+    b.key(td, "in", pel=(-0.02 * k, 0.76, -0.54 * k), hips=(30, 10, 0), spine=(24, 4, 0), chest=(14, 2, 0), RH=way[0], W=way[1],
+          LH=(0.40, 0.16, -0.06), neck=(-10, -4, 0), head=(-16, -4, 0))
     b.hold(ts - 0.02, "pel", "fL", "liftL", "hips", "spine", "chest", "RH", "W", "LH")
     off = 0.12 if victim == "general" else 0.0       # (his arm is too short to follow that far)
     b.key(td - 0.10 - off, shaft=b.at("shaft", td - 0.10 - off))
     b.key(td + 0.04 - off, shaft=(0, 0.3))
-    b.key(ts + 0.12, "out", fL=(-0.62 * k, -0.40 * k, 150), liftL=(0.34 * k, 30, 0), hips=(40, 10, -14), LH=(0.42, 0.30, 0.42), RH=(-0.30, 0.02, 0.48), W=(-76, 24, 0))
+    b.key(ts + 0.12, "out", fL=(-0.62 * k, -0.40 * k, 150), liftL=(0.34 * k, 30, 0), hips=(40, 10, -14), LH=(0.42, 0.30, 0.42), RH=way[2], W=way[3])
     knees(b, t4, 0.0, -0.36 * k, 180, h=0.47, e="in", hips=(66, 0, 0), spine=(8, 0, 0), chest=(2, 0, 0), neck=(-16, 0, 0), head=(-10, 0, 0),
-          RH=(-0.22, -0.38, 0.66), W=(26, 2, 0), RP=(-1.0, 0.0, 0.2), LP=(1.0, 0.0, 0.2), LH=(0.22, -0.40, 0.60), shaft=(0, 0.3), armL=0)
+          RH=way[4], W=way[5], RP=(-1.0, 0.0, 0.2), LP=(1.0, 0.0, 0.2), LH=(0.22, -0.40, 0.60), shaft=(0, 0.3), armL=0)
     b.key(t4 + 0.08, "out", pel=(0, 0.455, -0.36 * k), spine=(12, 0, 0))
     on_hands(b, t4 + 0.05, tl - 0.04, "L", -0.22 * k, -0.88 * k, 180, a=0.2, out=0.22, turn=14)
     b.look_at(tv + 0.25, tl, lambda t: a.pt("hips", (0, 0, 0), t), 0.8)
@@ -358,7 +404,10 @@ def mara_boss(victim):
           LH=(0.52, 0.34, 0.26), RH=(-0.52, 0.26, 0.20), W=(-30, 30, 0), LP=(0.8, -0.6, -0.6), RP=(-0.8, -0.6, -0.6), openL=1.0)
     b.key(ti + 0.48, hips=(12, 0, 0), spine=(-6, 0, 0), chest=(-12, 0, 0), neck=(-10, 0, 0), head=(-22, 4, 0), LH=(0.42, 0.10, 0.26), RH=(-0.46, 0.02, 0.18))
     tw = ti + 0.30                                  # the weapon falls
-    drop_weapon(b, tw, (0.46 * k, 0.05 * k, -0.52 * k), look_matrix((0.35, 0.0, -1.0)), tw + 0.34)
+    iron = "grip" in q                              # (beside him: an anchor does not lie flat)
+    if iron:
+        grounded(b, td + 0.04, tw, REACH[victim], THICK[victim], a=0.16, out=0.02)
+    drop_weapon(b, tw, ((0.46 if not iron else 0.74) * k, 0.05 * k, -0.52 * k), look_matrix((0.35, 0.0, -1.0)), tw + 0.34)
     b.key(tx, hips=(12, 0, 0), spine=(8, 0, 0), chest=(4, 0, 0), neck=(8, 0, 0), head=(12, 4, 0), LH=(0.28, -0.10, 0.24), RH=(-0.30, -0.14, 0.14), pel=(0, 0.50, -0.38 * k))
     b.key(tx + 0.12, "out", spine=(-6, 0, 0), chest=(-10, 0, 0), head=(-14, 0, 0), neck=(-6, 0, 0))
     b.key(tx + 0.70, pel=(0.01, 0.47, -0.30 * k), hips=(8, 0, 4), spine=(20, 0, 4), chest=(16, 0, 3), neck=(22, 0, 2), head=(24, 0, 8), LH=(0.22, -0.24, 0.12), RH=(-0.24, -0.26, 0.08))
@@ -379,7 +428,10 @@ def mara_boss(victim):
     a.key(tp - 0.36, W=(24, -46, 0))
     a.key(tp - 0.24, pel=(xh, 0.90, zh - 0.12), hips=(0, -14, 0), RH=(-0.22, 0.16, 0.30), W=(40, -10, 0), shaft=(1, 0.62))
     a.key(tp, "in", pel=(xh - 0.02, 0.84, zh), hips=(-4, 6, 0), spine=(-6, 0, 0), chest=(-4, 8, 0), RH=(-0.24, pc[1] - 1.03, 0.36), W=(72, -34, 0), shaft=(1, 0.62), RP=(-1.0, -0.6, 0))
-    a.touch(tp, 0.32, lambda t: b.wpt(q["u"], t), before=0.2, after=0.14, hard=0.24, name="parry")
+    a.touch(tp, 0.32 if victim != "commodore" else 0.35, lambda t: b.wpt(q["u"], t), before=0.2, after=0.14, hard=0.24, name="parry")
+    if victim == "commodore":                       # (the left hand keeps clear of that thick shank)
+        for s in (tp - 0.08, tp, tp + 0.28):
+            a.key(s, shaft=(1, 0.13))
     a.step(tp + 0.02, tp + 0.16, "R", xh - 0.22, zh - 0.46, -28, h=0.02)
     a.key(tp + 0.14, "out", pel=(xh - 0.02, 0.78, zh - 0.10), hips=(-6, 8, 0), spine=(-8, 0, 0))
     a.key(tp + 0.26, pel=(xh - 0.06, 0.80, zh - 0.06), W=(66, -30, 0), RH=(-0.22, pc[1] - 1.05, 0.36))
@@ -502,7 +554,8 @@ def tomas_boss(victim):
     tu = fr(th + 0.84)                              # the hammer from below
     tg = fr(tu + 0.74)                              # the boss lands on his back
     ts = fr(tg + 0.94)                              # the slam
-    last_blow(b, tc)
+    iron = victim == "commodore"                    # (three hundredweight: they fall out of a wrenched hand)
+    last_blow(b, tc, more=45)
     # -- the boss ---------------------------------------------------------------------------------------------------------
     b.key(tc - 0.10, shaft=(0, 0.3))
     b.key(tc, RH=(-0.08, 0.50, 0.54), W=(-40, -58, 0))              # caught with the weapon still up, clear of his shoulder
@@ -551,12 +604,16 @@ def tomas_boss(victim):
     b.key(0, breath=1.0)
     b.key(ts, breath=1.0)
     b.key(ts + 0.1, breath=0.0)
-    G1 = look_matrix((-0.75, 0.0, 0.65))
-    throw_weapon(b, tu + 0.07, tg + 0.12, (0.62 * k + 0.7, 0.05 * k, 0.36 * k + 1.5), G1, top=1.5 + 0.2 * k, turns=2.0, axis=(0.4, 0.1, 0.9))
+    td = fr(th + 0.54)
+    if iron:
+        drop_weapon(b, fr(th - 0.24), (1.75, 0.0, -1.95), look_matrix((0.75, 0.0, -0.65)), t1=td, up=0.55, bounce=0.04, late=2.2)
+    else:
+        throw_weapon(b, tu + 0.07, tg + 0.12, (0.62 * k + 0.7, 0.05 * k, 0.36 * k + 1.5), look_matrix((-0.75, 0.0, 0.65)), top=1.5 + 0.2 * k, turns=2.0, axis=(0.4, 0.1, 0.9))
     b.other = a
     b.solve()
     # -- Tomas ------------------------------------------------------------------------------------------------------------
-    pc = b.pt("forearm_R", (0, -0.17, 0), tc)
+    grab = (0, -0.17 if victim != "commodore" else -0.09, 0)     # (behind the stock of an anchor)
+    pc = b.pt("forearm_R", grab, tc)
     xh, zh = pc[0] - (0.42 if victim == "general" else 0.24), pc[2] - 0.50
     a.pose(0.0, {}, at=(xh, zh - 0.34), yaw=0)
     low = (-164, 32, 0)                              # the hammer trails behind his right leg, the head on the ground
@@ -565,7 +622,7 @@ def tomas_boss(victim):
     a.step(tc - 0.40, tc - 0.04, "L", xh + 0.13, zh + 0.30, -4, h=0.06)
     a.key(tc, "in", pel=(xh, 0.86, zh), hips=(4, -26, 0), spine=(4, -8, 0), chest=(0, -10, 0), LH=(0.22, 0.52, 0.46), LP=(1.0, -0.5, 0.2), openL=0.0)
     a.key(tc - 0.10, openL=1.0)
-    a.pin_hand("L", tc, th + 0.05, lambda t: (b.pt("forearm_R", (0, -0.17, 0), t), b.ax("forearm_R", (0, 1, 0), t)), a=0.22, b=0.16, name="the wrist")
+    a.pin_hand("L", tc, th + 0.05, lambda t: (b.pt("forearm_R", grab, t), b.ax("forearm_R", (0, 1, 0), t)), a=0.22, b=0.16, name="the wrist")
     a.step(tc + 0.02, tc + 0.18, "R", xh - 0.24, zh - 0.52, -34, h=0.03)
     for i, dz in enumerate((-0.05, -0.01, -0.05, -0.02)):
         a.key(tc + 0.12 + 0.12 * i, pel=(xh, 0.83, zh + dz), hips=(8, -22, 0), spine=(8, -6, 0))
@@ -640,7 +697,7 @@ def tomas_boss(victim):
     a.look_at(th + 0.3, ts + 0.5, lambda t: b.pt("chest", (0, 0.1, 0), t), a=0.15, b=0.25)
     b.look_at(th + 0.5, tu - 0.02, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.15, b=0.05)
     b.look_at(tg + 0.5, ts, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.2, b=0.05)
-    return a, b, dict(catch=tc, butt=th, blow=tu, thud=tg, slam=ts)
+    return a, b, dict(catch=tc, butt=th, blow=tu, thud=tg, slam=ts, **(dict(drop=td) if iron else {}))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -682,7 +739,10 @@ def vesna_boss(victim):
     b.key(tc + 0.13, "snap", hips=(4, 0, 0), spine=(-6, 0, 0), chest=(-10, 0, 0), neck=(-12, 0, 0), head=(-20, 0, 0), LH=(0.46, 0.06, 0.20), RH=(-0.46, 0.04, 0.16), W=(-20, 40, 0), openL=1.0)
     b.key(tc + 0.70, hips=(4, 0, 0), spine=(2, 0, 0), chest=(0, 0, 0), neck=(4, 0, 0), head=(4, 4, 0), LH=(0.32, -0.16, 0.10), RH=(-0.32, -0.12, 0.12))
     tw = tl + 0.10
-    drop_weapon(b, tw, (0.40 * k, 0.05 * k, zk - 0.30 * k), look_matrix((0.5, 0.0, -1.0)), tw + 0.30)
+    iron = "grip" in q                              # (beside him: an anchor does not lie flat)
+    if iron:
+        grounded(b, tp + 0.18, tw, REACH[victim], THICK[victim], a=0.12, out=0.02)
+    drop_weapon(b, tw, ((0.40 if not iron else 0.74) * k, 0.05 * k, zk - 0.30 * k), look_matrix((0.5, 0.0, -1.0)), tw + 0.30)
     b.key(tf, hips=(6, 0, 2), spine=(6, 0, 2), chest=(4, 0, 2), neck=(12, 0, 0), head=(14, 4, 4), LH=(0.24, -0.24, 0.08), RH=(-0.24, -0.24, 0.08), pel=(0.03 * k, 0.50, b.at("pel", tk)[2]))
     b.key(0, breath=1.0)
     b.key(tc, breath=1.0)
@@ -798,7 +858,7 @@ def ivo_boss(victim):
     a, b = Act(rig("ivo"), T), Act(rig(victim), T, breath=2.0)
     k = b.rig.k
     q = BOSS[victim]
-    u = {"kreutz": 0.55, "warden": 0.40, "brask": 0.55, "general": 0.80}[victim]        # where the blades meet
+    u = {"kreutz": 0.55, "warden": 0.40, "brask": 0.55, "general": 0.80, "commodore": 0.20}[victim]        # where the blades meet
     tp = fr(0.77)                                   # sabre on weapon
     to = fr(tp + 0.42)                              # out of the hand
     t1 = fr(to + 0.52)                              # the shot in the knee
@@ -1832,6 +1892,9 @@ def broken(victim):
     k = r.k
     b = Act(r, 1.0, breath=1.4)
     b.pose(0.0, {}, at=(0, -0.10), yaw=0)
+    if "grip" in BOSS[victim]:                       # (from the usual place back to the ring, while everything flies about)
+        b.key(0.10, choke=0.0)
+        b.key(0.30, choke=BOSS[victim]["grip"])
     b.key(0.10, "snap", hips=(-10, 6, 0), spine=(-10, 4, 0), chest=(-12, 4, 0), neck=(-10, 0, 0), head=(-20, 0, 0), pel=(0, 0.90, -0.22 * k), armL=0, LH=(0.40, 0.30, 0.20))
     b.step(0.06, 0.28, "L", 0.16 * k, -0.34 * k, 6, h=0.04)
     b.key(0.42, "smooth", hips=(12, -4, 4), spine=(20, 0, 2), chest=(12, 0, 0), neck=(8, 0, 0), head=(12, 0, 0), pel=(0.02, 0.84, -0.06 * k), LH=(0.12, 0.14, 0.26))
@@ -1850,7 +1913,10 @@ def broken(victim):
     c.key(0.16, spine=(24, 6, 4), head=(20, 0, 6), W=c.at("W", 0) + np.array([-8.0, 2.0, 0]))
     zk = 0.26 * k
     knees(c, 0.42, 0.0, zk, 0, h=0.50, e="in", hips=(18, 0, 0), spine=(22, 0, 0), chest=(12, 0, 0), neck=(10, 0, 0), head=(14, 0, 0), LH=(0.24, -0.24, 0.14), RH=(-0.30, -0.16, 0.22))
-    drop_weapon(c, 0.30, (-0.46 * k, 0.05 * k, 0.44 * k), look_matrix((-0.35, 0.0, 1.0)), 0.62)
+    iron = "grip" in BOSS[victim]                    # (an anchor does not lie flat: well beside him)
+    if iron:
+        grounded(c, 0.20, 0.30, REACH[victim], THICK[victim], a=0.20, out=0.02)
+    drop_weapon(c, 0.30, ((-0.46 if not iron else -0.78) * k, 0.05 * k, 0.44 * k), look_matrix((-0.35, 0.0, 1.0)), 0.62)
     fall_prone(c, 0.52, -0.02, zk + 0.36 * k, 0, 0.58, turn=50)
     return b, w, c
 
@@ -1864,7 +1930,7 @@ HEROES = {"hero": "mara", "tomas": "tomas", "vesna": "vesna", "ivo": "ivo"}
 # asks for (CALM, hatch(), perhaps throw(), leave(), away()), and to each its film: film_boss(f, k), film_mini1, film_mini2,
 # film_rider, film_car
 OWN = tuple(n for n in ("halina", "nobody", "august", "runa", "radek") if os.path.exists(os.path.join(ROOT, "tools", f"fin_{n}.py")))
-BOSSES = ("brask", "warden", "kreutz", "general")
+BOSSES = ("brask", "warden", "kreutz", "general", "commodore")
 MINIS = ("officer", "duelist")
 WAITS = ("break", "broken", "collapse")
 
