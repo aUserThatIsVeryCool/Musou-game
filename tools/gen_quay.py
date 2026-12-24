@@ -397,7 +397,7 @@ def buoys():
     for k in range(4):
         a = k * math.pi / 2
         rod(g, c + v3(0.14 * math.cos(a), 1.88, 0.14 * math.sin(a)), c + v3(0.14 * math.cos(a), 2.15, 0.14 * math.sin(a)), 0.01, "bronze", "metal", sides=4)
-    lathe(g, c + v3(0, 1.3, 0), [(0.0, 0.17), (0.1, 0.13), (0.15, 0.0), (0.16, -0.05)], "bronze", "metal", sides=12)       # its bell
+    lathe(g, c + v3(0, 1.3, 0), [(0.16, -0.05), (0.15, 0.0), (0.1, 0.13), (0.0, 0.17)], "bronze", "metal", sides=12)       # its bell
     # --- the can, on its side
     c = v3(1.2, 0.62, 0.05)
     ax = normalize(v3(0.24, 0.05, 1.0))
@@ -555,9 +555,9 @@ def signal_mast():
         for x in (1.0, 1.72, 2.4):                                                                                              # blocks
             lathe(g, (s * x, Y - 0.12, YZ), [(0.0, -0.04), (0.045, -0.03), (0.045, 0.03), (0.0, 0.04)], "wood_dark", "cloth", sides=8, axis=(0, 0, 1))
         # lamps under the yard arms
-        lathe(g, (s * 2.62, Y - 0.24, YZ), [(0.0, 0.2), (0.075, 0.16), (0.08, 0.13), (0.06, 0.12)], "bronze", "metal", sides=9)
-        lathe(g, (s * 2.62, Y - 0.24, YZ), [(0.055, 0.12), (0.062, 0.04), (0.055, -0.04)], "glow_red" if s < 0 else "glow_white", "glow", sides=9)
-        lathe(g, (s * 2.62, Y - 0.24, YZ), [(0.065, -0.04), (0.05, -0.07), (0.0, -0.08)], "bronze", "metal", sides=9)
+        lathe(g, (s * 2.62, Y - 0.24, YZ), [(0.06, 0.12), (0.08, 0.13), (0.075, 0.16), (0.0, 0.2)], "bronze", "metal", sides=9)
+        lathe(g, (s * 2.62, Y - 0.24, YZ), [(0.055, -0.04), (0.062, 0.04), (0.055, 0.12)], "glow_red" if s < 0 else "glow_white", "glow", sides=9)
+        lathe(g, (s * 2.62, Y - 0.24, YZ), [(0.0, -0.08), (0.05, -0.07), (0.065, -0.04)], "bronze", "metal", sides=9)
     bbox(g, (0, Y, -0.07), (0.3, 0.24, 0.2), "steel_ship_dk", "cloth", 0.02)
     rail = 1.18
     for s in (-1, 1):                                                                                                            # cleat rail
@@ -701,11 +701,17 @@ def far_ship():
            stains=lambda p, side, i, j, c: tint(0.55, 0.6, 0.55) if p[1] < 0.2 else tint(0.9, 0.86, 0.82) if (i * 7 + j * 3) % 5 == 0 else 0)
     h.floor(g, st, lambda x: deck(x) + 0.05, "wood_deck_x", cols=(-1, 0, 1), edge=None, camber=0.0)
     B, D = "steel_buff", "steel_ship_dk"
-    box = lambda x0, x1, y0, y1, w, col, top="wood_deck_x": S.slab(g, S.rounded(x0, x1, w, w, 0.5, 0.5, 1), y0, y1, col, "cloth", top=top)
+    for side in (-1, 1):                                                                        # the bulwark's inner side
+        e0, e1 = h.edge(st, deck, side), h.edge(st, lambda x: deck(x) + 0.9, side)
+        for k in range(len(e0) - 1):
+            m = (e0[k] + e0[k + 1]) / 2
+            if np.linalg.norm(np.cross(e0[k + 1] - e0[k], e1[k] - e0[k])) > 1e-9:
+                oriented(g, [e0[k], e0[k + 1], e1[k + 1], e1[k]], (-0.2 * m[0], 0, -m[2]), D)
+    box = lambda x0, x1, y0, y1, w, col, top="wood_deck_x": S.slab(g, S.rounded(x0, x1, 2 * w, 2 * w, 0.5, 0.5, 1), y0, y1, col, "cloth", top=top)   # w: half the width
     box(-7.0, 7.5, 3.4, 6.2, 4.4, "steel_white")
     box(-4.5, 6.2, 6.2, 8.5, 3.6, "steel_white")
     box(1.6, 5.8, 8.5, 10.8, 3.2, B)
-    S.slab(g, S.rounded(1.2, 6.4, 4.9, 4.9, 0.5, 0.5, 1), 10.8, 11.0, "steel_white", "cloth", top=D)
+    S.slab(g, S.rounded(1.2, 6.4, 7.2, 7.2, 0.5, 0.5, 1), 10.8, 11.0, "steel_white", "cloth", top=D)
     box(-31.0, -25.5, 4.3, 6.8, 3.0, "steel_white")
     for x0, x1, y0, y1, w in ((1.62, 5.78, 9.3, 10.2, 3.24), (-4.6, 6.24, 7.0, 7.6, 3.64), (-7.1, 7.54, 4.5, 5.1, 4.44)):               # rows of windows and ports
         for s in (-1, 1):
