@@ -118,6 +118,9 @@ func build() -> void:
 	_h_lamps()
 	_h_water()
 	_bounds()
+	var gulls := Gulls.new()
+	add_child(gulls)
+	gulls.build([Rect2(-70, -56, 42, 54), Rect2(28, -62, 40, 48), Rect2(-62, -104, 120, 16), Rect2(-64, -4, 60, 20)], 18, 1866)
 	life = _h_life()
 	backdrop({"seed": 1866, "sea": COAST, "n": "none", "w": "industry", "e": "industry", "s": "city", "far_n": "none", "far_s": "city",
 		"far_w": "industry", "far_e": "town", "hills": 0.9, "ground": ["cobblestone", "setts_dark", Color(0.95, 0.94, 0.92)],

@@ -99,6 +99,7 @@ var weather: Weather
 var night := 0.8              # the title screen's mist (0 none .. 1 the dead of night)
 var floor_y := 0.0
 var mist_scale := 1.0
+var air_scale := 1.0          # how hazy the air of this stage is (sea air at noon: hardly at all)
 var _can := false              # only the Forward+ renderer has fog volumes
 var _on := false
 var _mist: FogVolume
@@ -254,12 +255,13 @@ func _process(delta: float) -> void:
 	var alb := fc.lerp(Color(0.86, 0.87, 0.9), 0.55)
 	env.volumetric_fog_albedo = alb
 	var lv: Array = LEVELS[Settings.fog]
-	env.volumetric_fog_emission = fc * 0.02 * float(lv[1])
+	env.volumetric_fog_density = 0.0015 * air_scale
+	env.volumetric_fog_emission = fc * 0.02 * float(lv[1]) * air_scale
 	var m := mist_amount() * mist_scale
 	var pl := Game.player as Node3D
 	var hero := pl.global_position if is_instance_valid(pl) else c
 	_mist_mat.set_shader_parameter("density", 0.075 * m * float(lv[0]))
-	_mist_mat.set_shader_parameter("air", (0.006 + 0.01 * m) * float(lv[1]))
+	_mist_mat.set_shader_parameter("air", (0.006 + 0.01 * m) * float(lv[1]) * air_scale)
 	_mist_mat.set_shader_parameter("albedo", alb)
 	_mist_mat.set_shader_parameter("emission", fc * 0.035 * m * float(lv[0]))
 	_mist_mat.set_shader_parameter("floor_y", floor_y)

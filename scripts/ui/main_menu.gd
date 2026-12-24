@@ -24,6 +24,7 @@ MUSIC
 "Colossal Boss Battle Theme" by Matthew Pablo (CC-BY 3.0)  -  "Fantasy Orchestral Theme" by Joth (CC0)
 "Victory Fanfare Short" by cynicmusic (CC0)  -  "Lose Game Short Music Clip" by Robin Lamb (CC0)
 "Determined Pursuit" by Emma_MA (CC0)  -  "Midnight Creeping" composed by Jonathan Shaw, www.jshaw.co.uk (CC-BY 3.0)
+"Blackmoor Tides" by Matthew Pablo, www.matthewpablo.com (CC-BY 3.0)  -  "Impending Boom" and "Crusade" by Kevin MacLeod, incompetech.com (CC-BY 4.0)
 
 SOUND (real recordings from opengameart.org, freesound.org, Wikimedia Commons and LibriVox)
 "Battlecry" and "Breaking Bottle" by spookymodem  -  "11 male human pain/death sounds" by Michel Baradari  (CC-BY 3.0)
@@ -42,6 +43,11 @@ SOUND (real recordings from opengameart.org, freesound.org, Wikimedia Commons an
 "Cutting steel wire" by alexarje  -  "Wire explosions / vibrations" by mlteenie  -  "Pounding a metal stake with hammer" by CGEffex  -  "Breathing through C3 gas mask" by DamTheGreat  (CC-BY 4.0)
 "Big Splash" by darcydunes  -  "Splashing a cup of soda" by pfranzen  -  "metal plate striking wall" by DC2014  -  "metal impact" sounds by jerry.berumen  (CC-BY 4.0)
 "Steam water on hot plate" by KBarbie  -  "Incoming Ricochets 2" by rakurka  (CC-BY 3.0)
+Harbour and artillery recordings by YleArkisto  -  "Seagull Calls" by iamaviolin  -  "Sinking_Submarine" by gkillhour  -  "Metallic gong" by juskiddink  (CC-BY 4.0)
+"Sukhapha anchor chain" by phonoflora  -  "chains" by mshahen  -  "Rail Cars Slam Hard" by WeenyBeany  -  "Open Vault" by Funkelfang  -  "Oil Drum 03" by Department64  (CC-BY 4.0)
+"Metal Creaks_Groans" by Cell31_Sound_Productions  -  "Boards Fall 2" by AleXZavesa  -  "Heavy_Steel_Pipe_On_Concrete" by dheming  -  "Metal clangs" by snapssound  (CC-BY 4.0)
+"Metal heavy mechanics" by jorickhoofd  -  "Bubbling, Large, A" by InspectorJ  -  "heavy large metal scraping" by jerry.berumen  -  "Water Splash, Big" by designerschoice  (CC-BY 4.0)
+"ship2_bergen" by milo  -  "industrial_skipbin" by gilly11  -  "big_metal_unlock_and_slam" by simpsi  -  "Thick Gurgling Water Drain" by Tomlija  (CC-BY 3.0)
 Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
 CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team, Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth,
 untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove, Sheyvan, unfa, Seidolon,
@@ -53,7 +59,10 @@ saturdaysoundguy, SoundDesignForYou, speedygonzo, sturmankin, thebondman, trijoh
 minituffy, mrickey13, neilsher, NinjaSharkStudios, ProductionNow, sound_and_fury, Valerie-Vivegnis, Vinni_R, klangfabrik, Dredile, C-V, elonen,
 Alex_hears_things, Stefan021, Tim_Verberne, bruno.auzet, CHallSmith, Laughingfish78, FocusBay, sit_walk, 15GPanskaBokstefflova_Nicola, 17nflores2, 7of9Designs,
 AugustSandberg, Bandslam33, C_Sander, GryffDavid, Hano_van_Dalen, JackMenhorn, Profispiesser, Robo9418, Sonic-ranger, Volonda, Walking.With.Microphones, betchkal,
-birdswkaren, breiti, j1987, jdr3productions, jedg, ldezem, mael46, oscaraudiogeek, pwausc1, tonalt, wolfdoctor and serøutōnin--deprivəd (Freesound / OGA).
+birdswkaren, breiti, j1987, jdr3productions, jedg, ldezem, mael46, oscaraudiogeek, pwausc1, tonalt, wolfdoctor, serøutōnin--deprivəd,
+13FPanska_Mokrolusky_Tomas, 1urker, Canardo55, NIkhill Kumar, Nic3_one, Pfannkuchn, RealSquink, Rmutt, RutgerMuller, Urkki69, achats57, actioncircus, belanhud,
+deleted_user_229898, genel, genghisattenborough, gokalp_gonen, hinchinbrook, klakmart, morosopher, schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73
+and yurkobb (Freesound / OGA).
 Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 

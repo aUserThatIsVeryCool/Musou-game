@@ -25,6 +25,7 @@ extends RefCounted
 ##   shot_line    the way of a bullet that hangs in the air (Fx.shot_line), and a wire; feather   a feather floating down
 ##   owl_eyes     the sign over somebody the Owl has marked        brass         an empty cartridge
 ##   mist         spray hanging in the air: the smoke puffs, white     puddle       wet ground, flat
+##   spray        water thrown up out of the harbour                   foam         white water on it, flat (Water.foam)
 ## Unshaded alpha-blended materials are listed in `tinted`: Fx dims them at night so they do not glow (the smoke
 ## shader is lit by the scene, so it darkens at night by itself).
 
@@ -444,6 +445,53 @@ void fragment() {
 }
 "
 
+## Spray thrown up out of the harbour: the smoke shader made of drops - speckled, and white from every side, because each
+## drop passes the sunlight on.
+static func _spray_code() -> String:
+	return SMOKE_SHADER \
+		.replace("	dens *= mix(1.0, smoothstep(0.5, 0.05, length(UV - 0.5)), feather);", \
+			"	dens *= mix(1.0, smoothstep(0.5, 0.05, length(UV - 0.5)), feather);\n" \
+			+ "	float drops = fx_noise(c * 34.0 + seed * 3.0) * 0.6 + fx_noise(c * 71.0 - seed) * 0.4;\n" \
+			+ "	dens *= smoothstep(0.62 - 0.5 * dens, 0.86 - 0.36 * dens, drops + 0.16);") \
+		.replace("	ALBEDO = COLOR.rgb * mix(0.72, 1.05, t.r) * mix(0.85, 1.05, wisp) * mix(0.75, 1.0, smoothstep(0.0, 0.3, age));", \
+			"	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.5));\n" \
+			+ "	ALBEDO = COLOR.rgb * mix(0.5, 0.86, wisp);") \
+		.replace("	BACKLIGHT = COLOR.rgb * 0.4 * (1.0 - dens * 0.6);", "	BACKLIGHT = COLOR.rgb * 0.3;")
+
+
+## White water on the harbour: solid when something has just gone in, then it spreads and tears into lace until only
+## threads are left (`age` 0..1, per patch).
+const FOAM_SHADER := "
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley;
+instance uniform float age = 0.0;
+instance uniform float shape = 0.0;
+%s
+varying vec3 wpos;
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float r = length(UV - 0.5) * 2.0;
+	float rags = fx_fbm(wpos.xz * 0.6 + shape) - 0.5;
+	float cells = fx_fbm(wpos.xz * 1.5 - shape + rags * 1.6);
+	float fine = fx_noise(wpos.xz * 7.0 + shape);
+	float front = mix(0.34, 0.86, 1.0 - pow(1.0 - age, 2.4));
+	float d = r + rags * 0.7 + (fine - 0.5) * 0.08;
+	float body = 1.0 - smoothstep(front - 0.3, front, d);
+	float rim = smoothstep(front - 0.4, front - 0.1, d);
+	float line = abs(cells - 0.5) * 2.0 + (fine - 0.5) * 0.12;              // 0 on the threads between the holes
+	float wide = mix(0.62, 0.02, pow(age, 0.42)) + rim * 0.12 * (1.0 - age);
+	float a = body * (1.0 - smoothstep(wide * 0.3, wide + 0.05, line + fine * 0.22));
+	ALBEDO = vec3(0.8, 0.86, 0.88);
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.2;
+	ALPHA = a * 0.85 * (1.0 - smoothstep(0.55, 1.0, age));
+}
+"
+
 ## Afterimage ghost: a glowing rim, faint body.
 const GHOST_SHADER := "
 shader_type spatial;
@@ -686,8 +734,8 @@ static func shader(shader_name: String) -> Shader:
 		s.code = with_depth({"streak": STREAK_SHADER, "trail": TRAIL_SHADER, "ghost": GHOST_SHADER,
 			"beam": BEAM_SHADER, "trail_blood": TRAIL_BLOOD_SHADER, "blood_drop": BLOOD_DROP_SHADER,
 			"shot_line": SHOT_LINE_SHADER % NOISE_GLSL, "feather": FEATHER_SHADER, "trip_strip": TRIP_STRIP_SHADER, "owl_eyes": OWL_EYES_SHADER,
-			"water": WATER_SHADER % NOISE_GLSL, "water_drop": WATER_DROP_SHADER, "puddle": PUDDLE_SHADER % NOISE_GLSL,
-			"smoke": SMOKE_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD],
+			"water": WATER_SHADER % NOISE_GLSL, "water_drop": WATER_DROP_SHADER, "puddle": PUDDLE_SHADER % NOISE_GLSL, "foam": FOAM_SHADER % NOISE_GLSL,
+			"smoke": SMOKE_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD], "spray": _spray_code() % [NOISE_GLSL, PARTICLE_BILLBOARD],
 			"flame": FLAME_SHADER % [NOISE_GLSL, PARTICLE_BILLBOARD], "blast": BLAST_SHADER % PARTICLE_BILLBOARD}[shader_name])
 		_shaders[shader_name] = s
 	return _shaders[shader_name]
@@ -766,12 +814,16 @@ static func mat(mat_name: String) -> Material:
 				"swirl": 0.7, "feather": 1.0})
 		"mist":
 			m = _shader_mat("smoke", {"puff": TEX["smoke"], "fade_near": 0.5, "fade_far": 3.5, "soft": 0.7, "feather": 0.8})
+		"spray":
+			m = _shader_mat("spray", {"puff": TEX["smoke"], "fade_near": 0.5, "fade_far": 3.5, "soft": 0.5, "feather": 0.5})
 		"water":
 			m = _shader_mat("water", {})
 		"water_drop":
 			m = _shader_mat("water_drop", {})
 		"puddle":
 			m = _shader_mat("puddle", {})
+		"foam":
+			m = _shader_mat("foam", {})
 			m.render_priority = -1
 		"droplet":
 			m = _billboard("glow", false)

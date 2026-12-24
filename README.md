@@ -1163,8 +1163,8 @@ sets blood and gore to Off / Blood / Full.
   leafy_grass, marble_cliff_06, medieval_blocks_03, medieval_red_brick, mossy_cobblestone, old_planks_02,
   painted_plaster_wall, rough_wood, rubble, rustic_stone_wall, rusty_metal_04, rusty_metal_05, white_plaster_02
 - Skies (HDR panoramas) from Poly Haven, https://polyhaven.com/hdris: belfast_sunset_puresky,
-  citrus_orchard_road_puresky, evening_road_01_puresky, kloppenheim_06_puresky, kloppenheim_07_puresky,
-  overcast_soil_puresky, the_sky_is_on_fire
+  citrus_orchard_road_puresky, evening_road_01_puresky, kloofendal_48d_partly_cloudy_puresky,
+  kloppenheim_06_puresky, kloppenheim_07_puresky, overcast_soil_puresky, the_sky_is_on_fire
 - Leaf and grass scans from ambientCG, https://ambientcg.com: LeafSet012, LeafSet014, LeafSet016, LeafSet017,
   LeafSet019, LeafSet021, LeafSet024, LeafSet026, Foliage001, Foliage002, Foliage004, Foliage006
 
@@ -1187,6 +1187,8 @@ fonts in `assets/fonts/`):
 - "Lose Game Short Music Clip" by Robin Lamb, CC0
 - "Determined Pursuit (epic orchestra loop)" by Emma_MA, CC0 (Foundry and Radio Kaldor)
 - "Midnight Creeping" (RPG Orchestral Essentials), composed by Jonathan Shaw (www.jshaw.co.uk), CC-BY 3.0, https://opengameart.org/content/midnight-creeping-rpg-orchestral-essentials-stealth-music (Blackwater Prison)
+- "Blackmoor Tides (Epic Pirate Battle Theme)" by Matthew Pablo, CC-BY 3.0, https://opengameart.org/content/blackmoor-tides-epic-pirate-battle-theme (www.matthewpablo.com) (The Harbour, battle)
+- "Impending Boom" and "Crusade" by Kevin MacLeod (incompetech.com), CC-BY 4.0, https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100198 and https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100884 (The Harbour, exploring; Commodore Skarn)
 
 **Sound effects that need attribution (CC-BY 3.0 / 4.0)**
 
@@ -1239,6 +1241,27 @@ fonts in `assets/fonts/`):
 - "Cutting steel wire (SoundAction 225)" by alexarje (CC-BY 4.0), https://freesound.org/people/alexarje/sounds/863203/ (trip wire)
 - "Wire explosions / vibrations" by mlteenie (CC-BY 4.0), https://freesound.org/people/mlteenie/sounds/153110/ (trip wire)
 - "Pounding a metal stake with hammer.wav" by CGEffex (CC-BY 4.0), https://freesound.org/people/CGEffex/sounds/99964/ (trip wire)
+- "Boards Fall 2" by AleXZavesa (CC-BY 4.0), https://freesound.org/people/AleXZavesa/sounds/853902/
+- "Metal Creaks_Groans.wav" by Cell31_Sound_Productions (CC-BY 4.0), https://freesound.org/people/Cell31_Sound_Productions/sounds/380403/
+- "Oil Drum 03" by Department64 (CC-BY 4.0), https://freesound.org/people/Department64/sounds/795463/
+- "WATRSplsh_Water Splash, Big, Dive Into Water, Person or Animal_Nicholas Judy_TDC" by designerschoice (CC-BY 4.0), https://freesound.org/people/designerschoice/sounds/811439/
+- "Heavy_Steel_Pipe_On_Concrete_1.wav" by dheming (CC-BY 4.0), https://freesound.org/people/dheming/sounds/128412/
+- "Open Vault" by Funkelfang (CC-BY 4.0), https://freesound.org/people/Funkelfang/sounds/844296/
+- "industrial_skipbin_close_reverb" and "industrial_skipbin_hit_reverb_side" by gilly11 (CC-BY 3.0), https://freesound.org/people/gilly11/sounds/143593/ ; https://freesound.org/people/gilly11/sounds/143597/
+- "Sinking_Submarine.wav" by gkillhour (CC-BY 4.0), https://freesound.org/people/gkillhour/sounds/267223/
+- "Seagull Calls" by iamaviolin (CC-BY 4.0), https://freesound.org/people/iamaviolin/sounds/463034/
+- "Bubbling, Large, A.wav" by InspectorJ (CC-BY 4.0), https://freesound.org/people/InspectorJ/sounds/398808/
+- "heavy large metal scraping and moving" by jerry.berumen (CC-BY 4.0), https://freesound.org/people/jerry.berumen/sounds/770814/
+- "Metal heavy mechanics" by jorickhoofd (CC-BY 4.0), https://freesound.org/people/jorickhoofd/sounds/160048/
+- "Metallic gong.wav" by juskiddink (CC-BY 4.0), https://freesound.org/people/juskiddink/sounds/57625/
+- "ship2_bergen.aif" by milo (CC-BY 3.0), https://freesound.org/people/milo/sounds/23722/
+- "chains.wav" by mshahen (CC-BY 4.0), https://freesound.org/people/mshahen/sounds/267543/
+- "Sukhapha anchor chain.wav" by phonoflora (CC-BY 4.0), https://freesound.org/people/phonoflora/sounds/201169/
+- "big_metal_unlock_and_slam.wav" by simpsi (CC-BY 3.0), https://freesound.org/people/simpsi/sounds/175663/
+- "Metal clangs_1.wav" by snapssound (CC-BY 4.0), https://freesound.org/people/snapssound/sounds/528117/
+- "Thick Gurgling Water Drain" by Tomlija (CC-BY 3.0), https://freesound.org/people/Tomlija/sounds/173411/
+- "Rail Cars Slam Hard and Couple Together Air Released" by WeenyBeany (CC-BY 4.0), https://freesound.org/people/WeenyBeany/sounds/750751/
+- "Satama, venesatama, vantit kolisevat tuulessa / Harbour, marina, shrouds clattering in the wind", "Sumusireeni, laiva / Big boat in the harbour, foghorn signal at some distance 3x, siren", "Tykki, laukaus ja kaiku / Big gun, cannon, 155 mm, shot, gunshot 2 x, a long, hefty echo", "Tykki, laukaus / Big gun, cannon, 76 mm, single shots, gunshots", "Tykit, tykistö ampuu, tykistöammunta / Artillery firing further away, cannons shooting at the front, echoing gunshots, mix", "Tykki, vanha, laukaus / An old gun, cannon shooting, two echoing gunshots, Obuhff, a Russian cannon, 305 mm, a 1911-1915 model", "Ovi, raskas metalliovi kiinni, kaiku / A heavy metal door shuts, echo, low creak, squeak, door slams and lock clicks, a processed sound", "Ovi, raskas metalliovi kiinni, kaiku / A heavy metal door shuts, echo, creak, squeak, door slams, a processed sound" and "Kalastusvene, ajoa / Fishing boat running, wooden, 1-cylinder Wickström marine engine. Start and run, rec near the motor." by YleArkisto (CC-BY 4.0), https://freesound.org/people/YleArkisto/sounds/248286/ ; https://freesound.org/people/YleArkisto/sounds/325542/ ; https://freesound.org/people/YleArkisto/sounds/332934/ ; https://freesound.org/people/YleArkisto/sounds/332935/ ; https://freesound.org/people/YleArkisto/sounds/258204/ ; https://freesound.org/people/YleArkisto/sounds/258203/ ; https://freesound.org/people/YleArkisto/sounds/268233/ ; https://freesound.org/people/YleArkisto/sounds/268232/ ; https://freesound.org/people/YleArkisto/sounds/289689/
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
@@ -1258,7 +1281,10 @@ sound_and_fury, Valerie-Vivegnis, Vinni_R, aoristos, 15GPanskaBokstefflova_Nicol
 FocusBay, GryffDavid, Hano_van_Dalen, JackMenhorn, Laughingfish78, Profispiesser, Robo9418,
 Sonic-ranger, Stefan021, Tim_Verberne, Volonda, Walking.With.Microphones, betchkal, birdswkaren, breiti,
 bruno.auzet, elonen, j1987, jdr3productions, jedg, klangfabrik, ldezem, mael46, oscaraudiogeek, pwausc1,
-serøutōnin--deprivəd, sit_walk, tonalt and wolfdoctor from https://freesound.org and
+serøutōnin--deprivəd, sit_walk, tonalt, wolfdoctor, 13FPanska_Mokrolusky_Tomas, 1urker, Canardo55,
+NIkhill Kumar, Nic3_one, Pfannkuchn, RealSquink, Rmutt, RutgerMuller, Urkki69, achats57, actioncircus,
+belanhud, deleted_user_229898, genel, genghisattenborough, gokalp_gonen, hinchinbrook, klakmart, morosopher,
+schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73 and yurkobb from https://freesound.org and
 https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition. The pigeons are
 from the USC Cinema / Sunset Editorial Collection, https://archive.org/details/Red_Library_Animals_Birds.
 

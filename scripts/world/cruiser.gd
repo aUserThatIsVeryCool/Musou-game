@@ -197,34 +197,9 @@ func _shoot(delay: float) -> void:
 
 ## The shell goes down just short of her: a column as high as her bridge.
 func near_miss() -> void:
-	fountain(model.global_transform * Vector3(4, 0, 17), 25.0)
-
-
-## A column of water far out, big enough to be seen from the quays: it shoots up, spreads at the top and comes down again
-## as a curtain of spray, over a ring of foam.
-func fountain(at: Vector3, high: float) -> void:
-	var p := Vector3(at.x, Sea.LEVEL, at.z)
-	var up := sqrt(2.0 * 15.0 * high)
-	var white := [Color(0.93, 0.97, 1.0, 0.0), Color(0.93, 0.97, 1.0, 0.95), Color(0.88, 0.93, 0.97, 0.75), Color(0.85, 0.91, 0.95, 0.0)]
-	for k in [[26, 5.0, 4.0, 0.25, 1.05, 2.4, 2.0], [22, 3.6, 13.0, 0.1, 0.6, 1.9, 2.6], [16, 6.0, 78.0, 0.12, 0.34, 2.4, 5.0]]:
-		var s := Water.emitter(_root(), "mist", k[1], float(k[1]) * 1.25, k[0], k[5])      # core, spray, foot
-		s.position = p
-		s.one_shot = true
-		s.explosiveness = 0.86
-		s.lifetime_randomness = 0.15
-		s.emission_sphere_radius = k[6]
-		s.spread = k[2]
-		s.gravity = Vector3(0.6, -15.0 if float(k[2]) < 60.0 else -4.0, 0)
-		s.damping_min = 0.0
-		s.damping_max = 0.5
-		s.initial_velocity_min = up * float(k[3])
-		s.initial_velocity_max = up * float(k[4])
-		s.scale_amount_curve = FxAssets.curve([Vector2(0, 0.45), Vector2(0.35, 0.8), Vector2(1, 1.7)])
-		s.color_ramp = FxAssets.grad([0.0, 0.05, 0.55, 1.0], white)
-		s.visibility_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 70, 80))
-		s.emitting = true
-		_later(4.0, s.queue_free)
-	Sfx.event("water_blast", p, 6.0, 0.8)
+	var at := model.global_transform * Vector3(4, 0, 17)
+	Water.fountain(at, 25.0)
+	Sfx.event("water_blast", Vector3(at.x, Sea.LEVEL, at.z), 6.0, 0.8)
 
 
 ## A shell goes in under the after turret: she burns aft, and that turret is silent.
@@ -310,7 +285,7 @@ func sink(time := 15.0) -> void:
 	Sfx.event("ship_sink", model.global_position + Vector3(0, 5, 0))
 	var foam: Array = []
 	for i in 6:             # the water boils along her side
-		var m := Water.emitter(_root(), "mist", 7.0, 3.2, 34, 1.7)
+		var m := Water.emitter(_root(), "spray", 7.0, 3.2, 34, 1.7)
 		m.global_transform = Transform3D(rest.basis.orthonormalized(), rest * Vector3(-45 + 18 * i, 0, 8.0))
 		m.angle_max = 40.0
 		m.angle_min = -40.0
@@ -325,6 +300,7 @@ func sink(time := 15.0) -> void:
 		m.visibility_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 50, 80))
 		m.emitting = true
 		foam.append(m)
+		Water.foam(m.global_position, 15.0, time * 1.3)
 	for s in 3:
 		_later(2.0 + 3.6 * s, func(): Sfx.event("ship_groan", model.global_position))
 	var t := create_tween()

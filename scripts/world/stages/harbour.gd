@@ -89,6 +89,8 @@ var barges_lost := 0
 var _barges: Array = []
 var _barge_t := 32.0
 var _barge_said := false
+var _bell_t := 9.0
+var _horn_t := 34.0
 var _shut := {}
 var _paid := {}                  # strongpoints that have already set their part going
 var _duel: Duel
@@ -124,7 +126,7 @@ func _day_keys() -> Array:
 
 
 func _mood() -> Dictionary:
-	return {"skies": [[0.0, "noon"], [1.0, "noon"]], "fog_density": 0.5, "shadows": Color(0.96, 1.0, 1.05),
+	return {"skies": [[0.0, "noon"], [1.0, "noon"]], "fog_density": 0.32, "shadows": Color(0.96, 1.0, 1.05),
 		"highlights": Color(1.04, 1.01, 0.96), "saturation": 1.08, "contrast": 1.06}
 
 
@@ -150,6 +152,9 @@ func _ambience() -> void:
 
 func _setup_stage() -> void:
 	atmosphere.mist_scale = 0.2
+	atmosphere.air_scale = 0.12
+	_env.glow_bloom = 0.03           # the sky is bright enough by itself
+	_env.glow_hdr_threshold = 1.1
 	cruiser = Cruiser.create(level, docks.sea, ANCHORAGE, 4.0)
 	coast = CoastGun.create(level, docks.gun, HarbourLevel.GUN)
 	coast.target = cruiser.model
@@ -357,12 +362,18 @@ func _launch() -> void:
 		var e := smoothstep(0.0, 1.0, t)
 		var x := docks.hull.position.x + 16.0
 		return [Vector3(lerpf(-60, -35, e), lerpf(2.2, 5.0, e), lerpf(-45.5, -44.0, e)), Vector3(maxf(x, -80.0), lerpf(3.2, 1.0, e), -66)],
-		{1.7: _splash.bind(Vector3(-73, 0, -66), 3.0), 2.5: _wreck.bind(prey), 2.7: _splash.bind(Vector3(-60, 0, -63), 4.0),
-		3.6: _splash.bind(Vector3(-46, 0, -62), 3.0)})
+		{1.9: _bow_wave.bind(-74.0, 0.8), 2.3: _bow_wave.bind(-67.0, 1.3), 2.5: _wreck.bind(prey), 2.75: _bow_wave.bind(-58.0, 1.5),
+		3.2: _bow_wave.bind(-50.0, 1.2), 3.7: _bow_wave.bind(-43.0, 0.8)})
 	if ended:
 		return
 	Game.add_morale(8.0, "The west basin is shut!")
 	_radio("She was never meant to sail, but nothing gets past her now. The west basin is shut!")
+
+
+## Where her bow pushes the water aside, `x` along the slip.
+func _bow_wave(x: float, power: float) -> void:
+	Water.surge(Vector3(x, 0, -66), Vector3.RIGHT, 3.6, power)
+	Game.shake(0.22 * power)
 
 
 func _splash(at: Vector3, size: float) -> void:
@@ -655,9 +666,22 @@ func _on_player_died(u: Unit) -> void:
 
 # --- every frame --------------------------------------------------------------------------------------------------
 
+## Now and then a bell buoy out in the roads, or a ship's horn a long way off.
+func _sea_sounds(delta: float) -> void:
+	_bell_t -= delta
+	if _bell_t <= 0.0:
+		_bell_t = randf_range(16.0, 34.0)
+		Sfx.event("buoy_bell", Vector3([-34.0, 58.0].pick_random(), 1.0, -152.0))
+	_horn_t -= delta
+	if _horn_t <= 0.0:
+		_horn_t = randf_range(70.0, 120.0)
+		Sfx.event("ship_horn", Vector3(randf_range(-70, 70), 6.0, -170.0), -8.0, randf_range(0.8, 1.0))
+
+
 func _stage_tick(delta: float) -> void:
 	_barge_tick(delta)
 	_gun_tick(delta)
+	_sea_sounds(delta)
 	var pl := player as Unit
 	if is_instance_valid(pl):          # she holds her fire while two are fencing, and lets the badly wounded catch their breath
 		cruiser.spare = _duel_state == 1 or pl.hp < pl.max_hp * 0.2

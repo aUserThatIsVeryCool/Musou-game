@@ -32,6 +32,7 @@ var _has_explore := false
 var explore_track := "music_explore"   # stages may swap these (e.g. the prison's stealth theme)
 var combat_track := "music_battle"
 var boss_track := "music_boss"
+var boss_db := -6.0          # its volume: the old boss theme is a quiet recording
 var _breath_last := -100.0
 var _breath_until := -100.0
 
@@ -51,6 +52,7 @@ func use_tracks(explore: String, combat: String, boss := "") -> void:
 		combat_track = combat
 	if boss != "" and Sfx.stream(boss) != null:
 		boss_track = boss
+		boss_db = -9.0
 
 
 func set_mode(m: String) -> void:
@@ -64,7 +66,7 @@ func set_mode(m: String) -> void:
 				Sfx.play_music(explore_track if _has_explore else combat_track, -12.0, 1.0)
 		"boss":
 			if Sfx.stream(boss_track) != null:
-				Sfx.play_music(boss_track, -6.0, 1.2)
+				Sfx.play_music(boss_track, boss_db, 1.2)
 			else:
 				Sfx.play_music(combat_track, -7.0, 1.2)
 		"dawn":

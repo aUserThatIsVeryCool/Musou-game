@@ -580,7 +580,7 @@ func plunge(pos: Vector3, size: float = 1.0) -> void:
 	if _cam_dist(p) > DETAIL:
 		return
 	splash(p, Vector3.UP, 1.5 * size)
-	_floor_ring(p, 2.4 * size, Color(0.78, 0.86, 0.9), 0.9)
+	Water.foam(p, 2.0 * size, 4.5)
 	if get_tree().get_node_count_in_group("spouts") < 6:
 		var g := Water.geyser(p, 1.9 * size, 0.75 * size, 0.02)
 		if g:
@@ -595,8 +595,7 @@ func water_blast(pos: Vector3, size: float = 1.0) -> void:
 	if _cam_dist(p) < FAR:
 		for i in 3:
 			splash(p + Vector3(randf_range(-0.8, 0.8), 0.2, randf_range(-0.8, 0.8)) * size, Vector3.UP, 1.6 + 0.8 * size)
-		_floor_ring(p, 6.0 * size, Color(0.78, 0.86, 0.9), 1.3)
-		Water.geyser(p, 8.0 * size, 2.4 * size, 0.12)
+		Water.fountain(p, 8.0 * size)
 	Game.shake(0.25 * size)
 
 

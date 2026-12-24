@@ -7,13 +7,15 @@ extends RefCounted
 const TINT := Color(0.86, 0.93, 0.98)
 const NEAR := 55.0              # nothing of it is made further than this from the camera
 const PUDDLES := 26
+const FOAMS := 26
 const DRIPS := 14
 
 static var _puddles: Array = []
+static var _foams: Array = []
 static var _drips: Array = []
 
 
-## A particle emitter for water: "water_drop" (stretched along its flight) or "mist". It starts switched off.
+## A particle emitter for water: "water_drop" (stretched along its flight), "mist" or "spray". It starts switched off.
 static func emitter(parent: Node, mat: String, w: float, h: float, amount: int, life: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false
@@ -29,7 +31,7 @@ static func emitter(parent: Node, mat: String, w: float, h: float, amount: int, 
 	p.layers = CharShading.LAYER
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-16, -6, -16), Vector3(32, 18, 32))
-	if mat == "mist":
+	if mat != "water_drop":
 		p.lifetime_randomness = 0.3
 		p.angle_max = 360.0
 		p.anim_offset_max = 1.0
@@ -103,6 +105,109 @@ static func puddle(at: Vector3, radius: float, secs := 11.0) -> void:
 	t.tween_interval(secs * 0.55)
 	t.tween_method(wet, 1.0, 0.0, secs * 0.45)
 	m.set_meta("dry", t)
+
+
+## White water on the harbour, where something went in at `at`: a patch that spreads to `r` metres round, tears into lace
+## and is gone after `secs` seconds. The oldest makes room for a new one.
+static func foam(at: Vector3, r: float, secs := 6.0) -> void:
+	var host := _host()
+	if host == null or _far(at, 60.0 + 14.0 * r) or not under(at):
+		return
+	_foams = _foams.filter(func(q): return is_instance_valid(q))
+	if _foams.size() >= FOAMS:
+		(_foams.pop_front() as Node).queue_free()
+	var m := MeshInstance3D.new()
+	m.mesh = FxAssets.quad("foam", 2.0, 2.0, true)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(m)
+	_foams.append(m)
+	m.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(r, 1.0, r) * 1.2),
+			Vector3(at.x, Sea.LEVEL + 0.12 + 0.0015 * (_foams.size() % 9), at.z))
+	m.set_instance_shader_parameter(&"shape", randf() * 40.0)
+	m.set_instance_shader_parameter(&"age", 0.0)
+	var t := m.create_tween()
+	t.tween_method(func(v: float): m.set_instance_shader_parameter(&"age", v), 0.0, 1.0, secs)
+	t.tween_callback(m.queue_free)
+
+
+## A shell goes off in the water, or something as heavy comes down in it: a white column of `high` metres that falls back
+## as spray, a foot of white water round it.
+static func fountain(at: Vector3, high: float) -> void:
+	var host := _host()
+	if host == null or _far(at, 70.0 + 14.0 * high):
+		return
+	var p := Vector3(at.x, surface(at), at.z)
+	var k := high / 15.0                   # as big as the near miss at the cruiser: 1
+	var up := sqrt(2.0 * 15.0 * high)
+	var white := [Color(0.93, 0.97, 1.0, 0.0), Color(0.93, 0.97, 1.0, 0.95), Color(0.88, 0.93, 0.97, 0.75), Color(0.85, 0.91, 0.95, 0.0)]
+	var secs := 2.4 * sqrt(k)
+	for e in [[26, 5.0, 4.0, 0.25, 1.05, secs, 2.0], [22, 3.6, 13.0, 0.1, 0.6, secs * 0.8, 2.6], [16, 6.0, 78.0, 0.12, 0.34, secs, 5.0]]:
+		var s := emitter(host, "spray", float(e[1]) * k, float(e[1]) * 1.25 * k, e[0], e[5])      # core, spray, foot
+		s.position = p
+		s.one_shot = true
+		s.explosiveness = 0.86
+		s.lifetime_randomness = 0.15
+		s.emission_sphere_radius = float(e[6]) * k
+		s.spread = e[2]
+		s.gravity = Vector3(0.6, -15.0 if float(e[2]) < 60.0 else -4.0, 0)
+		s.damping_min = 0.0
+		s.damping_max = 0.5
+		s.initial_velocity_min = up * float(e[3])
+		s.initial_velocity_max = up * float(e[4])
+		s.scale_amount_curve = FxAssets.curve([Vector2(0, 0.45), Vector2(0.35, 0.8), Vector2(1, 1.7)])
+		s.color_ramp = FxAssets.grad([0.0, 0.05, 0.55, 1.0], white)
+		s.visibility_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 70, 80))
+		s.emitting = true
+		_later(s, secs + 1.0)
+	foam(p, high * 0.62, 5.0 + high * 0.25)
+
+
+## A hull goes in, moving along `way`: the water is thrown up on both sides of it, low and wide (`half`: metres from its
+## middle to its side).
+static func surge(at: Vector3, way: Vector3, half: float, power := 1.0) -> void:
+	var host := _host()
+	if host == null or _far(at, 150.0):
+		return
+	var turn := Basis(Vector3.UP, atan2(-way.z, way.x))         # x runs along `way`
+	for s in [-1.0, 1.0]:
+		var p := emitter(host, "spray", 3.0 * power, 2.6 * power, 54, 1.5)
+		p.global_transform = Transform3D(turn, Vector3(at.x, Sea.LEVEL + 0.2, at.z) + turn.z * half * s)
+		p.one_shot = true
+		p.explosiveness = 0.5
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(4.5, 0.3, 0.8)
+		p.direction = Vector3(0.5, 1.0, 0.95 * s).normalized()
+		p.spread = 20.0
+		p.gravity = Vector3(0, -13.0, 0)
+		p.damping_min = 0.0
+		p.damping_max = 0.6
+		p.initial_velocity_min = 3.5 * power
+		p.initial_velocity_max = 12.0 * power
+		p.scale_amount_curve = FxAssets.curve([Vector2(0, 0.4), Vector2(0.4, 0.9), Vector2(1, 1.6)])
+		p.color_ramp = FxAssets.grad([0.0, 0.06, 0.55, 1.0], [Color(0.93, 0.97, 1.0, 0.0), Color(0.93, 0.97, 1.0, 0.9),
+				Color(0.9, 0.95, 0.98, 0.6), Color(0.88, 0.93, 0.97, 0.0)])
+		p.visibility_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 40, 60))
+		p.emitting = true
+		_later(p, 4.0)
+		var d := emitter(host, "water_drop", 0.08, 0.7, 90, 1.5)
+		d.global_transform = p.global_transform
+		d.one_shot = true
+		d.explosiveness = 0.6
+		d.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		d.emission_box_extents = Vector3(4.0, 0.2, 0.6)
+		d.direction = p.direction
+		d.spread = 26.0
+		d.initial_velocity_min = 6.0 * power
+		d.initial_velocity_max = 15.0 * power
+		d.visibility_aabb = p.visibility_aabb
+		d.emitting = true
+		_later(d, 4.0)
+		foam(p.global_position + turn.z * s * 2.0 * power, 6.5 * power, 9.0)
+	Sfx.event("water_blast", Vector3(at.x, Sea.LEVEL, at.z), 3.0 * power, 0.85)
+
+
+static func _later(p: Node, secs: float) -> void:
+	p.create_tween().tween_callback(p.queue_free).set_delay(secs)
 
 
 ## Water puts out what burns within `r` metres of `at`: pools of burning petrol at once, a burning building little by
