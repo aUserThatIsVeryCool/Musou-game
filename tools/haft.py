@@ -48,35 +48,25 @@ class Tool:
         return float(np.abs(G[1]) @ self.size)
 
 
-_aside = clearance.apply
-
-
-def _apply(skel, frames, an, body, hidden=None):
-    """clearance.apply looks for the tool where the hand usually holds it. For the clips of this file it is shown where the hand really
-    has it on the haft, with a head as thick as it is; one that is let go of keeps out of nobody's way."""
+def _clear(skel, frames, an, body, hidden=None):
+    """clearance.apply for the clips of this file: the tool has a head as thick as it is; one that is let go of keeps out of nobody's way."""
     tool = getattr(an, "tool", None)
     if hasattr(an, "settle"):                           # what the hands do once the legs are done
         frames = an.settle(skel, frames, np.linspace(0.0, an.length, len(frames)))
     if tool is None or body is None:
-        return _aside(skel, frames, an, body, hidden)
-    k, pose, slide = body.k, clearance._pose, getattr(skel, "slide", None)
+        return clearance.apply(skel, frames, an, body, hidden)
+    k, slide = body.k, getattr(skel, "slide", None)
     body = copy.copy(body)
     rows = np.array(body.held["weapon"])
     rows = rows[rows[:, 2] > (tool.end + 0.12) * k]     # (the last of the haft may touch his apron)
     on = np.abs(rows[:, 2] - tool.head * k) < tool.size[2] * k
     rows[on, 3] = np.maximum(rows[on, 3], 0.9 * tool.size[0] * k)
     body.held = {**{b: h for b, h in body.held.items() if b != "weapon"}, **({} if getattr(an, "lost", ()) else {"weapon": rows})}
-
-    def real(sk, local, off):
-        G, P = pose(sk, local, off)
-        if "at:weapon" in local:
-            P["weapon"] = P["hand_R"] + G["hand_R"] @ local["at:weapon"]
-        return G, P
-    clearance._pose, skel.slide = real, 0.30 * k        # (both hands may be near the end of the haft: the left one has little room to slide)
+    skel.slide = 0.30 * k                               # (both hands may be near the end of the haft: the left one has little room to slide)
     try:
-        out = _aside(skel, frames, an, body, hidden)
+        out = clearance.apply(skel, frames, an, body, hidden)
     finally:
-        clearance._pose, skel.slide = pose, slide
+        skel.slide = slide
     firm = getattr(an, "firm", None)                    # a left hand that is at something and has to stay there
     if firm is None:
         return out
@@ -85,9 +75,6 @@ def _apply(skel, frames, an, body, hidden=None):
         w = firm(float(t))
         new.append((B, b) if w <= 0.0 else ({**B, **{c: quat_to_mat(slerp(mat_to_quat(B[c]), mat_to_quat(A[c]), w)) for c in moves.ARM_L}}, b))
     return new
-
-
-clearance.apply = _apply
 
 
 class _Left:
@@ -120,6 +107,8 @@ def elbow(n, side, shaft=None):
 
 class _Hands:
     """What both kinds of clips below do: the right hand slides on the haft, the elbows turn with the arms."""
+
+    clear = staticmethod(_clear)
 
     def _from_pose(self, sk, pose, near):
         c = super()._from_pose(sk, pose, near)
@@ -374,6 +363,8 @@ class HaftFall(Fall):
     """A fall with a tool like this in the fist. The iron falls by itself: it swings round the hand that holds it, strikes the ground, jumps
     a little and lies there; let go (`drop`), it falls beside him."""
 
+    clear = staticmethod(_clear)
+
     def __init__(self, name, clip, st, g=9.81, way=None, **kw):
         super().__init__(name, clip, st.stance, **kw)
         self.tool, self.g, self.way = st.tool, g, way          # way: where the tool points at the start (else as in the stance)
@@ -510,6 +501,8 @@ class HaftFall(Fall):
 class HaftRise(Rise):
     """Getting up with the tool for a crutch: its head stays where it lies until he is on his feet, then he takes it up. fell: what else is
     said about the fall he gets up from (of a HaftFall): the tool has to lie where it left it."""
+
+    clear = staticmethod(_clear)
 
     def __init__(self, name, clip, st, rows, length, lift=(0.52, 0.94), mirror=False, fell=None):
         super().__init__(name, clip, st.stance, rows, length, mirror)

@@ -155,8 +155,9 @@ def _pose(skel, local, off):
         if p is None:
             G[b], P[b] = local[b], skel.gpos[b] + off
         else:
+            at = local.get("at:" + b)               # (a weapon that is not where the hand usually holds it)
             G[b] = G[p] @ local[b]
-            P[b] = P[p] + G[p] @ skel.local(b)
+            P[b] = P[p] + G[p] @ (skel.local(b) if at is None else at)
     return G, P
 
 

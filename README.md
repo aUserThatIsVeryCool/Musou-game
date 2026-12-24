@@ -1112,7 +1112,8 @@ not made for this game, all of them public domain (CC0, see *Credits*):
     `moves_people.py`, `moves_animals.py`: everybody else's.
   - `falls.py`: the falls. A jointed body with an adult's masses and joint limits is struck in the physics library
     [MuJoCo](https://mujoco.org) (Apache 2.0; only a tool here, nothing of it is in the game), 96 times for each fall with
-    slightly different blows; the most natural one goes into `data/falls.npz`. Needed only to make new falls.
+    slightly different blows, once with a pack on its back and once without; the most natural ones go into
+    `data/falls.npz`. Needed only to make new falls.
   - `anim_check.py`: measures every clip: how far feet slide, whether they hover or sink.
 - `tools/gen_roster.py`: Vesna and the bosses Brask, Marr and Kreutz. `tools/gen_characters_extra.py`: attack
   dogs, riot police, the duelist and the foundry workers (also as militia, with a pipe wrench and a furnace
