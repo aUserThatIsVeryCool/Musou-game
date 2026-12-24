@@ -85,7 +85,7 @@ your best rank; under them stand the place, the task in one sentence, the boss a
 
 Every boss changes tactics at 66 % and 33 % health, announced with a roar and a banner.
 
-Your fighter grows from stage to stage (a first run meets Brask at about level 3, Marr at 6, Kreutz at 8),
+Your fighter grows from stage to stage (a first run meets Brask at about level 3, Marr at 6, Kreutz at 8, Skarn at 9),
 so the first boss is the gentlest. Brask: 5,000 health on Normal, a smaller sweep,
 longer pauses between his blows, a shield that breaks sooner and leaves him dazed longer, and about 45
 soldiers joining the fight instead of about 80. Measured with a scripted player at level 3 (combos, dodging the red
@@ -100,6 +100,11 @@ Iron Guard came in squads of 8 and then 10. Now every swing ends with a short op
 a little shorter each time he gets angrier), he has 8,000 health and hits a bit less hard, his Iron Storm
 comes every 11 to 14 seconds instead of 9 to 12, and his guard arrives as two squads of 7 (fewer shields),
 then one of 8.
+
+Commodore Skarn came later and was measured with a newer scripted player, in the harbour itself with his soldiers and
+your comrades around him (level 9, Normal, twelve fights over three fighters): about 1.7 health bars and a minute and a
+quarter. The same player loses as much against Vorn and about 2.3 bars against Kreutz. Skarn strikes seldom and hard: a
+heavy blow costs 10 to 15 % of your health, but it warns you first, hits only once and leaves him open.
 
 **Brask's bull rush hits once.** It used to hit on every frame you stayed in front of him while he ran:
 measured, one rush took 960 health (24 hits of 40), a third of a level-30 fighter's health and two thirds of
@@ -355,15 +360,16 @@ Once all six are free, the dockers let down **the drawbridge to Battery Point**.
 
 **Commodore Jorund Skarn** then climbs over the edge of the island, dripping wet, with his ship's anchor on its chain:
 
-- **At first** he sweeps with the anchor (often once more on the way back), smashes it into the stones, shoves away
-  whoever gets too close and casts it ten metres far along a red lane.
+- **At first** he sweeps with the anchor (often once more on the way back), smashes it into the stones, shoves
+  whoever clings to him out to arm's length and casts it after them, ten metres far along a red lane.
 - **From two thirds of his health** he calls up a **wave** that runs over the quay and takes everyone off their feet, his
   own men too. And when he has cast the anchor, he **hauls it back** through whoever stands in its way.
 - **From one third** he whirls it round himself, three times and then into the ground. A red ring on the stones shows how
   far it reaches.
 
-The anchor strikes where you see it, and nobody twice with the same blow. Every heavy one leaves him open while he pulls
-it out of the stones. While the anchor is far from his hand nothing interrupts him, but he feels it once he has it back.
+The anchor strikes where you see it (a cast one along its whole red lane), and nobody twice with the same blow. Every
+heavy one leaves him open while he pulls it out of the stones. While the anchor is far from his hand nothing interrupts
+him, but he feels it once he has it back.
 
 Bram, the foreman of the dockers' union, is the voice on the radio in this stage, and every fighter has their own words
 for the harbour.
