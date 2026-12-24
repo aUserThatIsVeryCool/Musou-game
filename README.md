@@ -135,6 +135,7 @@ after a defeat the Directorate's grey *Herald* gloats, with the rebels' answer s
 | The Foundry | 700 | 20:00 |
 | Blackwater Prison | 500 | 18:00 |
 | Radio Kaldor | 650 | 20:00 |
+| The Harbour | 800 | 22:00 |
 | The Battle of Kaldor | 1,000 | 25:00 |
 
 ### A full battlefield
@@ -470,8 +471,9 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
   on between real rows of houses, with a landmark closing the view at their end. Farther out stands a skyline of
   blocks, halls and chimneys, and each stage has its own landmarks: a cathedral, a town hall, a great dome and the
   harbour cranes in Kaldor; cooling towers, furnaces and a pit-head behind the Foundry; a castle on its hill and
-  pine woods round the prison; the cathedral and the castle beyond Radio Kaldor. Hills and distant roofs close the
-  horizon in the colours of the sky and the haze. At night some of the windows are lit.
+  pine woods round the prison; the cathedral and the castle beyond Radio Kaldor; the open sea with ships at anchor at the
+  Harbour. Hills and distant roofs close the horizon in the colours of the sky and the haze. At night some of the
+  windows are lit.
 - **Streets that are lived in:** avenues of trees, parked cars and lorries, handcarts, bicycles and bins, café
   tables, poster columns, scaffolding, telegraph poles and the tram's overhead wires. Washing hangs between the
   houses and moves in the wind. Pigeons walk about on the squares and take off in a flock when you run at them or
@@ -480,8 +482,8 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
   whole walls with a broad brush, with drips and dry strokes. The Directorate's posters hang wrinkled, washed out
   and torn at the corners, some with older ones showing through beneath.
 - **Every stage has its own places:** coke ovens, an ore yard and a proper railway bed at the Foundry; a quarry
-  with cliffs and pines behind Blackwater Prison; avenues and arcades at Radio Kaldor; a leafy park, narrow alleys
-  and the quay in Kaldor. The training yard is an old brickworks with a round kiln, stacks of bricks and a brick wall
+  with cliffs and pines behind Blackwater Prison; avenues and arcades at Radio Kaldor; a slipway, coal heaps, a drawbridge
+  and a lighthouse at the Harbour; a leafy park, narrow alleys and the quay in Kaldor. The training yard is an old brickworks with a round kiln, stacks of bricks and a brick wall
   all round.
 - **Fires spread:** burning buildings send up smoke columns you can see across the city, and every so often
   the fire jumps to a neighbouring building.
@@ -584,7 +586,7 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
 - **Light and colour:** a filmic colour process (AgX) holds bright fires and skies without burning them out.
   Sunlight is warm and shadows are cool but never black, because the open sky lights them. Every stage has its own
   mood on top of the time of day: a warm sunrise at the Foundry, a cold blue moonlit night at the Prison, a golden
-  evening at Radio Kaldor, and dusk turning to dawn over Kaldor.
+  evening at Radio Kaldor, a bright noon by the sea at the Harbour, and dusk turning to dawn over Kaldor.
 - **Smooth edges:** Medium and High use SMAA plus temporal anti-aliasing (TAA), so thin things like spears,
   lamp posts, wires and rain stop flickering and looking jagged. Low keeps the cheap FXAA. The *Smooth
   edges* setting can override this.
