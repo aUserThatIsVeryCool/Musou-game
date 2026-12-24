@@ -57,8 +57,10 @@ def _track(keys, default):
 
 
 def _of(an, name, default):
-    """A track given as an attribute of the animation, as fn(t)."""
+    """A track given as an attribute of the animation (keys, or a function of the time), as fn(t)."""
     keys = getattr(an, name, None)
+    if callable(keys):
+        return lambda t: np.asarray(keys(t), float)
     tr = _track(keys, default)
     if len(tr) < 2:
         v = np.array(tr[0][1])

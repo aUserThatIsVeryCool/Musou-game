@@ -422,6 +422,144 @@
    "loop": true
   }
  },
+ "commodore": {
+  "attack": {
+   "hits": [
+    0.78
+   ],
+   "length": 1.6,
+   "loop": false
+  },
+  "attack2": {
+   "hits": [
+    0.58
+   ],
+   "length": 1.45,
+   "loop": false
+  },
+  "attack3": {
+   "hits": [
+    0.95
+   ],
+   "length": 2.55,
+   "loop": false
+  },
+  "bash": {
+   "hits": [
+    0.34
+   ],
+   "length": 0.86,
+   "loop": false
+  },
+  "dazed": {
+   "hits": [],
+   "length": 2.4,
+   "loop": true
+  },
+  "death": {
+   "hits": [
+    0.58
+   ],
+   "length": 3.0,
+   "loop": false
+  },
+  "getup": {
+   "hits": [],
+   "length": 1.35,
+   "loop": false
+  },
+  "haul": {
+   "hits": [
+    0.36,
+    0.86
+   ],
+   "length": 1.7,
+   "loop": false
+  },
+  "hit": {
+   "hits": [],
+   "length": 0.46,
+   "loop": false
+  },
+  "hit2": {
+   "hits": [],
+   "length": 0.46,
+   "loop": false
+  },
+  "idle": {
+   "hits": [],
+   "length": 2.8,
+   "loop": true
+  },
+  "knockdown": {
+   "hits": [],
+   "length": 0.9,
+   "loop": false
+  },
+  "rise": {
+   "hits": [
+    3.3
+   ],
+   "length": 4.2,
+   "loop": false
+  },
+  "rise_in": {
+   "hits": [
+    0.86,
+    1.3
+   ],
+   "length": 1.5,
+   "loop": false
+  },
+  "roar": {
+   "hits": [
+    0.42
+   ],
+   "length": 2.1,
+   "loop": false
+  },
+  "run": {
+   "ground_speed": 4.109,
+   "hits": [],
+   "length": 0.8,
+   "loop": true
+  },
+  "throw": {
+   "hits": [
+    0.92,
+    1.12
+   ],
+   "length": 2.45,
+   "loop": false,
+   "reach": 10.4
+  },
+  "wave": {
+   "hits": [
+    1.16
+   ],
+   "length": 2.4,
+   "loop": false
+  },
+  "whirl": {
+   "hits": [],
+   "length": 0.85,
+   "loop": true,
+   "round": 0.85,
+   "speed": 1.2
+  },
+  "whirl_in": {
+   "hits": [],
+   "length": 1.1,
+   "loop": false
+  },
+  "whirl_out": {
+   "hits": [
+    0.45
+   ],
+   "length": 2.75,
+   "loop": false
+  }
+ },
  "dog": {
   "air": {
    "hits": [],

@@ -120,6 +120,8 @@ def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, car
             drift[i, :3], drift[i, 3] = M / SUB, (P1 - G1 @ G0.T @ P0) / SUB
     still = np.zeros((4, 3))
 
+    ground = floor if np.isscalar(floor) else float(floor[0])        # (or one height for each frame)
+
     def step(u, i0, i1):
         nonlocal x, old
         D = drift[i1] if i1 != i0 else still
@@ -145,7 +147,7 @@ def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, car
                     c = dep.argmax(1)
                     q = np.arange(n + 1)
                     y += d[q, c] * (dep[q, c] / l[q, c])[:, None]
-                y[:, 1] = np.where(free, np.maximum(y[:, 1], floor), y[:, 1])
+                y[:, 1] = np.where(free, np.maximum(y[:, 1], ground), y[:, 1])
         v = y - x - w
         s = np.sqrt((v * v).sum(1))
         far = s > rope.top * h
@@ -162,6 +164,8 @@ def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, car
     last = F - 1
     for p in range(3 if loop else 1):
         for i in range(1, F):
+            if not np.isscalar(floor):
+                ground = float(floor[i])
             for s in range(SUB):
                 step((s + 1) / SUB, i - 1, i)
             X[i] = x
