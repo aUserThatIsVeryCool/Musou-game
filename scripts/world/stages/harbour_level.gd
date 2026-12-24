@@ -447,7 +447,7 @@ func hang(c: Node3D, high: float) -> void:
 func drop_load(time := 4.0) -> void:
 	var c := cranes[2]
 	var house := c.get_meta("house") as Node3D
-	var at := BERTH_E + Vector3(0, 0, 0.6)
+	var at := BERTH_E + Vector3(-0.5, 0, -5.5)
 	var pose := crane_pose(c, at)
 	if house and time > 0.0:
 		var jib := house.find_child("jib", true, false) as Node3D
@@ -461,7 +461,7 @@ func drop_load(time := 4.0) -> void:
 		await t.finished
 		_rope.visible = false
 		var fall := create_tween()
-		fall.tween_property(load, "position", Vector3(at.x, 2.6, at.z), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		fall.tween_property(load, "position", Vector3(load.position.x, 1.6, load.position.z), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		fall.parallel().tween_property(load, "rotation:z", 0.35, 0.72)
 		await fall.finished
 	else:
@@ -572,10 +572,10 @@ func _h_quay() -> void:
 	for w in [[Vector3(-101, 0, 12.4), 0.0], [Vector3(-89.6, 0, 12.4), 0.0], [Vector3(-34, 0, 12.4), 0.0], [Vector3(31, 0, 12.4), 0.0], [Vector3(96, 0, 12.4), 0.0]]:
 		place("rail_wagon", w[0], w[1])
 	place("signal_mast", Vector3(-25, 0, 9), 0.0)
-	for c in [["crate_stack", Vector3(-72, 0, 9), 0.0], ["cable_drum", Vector3(-20, 0, 8.8), 0.0], ["crate", Vector3(11, 0, 8.6), 20.0],
-			["crate", Vector3(12.4, 0, 9.4), 50.0], ["crate_stack", Vector3(72, 0, 9.4), 90.0], ["buoys", Vector3(-44, 0, 9), 10.0],
-			["net_rack", Vector3(-112, 0, 9), 0.0], ["lobster_pots", Vector3(-107.5, 0, 9), 0.0], ["sandbags", Vector3(-8, 0, 10), 90.0],
-			["barricade", Vector3(8, 0, 20), 90.0], ["hedgehog", Vector3(-62, 0, 21), 20.0], ["hedgehog", Vector3(66, 0, 21.4), 0.0],
+	for c in [["crate_stack", Vector3(-72, 0, 9), 0.0], ["cable_drum", Vector3(-20, 0, 8.8), 0.0], ["crate", Vector3(13, 0, 8.6), 20.0],
+			["crate", Vector3(14.4, 0, 9.4), 50.0], ["crate_stack", Vector3(72, 0, 9.4), 90.0], ["buoys", Vector3(-44, 0, 9), 10.0],
+			["net_rack", Vector3(-112, 0, 9), 0.0], ["lobster_pots", Vector3(-107.5, 0, 9), 0.0], ["sandbags", Vector3(-16, 0, 20), 0.0],
+			["barricade", Vector3(16, 0, 21.6), 0.0], ["hedgehog", Vector3(-62, 0, 21), 20.0], ["hedgehog", Vector3(66, 0, 21.4), 0.0],
 			["fish_crates", Vector3(-80, 0, 9), 0.0]]:
 		place(c[0], c[1], c[2])
 	barrel_spots.append_array([Vector3(24, 0, 9), Vector3(-68, 0, 20), Vector3(110, 0, 20)])
@@ -607,7 +607,7 @@ func _h_pier() -> void:
 			["coal_sacks", Vector3(-8, 0, -30), 0.0], ["coal_sacks", Vector3(9, 0, -12), 90.0], ["handcart", Vector3(-8, 0, -14), 200.0],
 			["lorry_open", Vector3(10.6, 0, -2), 0.0], ["crate", Vector3(12, 0, -28), 0.0], ["crate", Vector3(13.2, 0, -29.2), 40.0],
 			["coal_pile", Vector3(-16, 0, -72), 10.0], ["cable_drum", Vector3(-9, 0, -76), 0.0], ["hedgehog", Vector3(-4, 0, -26), 10.0],
-			["barricade", Vector3(3, 0, -18), 0.0], ["sandbags", Vector3(-6, 0, -71), 0.0], ["sandbags", Vector3(6, 0, -71), 0.0]]:
+			["barricade", Vector3(7, 0, -20), 0.0], ["sandbags", Vector3(-6, 0, -71), 0.0], ["sandbags", Vector3(6, 0, -71), 0.0]]:
 		place(c[0], c[1], c[2])
 	for z in [-9.0, -32.0, -74.0]:
 		place("rail_wagon", Vector3(17, 0, z), 90.0)
@@ -620,7 +620,7 @@ func _h_crane_quay() -> void:
 	_base_decor({"pos": CRANES, "kind": "barracks"})
 	for x in [75.0, 85.0]:
 		_rail(Vector3(x, 0, -77), Vector3(x, 0, 4))
-	_crane(Vector3(80, 0, -64), true, -94.0, 12.0)
+	_crane(Vector3(80, 0, -68), true, -94.0, 12.0)
 	_crane(Vector3(80, 0, -4), true, -150.0, -6.0)
 	load = place("crane_load", Vector3.ZERO, 0.0, false)
 	_rope = MeshInstance3D.new()

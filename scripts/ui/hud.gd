@@ -1149,7 +1149,7 @@ func _find_objective() -> Array:
 	if is_instance_valid(boss) and boss is Unit and not boss.dead and boss.is_inside_tree():
 		return [boss.global_position, boss]
 	match _phase:
-		"OUTPOSTS", "WORKSHOPS", "RELAYS":
+		"OUTPOSTS", "WORKSHOPS", "RELAYS", "DOCKS", "BATTERY":
 			# a liberated outpost being retaken first, then the nearest one still to take
 			var best: Node3D = null
 			var bd := INF
@@ -1204,6 +1204,8 @@ func _find_objective() -> Array:
 			var tx = _const(battle.get("level"), "TRANSMIT", null)
 			if tx is Vector3:
 				return [tx, null]
+		"GUN":
+			return [battle.objective_spot(), null]
 	return none
 
 

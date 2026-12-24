@@ -12,7 +12,7 @@ const RING := Vector3(-4.8, 0, 8.6)
 const RING_R := 2.4
 const HOLD := 1.0                # seconds on the ring
 const WAY := [Vector3(8.6, 0, 9.2), Vector3(5.0, 0, 10.4), Vector3(1.6, 0, 8.4), Vector3(0.7, 0, 5.6)]   # the trolley's
-const RECOIL := 1.0
+const RECOIL := 0.8
 
 var manned := false              # the dockers are at the gun
 var loaded := 1.0                # 0..1: the shell on its way into the breech
@@ -160,7 +160,7 @@ func _lay(delta: float) -> void:
 	var to := gun.to_local(target.global_position)
 	_mount.rotation.y = rotate_toward(_mount.rotation.y, atan2(to.x, to.z) if manned else 0.0, 0.25 * delta)
 	if _barrel:
-		var up := 7.0 if loaded >= 1.0 else 2.0
+		var up := 11.0 if loaded >= 1.0 else 1.5
 		_barrel.rotation.x = rotate_toward(_barrel.rotation.x, deg_to_rad(-up), 0.12 * delta)
 
 

@@ -283,6 +283,33 @@ func _broadcast_voice() -> void:
 			return
 
 
+# --- something big happens -------------------------------------------------------------------------------------
+
+## A short film of something the hero has set going. `view`(t: 0..1) returns [camera position, look-at point]; `events`
+## as in _shot, but none is lost: what had yet to happen when the player skipped happens then. True if skipped.
+func set_piece(n: String, dur: float, view: Callable, events: Dictionary = {}) -> bool:
+	if playing != "":
+		await _over()
+	var left := events.duplicate()
+	var once := {}
+	for k in events:
+		once[k] = func():
+			if left.erase(k):
+				(events[k] as Callable).call()
+	_begin(n, 0.6)
+	var skipped := await _shot(dur, view, once)
+	_end()
+	for k in left.keys():
+		(once[k] as Callable).call()
+	return skipped
+
+
+## Until the film that is running is over.
+func _over() -> void:
+	while playing != "" and is_inside_tree():
+		await get_tree().process_frame
+
+
 # --- entrances -----------------------------------------------------------------------------------------------
 
 ## The armoured car rolls into view.

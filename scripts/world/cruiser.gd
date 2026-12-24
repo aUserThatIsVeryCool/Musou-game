@@ -14,6 +14,7 @@ const MASTS := 32.0              # height of her masts over the waterline
 var firing := false              # she shells the hero whenever they are inside `zone`
 var zone := Rect2(-130, -140, 260, 204)
 var blind := false               # her spotters ashore are gone
+var spare := false               # she holds her fire for now
 var rounds := 3                  # shells in a salvo
 var gap := Vector2(14.0, 18.0)   # seconds between two salvos
 var salvos := 0                  # how many she has fired (for tests)
@@ -29,6 +30,7 @@ var _next_gun := 0
 var _t := 16.0
 var _aim := Vector3(0, 0, 40)
 var _fires: Array[Node3D] = []
+var _silent: Array = []          # turrets that are out of action
 
 
 static func create(level: Level, water: Sea, pos: Vector3, yaw_deg: float) -> Cruiser:
@@ -104,7 +106,10 @@ func _process(delta: float) -> void:
 	var pl := Game.player as Node3D
 	if is_instance_valid(pl):
 		_aim = pl.global_position
-	for t in _turrets:
+	for i in _turrets.size():
+		if i in _silent:
+			continue
+		var t := _turrets[i]
 		var to := model.to_local(_aim) - t.position
 		var want := atan2(-to.z, to.x)
 		t.rotation.y = rotate_toward(t.rotation.y, want, TRAVERSE * delta)
@@ -113,7 +118,7 @@ func _process(delta: float) -> void:
 	if not zone.has_point(Vector2(pl.global_position.x, pl.global_position.z)):
 		return
 	_t -= delta
-	if _t <= 0.0:
+	if _t <= 0.0 and not spare:
 		_t = randf_range(gap.x, gap.y) * (1.7 if blind else 1.0) / clampf(Game.difficulty, 0.8, 1.25)
 		salvo(pl.global_position, rounds, blind)
 
@@ -173,6 +178,9 @@ static func impact(p: Vector3, size: float) -> void:
 ## One gun goes off: a flash out in the roads, and the thunder as long after it as sound needs.
 func _shoot(delay: float) -> void:
 	var i := _next_gun % _muzzles.size()
+	while i in _silent and _silent.size() < _muzzles.size():
+		_next_gun += 1
+		i = _next_gun % _muzzles.size()
 	_next_gun += 1
 	_later(delay, func():
 		if down:
@@ -207,21 +215,17 @@ func fountain(at: Vector3, high: float, wide: float) -> void:
 ## A shell goes in under the after turret: she burns aft, and that turret is silent.
 func hit() -> void:
 	hits += 1
-	var at := model.global_transform * Vector3(-33, 6, 0)
+	var at := model.global_transform * Vector3(-40, 6, 0)
 	Fx.explosion(at, 4.0)
-	_later(0.25, func(): Fx.explosion(model.global_transform * Vector3(-27, 8, 1), 2.6))
-	_burn(Vector3(-33, 5.5, 0), Vector3(5, 0.5, 2.6), 5.0)
+	_later(0.25, func(): Fx.explosion(model.global_transform * Vector3(-34, 8, 1), 2.6))
+	_burn(Vector3(-40, 5.6, 0), Vector3(5, 0.5, 2.6), 5.0)
 	Sfx.later(0.5, "ship_groan", model.global_position)
 	if _muzzles.size() > 2:
 		_silence(2)
 
 
 func _silence(i: int) -> void:
-	_muzzles.remove_at(i)
-	_flashes.remove_at(i)
-	_puffs.remove_at(i)
-	if i < _turrets.size():
-		_turrets.remove_at(i)
+	_silent.append(i)
 
 
 func _burn(at: Vector3, box: Vector3, size: float) -> void:
@@ -257,12 +261,12 @@ func _burn(at: Vector3, box: Vector3, size: float) -> void:
 func blow_up() -> void:
 	hits += 1
 	firing = false
-	var at := model.global_transform * Vector3(26, 6, 0)
+	var at := model.global_transform * Vector3(33, 7, 0)
 	Fx.explosion(at, 7.0)
 	Fx.flash_light(at + Vector3(0, 6, 0), Color(1.0, 0.75, 0.45), 16.0, 180.0, 0.9)
 	for i in 5:
-		_later(0.18 + 0.22 * i, func(): Fx.explosion(model.global_transform * Vector3(26 - 12 * i, 7, randf_range(-3, 3)), randf_range(2.5, 4.5)))
-	_burn(Vector3(24, 5.5, 0), Vector3(9, 0.5, 3.0), 6.0)
+		_later(0.18 + 0.22 * i, func(): Fx.explosion(model.global_transform * Vector3(33 - 13 * i, 7, randf_range(-3, 3)), randf_range(2.5, 4.5)))
+	_burn(Vector3(28, 7.0, 0), Vector3(9, 0.5, 3.0), 6.0)
 	Game.shake(0.9)
 	Game.rumble(0.9, 1.0, 1.0)
 
@@ -274,6 +278,7 @@ func sink(time := 15.0) -> void:
 	down = true
 	firing = false
 	sea.let_go(model)
+	var flag := model.find_child("ensign", true, false) as Node3D
 	var rest := model.transform
 	var keel := func(k: float):
 		var heel := deg_to_rad(27.0) * smoothstep(0.0, 0.75, k)
@@ -283,6 +288,8 @@ func sink(time := 15.0) -> void:
 	if time <= 0.0:
 		keel.call(1.0)
 		_put_out()
+		if flag:
+			flag.visible = false
 		return
 	Sfx.event("ship_sink", model.global_position + Vector3(0, 5, 0))
 	var foam: Array = []
