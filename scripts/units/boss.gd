@@ -392,7 +392,7 @@ func _kreutz(d: float, to: Vector3, delta: float) -> void:
 		if d > 3.0:
 			nav_move(target.global_position, 0.8, delta)
 		elif d < 2.2:
-			move_dir = -to.normalized() * 0.5
+			step_off(-to.normalized() * 0.5, delta)
 		return
 	if d < 3.6:
 		face_now(to)

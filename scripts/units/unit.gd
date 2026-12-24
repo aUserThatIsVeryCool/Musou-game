@@ -42,7 +42,7 @@ var weight := 1.0
 var size_spread := 0.0   # how far its size may differ from its model's (0.045: up to 4.5 %)
 var super_armor := false        # light/heavy hits don't interrupt
 var named := false              # show a health bar when engaged
-var damage_scale := 1.0         # multiplies the damage this unit takes (sturdy story allies)
+var damage_scale := 1.0         # multiplies the damage this unit takes (comrades: set anew each tick, see Ally.sturdy)
 var invuln := false
 var dead := false
 var broken := false             # out of health, on their knees, waiting for the last blow: nothing hurts them (Finisher)
@@ -917,8 +917,14 @@ func _set_overlay(mat: Material) -> void:
 # --- navigation -------------------------------------------------------------------------------
 
 ## Steers towards `goal`: straight line when nothing is in the way, otherwise
-## follows an A* path over the level's navigation grid.
+## follows an A* path over the level's navigation grid - and round whatever he runs into on the way.
 func nav_move(goal: Vector3, speed_mult: float, delta: float) -> void:
+	_head_for(goal, speed_mult, delta)
+	if _hug_side != 0.0 or get_slide_collision_count() > 0:
+		_round_wall(goal, delta)
+
+
+func _head_for(goal: Vector3, speed_mult: float, delta: float) -> void:
 	var to := flat_to(goal)
 	if to.length() < 0.3:
 		move_dir = Vector3.ZERO
@@ -946,6 +952,100 @@ func nav_move(goal: Vector3, speed_mult: float, delta: float) -> void:
 		move_dir = to.normalized() * speed_mult
 		return
 	move_dir = flat_to(_path[_path_i]).normalized() * speed_mult
+
+
+# The cells of the grid are 2 m wide and know nothing of shoulders: who cuts a corner runs into the wall there, and
+# the engine lets nobody slide along a wall that he meets almost head-on - he would stand there running on the spot.
+# So whoever is held up walks along the wall, towards the side his way leads to, and keeps to that side until he is
+# round it (out of a dead corner, too).
+const HUG_STEP := 0.22           # seconds along the wall before the way ahead is tried again
+const HUG_FORGET := 0.7          # seconds without a wall in the way: he is round it
+const HUG_GIVE_UP := 5.0         # seconds on one side without getting round: the other side, then
+var _hug_dir := Vector3.ZERO     # the way along the wall ...
+var _hug_t := 0.0                # ... for so much longer
+var _hug_side := 0.0             # the side he has chosen (+1 or -1; 0: nothing in the way)
+var _hug_for := 0.0              # how long he has been trying it
+var _hug_free := 0.0             # how long nothing has held him up
+var _wedged := 0.0               # how long he has not moved at all although he wants to
+
+
+func _round_wall(goal: Vector3, delta: float) -> void:
+	var pace := move_dir.length()
+	if pace < 0.05:
+		return
+	_hug_t -= delta
+	var way := _hug_dir if _hug_t > 0.0 else move_dir / pace
+	var step := pace * move_speed * delta
+	if get_slide_collision_count() > 0 and get_position_delta().length() < step * 0.2:
+		_wedged += delta
+		if _wedged > 0.5:   # caught in a gap too narrow for him: out of it, anywhere
+			_wedged = 0.0
+			_hug_dir = -way.rotated(Vector3.UP, randf_range(-1.2, 1.2))
+			_hug_t = 0.6
+			move_dir = _hug_dir * pace
+			return
+	else:
+		_wedged = maxf(_wedged - delta, 0.0)
+	var n := _held_by(way, step)
+	if n == Vector3.ZERO:
+		if _hug_t > 0.0:
+			move_dir = _hug_dir * pace
+			_hug_for += delta
+		else:
+			_hug_free += delta
+			if _hug_free > HUG_FORGET:
+				_hug_side = 0.0
+		return
+	if flat_to(goal).length() < 1.6:
+		move_dir = Vector3.ZERO   # as near as one can get
+		return
+	_hug_free = 0.0
+	_hug_for += delta
+	var along := Vector3(n.z, 0.0, -n.x)
+	if _hug_side == 0.0:
+		var lean := along.dot(move_dir) / pace
+		_hug_side = signf(lean) if absf(lean) > 0.02 else (1.0 if randf() < 0.5 else -1.0)
+		_hug_for = 0.0
+	elif _hug_for > HUG_GIVE_UP:
+		_hug_side = -_hug_side
+		_hug_for = 0.0
+	_hug_dir = along * _hug_side
+	_hug_t = HUG_STEP
+	move_dir = _hug_dir * pace
+
+
+## A step straight along `way` (a share of the walking speed) without looking for a path: backing off, giving
+## ground. With a wall behind him he goes along it.
+func step_off(way: Vector3, delta: float) -> void:
+	move_dir = way
+	if _hug_side != 0.0 or get_slide_collision_count() > 0:
+		_round_wall(global_position + way * 10.0, delta)
+
+
+## Whether a wall keeps him from getting on the way he is going.
+func held_up(delta: float) -> bool:
+	var pace := move_dir.length()
+	return pace > 0.05 and get_slide_collision_count() > 0 \
+			and _held_by(move_dir / pace, pace * move_speed * delta) != Vector3.ZERO
+
+
+## The wall (its normal, flat) that keeps this one from getting on along `way`, of which he wanted to cover `step`
+## metres in the last frame. Zero if there is none, or if he slides along it well enough.
+func _held_by(way: Vector3, step: float) -> Vector3:
+	var worst := -0.25
+	var out := Vector3.ZERO
+	for i in get_slide_collision_count():
+		var n := get_slide_collision(i).get_normal()
+		if absf(n.y) > 0.6:
+			continue
+		var against := n.dot(way)
+		if against < worst:
+			worst = against
+			out = n
+	if out == Vector3.ZERO or get_position_delta().dot(way) > step * 0.4:
+		return Vector3.ZERO
+	out.y = 0.0
+	return out.normalized()
 
 
 # --- crowd level of detail -----------------------------------------------------------------------------

@@ -271,7 +271,29 @@ func _monitor() -> void:
 		_perf.max_regime = maxi(_perf.max_regime, Game.count_team(Game.TEAM_REGIME))
 		_perf.max_units = maxi(_perf.max_units, Game.units.size())
 		_check_corpses(battle)
+		_check_walls()
 		await get_tree().create_timer(1.0, false).timeout
+
+
+## Nobody may stay hanging on a wall or a prop: who wants to walk, touches something and has not got on for a second.
+var _walls := {"walk": 0, "hang": 0, "worst": 0, "who": "-"}
+var _walls_at := {}          # unit id -> [where it was a second ago, for how many seconds it has been hanging there]
+func _check_walls() -> void:
+	var now := {}
+	for u in Game.units:
+		if not is_instance_valid(u) or u.dead or u == Game.player or u.crowd or u.dormant or u.state != Unit.State.MOVE \
+				or u.move_dir.length() * u.move_speed < 1.2:
+			continue
+		var id: int = u.get_instance_id()
+		var old: Array = _walls_at.get(id, [Vector3.INF, 0])
+		var hung: int = old[1] + 1 if u.is_on_wall() and u.global_position.distance_to(old[0]) < 0.25 else 0
+		now[id] = [u.global_position, hung]
+		_walls.walk += 1
+		_walls.hang += 1 if hung > 0 else 0
+		if hung > _walls.worst:
+			_walls.worst = hung
+			_walls.who = "%s at (%.0f, %.0f)" % [Enemy.Kind.keys()[u.kind] if u is Enemy else u.name, u.global_position.x, u.global_position.z]
+	_walls_at = now
 
 
 ## Bodies must come to rest in a lying pose: a corpse still in the "air" (falling) pose that has not
@@ -303,6 +325,8 @@ func log_perf() -> void:
 		battle.max_alive, _perf.max_units, Game.battle_time])
 	log_line("ai: %s" % JSON.stringify(Enemy.ai_stats))
 	log_line("corpses: %d seen, %d frozen in the falling pose" % [_corpses.seen, _corpses.stuck])
+	log_line("walls: %.2f %% of the walking time spent hanging on one (longest: %d s, %s)" % [
+		100.0 * _walls.hang / maxf(1.0, _walls.walk), _walls.worst, _walls.who])
 	log_line("gore: %s" % JSON.stringify(Dismember.stats))
 
 

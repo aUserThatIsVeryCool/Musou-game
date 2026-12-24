@@ -93,7 +93,7 @@ func _ride(delta: float) -> void:
 		_mode = "ride"
 		var home_to := flat_to(home)
 		if home_to.length() > 5.0:
-			_steer(home_to, delta)
+			_find_way(home, home_to, delta)
 			_gait(WALK)
 		else:
 			_gait(0.0)
@@ -131,8 +131,7 @@ func _ride(delta: float) -> void:
 			_cut_in_passing(d, to)
 		_:
 			if d > 30.0:
-				nav_move(target.global_position, 1.0, delta)
-				_steer(move_dir if move_dir.length() > 0.1 else to, delta)
+				_find_way(target.global_position, to, delta)
 				_gait(1.0)
 				return
 			var facing := forward().angle_to(to.normalized()) if d > 0.5 else 0.0
@@ -157,8 +156,14 @@ func _ride(delta: float) -> void:
 				_gait(1.0)
 				_cut_in_passing(d, to)
 			else:
-				_steer(to, delta)
+				_find_way(target.global_position, to, delta)
 				_gait(0.55 if d < 14.0 else 1.0)
+
+
+## Turns the horse the way to `goal` (which lies `to` from here): straight at it, or round what stands between.
+func _find_way(goal: Vector3, to: Vector3, delta: float) -> void:
+	nav_move(goal, 1.0, delta)
+	_steer(move_dir if move_dir.length() > 0.1 else to, delta)
 
 
 ## Turns the horse towards `dir` no faster than a horse can.

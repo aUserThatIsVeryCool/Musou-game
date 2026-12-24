@@ -36,7 +36,12 @@ var _think := 0.0
 var _ring_angle := 0.0
 var _search_t := 0.0          # looking for a hero who has vanished among them
 var _ring_r := 4.0
+var _detour := 0.0            # seconds on the way round a wall that keeps him from his place in the ring
 var _strafe := 1.0
+var _sight := true            # shooters: nothing stands between him and the target ...
+var _look_t := 0.0            # ... (he looks again after this)
+var _backing := false         # he is giving ground
+var _cover_t := 0.0           # he has got out of sight and stays there for a moment
 var _guard_t := 0.0
 const GUARD_MAX := 70.0
 var guard_hp := GUARD_MAX         # shield troopers: every blocked blow wears the guard down
@@ -705,7 +710,7 @@ func _aware(delta: float) -> bool:
 	if _fear_act == 1:
 		var to := flat_to(target.global_position)
 		face(to, 6.0, delta)
-		move_dir = -to.normalized() * 0.55
+		step_off(-to.normalized() * 0.55, delta)
 		_locomotion_anim()
 		return true
 	if _brace:
@@ -717,7 +722,7 @@ func _aware(delta: float) -> bool:
 		var d := to.length()
 		face(to, 8.0, delta)
 		if d < p.threat_radius() + 1.5:
-			move_dir = -to / maxf(d, 0.01) * 0.75   # back off to the edge of the blades
+			step_off(-to / maxf(d, 0.01) * 0.75, delta)   # back off to the edge of the blades
 			_locomotion_anim()
 		else:
 			state = State.IDLE
@@ -854,10 +859,12 @@ func _melee(d: float, to: Vector3, delta: float) -> void:
 			# right after the hero's spin the ring surges in: more of them may strike at once
 			has_token = Game.take_token(target, self, max_attackers() + (2 if _surge_t > 0.0 else 0))
 	if has_token:
-		face(to, 10.0, delta)
 		if d > reach:
-			move_dir = to.normalized()
-		elif cooldown <= 0.0:
+			nav_move(target.global_position, 1.0, delta)
+			face(to if _direct or move_dir == Vector3.ZERO else move_dir, 10.0, delta)   # eyes on the way round a wall
+			return
+		face(to, 10.0, delta)
+		if cooldown <= 0.0:
 			if target == Game.player and target.state in [State.DOWN, State.GETUP]:
 				_surround(to, delta)   # nobody kicks a hero who is down: they wait for them to rise
 			else:
@@ -871,9 +878,57 @@ func _surround(to: Vector3, delta: float) -> void:
 	var rr := _ring_r + (fear * 0.05 if fear > 30.0 else 0.0)   # the frightened keep a wider berth
 	var tp := target.global_position + Vector3(cos(_ring_angle), 0.0, sin(_ring_angle)) * rr
 	var to_p := flat_to(tp)
+	if _detour > 0.0:
+		_detour -= delta
+		nav_move(target.global_position, 0.9, delta)
+		if _detour <= 0.0 and not _direct:
+			_detour = 0.4   # not round it yet
+		face(move_dir if move_dir.length() > 0.1 else to, 8.0, delta)
+		return
 	if to_p.length() > 0.8:
 		move_dir = to_p.normalized() * clampf(to_p.length() / 3.0, 0.3, 0.9)
+		if held_up(delta):   # that place cannot be reached: the one on this side of the target, then
+			_ring_angle = atan2(-to.z, -to.x)
+			_strafe = -_strafe
+			if Game.level and not Game.level.line_clear(global_position, target.global_position):
+				_detour = 0.8   # and round what stands between the two of them
 	face(to, 8.0, delta)
+
+
+## Sideways round the target; at a wall he turns back.
+func _sidle(to: Vector3, pace: float, delta: float) -> void:
+	move_dir = to.normalized().cross(Vector3.UP) * pace * _strafe
+	if held_up(delta):
+		_strafe = -_strafe
+		move_dir = -move_dir
+
+
+## Shooters keep their distance: they give ground when the target comes nearer than `near` and go on with it until
+## there is some room again, and they come up when it is farther off than `far` or something stands in between. Who
+## gets out of sight while giving ground stays there for a moment before he comes out again. True while he is
+## busy with all this, false when he stands well. (He looks at the target, or where he is going.)
+func _hold_off(d: float, to: Vector3, near: float, far: float, pace: float, delta: float) -> bool:
+	_look_t -= delta
+	if _look_t <= 0.0:
+		_look_t = randf_range(0.25, 0.4)
+		_sight = Game.level == null or Game.level.line_clear(global_position, target.global_position)
+	if _cover_t > 0.0:
+		_cover_t = _cover_t - delta if d < far and not _sight else 0.0
+		face(to, 8.0, delta)
+		return true
+	if (d > far or not _sight) and not _backing:
+		nav_move(target.global_position, 1.0, delta)
+		face(move_dir, 8.0, delta)
+		return true
+	face(to, 8.0, delta)
+	if d > far or not _sight:
+		_backing = false
+		_cover_t = randf_range(1.0, 2.0)
+		return true
+	_backing = d < (near + 1.0 if _backing else near)
+	if _backing:
+		step_off(-to.normalized() * pace, delta)
+	return _backing
 
 
 func _start_melee(to: Vector3) -> void:
@@ -897,17 +952,14 @@ func _start_melee(to: Vector3) -> void:
 
 
 func _rifle(d: float, to: Vector3, delta: float) -> void:
-	face(to, 8.0, delta)
 	if _lane_t > 0.0:   # sidestepping until no comrade stands in the line of fire
 		_lane_t -= delta
-		move_dir = to.normalized().cross(Vector3.UP) * 0.65 * _strafe
+		face(to, 8.0, delta)
+		_sidle(to, 0.65, delta)
 		return
-	if d < 9.0:
-		move_dir = -to.normalized() * 0.8   # keeps their distance, backing away with the rifle levelled
-	elif d > 24.0 or (Game.level and not Game.level.line_clear(global_position, target.global_position)):
-		nav_move(target.global_position, 1.0, delta)
-		face(move_dir, 8.0, delta)
-	elif cooldown <= 0.0 and not Effects.in_smoke(target.global_position):
+	if _hold_off(d, to, 9.0, 24.0, 0.8, delta):   # keeps their distance, backing away with the rifle levelled
+		return
+	if cooldown <= 0.0 and not Effects.in_smoke(target.global_position):
 		if _lane_blocked(target):
 			_lane_t = randf_range(0.5, 0.9)
 			_count("lane")
@@ -916,27 +968,25 @@ func _rifle(d: float, to: Vector3, delta: float) -> void:
 			cooldown = 0.25
 		else:
 			start_attack("shoot")
+			_count("rifle_shot")
 			cooldown = randf_range(3.5, 6.5)
 	else:
-		move_dir = to.normalized().cross(Vector3.UP) * 0.3 * _strafe
+		_sidle(to, 0.3, delta)
 
 
 ## Grenadiers keep 9-14 m off, like riflemen, and lob a stick grenade every 5-7 seconds at where the
 ## target is going. It lies fizzing for a moment inside a warning ring - and it does not care whose side
 ## it hurts.
 func _grenadier(d: float, to: Vector3, delta: float) -> void:
-	face(to, 7.0, delta)
-	if d < 8.0:
-		move_dir = -to.normalized() * 0.85
-	elif d > 18.0 or (Game.level and not Game.level.line_clear(global_position, target.global_position)):
-		nav_move(target.global_position, 1.0, delta)
-		face(move_dir, 8.0, delta)
-	elif _gas_cd <= 0.0 and not Effects.in_smoke(target.global_position):
+	if _hold_off(d, to, 8.0, 18.0, 0.85, delta):
+		return
+	if _gas_cd <= 0.0 and not Effects.in_smoke(target.global_position):
 		_gas_cd = randf_range(5.0, 7.0) / clampf(Game.difficulty, 0.7, 1.4)
 		face_now(to)
 		start_attack("throw" if has_anim("throw") else "attack")
+		_count("grenade")
 	else:
-		move_dir = to.normalized().cross(Vector3.UP) * 0.35 * _strafe
+		_sidle(to, 0.35, delta)
 
 
 func _throw_grenade() -> void:
@@ -981,7 +1031,7 @@ func _flamer(d: float, to: Vector3, delta: float) -> void:
 		cooldown = randf_range(2.2, 3.6)
 	else:
 		face(to, 6.0, delta)
-		move_dir = to.normalized().cross(Vector3.UP) * 0.35 * _strafe
+		_sidle(to, 0.35, delta)
 
 
 func _sniper(d: float, to: Vector3, delta: float) -> void:
@@ -992,7 +1042,7 @@ func _sniper(d: float, to: Vector3, delta: float) -> void:
 			cooldown = randf_range(3.5, 5.5)
 		return
 	if d < 9.0:
-		move_dir = -to.normalized() * 0.8
+		step_off(-to.normalized() * 0.8, delta)
 	elif d > 32.0 or not _line_of_sight(target):
 		nav_move(target.global_position, 1.0, delta)
 		face(move_dir, 8.0, delta)

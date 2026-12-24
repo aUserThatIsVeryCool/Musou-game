@@ -760,8 +760,12 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
   attack at once than usual. Finish a spin with your back covered.
 - **Taking turns.** Only a few soldiers swing at you at the same time: 2 on Easy, 3 on Normal, 4 on Hard
   (the rest close the ring and wait for their turn).
-- **Riflemen** keep at least 9 m away, backing off with the rifle raised if you close in. They only shoot
+- **Riflemen** keep at least 9 m away, backing off with the rifle raised if you close in. Whoever gets behind a
+  corner that way catches his breath there for a moment before he comes out again. They only shoot
   when no comrade is standing in the line of fire. If one is in the way, they sidestep until the line is clear.
+- **Walls and corners.** Everyone on the field, on foot or on horseback, finds a way round whatever stands between
+  him and where he wants to go. Whoever still runs into a corner, a crate or a fence walks along it until he is
+  past it, instead of running on the spot.
 - **Your rebels** attack the soldier you have locked on to (Tab / F / LB), as long as you are close and no
   more than three rebels are on that soldier already. They protect Ilya and Dana first: a soldier going for one of them
   is cut down before anyone else.
@@ -1211,7 +1215,8 @@ calm HUD out of a fight, the full map, a LIBERATED stamp, low health, the level-
 both results pages). The test also exercises lock-on, a flamethrower trooper, a tower sniper, every mission
 event, the liberated districts, a level up, the guard, a red-flash blow and an evade with counter. `tools/menu_shot.tscn` does the same for every page of the main menu and the settings. With `--headless` the play-through runs without
 screenshots and logs the CPU time per frame instead, plus how many bodies got stuck in the falling pose
-(should be 0) and what was cut off. `fps=30` runs the game clock at a fixed step, for Movie Maker recordings, and `gore=0` / `gore=1` / `gore=2`
+(should be 0), how much of their walking time the soldiers and rebels spent hanging on a wall (well under 2 %),
+and what was cut off. `fps=30` runs the game clock at a fixed step, for Movie Maker recordings, and `gore=0` / `gore=1` / `gore=2`
 sets blood and gore to Off / Blood / Full.
 
 ## Credits
