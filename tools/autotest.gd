@@ -3,8 +3,9 @@ extends Node
 ## and cheats, saving screenshots. Covers lock-on, the new enemy types and
 ## every mission event. Run with:
 ##   godot --path . res://tools/autotest.tscn -- <out_dir> [<fighter>] [cine] [rain|clear] [stage=<id>]
-## stage=foundry / prison / radio plays that campaign stage instead of the Battle of Kaldor.
+## stage=foundry / prison / radio / harbour plays that campaign stage instead of the Battle of Kaldor.
 ## "cine" plays the cut-scenes (intro, entrances, ending) instead of skipping them;
+## "quick" takes the camps without fighting them down first (Foundry, Radio, Harbour);
 ## "cineonly" shows only the cut-scenes and a liberated district, "introonly" only the intro.
 ## "stress=<n>" is a crowd benchmark on the Kaldor map: it keeps <n> Directorate soldiers (plus
 ## rebels) about the city for "secs=<s>" seconds (default 60) while the hero fights his way round,
@@ -20,6 +21,7 @@ var _log: Array[String] = []
 var events_tested := false
 var cine := false
 var cine_only := false
+var quick := false          # no long fights before a camp is taken
 var intro_only := false
 var ui_test := false
 var _hp_held := false   # the UI test shows low health: _keep_alive leaves it alone
@@ -55,6 +57,7 @@ func _ready() -> void:
 	fear_test = "feartest" in args
 	if touch_test:
 		Settings.touch_controls = 1
+	quick = "quick" in args
 	cine = "cine" in args or cine_only or intro_only
 	Game.skip_cutscenes = not cine
 	if "rain" in args:
@@ -205,6 +208,13 @@ func force_capture(o: Outpost) -> void:
 				" (kneeling)" if e.broken else (" (dead)" if e.dead else ""), e.global_position.distance_to(o.global_position)]),
 			"none" if not o.commander_spawned else ("gone" if not is_instance_valid(o.commander) else str(o.commander.global_position.round())),
 			battle.enemy_room()])
+
+
+## Films keep the real time, however fast the test runs: waits for the end of the one that is running.
+func film_over(limit := 120.0) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Game.cinematic and (Time.get_ticks_msec() - t0) / 1000.0 < limit:
+		await get_tree().process_frame
 
 
 ## Waits until the running cut-scene has finished, taking a few screenshots on the way.
@@ -1482,7 +1492,7 @@ func _capture_all() -> void:
 			if o.team == Game.TEAM_REGIME and battle.phase == 0:
 				teleport(open_near(o.global_position + Vector3(0, 0, 14)), 0.0)
 				await wait(1.0)
-				if attempt == 0:   # fight the garrison down first, as a player would
+				if attempt == 0 and not quick:   # fight the garrison down first, as a player would
 					var ko0: int = Game.ko_count
 					await brawl(o.global_position, 45.0, func(): return o.team != Game.TEAM_REGIME or o.strength <= 0)
 					log_line("brawl at %s: %d KOs, strength %d/%d, regime alive=%d" % [o.title, Game.ko_count - ko0,
@@ -1671,6 +1681,7 @@ func _harbour() -> void:
 		battle.barges_lost, battle.cruiser.salvos, battle.swept])
 	var t0 := 0.0
 	while battle.phase == 0 or battle.outposts.size() < 7 or not Game.level.bridge_down:
+		await film_over()
 		await wait(0.5)
 		t0 += 0.5
 		if t0 > 30.0:
@@ -1681,15 +1692,19 @@ func _harbour() -> void:
 	teleport(open_near(o.global_position + Vector3(0, 0, 8)), 0.0)
 	await wait(1.0)
 	var ko0: int = Game.ko_count
-	await brawl(o.global_position, 45.0, func(): return o.team != Game.TEAM_REGIME or o.strength <= 0)
-	log_line("brawl at %s: %d KOs, strength %d/%d" % [o.title, Game.ko_count - ko0, o.strength, o.strength_max])
+	if not quick:
+		await brawl(o.global_position, 45.0, func(): return o.team != Game.TEAM_REGIME or o.strength <= 0)
+		log_line("brawl at %s: %d KOs, strength %d/%d" % [o.title, Game.ko_count - ko0, o.strength, o.strength_max])
 	await force_capture(o)
 	await wait(1.5)
+	await film_over()
 	log_line("battery: team=%d phase=%d gun manned=%s loaded=%.2f" % [o.team, battle.phase, gun.manned, gun.loaded])
 	for i in 3:
 		t0 = Game.battle_time
 		ko0 = Game.ko_count
 		var idle := 0
+		if quick:
+			gun.loaded = 1.0
 		while gun.loaded < 1.0 and Game.battle_time - t0 < 80.0:      # keep the dockers' backs free
 			await brawl(HarbourLevel.GUN + Vector3(0, 0, 8), 4.0, func(): return gun.loaded >= 1.0, 24.0)
 			idle += 1 if gun.stalled else 0
@@ -1720,9 +1735,11 @@ func _length(way: PackedVector3Array) -> float:
 func _boss_steps() -> void:
 	var pl: Player = Game.player
 	var t0 := 0.0
-	while (not is_instance_valid(battle.boss) or Game.cinematic) and t0 < 40.0:
+	while not is_instance_valid(battle.boss) and t0 < 40.0:
 		await wait(0.5)
 		t0 += 0.5
+	if is_instance_valid(battle.boss) and cine:
+		await wait_cine("boss", 300.0)
 	if not is_instance_valid(battle.boss):
 		log_line("NO BOSS after %.0f s (phase=%d)" % [t0, battle.phase])
 		Loader.leave()
