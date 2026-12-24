@@ -1100,6 +1100,7 @@ not made for this game, all of them public domain (CC0, see *Credits*):
 - `tools/char_ao.py`: when a character is written, bakes ambient occlusion and cavity into its vertex
   colours on the rest pose (armpits, between the legs, under collars and brims; held weapons and arms
   are kept apart so they don't stamp dark blobs), plus a mask that keeps the rim light off seams.
+  `tools/prop_ao.py` does the same for the big things that stand too far away for real shadows, such as the cruiser.
 - `tools/gen_character_shading.py`: gives every palette colour a material class (skin, hair, cloth,
   knit, denim, canvas, leather, polished boot, rubber, steel, brass, gunmetal, glass, glow and more) and
   writes the class map and tileable detail normals (`assets/textures/char_classes.png`,
