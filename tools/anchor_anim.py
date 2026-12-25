@@ -30,6 +30,7 @@ His limbs (limbs(), called for every clip that has an.limbs = limbs):
     an.feet = {"L": [(x, z, yaw), (t0, t1, x, z, yaw[, lift]), ...], "R": ...}      where a foot stands, and its steps (metres)
     an.heel = {"R": [(t, degrees), ...]}      the heel off the ground, the toes stay
     an.feet_w = [(t, w)]                      how far the feet are placed like that (1) or as the pose says (0)
+    an.knees = [(t, y)]                       how far his knees point up (0.15) or down (-1: he falls on his face)
     an.hand_L = fn(t) -> (w, point, rotation of the hand or None)                 his left hand on something that stands still
     an.hand_R = fn(t) -> (w, point, rotation of the weapon bone)                  his right fist
     an.up = [(t, w, x, y, z)]                 his right fist at a place seen from his chest (metres, turned with his hips)
@@ -423,7 +424,7 @@ def limbs(skel, frames, an):
     T = skel.chain
     feet = {s: r if callable(r) else Steps(r) for s, r in (getattr(an, "feet", None) or {}).items()}
     heel = {s: _of(type("H", (), {"heel": r, "length": an.length, "loop": an.loop}), "heel", (0.0,)) for s, r in (getattr(an, "heel", None) or {}).items()}
-    fw, carry, pin = (_of(an, n, (d,)) for n, d in (("feet_w", 1.0), ("carry", 0.0), ("pin", 0.0)))
+    fw, carry, pin, knees = (_of(an, n, (d,)) for n, d in (("feet_w", 1.0), ("carry", 0.0), ("pin", 0.0), ("knees", 0.15)))
     tr = an.resolved(["ikL", "ikL@pole"])
     has_l = "ikL" in an.base or any("ikL" in q[1] for q in an.keys)
     left, right = getattr(an, "hand_L", None), getattr(an, "hand_R", None)
@@ -458,7 +459,7 @@ def limbs(skel, frames, an):
             fwd = normalize(v3(fwd[0], 0, fwd[2])) if math.hypot(fwd[0], fwd[2]) > 0.2 else v3(0, 0, 1)
             for s, (A, Rf, yaw) in row.items():
                 own = direction(yaw + (8 if s == "L" else -8), 0)
-                _leg(skel, local, G, P, s, A, Rf, normalize(own * 0.7 + fwd * 0.3 + v3(0, 0.15, 0)), w)
+                _leg(skel, local, G, P, s, A, Rf, normalize(own * 0.7 + fwd * 0.3 + v3(0, float(knees(t)[0]), 0)), w)
         moved = False
         if up is not None and up(t)[0] > 0.001:
             G, P = pose_all(skel, local, off)

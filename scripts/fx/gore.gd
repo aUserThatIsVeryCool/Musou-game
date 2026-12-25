@@ -136,7 +136,7 @@ static func weapon_of(h: Dictionary) -> String:
 		return ""   # straight down: no blow at all (the river)
 	if kind == "bullet":
 		return "bullet"
-	var src = h.get("source")
+	var src = _from(h)
 	if not h.has("unblockable"):   # not a melee blow (Combat.melee): explosions, falling towers, rams, stones
 		return "blast" if kind == "blast" else "blunt"
 	if src is Player:
@@ -150,11 +150,17 @@ static func weapon_of(h: Dictionary) -> String:
 	return "blade" if randf() < 0.5 else "blunt"   # rebels: bayonets and clubs
 
 
+## Whoever struck a blow, or nobody if they have left the battle since.
+static func _from(h: Dictionary):
+	var src = h.get("source")
+	return src if is_instance_valid(src) else null
+
+
 ## How hard a blow was, for its blood: 0 light, 1 heavy, 2 a finisher or a Fury blow.
 static func weight_of(h: Dictionary) -> int:
 	var kind := String(h.get("kind", "light"))
-	var src = h.get("source")
-	if src is Player and is_instance_valid(src) and (src as Player).state == Unit.State.ATTACK:
+	var src = _from(h)
+	if src is Player and (src as Player).state == Unit.State.ATTACK:
 		var p := src as Player
 		if p.attack_name == "musou":
 			return 2
@@ -532,7 +538,7 @@ func _hit(u: Unit, h: Dictionary, dir: Vector3, w: String, cheap: bool) -> void:
 		_puff(at, dir)
 		return
 	var heavy := weight_of(h)
-	var src = h.get("source")
+	var src = _from(h)
 	var raw: Vector3 = h.get("dir", dir)
 	var bdir := raw.normalized() if raw.length() > 0.01 else dir
 	var k := [1.0, 1.35, 1.8][heavy] as float
@@ -629,7 +635,7 @@ func _death(u: Unit, h: Dictionary, dir: Vector3, w: String) -> void:
 	if dist > NEAR or u.crowd or w == "":
 		return
 	var heavy := weight_of(h)
-	var src = h.get("source")
+	var src = _from(h)
 	# a pool spreads from under the body once it lies still
 	var r := randf_range(0.7, 1.0) * (1.5 if u is Boss else 1.0) * (1.15 if heavy == 2 else 1.0)
 	_waiting.append([u, _now, r])
