@@ -281,6 +281,18 @@ func _air_clip() -> String:
 	return _pick(["air", "air", "air_flip", "air_twist"]) if has_anim("air") else "knockdown"
 
 
+## Is thrown into the air: off his feet, or up from the ground just as he lies there.
+func _fly_up() -> void:
+	var c := skeleton.find_bone("chest") if skeleton != null else -1
+	if _floored_clip() and c >= 0 and has_anim("air") \
+			and (skeleton.global_basis * skeleton.get_bone_global_pose(c).basis).y.normalized().y < 0.45:
+		var face := _face_down()
+		play("air", 0.12, 1.0, true)
+		anim.seek(0.98 if face else 0.22, true)      # (where that tumble has him flat on his face, on his back)
+	else:
+		play(_air_clip(), 0.08, 1.0, true)
+
+
 ## Comes down after a flight, on whichever side is below.
 func _lie_down(blend: float) -> void:
 	var n := "land_f" if _face_down() else "land"
@@ -885,9 +897,9 @@ func _launch(dir: Vector3, lift: float, force: float) -> void:
 	vy = lift
 	position.y = maxf(position.y, ground_y + 0.02)
 	knock = dir * force * 0.5
-	if self != Game.player:
+	if self != Game.player and not _floored_clip():
 		face_now(-dir)           # he goes over backwards, away from the blow
-	play(_air_clip(), 0.08, 1.0, true)
+	_fly_up()
 
 
 func _knockdown(dir: Vector3, force: float) -> void:
@@ -930,10 +942,13 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	elif state == State.AIR or position.y > ground_y + 0.05 or kind in ["launch", "blast"]:
 		vy = maxf(vy, float(h.get("lift", 7.0)) * (1.0 if kind == "blast" else 0.6))
 		position.y = maxf(position.y, ground_y + 0.02)
-		if self != Game.player and dir != Vector3.ZERO and state != State.AIR:
+		if self != Game.player and dir != Vector3.ZERO and state != State.AIR and not _floored_clip():
 			face_now(-dir)
 		if not _tumbling() or state != State.AIR:
-			play(_air_clip() if has_anim("air") else "death", 0.08, 1.0, true)
+			if has_anim("air"):
+				_fly_up()
+			else:
+				play("death", 0.08, 1.0, true)
 	elif state == State.DOWN:
 		pass
 	else:

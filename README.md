@@ -158,7 +158,7 @@ always come, cap or not.
 settings) are fully simulated with physics and animation. Farther away, rank-and-file soldiers, riflemen,
 shield troopers, flamers, dogs, riot police and rebels join a crowd: they think 2 to 4 times a second, share
 cached paths, keep marching in their columns, and fight each other with simple damage ticks. They are drawn as
-one batch per model with their run, idle, cheer and attack cycles baked into the GPU, with simpler meshes
+one batch per model with their run, walk, idle, cheer and attack cycles baked into the GPU, with simpler meshes
 farther out. The moment one is hit, comes near you or the camera, is locked on to or is targeted by a nearby
 fighter, it steps back into full simulation in the same place and pose. Officers, bosses, duelists, snipers on
 towers and anyone named are always fully simulated. With 500 enemies a frame takes about 8 ms instead of 76 ms.
@@ -636,7 +636,7 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
 - **Falls from physics:** fifteen falls were worked out with a simulated body: struck down forwards, backwards and to
   either side, spun round, knees giving way, thrown off the feet, tumbling through the air, landing on the back or on
   the face. Which one it is depends on where the blow came from and how hard it was. Dropped weapons fall by
-  themselves, and whoever lies on their face gets up from their face.
+  themselves, and whoever lies on their face gets up from their face. A body struck on the ground flies up as it lay.
 - **Walking, running, stopping:** push the stick a little and your fighter walks, a little more and they jog, all the
   way and they run; out of a run they brake with a foot dug in. Behind the guard they step in all four directions.
   Soldiers sidestep and back off with their eyes on you, bosses stride towards you between their blows.
