@@ -236,7 +236,8 @@ func _take(id: String, second: bool) -> void:
 		if id == Game.second:
 			Game.second = Game.character
 		Game.character = id
-	Settings.save_settings()
+	if not Fighters.only_tried(Game.character, Game.second):      # (whoever is only tried here is not remembered)
+		Settings.save_settings()
 	closed.emit()
 	Campaign.restart()
 

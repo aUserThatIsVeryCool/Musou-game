@@ -120,6 +120,11 @@ static func exists(id: String) -> bool:
 	return ORDER.has(id)
 
 
+## Is one of a pair somebody who has not been won over yet, and can only be tried in the training yard?
+static func only_tried(one: String, two: String) -> bool:
+	return locked(one) or not exists(one) or exists(two) and locked(two)
+
+
 static func card(id: String) -> Dictionary:
 	var c: Dictionary = CARDS.get(id, CARDS["mara"])
 	if _named(id):

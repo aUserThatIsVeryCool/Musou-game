@@ -1339,7 +1339,10 @@ func _strike(n: String, hit: Dictionary, swing: bool, is_final_musou: bool) -> i
 	var front := global_position + forward() * float(p.get("offset", 0.0))
 	if is_final_musou:
 		if not kit.finale():
-			Fx.explosion(global_position, 1.6)
+			if Duo.at_one():
+				Fx.explosion(global_position, 1.0, 0.45)      # (the last word follows, and both should be seen)
+			else:
+				Fx.explosion(global_position, 1.6)
 		if Duo.at_one():
 			Duo.current.last_of(self)      # there is more to come
 		else:

@@ -720,9 +720,10 @@ func _make_scorch() -> Array:
 	return [p]
 
 
-## Fireball, flash, smoke column, flying sparks and debris, a shock ring, a scorch mark and a light.
-func explosion(pos: Vector3, size: float = 1.0) -> void:
-	Atmosphere.add_smoke(pos, 0.35 * size)
+## Fireball, flash, smoke column, flying sparks and debris, a shock ring, a scorch mark and a light. `glow`: how bright the
+## flash and the light are (less where several go off at once, or nothing but white is left of the picture).
+func explosion(pos: Vector3, size: float = 1.0, glow := 1.0) -> void:
+	Atmosphere.add_smoke(pos, 0.35 * size * glow)
 	get_tree().call_group("birds", "bang", pos, 18.0 + 12.0 * size)
 	var d := _cam_dist(pos)
 	if d < FAR + 10.0 * size:
@@ -730,7 +731,7 @@ func explosion(pos: Vector3, size: float = 1.0) -> void:
 		var flash: CPUParticles3D = s[0]
 		flash.scale_amount_min = size
 		flash.scale_amount_max = size
-		flash.color = FxAssets.hdr(Color(1.0, 0.8, 0.55), 2.5)
+		flash.color = FxAssets.hdr(Color(1.0, 0.8, 0.55), 2.5 * glow)
 		_fire(flash, pos + Vector3(0, 1.0 * size, 0))
 		var fire: CPUParticles3D = s[1]
 		fire.scale_amount_min = 0.9 * size
@@ -758,7 +759,7 @@ func explosion(pos: Vector3, size: float = 1.0) -> void:
 			sc.scale_amount_max = 3.8 * size
 			_fire(sc, Vector3(pos.x, 0.035, pos.z))
 	shockwave(pos, 6.0 * size, Color(1.0, 0.45, 0.15), 0.6)
-	flash_light(pos + Vector3(0, 2, 0), Color(1.0, 0.6, 0.3), 10.0, 14.0 * size, 0.7)
+	flash_light(pos + Vector3(0, 2, 0), Color(1.0, 0.6, 0.3), 10.0 * glow, 14.0 * size, 0.7)
 	Sfx.event("explosion", pos, 4.0 * (size - 1.0), 1.0 / clampf(sqrt(size), 0.8, 1.25))
 	Game.shake(0.6 * size)
 	var pl := Game.player as Node3D

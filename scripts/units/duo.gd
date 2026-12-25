@@ -32,6 +32,7 @@ const SIDE := 2.3                # metres between the two
 const LAST_R := 14.0             # the last word, from both of them: how far it reaches ...
 const LAST_DAMAGE := 300.0       # ... and what it does
 const LAST_AFTER := 0.16         # seconds after the later of their two own last blows
+const LAST_WALL := 6.5           # and the wall of fire that goes up behind them: how far away
 const AT_MOST := 9.0             # seconds, whatever happens
 
 static var current: Duo          # the pair of the running battle, or null
@@ -361,7 +362,7 @@ func unleash() -> void:
 	Sfx.event("fury_ready", null, 2.0, 0.85)
 	Game.shake(0.6)
 	Game.rumble(0.8, 1.0, 0.5)
-	battle.cam.set_zoom(11.2, 72.0)      # both of them, and what they do
+	battle.cam.set_zoom(10.0, 69.0)      # both of them, and what they do
 	battle.hud.drop_prompt()
 	battle.hud.pair_up(a.char_id, b.char_id)
 
@@ -395,15 +396,19 @@ func _run_together(delta: float) -> void:
 		battle.cam.reset_zoom()
 
 
-## The last word, from both of them.
+## The last word, from both of them: rings run out from where they stand, and behind them (as the player sees it) a wall of
+## fire goes up, from the middle to both sides. The two of them stay in the picture.
 func _last_word(a: Player, b: Player) -> void:
 	if a == null or b == null:
 		return
 	var mid := (a.global_position + b.global_position) * 0.5
-	Fx.explosion(mid, 2.1)
+	var away := battle.cam.flat_forward() * LAST_WALL
+	Fx.explosion(mid + away, 1.35, 0.55)
+	create_tween().tween_callback(func():
+		for side in [-1.05, 1.05]:
+			Fx.explosion(mid + away.rotated(Vector3.UP, side), 1.2, 0.55)).set_delay(0.07)
 	Fx.shockwave(mid, LAST_R, Color(1.0, 0.3, 0.12), 0.7)
 	Fx.shockwave(mid, LAST_R * 0.62, Color(1.0, 0.8, 0.35), 0.5, false)
-	Fx.flash_light(mid + Vector3(0, 2.6, 0), Color(1.0, 0.62, 0.25), 12.0, 26.0, 0.6)
 	Sfx.event("musou_blast", mid + Vector3(0, 1.0, 0), 3.0, 0.82, true)
 	Sfx.event("ground_slam", mid, 2.0, 0.85, true)
 	var n := Combat.blast(a, mid, LAST_R, LAST_DAMAGE * (a.atk_mult + b.atk_mult) * 0.5, "blast", 13.0, 15.0, Game.TEAM_REGIME)

@@ -100,7 +100,8 @@ const TAP := 400              # ms: a portrait has to have been shown for so lon
 const WAKE := 0.9             # s: the picture comes up out of the dark
 
 static var _picked := -1       # the picture quality just found (see _test_picture), to be mentioned once
-static var _free := "mara"    # the last fighter looked at who can be played (kept while a stage or the yard runs)
+static var _free := "mara"    # the last fighter looked at who can be played (kept while a stage or the yard runs) ...
+static var _mate := "?"       # ... and who went along with them ("": nobody)
 var cam: Camera3D
 var _t := 0.0
 var _dark_more: TextureRect    # more darkness behind the words of the pages after the front page
@@ -173,9 +174,11 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	Game.reset()
 	Fx.clear()
-	if Fighters.locked(Game.character) or not Fighters.exists(Game.character):   # only tried in the training yard
+	if Fighters.only_tried(Game.character, Game.second):   # the pair from before that comes back
 		Game.character = _free
+		Game.second = _mate
 	_free = Game.character
+	_mate = Game.second
 	_shown = Game.character
 	_scene()
 	_ui()
@@ -1262,9 +1265,10 @@ func _start() -> void:
 	_leaving = true
 	var one := _first if _first != "" else _shown
 	var two := Game.second
+	if not Fighters.only_tried(one, two):
+		_mate = two
 	Game.character = _free         # (somebody who is only tried in the yard is not remembered)
-	if two != "" and Fighters.locked(two):
-		Game.second = ""
+	Game.second = _mate
 	Settings.save_settings()
 	Game.character = one
 	Game.second = two
