@@ -1466,7 +1466,8 @@ func _run_touch_test() -> void:
 	await wait(0.2)
 	log_line("touch: stick released, vector=%s" % [str(Input.get_vector("move_left", "move_right", "move_forward", "move_back"))])
 	# attack button
-	var atk: Vector2 = tc.buttons[0].pos
+	var button := func(id: String) -> Vector2: return tc.buttons.filter(func(b): return b.id == id)[0].pos
+	var atk: Vector2 = button.call("attack")
 	_finger(1, atk, true)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -1483,14 +1484,14 @@ func _run_touch_test() -> void:
 	_finger(2, cp + Vector2(200, 0), false)
 	log_line("touch: camera yaw %.2f -> %.2f" % [yaw0, battle.cam.yaw])
 	# dodge, then pause
-	var dg: Vector2 = tc.buttons[2].pos
+	var dg: Vector2 = button.call("dodge")
 	_finger(3, dg, true)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	log_line("touch: dodge button -> state=%d attack=%s" % [pl.state, pl.get("attack_name")])
 	_finger(3, dg, false)
 	await wait(0.8)
-	var pz: Vector2 = tc.buttons[5].pos
+	var pz: Vector2 = button.call("pause")
 	_finger(4, pz, true)
 	await get_tree().process_frame
 	log_line("touch: pause button -> paused=%s" % [get_tree().paused])
@@ -1499,6 +1500,12 @@ func _run_touch_test() -> void:
 	hud._resume()
 	await wait(0.5)
 	log_line("touch: resumed paused=%s" % [get_tree().paused])
+	# the phone's back button (or the swipe from the edge): the pause menu, and out of it again
+	for i in 2:
+		Loader.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		log_line("touch: back button -> paused=%s, on the way out=%s" % [get_tree().paused, Loader._leaving])
 	log_line("touch done")
 	Loader.leave()
 

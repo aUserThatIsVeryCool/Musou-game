@@ -238,6 +238,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw -= sd.relative.x * LOOK
 		_pitch = clampf(_pitch - sd.relative.y * LOOK, -1.5, 1.5)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventAction and event.is_action_pressed("pause"):       # (a phone's back button, see Loader)
+		close()
+		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).physical_keycode:
 			KEY_F12, KEY_ENTER, KEY_KP_ENTER:

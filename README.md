@@ -921,9 +921,16 @@ smoothly too (see *Settings*), and both can be raised in the settings.
 | Pause, map | The "II" and "MAP" buttons at the top |
 | Skip a cut-scene | Tap the screen |
 
-For a phone or tablet build, install Godot's export templates and add an Android or iOS export preset
-(Project > Export). Phones need their own texture format: turn on *Import ETC2 ASTC* first (Project Settings >
-Rendering > Textures > VRAM Compression); Godot then converts the textures once. The game runs in landscape.
+The phone's back button (or the swipe in from the edge) goes one page back in the menus and opens or closes the pause menu in
+a battle; only on the front page of the main menu it ends the game.
+
+**Building an APK for Android:** `tools/apk.sh out.apk` (Linux). It works in a copy of the project, because phones need
+texture formats of their own (ETC2 / ASTC) and converting them takes some minutes the first time; the project itself stays as
+it is. What it needs is listed at the top of the script; its export settings and the icon are in `tools/android/`. The APK is
+about 400 MB, for 64-bit phones and tablets with Android 7 or newer, asks for no permissions and runs in landscape. There the
+game uses Godot's *Mobile* renderer (Vulkan; OpenGL where a phone has none). Keep the signing key the script makes: a phone
+takes an update only if it is signed with the same one. For iOS, add an export preset in Godot (Project > Export) and turn on
+*Import ETC2 ASTC* (Project Settings > Rendering > Textures > VRAM Compression).
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
 Attack, Attack, Charge is a launcher (it strikes all round you, but only the soldiers in front of you go

@@ -39,13 +39,30 @@ var _leaving := false
 func _ready() -> void:
 	layer = 110
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	get_tree().auto_accept_quit = false   # the window's close button and a phone's back button go through leave() too
+	get_tree().auto_accept_quit = false   # the window's close button goes through leave() too
 	get_tree().quit_on_go_back = false
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		leave()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_go_back()
+
+
+## A phone's back button, or the swipe in from the edge of the screen (which happens by accident with a thumb on the stick):
+## one page back in the menus, in a battle the pause menu and out of it again. Only on the front page of the main menu it
+## ends the game.
+func _go_back() -> void:
+	var at := get_tree().current_scene
+	if at != null and at.has_method("at_front") and at.at_front():
+		leave()
+		return
+	for down in [true, false]:
+		var e := InputEventAction.new()
+		e.action = "pause"
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 ## Ends the game. Godot 4.8 never comes back from closing down when more work is queued in the background than it has

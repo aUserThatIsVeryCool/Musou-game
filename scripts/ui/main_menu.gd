@@ -791,6 +791,11 @@ func _line(v: VBoxContainer, words: String, cb: Callable, px := BIG) -> MenuEntr
 	return e
 
 
+## Is the front page open, with nothing over it? (There a phone's back button leaves the game, see Loader.)
+func at_front() -> bool:
+	return _front.visible and (_front.get_child(0) as Control).visible and _menu.visible and not _leaving
+
+
 func _show_front(line: Control) -> void:
 	_menu.visible = not _extras.is_ancestor_of(line)
 	_extras.visible = not _menu.visible

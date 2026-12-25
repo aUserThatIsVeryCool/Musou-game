@@ -243,7 +243,7 @@ func _apply_window() -> void:
 
 
 ## Edge smoothing. FXAA is cheap but soft and leaves thin things crawling; SMAA keeps edges sharp; TAA
-## blends over frames, so spears, lamp posts, wires and rain stop flickering (Forward+ / Mobile only).
+## blends over frames, so spears, lamp posts, wires and rain stop flickering (Forward+ only; phones have the first two).
 func _apply_edges(vp: Viewport) -> void:
 	vp.use_taa = false
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
@@ -259,7 +259,7 @@ func _apply_edges(vp: Viewport) -> void:
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
 		_:
 			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
-			vp.use_taa = true
+			vp.use_taa = RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
 ## Applies the quality preset to the viewport and to every node in the
