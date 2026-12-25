@@ -87,7 +87,7 @@ your best rank; under them stand the place, the task in one sentence, the boss a
 Every boss changes tactics at 66 % and 33 % health, announced with a roar and a banner.
 
 Your fighter grows from stage to stage (a first run meets Brask at about level 3, Marr at 6, Kreutz at 8, Skarn at 9),
-so the first boss is the gentlest. Brask: 5,000 health on Normal, a smaller sweep,
+so the first boss is the gentlest. Brask: 5,000 health on Normal (6,000 against two fighters), a smaller sweep,
 longer pauses between his blows, a shield that breaks sooner and leaves him dazed longer, and about 45
 soldiers joining the fight instead of about 80. Measured with a scripted player at level 3 (combos, dodging the red
 flashes, Fury when full; six fights over the three fighters): it used to take about 2.6 health bars of damage
@@ -98,14 +98,33 @@ knocked about*), on Normal, at the level a first run reaches each boss: Brask ta
 damage to beat, Marr about 1.6, Kreutz about 1.7 and Vorn about 2.2 (level 10, about a minute and a half).
 Vorn used to be a wall: 5 to 7 bars and up to four minutes, because he swung almost without a pause and his
 Iron Guard came in squads of 8 and then 10. Now every swing ends with a short opening (about a second,
-a little shorter each time he gets angrier), he has 8,000 health and hits a bit less hard, his Iron Storm
-comes every 11 to 14 seconds instead of 9 to 12, and his guard arrives as two squads of 7 (fewer shields),
-then one of 8.
+a little shorter each time he gets angrier), he has 8,800 health (10,560 against two fighters) and hits a bit less hard,
+his Iron Storm comes every 11 to 14 seconds instead of 9 to 12, and his guard arrives as two squads of 8 (fewer shields),
+then one of 9.
 
 Commodore Skarn came later and was measured with a newer scripted player, in the harbour itself with his soldiers and
 your comrades around him (level 9, Normal, twelve fights over three fighters): about 1.7 health bars and a minute and a
 quarter. The same player loses as much against Vorn and about 2.3 bars against Kreutz. Skarn strikes seldom and hard: a
 heavy blow costs 10 to 15 % of your health, but it warns you first, hits only once and leaves him open.
+
+**A bit harder all round.** With two fighters the game had become too easy: a computer player who answers about half of the
+blows and throws nothing won 28 of 30 boss fights on Normal. So everything the regime has is now worth a tenth more (its
+blows, the health of its officers and bosses, its columns; Kreutz only half of that and Skarn nothing, they were hard enough),
+one more soldier strikes at a time while two of you are on your feet, and Brask, Marr and Vorn stand up to two fighters longer. The same player with two fighters, at the level a first run
+reaches each boss:
+
+| Boss | Won before | Somebody went down | Won now | Somebody goes down |
+|---|---|---|---|---|
+| Brask | 6 of 6 | never | 6 of 6 | never |
+| Marr | 6 of 6 | never | 7 of 8 | 2 times |
+| Kreutz | 6 of 6 | 2 times | 7 of 9 | 4 times |
+| Skarn | 4 of 6 | 2 times | 3 of 6 | 3 times |
+| Vorn | 6 of 6 | never | 5 of 9 | 5 times |
+
+That is 74 % instead of 93 %. In a crowd, two fighters lose about a fifth more health; the time spent staggered or on the
+ground is the same as before (about 15 %). Alone little changes (that player wins 5 of 30, before and now), and **Brask is
+exactly as he was** then; his blows and his charge have not changed for anybody. Easy and Hard have moved up with it. The values: `DIFFICULTIES` in `scripts/autoload/game.gd`, `two` and `haste` in
+`scripts/units/boss.gd`.
 
 **Brask's bull rush hits once.** It used to hit on every frame you stayed in front of him while he ran:
 measured, one rush took 960 health (24 hits of 40), a third of a level-30 fighter's health and two thirds of
@@ -388,7 +407,7 @@ Quay, and beyond it the shipyard, the Coal Pier and the Crane Quay, with three b
 
 **The cruiser shells you.** Red rings show where the shells will come down; you hear them whistle before they strike.
 They hurt soldiers just as much, so lure a squad into a ring and leave it. Landing barges come in at three berths,
-with twelve marines each. Meet them at the edge of the quay.
+with about a dozen marines each. Meet them at the edge of the quay.
 
 **Every strongpoint you take hurts the fleet:**
 
@@ -827,8 +846,8 @@ sends better men the farther you get. Up to level 3 nothing changes; from then o
 What you have *learned* (longer combos, more charges) stays your own advantage, so they get easier, only not trivial.
 With two fighters they go mostly by the stronger one (three quarters), and stand up to a little more. Easy takes half of
 all this, Hard a little more. Gold **service stripes** behind the name (one to three) show how good he is. Soldiers and
-bosses don't change. The numbers are just above `Progression.officer`. Measured with a computer-played Mara against a commander and his three
-shield troopers (the middle of 42 fights each):
+bosses don't change with your level. The numbers are just above `Progression.officer`. Measured with a computer-played Mara
+against a commander and his three shield troopers (the middle of 42 fights each, before everything got a tenth stronger):
 
 | Mara's level | 1 | 6 | 13 | 30 |
 |---|---|---|---|---|
@@ -857,7 +876,8 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 - **Spin attacks.** When you start a spinning charge attack (or your Fury), soldiers close by back off to the
   edge of your blades and wait with their guard up. The moment the spin ends, they rush in, and more of them
   attack at once than usual. Finish a spin with your back covered.
-- **Taking turns.** Only a few soldiers swing at you at the same time: 2 on Easy, 3 on Normal, 4 on Hard
+- **Taking turns.** Only a few soldiers swing at you at the same time: 2 on Easy, 3 on Normal, 4 on Hard, and one more
+  (but never more than 4) as long as two of you are on your feet
   (the rest close the ring and wait for their turn).
 - **Riflemen** keep at least 9 m away, backing off with the rifle raised if you close in. Whoever gets behind a
   corner that way catches his breath there for a moment before he comes out again. They only shoot

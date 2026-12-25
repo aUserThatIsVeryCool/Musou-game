@@ -362,11 +362,14 @@ func fall_from_perch(dir: Vector3) -> void:
 		"source": Game.player, "guard_break": true, "no_finisher": true})
 
 
-## How many soldiers may swing at the hero at once: Easy 2, Normal 3, Hard 4 (others: 2).
+## How many soldiers may swing at the hero at once: Easy 2, Normal 3, Hard 4, and one more as long as two heroes are on
+## their feet, but never more than 4 (at others: 2).
 func max_attackers() -> int:
 	if target != Game.player:
 		return 2
-	return 2 if Game.difficulty < 0.85 else (3 if Game.difficulty < 1.2 else 4)
+	var n := 2 if Game.difficulty < 0.85 else (3 if Game.difficulty < 1.2 else 4)
+	var pal := Game.pal()
+	return mini(n + 1, 4) if pal != null and not pal.fallen else n
 
 
 # --- AI ---------------------------------------------------------------------------------------

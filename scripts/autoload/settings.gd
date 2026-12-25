@@ -124,7 +124,7 @@ func load_settings() -> void:
 		tested[k] = String(cf.get_value("tested", k, ""))
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
 	Game.second = String(cf.get_value("gameplay", "second", Game.second))
-	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
+	Game.difficulty = Game.difficulty_near(float(cf.get_value("gameplay", "difficulty", Game.difficulty)))
 
 
 func save_settings() -> void:

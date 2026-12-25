@@ -68,7 +68,6 @@ CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 
 All characters, places and organizations are fictional."""
 
-const DIFFS := [["Easy", 0.7], ["Normal", 1.0], ["Hard", 1.4]]
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
 const FIRST_HEAD := "CHOOSE YOUR FIGHTER"
 const LEFT := 96.0            # the column every page is set in: its left edge ...
@@ -908,11 +907,12 @@ func _stage_chosen(i: int) -> void:
 
 
 func _change_difficulty(by: int) -> void:
-	var now := maxi(0, DIFFS.map(func(d): return d[1]).find(Game.difficulty))
-	var i := posmod(now + by, DIFFS.size())
-	_diff_line.value = DIFFS[i][0]
+	var all := Game.DIFFICULTIES
+	var now := maxi(0, all.map(func(d): return d[1]).find(Game.difficulty))
+	var i := posmod(now + by, all.size())
+	_diff_line.value = all[i][0]
 	if by != 0:
-		Game.difficulty = DIFFS[i][1]
+		Game.difficulty = all[i][1]
 		Settings.save_settings()
 
 

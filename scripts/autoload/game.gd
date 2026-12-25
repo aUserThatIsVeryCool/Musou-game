@@ -18,6 +18,11 @@ const TEAM_REGIME := 1
 const TEAM_NEUTRAL := 2
 const CELL := 4.0
 
+## How hard the game is. Everything the regime has goes by this value: how hard its people hit, how much its officers and
+## bosses can take, how big its columns are and how often they come.
+const DIFFICULTIES := [["Easy", 0.78], ["Normal", 1.1], ["Hard", 1.5]]
+const RAISED := 1.1          # that much more than it once was; not for the first boss (Boss)
+
 const COL_INFO := Color(1.0, 0.92, 0.75)
 const COL_GOOD := Color(0.55, 0.85, 1.0)
 const COL_BAD := Color(1.0, 0.35, 0.3)
@@ -33,7 +38,7 @@ var combo := 0
 var max_combo := 0
 var battle_time := 0.0
 var in_battle := false
-var difficulty := 1.0
+var difficulty: float = DIFFICULTIES[1][1]
 var mouse_sensitivity := 1.0
 var invert_y := false
 var character := "mara"     # the fighter being played (Fighters.ORDER) ...
@@ -466,6 +471,15 @@ func hold_slow(scale: float) -> void:
 	_slowmo_until = _held_until
 	Engine.time_scale = scale
 	Sfx.slow_hold(scale)
+
+
+## The difficulty a saved value stands for: the nearest one (they used to be 0.7, 1 and 1.4).
+func difficulty_near(value: float) -> float:
+	var best: float = DIFFICULTIES[1][1]
+	for d in DIFFICULTIES:
+		if absf(log(maxf(value, 0.1) / float(d[1]))) < absf(log(maxf(value, 0.1) / best)):
+			best = d[1]
+	return best
 
 
 ## Briefly slows time to sell heavy impacts.

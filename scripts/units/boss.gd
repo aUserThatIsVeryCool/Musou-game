@@ -9,25 +9,27 @@ extends Enemy
 ##       through everyone in its way  ->  whirls it round him
 ##   Grand Marshal Vorn (Kaldor)  sweeps and leaping slams  ->  calls the Iron Guard  ->  slam chains and fire
 
+## "two": against two fighters at once (Duo) he has that many times the health; "haste": see _haste. The others are hard enough
+## on two of them as they are.
 const INFO := {
 	"vorn": {"model": "general", "name": "Grand Marshal Vorn", "subtitle": "Supreme Commander of the Iron Guard",
-		"hp": 8000.0, "speed": 4.8, "damage": 62.0, "speaker": "vorn",
+		"hp": 8000.0, "speed": 4.8, "damage": 62.0, "speaker": "vorn", "two": 1.2, "haste": 0.3,
 		"line": "So the rats crawl to my door. Come, then - I will end this myself.",
 		"phases": ["", "The Iron Guard rallies to the Marshal!", "IRON STORM - the Marshal goes berserk!"]},
 	"brask": {"model": "brask", "fallback": "general", "name": "Overseer Brask", "subtitle": "Master of the Ironworks",
-		"hp": 5000.0, "speed": 4.3, "damage": 50.0, "speaker": "brask",
+		"hp": 5000.0, "speed": 4.3, "damage": 50.0, "speaker": "brask", "two": 1.2,
 		"line": "Back to your shifts, vermin. I'll hammer the rebellion out of you myself!",
 		"phases": ["", "Brask hurls his shield away - watch for his charge!", "MOLTEN RAGE - Brask throws slag!"]},
 	"marr": {"model": "warden", "fallback": "officer", "name": "Warden Ilse Marr", "subtitle": "Commandant of Blackwater",
-		"hp": 6000.0, "speed": 5.0, "damage": 48.0, "speaker": "marr",
+		"hp": 6000.0, "speed": 5.0, "damage": 48.0, "speaker": "marr", "two": 1.15, "haste": 0.2,
 		"line": "An escape? From MY prison? Guards - nobody leaves Blackwater alive.",
 		"phases": ["", "Marr whistles for her dogs - tear gas incoming!", "LIGHTS OUT - Marr strikes from the smoke!"]},
 	"kreutz": {"model": "kreutz", "fallback": "officer", "name": "Colonel Anton Kreutz",
-		"subtitle": "Champion of the Iron Guard", "hp": 6500.0, "speed": 6.0, "damage": 55.0, "speaker": "kreutz",
+		"subtitle": "Champion of the Iron Guard", "hp": 6200.0, "speed": 6.0, "damage": 52.0, "speaker": "kreutz",
 		"line": "A duel, then. I have not lost one in twenty years. En garde!",
 		"phases": ["", "Kreutz calls in the riot police!", "BLITZ - Kreutz lunges like lightning!"]},
 	"skarn": {"model": "commodore", "fallback": "general", "name": "Commodore Jorund Skarn",
-		"subtitle": "Commodore of the Obedience", "hp": 7800.0, "speed": 3.9, "damage": 58.0, "speaker": "skarn",
+		"subtitle": "Commodore of the Obedience", "hp": 7000.0, "speed": 3.9, "damage": 52.0, "speaker": "skarn",
 		"line": "You have sunk my ship. Good. Now there is nothing left for me to do but you.",
 		"phases": ["", "Skarn calls up the sea!", "DOWN WITH ALL HANDS - Skarn whirls his anchor!"]},
 }
@@ -36,6 +38,7 @@ var boss_id := "vorn"
 var subtitle := ""
 var _info: Dictionary = {}
 var _special := 6.0          # seconds until the next special move
+var _haste := 0.0            # against two fighters: that much sooner he is through with his pauses
 const RUSH_DAMAGE := 1.5    # Brask: bull rush hit, x his base damage (once per unit and rush)
 var _rush_t := 0.0           # Brask: bull rush time left
 var _rush_dir := Vector3.ZERO
@@ -91,10 +94,14 @@ func setup_boss(id: String) -> Boss:
 	model_name = m
 	display_name = _info.name
 	subtitle = _info.subtitle
-	max_hp = float(_info.hp) * Game.difficulty
+	# the first boss has once been too much for beginners: he stays as he was when everybody else got harder
+	var hard := Game.difficulty / (Game.RAISED if boss_id == "brask" else 1.0)
+	var two := Game.heroes().size() > 1
+	max_hp = float(_info.hp) * hard * (float(_info.get("two", 1.0)) if two else 1.0)
+	_haste = float(_info.get("haste", 0.0)) if two else 0.0
 	move_speed = _info.speed
 	walks_up_to = 3.4            # between his blows he does not run after anybody
-	damage = float(_info.damage) * Game.difficulty
+	damage = float(_info.damage) * hard
 	if boss_id != "vorn":
 		radius = 0.65
 		weight = 6.0
@@ -215,6 +222,7 @@ func _drop_shield() -> void:
 
 func _tick(delta: float) -> void:
 	_special -= delta
+	cooldown -= delta * _haste
 	if _salt > 0.0 and boss_id == "skarn":
 		_dry(delta)
 	if _parry_t > 0.0:
