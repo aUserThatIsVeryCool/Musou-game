@@ -19,6 +19,8 @@ const CATS := {
 	"pain": {"max": 3, "prio": 2, "unit": 7.0, "far": 45.0, "cut": 7000.0, "bus": &"Voice"},
 	"death": {"max": 4, "prio": 3, "unit": 8.0, "far": 55.0, "cut": 7000.0, "bus": &"Voice"},
 	"shout": {"max": 3, "prio": 3, "unit": 12.0, "far": 110.0, "cut": 6000.0, "bus": &"Voice"},
+	"boss": {"max": 2, "prio": 5, "unit": 12.0, "far": 80.0, "cut": 8000.0, "bus": &"Voice"},
+	"crowd": {"max": 3, "prio": 2, "unit": 13.0, "far": 120.0, "cut": 6000.0, "bus": &"Voice"},
 	"step": {"max": 6, "prio": 1, "unit": 3.0, "far": 18.0, "cut": 9000.0, "bus": &"Combat"},
 	"foley": {"max": 5, "prio": 1, "unit": 5.0, "far": 30.0, "cut": 8000.0, "bus": &"Combat"},
 	"gun": {"max": 5, "prio": 3, "unit": 14.0, "far": 140.0, "cut": 5000.0, "bus": &"Combat"},
@@ -244,6 +246,8 @@ const EVENTS := {
 	"fury_ready": {"cat": "ui", "max": 1, "cd": 1.0, "layers": [{"g": "whoosh_super", "v": -10.0, "p": [1.38, 1.42]}]},
 	"swap": {"cat": "ui", "max": 1, "cd": 0.1, "layers": [       # from one fighter to the other (Duo)
 		{"g": "whoosh_super", "v": -9.0, "p": [1.18, 1.24]}, {"g": "cloth", "v": -6.0, "p": [0.95, 1.05]}]},
+	"swap_ready": {"cat": "ui", "max": 1, "cd": 1.0, "layers": [ # the button works again
+		{"g": "gear_rattle", "v": -5.0, "p": [1.05, 1.12]}, {"g": "cloth", "v": -9.0, "p": [1.0, 1.1], "d": 0.07}]},
 	"slowmo": {"cat": "ui", "max": 2, "cd": 0.2, "layers": [{"g": "slowmo_whoosh", "v": -4.0, "p": [0.98, 1.02]}]},
 	"counter": {"cat": "swing", "max": 1, "cd": 0.1, "layers": [{"g": "whoosh_super", "v": -6.0, "p": [1.35, 1.45]}]},
 	# --- the fighters' voices (wordless efforts) ---------------------------------------------------------------
@@ -288,15 +292,55 @@ const EVENTS := {
 	"ko_male2": {"cat": "effort", "max": 1, "cd": 1.0, "layers": [{"g": "male2_ko", "v": -1.0, "p": [0.97, 1.0]}]},
 	"fury_male2": {"cat": "effort", "max": 1, "cd": 1.0, "duck": [-10.0, 1.6, 1.4], "layers": [
 		{"g": "fury_start", "v": 2.0}, {"g": "male2_cry", "v": 3.0, "p": [0.98, 1.0], "d": 0.05}]},
+	# --- the bosses, each with a voice of their own (Boss.speak: roar_, effort_, hurt_, ko_ + the boss's id) ------
+	"roar_brask": {"cat": "boss", "max": 1, "cd": 1.5, "layers": [{"g": "brask_roar", "v": 1.0, "p": [0.97, 1.02]}]},
+	"effort_brask": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "brask_attack", "v": -4.0, "p": [0.96, 1.03]}]},
+	"hurt_brask": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "brask_hurt", "v": -3.0, "p": [0.96, 1.03]}]},
+	"ko_brask": {"cat": "boss", "max": 1, "cd": 1.0, "layers": [{"g": "brask_death", "v": -2.0}]},
+	"roar_marr": {"cat": "boss", "max": 1, "cd": 1.5, "layers": [{"g": "marr_roar", "v": -2.0, "p": [0.98, 1.03]}]},
+	"effort_marr": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "marr_attack", "v": -6.5, "p": [0.97, 1.03]}]},
+	"hurt_marr": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "marr_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"ko_marr": {"cat": "boss", "max": 1, "cd": 1.0, "layers": [{"g": "marr_death", "v": -3.0}]},
+	"laugh_marr": {"cat": "boss", "max": 1, "cd": 4.0, "layers": [{"g": "marr_laugh", "v": -1.0, "p": [0.98, 1.02]}]},
+	"roar_kreutz": {"cat": "boss", "max": 1, "cd": 1.5, "layers": [{"g": "kreutz_roar", "v": 0.0, "p": [0.98, 1.03]}]},
+	"effort_kreutz": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "kreutz_attack", "v": -4.0, "p": [0.97, 1.03]}]},
+	"hurt_kreutz": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "kreutz_hurt", "v": -4.0, "p": [0.97, 1.03]}]},
+	"ko_kreutz": {"cat": "boss", "max": 1, "cd": 1.0, "layers": [{"g": "kreutz_death", "v": -1.0}]},
+	"roar_skarn": {"cat": "boss", "max": 1, "cd": 1.5, "layers": [{"g": "skarn_roar", "v": 1.0, "p": [0.97, 1.02]}]},
+	"effort_skarn": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "skarn_attack", "v": -3.0, "p": [0.96, 1.03]}]},
+	"hurt_skarn": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "skarn_hurt", "v": -2.0, "p": [0.96, 1.03]}]},
+	"ko_skarn": {"cat": "boss", "max": 1, "cd": 1.0, "layers": [{"g": "skarn_death", "v": -3.0}]},
+	"roar_vorn": {"cat": "boss", "max": 1, "cd": 1.5, "layers": [{"g": "vorn_roar", "v": 0.0, "p": [0.98, 1.02]}]},
+	"effort_vorn": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "vorn_attack", "v": -3.0, "p": [0.96, 1.03]}]},
+	"hurt_vorn": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "vorn_hurt", "v": -3.0, "p": [0.96, 1.03]}]},
+	"ko_vorn": {"cat": "boss", "max": 1, "cd": 1.0, "layers": [{"g": "vorn_death", "v": -3.0}]},
 	# --- soldiers' voices -------------------------------------------------------------------------------------
 	"pain": {"cat": "pain", "max": 3, "cd": 0.1, "layers": [{"g": "pain", "v": -6.0, "p": [0.92, 1.08]}]},
 	"death": {"cat": "death", "max": 3, "cd": 0.1, "layers": [{"g": "death", "v": -7.0, "p": [0.92, 1.08]}]},
 	"enemy_alert": {"cat": "shout", "max": 2, "cd": 0.9, "layers": [{"g": "enemy_alert", "v": -6.0, "p": [0.9, 1.08]}]},
 	"enemy_charge": {"cat": "shout", "max": 1, "cd": 6.0, "layers": [{"g": "enemy_charge", "v": -6.0, "p": [0.95, 1.05]}]},
+	# the soldiers' ring round a duel: boots and shields as it closes, a gasp when their champion is hit hard,
+	# cheers when the hero is, booing (Duel); the ring's own murmur is the loop ring_crowd_loop
+	"ring_stomp": {"cat": "crowd", "max": 2, "cd": 0.3, "layers": [{"g": "ring_stomp", "v": -4.0, "p": [0.95, 1.03]}]},
+	"ring_gasp": {"cat": "crowd", "max": 1, "cd": 3.0, "layers": [{"g": "ring_gasp", "v": -7.0, "p": [0.96, 1.03]}]},
+	"ring_cheer": {"cat": "crowd", "max": 1, "cd": 3.0, "layers": [{"g": "ring_cheer", "v": -7.0, "p": [0.97, 1.03]}]},
+	"ring_boo": {"cat": "crowd", "max": 1, "cd": 4.0, "layers": [{"g": "ring_boo", "v": -7.0, "p": [0.97, 1.03]}]},
+	# --- our own side: a rebel's shout with a blow and when they fall (men and women), a group yelling together -----
+	"rebel_attack": {"cat": "pain", "max": 1, "cd": 0.7, "layers": [{"g": "rebel_attack", "v": -13.0, "p": [0.92, 1.08]}]},
+	"rebel_down": {"cat": "death", "max": 2, "cd": 0.2, "layers": [{"g": "rebel_down", "v": -13.0, "p": [0.93, 1.07]}]},
+	"rebelf_attack": {"cat": "pain", "max": 1, "cd": 0.7, "layers": [{"g": "rebelf_attack", "v": -16.0, "p": [0.95, 1.06]}]},
+	"rebelf_down": {"cat": "death", "max": 2, "cd": 0.2, "layers": [{"g": "rebelf_down", "v": -15.0, "p": [0.95, 1.06]}]},
+	"rebel_cheer": {"cat": "crowd", "max": 1, "cd": 2.5, "layers": [
+		{"g": "rebel_cheer", "v": -10.0, "p": [0.95, 1.04]}, {"g": "rebel_cheer", "v": -14.0, "p": [0.88, 0.95], "d": 0.22}]},
+	# the townspeople: a scream when the fight comes to them, the street cheering once it is free
+	"town_scream": {"cat": "crowd", "max": 1, "cd": 7.0, "layers": [{"g": "town_scream", "v": -21.0, "p": [0.93, 1.05]}]},
+	"town_cheer": {"cat": "crowd", "max": 1, "cd": 6.0, "layers": [{"g": "town_cheer", "v": -12.0, "p": [0.97, 1.03]}]},
 	# --- foley ---------------------------------------------------------------------------------------------------
 	"step_stone": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_stone", "v": -11.0, "p": [0.92, 1.08]}]},
 	"step_dirt": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_dirt", "v": -12.0, "p": [0.92, 1.08]}]},
 	"step_metal": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_metal", "v": -12.0, "p": [0.92, 1.08]}]},
+	"step_wood": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_wood", "v": -10.0, "p": [0.92, 1.08]}]},
+	"step_wet": {"cat": "step", "max": 4, "cd": 0.05, "layers": [{"g": "step_wet", "v": -15.0, "p": [0.92, 1.12]}]},   # on top of the others in the rain
 	"armor_step": {"cat": "step", "max": 3, "cd": 0.05, "layers": [{"g": "armor_step", "v": -15.0, "p": [0.9, 1.05]}]},
 	"cloth": {"cat": "foley", "max": 3, "cd": 0.08, "layers": [{"g": "cloth", "v": -10.0, "p": [0.95, 1.1]}]},
 	"dodge": {"cat": "foley", "max": 1, "cd": 0.1, "layers": [
@@ -369,6 +413,17 @@ const EVENTS := {
 	# --- training yard -------------------------------------------------------------------------------------------
 	"dummy_hit": {"cat": "hit", "max": 4, "cd": 0.03, "layers": [{"g": "dummy_hit", "v": 0.0, "p": [0.92, 1.08]}]},
 	"dummy_wood": {"cat": "foley", "max": 2, "cd": 0.3, "layers": [{"g": "dummy_wood", "v": -4.0, "p": [0.94, 1.06]}]},
+	# --- trains, gates, banners ------------------------------------------------------------------------------------
+	# the armoured train and the armoured tram (ArmouredTrain): their loops are train_loop and tram_loop
+	"train_whistle": {"cat": "world", "max": 1, "cd": 3.0, "layers": [{"g": "train_whistle", "v": 3.0, "p": [0.97, 1.02]}]},
+	"train_start": {"cat": "world", "max": 1, "cd": 3.0, "layers": [{"g": "train_start", "v": 1.0, "p": [0.98, 1.02]}]},
+	"train_brake": {"cat": "world", "max": 1, "cd": 3.0, "layers": [{"g": "train_brake", "v": -2.0, "p": [0.97, 1.02]}]},
+	"tram_bell": {"cat": "world", "max": 1, "cd": 1.0, "layers": [{"g": "tram_bell", "v": 0.0, "p": [0.99, 1.01]}]},
+	"tram_brake": {"cat": "world", "max": 1, "cd": 3.0, "layers": [{"g": "tram_brake", "v": -3.0, "p": [0.97, 1.02]}]},
+	"gate_open": {"cat": "naval", "max": 1, "cd": 1.0, "layers": [{"g": "gate_open", "v": -6.0}, {"g": "gate_slam", "v": -12.0, "p": [0.9, 0.94], "d": 2.6}]},
+	"gate_slam": {"cat": "naval", "max": 1, "cd": 1.0, "duck": [-4.0, 0.3, 0.8], "layers": [{"g": "gate_slam", "v": -0.5, "p": [0.92, 0.98]}]},
+	"banner_fall": {"cat": "world", "max": 3, "cd": 0.12, "layers": [{"g": "banner_fall", "v": 1.0, "p": [0.9, 1.08]}]},
+	"paper_rip": {"cat": "world", "max": 2, "cd": 0.15, "layers": [{"g": "paper_rip", "v": -3.0, "p": [0.92, 1.1]}]},
 	# --- UI -------------------------------------------------------------------------------------------------------
 	"ui_move": {"cat": "ui", "max": 2, "cd": 0.03, "layers": [{"g": "ui_paper", "v": -16.0, "p": [0.95, 1.08]}]},
 	"ui_open": {"cat": "ui", "max": 2, "cd": 0.08, "layers": [{"g": "ui_paper", "v": -12.0, "p": [0.9, 1.0]}]},
@@ -378,6 +433,9 @@ const EVENTS := {
 	"ui_type": {"cat": "ui", "max": 3, "cd": 0.03, "layers": [
 		{"g": "ui_type_key", "v": -4.0, "p": [0.95, 1.08], "fb": "hit", "fbp": 1.3, "fbv": -6.0}]},
 	"ui_bell": {"cat": "ui", "max": 1, "cd": 0.5, "layers": [{"g": "ui_type_bell", "v": -2.0, "p": [0.99, 1.01]}]},
+	"clock_tick": {"cat": "ui", "max": 1, "cd": 0.3, "layers": [{"g": "clock_tick", "v": -9.0, "p": [0.98, 1.02]}]},   # the last seconds of a countdown
+	"level_up": {"cat": "ui", "max": 1, "cd": 1.0, "layers": [{"g": "level_up", "v": -3.0}]},
+	"shutter": {"cat": "ui", "max": 1, "cd": 0.3, "layers": [{"g": "shutter", "v": 0.0}]},
 }
 
 ## The fighters: swing / hit events for light and heavy blows, and their voices (pitch sets Mara and
@@ -414,7 +472,7 @@ const WEAPONS := {
 
 ## Footstep surfaces by ground texture (Level.surface_at).
 const SURFACES := {"cobblestone": "stone", "asphalt": "stone", "concrete": "stone", "plaza_tiles": "stone",
-	"gravel": "dirt", "dirt": "dirt", "metal": "metal", "stone": "stone"}
+	"gravel": "dirt", "dirt": "dirt", "metal": "metal", "stone": "stone", "wood": "wood"}
 
 ## Acoustics. The open-air preset drives the "Reverb" bus, the enclosed one "ReverbRoom". room / damp /
 ## spread / pre (pre-delay ms) / fb (pre-delay feedback, the slap of facades) / hp (high-pass) set the

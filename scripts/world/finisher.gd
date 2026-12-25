@@ -26,8 +26,8 @@ const GUNS := {"nobody": "rifle_shot", "runa": "owl_shot_heavy"}      # what the
 const HATCH := Vector3(-0.5, 2.39, -1.4)      # the armoured car's rear hatch, in the car's space
 const HATCH_R := 0.31
 const CAR_BOX := Vector3(1.6, 2.6, 3.2)       # half its width, its height, half its length
-const VOICES := {"warden": ["fem", 0.94], "brask": ["male", 0.8], "general": ["male", 0.76], "kreutz": ["male", 0.92],
-	"commodore": ["male", 0.72]}
+## Whose voice a boss's model has (SoundEvents: effort_, hurt_, ko_). Everybody else cries as the soldiers do.
+const VOICES := {"warden": "marr", "brask": "brask", "general": "vorn", "kreutz": "kreutz", "commodore": "skarn"}
 
 ## Ways round a blocked camera: the shot mirrored, turned about the point it looks at (degrees), nearer, higher, and
 ## how much we would rather not.
@@ -1374,17 +1374,17 @@ func _jolt(a: float) -> void:
 		Game.rumble(a * 0.6, a, 0.15)
 
 
-## The voices: Marr's is a woman's, the big men's are deep.
+## The voices: the bosses have their own.
 func _voice(u: Unit, what: String, at: Vector3, vol: float) -> void:
 	if u == null:
 		return
-	var v: Array = VOICES.get(u.model_name, ["male", 0.95])
-	if v[0] == "fem":
-		Sfx.event({"pain": "hurt_fem", "effort": "effort_fem", "death": "ko_fem"}[what], at, vol, v[1], true)
+	var v := String(VOICES.get(u.model_name, "")) if u is Boss else ""
+	if v != "":
+		Sfx.event({"pain": "hurt_", "effort": "effort_", "death": "ko_"}[what] + v, at, vol, 1.0, true)
 	elif what == "effort":
-		Sfx.event("effort_male", at, vol, v[1], true)
+		Sfx.event("effort_male", at, vol, 0.95, true)
 	else:
-		Sfx.event(what, at, vol + 3.0, v[1], true)
+		Sfx.event(what, at, vol + 3.0, 0.95, true)
 
 
 func _wound(at: Vector3, dir: Vector3, k: float) -> void:

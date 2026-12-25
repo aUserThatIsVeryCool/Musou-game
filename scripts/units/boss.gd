@@ -34,10 +34,13 @@ const INFO := {
 		"phases": ["", "Skarn calls up the sea!", "DOWN WITH ALL HANDS - Skarn whirls his anchor!"]},
 }
 
+const MUTE := ["taunt", "shoot", "dash", "haul", "whirl_in", "whirl", "whirl_out"]   # moves without a shout of their own
+
 var boss_id := "vorn"
 var subtitle := ""
 var _info: Dictionary = {}
 var _special := 6.0          # seconds until the next special move
+var _hush := -100.0          # when he may cry out again (Game.clock)
 var _haste := 0.0            # against two fighters: that much sooner he is through with his pauses
 const RUSH_DAMAGE := 1.5    # Brask: bull rush hit, x his base damage (once per unit and rush)
 var _rush_t := 0.0           # Brask: bull rush time left
@@ -147,6 +150,32 @@ func _ready() -> void:
 	add_child(_aura)
 
 
+## His own voice (or hers): "roar", "effort", "hurt", "ko" (SoundEvents: roar_brask ...). No two of them sound alike.
+func speak(what: String, vol := 0.0, own := false, delay := 0.0) -> void:
+	var now := Game.clock() + delay
+	if now < _hush and what in ["effort", "hurt"]:
+		return   # one mouth, one cry at a time
+	_hush = now + (1.0 if what in ["effort", "hurt"] else 2.0)
+	Sfx.later(delay, what + "_" + boss_id, global_position + Vector3(0, 1.75, 0), vol, 1.0, own)
+
+
+func _cry(what: String) -> void:
+	speak("ko" if what == "death" else "hurt", 0.0, what == "death")
+
+
+func cinematic_roar(dusty := true) -> void:
+	super.cinematic_roar(dusty)
+	speak("roar", 0.0, true)
+
+
+## Most of the blows come with a shout, just before they land.
+func start_attack(n: String, speed: float = 1.0, blend: float = 0.08) -> void:
+	super.start_attack(n, speed, blend)
+	if n in MUTE or randf() > 0.72:
+		return
+	speak("effort", 0.0, false, maxf(0.0, (float(attack_hits[0]) if not attack_hits.is_empty() else 0.3) / speed - 0.2))
+
+
 func entrance_info() -> Dictionary:
 	return {"title": display_name.to_upper(), "subtitle": subtitle, "line": _info.line, "speaker": _info.speaker}
 
@@ -254,6 +283,7 @@ func _vorn(d: float, to: Vector3, delta: float) -> void:
 		# Iron Storm: three leaping slams in a row
 		_special = randf_range(11.0, 14.0)
 		_blitz_n = 2
+		speak("roar", -2.0)
 		_leap(to)
 		return
 	super._boss(d, to, delta)
@@ -317,7 +347,7 @@ func _start_rush(to: Vector3) -> void:
 	play(rush_anim, 0.1, move_rate(rush_anim, 13.0, 1.3), true)
 	unblockable = true
 	warn_danger(0.5)
-	Sfx.play("battle_cry", global_position, 2.0, 0.6, 0.0)
+	speak("roar", -1.0, true)
 	Sfx.duck(-4.0, 1.2, 0.8)
 	Game.say("Brask charges!", Game.COL_BAD)
 
@@ -357,6 +387,7 @@ func _marr(d: float, to: Vector3, delta: float) -> void:
 func _vanish_in_smoke() -> void:
 	Effects.smoke(global_position, 5.0, 6.0)
 	Sfx.play("gas_hiss", global_position, 0.0, 0.8, 0.0)
+	speak("laugh", 0.0, false, 0.7)
 	Game.say("Marr vanishes into the smoke...", Game.COL_BAD)
 	_interrupt()
 	state = State.GUARD
@@ -496,7 +527,8 @@ func _skarn_special(d: float, to: Vector3) -> bool:
 		"whirl_in":
 			_rounds = 3
 			mark_unblockable(0.5, WHIRL_REACH)
-	Sfx.play("battle_cry", global_position + Vector3(0, 1.9, 0), 1.0, 0.62, 0.04)
+	if a != "throw":
+		speak("roar", -2.0)
 	return true
 
 
@@ -1050,6 +1082,7 @@ func _roar() -> void:
 		_roar_due = true
 		return
 	super._roar()
+	speak("roar", 0.0, true)
 
 
 func _on_death(h: Dictionary) -> void:

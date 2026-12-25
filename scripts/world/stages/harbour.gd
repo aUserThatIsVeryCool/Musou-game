@@ -189,7 +189,7 @@ func _raise(data: Dictionary) -> Outpost:
 
 func intro_done() -> void:
 	audio.set_mode("auto")
-	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
+	Sfx.event("rebel_cheer", null, -2.0)
 	_first_words()
 	_radio("Bram here, dockers' union. We heard Ilya last night. Every one of us did.")
 	_radio("Their reserves are coming in by ship. Take the six strongpoints, and my people will shut this harbour berth by berth.")

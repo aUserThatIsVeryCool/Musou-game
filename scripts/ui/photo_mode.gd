@@ -326,7 +326,7 @@ func take_photo() -> String:
 	_status.visible = true
 	if err == OK:
 		_status.text = "Saved as %s  -  G or \"Photos\" opens the album (also in the main menu)" % path.get_file()
-		Sfx.play("ui_confirm", null, -2.0, 0.7, 0.0)
+		Sfx.event("shutter")
 		_flash.color = Color(1, 1, 1, 0.85)
 		var t := create_tween()
 		t.tween_property(_flash, "color:a", 0.0, 0.35)

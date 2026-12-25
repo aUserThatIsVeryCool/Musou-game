@@ -702,7 +702,7 @@ func surface(rect: Rect2, kind: String, y: float = 0.1, look := "") -> void:
 	_surfaces.append([rect, y, kind, look])
 
 
-## The ground at a point: "cobblestone", "gravel", "metal" ... (the top-most patch).
+## The ground at a point: "cobblestone", "gravel", "metal", "wood" ... (the top-most patch).
 func surface_at(p: Vector3) -> String:
 	var best := ""
 	var by := -INF
@@ -1610,6 +1610,7 @@ func open_gate() -> void:
 	for c in _gate_cells:
 		astar.set_point_solid(c, false)
 	Fx.dust(gate_pos + Vector3(0, 0, 2), 3.0)
+	Sfx.event("gate_open", gate_pos + Vector3(0, 3, 0))
 
 
 ## The Directorate retakes the gate machinery: the doors slam shut again.
@@ -1633,7 +1634,7 @@ func close_gate() -> void:
 		add_child(gate_body)
 		_gate_cells = add_box(gate_pos, 0.0, Vector3(0, 4, 0), Vector3(10.4, 8, 1.2), gate_body)
 	Fx.dust(gate_pos + Vector3(0, 0, 2), 3.0)
-	Sfx.play("clang", gate_pos, 4.0, 0.5, 0.0)
+	Sfx.later(1.45, "gate_slam", gate_pos + Vector3(0, 3, 0))   # as the doors meet
 	Game.shake(0.4)
 
 
@@ -1766,6 +1767,7 @@ func _swap_banner(s: Sprite3D, rebel: bool, delay: float) -> void:
 	var h := s.texture.get_height() * s.pixel_size if s.texture else 6.0
 	var t := s.create_tween()
 	t.tween_interval(delay)
+	t.tween_callback(func(): Sfx.event("banner_fall", s.global_position))
 	# the old banner drops away ...
 	t.tween_property(s, "position:y", home.y - h * 0.6, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.parallel().tween_property(s, "modulate:a", 0.0, 0.5)
@@ -1784,6 +1786,7 @@ func _swap_banner(s: Sprite3D, rebel: bool, delay: float) -> void:
 func _tear_poster(s: Sprite3D, delay: float) -> void:
 	var t := s.create_tween()
 	t.tween_interval(delay)
+	t.tween_callback(func(): Sfx.event("paper_rip", s.global_position))
 	t.tween_property(s, "rotation:z", randf_range(-0.5, 0.5), 0.25).set_trans(Tween.TRANS_BACK)
 	t.tween_property(s, "position:y", 0.15, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.parallel().tween_property(s, "rotation:x", -PI * 0.45, 0.9)

@@ -35,6 +35,7 @@ var people: Array[Person] = []
 var _models: Array = []
 var _joined := 0
 var _murmur: Node
+var _scream_t := -100.0      # when somebody may cry out again
 
 
 func setup(b: Node) -> void:
@@ -106,6 +107,9 @@ func liberate(center: Vector3, r: float) -> void:
 		if p.brave and joining < 3 and _joined < 12:
 			joining += 1
 			_join_later(p, randf_range(2.0, 5.0))
+	var out := people.filter(func(p): return p.mood == Mood.FREE and p.node.position.distance_to(center) < r)
+	if out.size() > 2:
+		Sfx.later(1.8, "town_cheer", out[0].node.position + Vector3(0, 1.6, 0), 2.0)
 	if joining > 0:
 		Game.say("%d citizens take up arms and join the uprising!" % joining, Game.COL_GOOD)
 
@@ -215,6 +219,8 @@ func _decide(p: Person, ppos: Vector3) -> void:
 		Mood.AFRAID:
 			var e: Node = Game.nearest_unit(pos, 7.0, Game.TEAM_REGIME)
 			if e and e.state != Unit.State.DEAD:
+				if p.speed == 0.0:
+					_scream(p)
 				_flee_from(p, e.global_position, 3.4)
 			elif p.speed > 0.0 and pos.distance_to(p.goal) < 0.6:
 				p.speed = 0.0
@@ -225,6 +231,8 @@ func _decide(p: Person, ppos: Vector3) -> void:
 				return
 			var e: Node = Game.nearest_unit(pos, 15.0, Game.TEAM_REGIME)
 			if e and not e.dead and e.global_position.distance_to(pos) < 5.0:
+				if p.speed < 3.0:
+					_scream(p)
 				_flee_from(p, e.global_position, 3.6)
 				return
 			if e and not e.dead and p.cd <= 0.0 and Game.level.line_clear(pos, e.global_position):
@@ -254,6 +262,15 @@ func _decide(p: Person, ppos: Vector3) -> void:
 				return
 			p.joy = ["cheer", "cheer_b", "clap", "cheer", "cheer_b"].pick_random()
 			_play(p, p.joy if _has(p, p.joy) else ("cheer" if _has(p, "cheer") else "idle"))
+
+
+## The women cry out as they run from the soldiers, the men gasp (seldom: see the events' pauses).
+func _scream(p: Person) -> void:
+	var now := Game.clock()
+	if now > _scream_t and randf() < 0.5:
+		_scream_t = now + randf_range(4.0, 9.0)
+		Sfx.event("town_scream" if p.model == "civilian_b" else "rebel_down", p.node.position + Vector3(0, 1.5, 0),
+				0.0 if p.model == "civilian_b" else -5.0)
 
 
 func _walk(p: Person, delta: float) -> void:

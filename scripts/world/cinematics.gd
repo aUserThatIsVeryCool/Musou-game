@@ -378,7 +378,6 @@ func boss_entrance(boss: Enemy) -> void:
 		return [c, bp + Vector3(0, lift + lerpf(2.0, 2.4, e), 0)], {0.7: func():
 				if is_instance_valid(boss):
 					boss.cinematic_roar()
-					Sfx.play("battle_cry", boss.global_position, 4.0, 0.62, 0.0)
 					Game.rumble(0.6, 1.0, 0.6)
 					battle.hud.title_card(String(info.get("title", boss.display_name.to_upper())),
 							String(info.get("subtitle", "")), 2.6)})
@@ -456,7 +455,6 @@ func climb_entrance(boss: Enemy) -> void:
 				at + Vector3(0, lerpf(1.6, 1.9, e), 0)], {0.5: func():
 					if is_instance_valid(boss):
 						boss.cinematic_roar(false)
-						Sfx.play("battle_cry", boss.global_position, 4.0, 0.62, 0.0)
 						Game.rumble(0.6, 1.0, 0.6)
 						battle.hud.title_card(String(info.get("title", boss.display_name.to_upper())),
 								String(info.get("subtitle", "")), 2.8)})

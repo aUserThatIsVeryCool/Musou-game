@@ -501,7 +501,7 @@ func _raise_militia() -> void:
 		if first == Vector3.INF:
 			first = from
 	if first != Vector3.INF:
-		Sfx.play("battle_cry", first, -4.0, 1.15, 0.05)
+		Sfx.event("rebel_cheer", first + Vector3(0, 1.6, 0))
 		Game.say("The workers of the district take up arms to defend %s!" % title, Game.COL_GOOD)
 		status_changed.emit(self)
 
@@ -610,6 +610,7 @@ func _liberate() -> void:
 	Fx.shockwave(global_position, 10.0, Color(0.4, 0.7, 1.0), 0.8)
 	Fx.fury_burst(global_position + Vector3(0, 1, 0))
 	Sfx.play("capture", null, -2.0, 1.0, 0.0)
+	Sfx.later(0.9, "rebel_cheer", global_position + Vector3(0, 1.6, 0))
 	Game.say("%s has been liberated!" % title, Game.COL_GOOD)
 	# the remaining garrison loses heart
 	for e in garrison.duplicate():

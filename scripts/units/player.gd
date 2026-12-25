@@ -548,7 +548,7 @@ func _level_up(from: int, to: int) -> void:
 		Fx.crit_burst(global_position + Vector3(0, 1.2, 0))
 		Fx.shockwave(global_position, 3.5, Color(1.0, 0.8, 0.3), 0.5)
 		if not partner:
-			Sfx.play("capture", null, -4.0, 1.25, 0.0)
+			Sfx.event("level_up")
 	var whose := "%s:  " % Fighters.short_name(char_id).to_upper() if partner else ""
 	Game.say_anyway("%sLEVEL UP!  Lv %d   (Health and attack up)" % [whose, to], Game.COL_GOLD)
 	for u in unlocks:

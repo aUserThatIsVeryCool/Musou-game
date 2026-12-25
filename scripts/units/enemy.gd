@@ -1582,8 +1582,7 @@ func _on_damaged(h: Dictionary) -> void:
 		_release()
 		target = h.get("source")
 	if randf() < 0.3 and kind != Kind.DOG:
-		Sfx.event("pain", global_position + Vector3(0, 1.5, 0), 0.0 if kind != Kind.BOSS else 4.0,
-				1.0 if kind != Kind.BOSS else 0.72)
+		_cry("pain")
 	if kind == Kind.BOSS:
 		var frac := hp / max_hp
 		var want := 0
@@ -1595,6 +1594,11 @@ func _on_damaged(h: Dictionary) -> void:
 			boss_phase = want
 			phase_changed.emit(self, boss_phase)
 			_roar()
+
+
+## "pain" or "death" (the bosses have voices of their own: Boss).
+func _cry(what: String) -> void:
+	Sfx.event(what, global_position + Vector3(0, 1.5, 0))
 
 
 ## Entrance roar for a cut-scene: the animation and the shock ring, no damage.
@@ -1621,7 +1625,7 @@ func _roar() -> void:
 	_hit_i = 0
 	invuln = true
 	play("roar", 0.1, 1.0, true)
-	Sfx.play("alarm", null, -6.0, 0.9, 0.0)
+	Sfx.event("shockwave", global_position, 2.0, 0.85, true)
 	Fx.shockwave(global_position, 8.0, Color(1, 0.2, 0.1), 0.8)
 	Combat.blast(self, global_position, 6.0, 30.0, "knockdown", 4.0, 8.0)
 	await get_tree().create_timer(attack_len, false).timeout
@@ -1660,8 +1664,7 @@ func _on_death(h: Dictionary) -> void:
 	elif kind == Kind.DOG:
 		Sfx.play("dog_yelp", global_position + Vector3(0, 0.7, 0), -4.0, randf_range(0.9, 1.1), 0.1, 0.1)
 	else:
-		Sfx.event("death", global_position + Vector3(0, 1.4, 0), 0.0 if kind != Kind.BOSS else 7.0,
-				1.0 if kind != Kind.BOSS else 0.75, kind == Kind.BOSS)
+		_cry("death")
 	if kind == Kind.FLAMER:
 		_tank_explodes()
 	if randf() < drop_chance:

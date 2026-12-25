@@ -582,7 +582,18 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
   armour rings, riot shields boom, parries clang, finishers land with a heavy thump and one blow felling a
   crowd adds tumbling bodies. Mara and Vesna have a woman's voice and Tomas a man's (efforts, hurt, battle
   cry and knockout), soldiers shout alerts and charges, and gunfire far away sounds far away. Footsteps follow the run cycle and the ground under
-  foot (stone, dirt, metal, cinders), armoured soldiers clank, and bodies hit the ground with rattling kit.
+  foot (stone, dirt, metal, cinders, the plank decks of the harbour's bridges; in the rain they splash), armoured soldiers
+  clank, and bodies hit the ground with rattling kit.
+- **Everybody has a voice:** each of the five bosses has a performer of their own for the roar, the blows, the wounds and
+  the last cry: Brask growls, Kreutz stays controlled, Skarn shouts like a sailor, Vorn has a war cry that carries across the
+  parade ground, and Warden Marr rages and laughs out of her smoke. The rebels, men and women, shout as they strike, a whole
+  group yells when they charge, answer a flare or take a strongpoint, the townspeople cry out when soldiers come too close
+  and cheer once their street is free.
+- **You hear what is coming:** the tramp of a marching column carries well before it reaches you, a crowd of running
+  soldiers is a crowd (its boots grow louder with their number), the armoured train whistles, gathers way under steam and
+  brakes, the armoured tram rings its bell. The ring round a duel stamps and beats its shields, murmurs, gasps when its
+  champion is hit hard and cheers when you are. Banners drop, posters rip, the Ministry gate groans open and slams, and the
+  last ten seconds of a countdown tick. In the main menu the campfire crackles and whoever you choose salutes with their weapon.
 - **Acoustics and mix:** every stage has its own acoustics (the slap of Kaldor's facades, the prison's
   stone walls, the foundry's ringing yards, the radio station's arcades) and ambience layers that follow
   you from zone to zone. Fury, boss entrances, radio lines and big explosions duck the music, slow motion
@@ -1503,6 +1514,29 @@ fonts in `assets/fonts/`):
 - "Thick Gurgling Water Drain" by Tomlija (CC-BY 3.0), https://freesound.org/people/Tomlija/sounds/173411/
 - "Rail Cars Slam Hard and Couple Together Air Released" by WeenyBeany (CC-BY 4.0), https://freesound.org/people/WeenyBeany/sounds/750751/
 - "Satama, venesatama, vantit kolisevat tuulessa / Harbour, marina, shrouds clattering in the wind", "Sumusireeni, laiva / Big boat in the harbour, foghorn signal at some distance 3x, siren", "Tykki, laukaus ja kaiku / Big gun, cannon, 155 mm, shot, gunshot 2 x, a long, hefty echo", "Tykki, laukaus / Big gun, cannon, 76 mm, single shots, gunshots", "Tykit, tykistö ampuu, tykistöammunta / Artillery firing further away, cannons shooting at the front, echoing gunshots, mix", "Tykki, vanha, laukaus / An old gun, cannon shooting, two echoing gunshots, Obuhff, a Russian cannon, 305 mm, a 1911-1915 model", "Ovi, raskas metalliovi kiinni, kaiku / A heavy metal door shuts, echo, low creak, squeak, door slams and lock clicks, a processed sound", "Ovi, raskas metalliovi kiinni, kaiku / A heavy metal door shuts, echo, creak, squeak, door slams, a processed sound" and "Kalastusvene, ajoa / Fishing boat running, wooden, 1-cylinder Wickström marine engine. Start and run, rec near the motor." by YleArkisto (CC-BY 4.0), https://freesound.org/people/YleArkisto/sounds/248286/ ; https://freesound.org/people/YleArkisto/sounds/325542/ ; https://freesound.org/people/YleArkisto/sounds/332934/ ; https://freesound.org/people/YleArkisto/sounds/332935/ ; https://freesound.org/people/YleArkisto/sounds/258204/ ; https://freesound.org/people/YleArkisto/sounds/258203/ ; https://freesound.org/people/YleArkisto/sounds/268233/ ; https://freesound.org/people/YleArkisto/sounds/268232/ ; https://freesound.org/people/YleArkisto/sounds/289689/
+- "Fighting Game grunts - young female.wav" by AderuMoro (CC-BY 4.0), https://freesound.org/people/AderuMoro/sounds/213295/ (the women among the rebels)
+- "Terrified Screams - young lady" by AderuMoro (CC-BY 3.0), https://freesound.org/people/AderuMoro/sounds/264918/ (townspeople)
+- "train_breaking_outside.WAV" by Anton (CC-BY 3.0), https://freesound.org/people/Anton/sounds/23641/ (the train's brakes)
+- "High_Effort_1 / 2 / 3", "Pain_Grunt_2 / 6 / 9 / 11", "Growl_3 / 4" and "Dying_1_VideoGameMaleVoice" by C.E.Bailey (CC-BY 4.0), https://freesound.org/people/C.E.Bailey/sounds/879703/ and the sounds 879704 to 879735 of the same author (Colonel Kreutz's voice)
+- "boo 01.wav" by Corsica_S (CC-BY 3.0), https://freesound.org/people/Corsica_S/sounds/336997/ (the ring round a duel)
+- "K183.wav" by doubletrigger (CC-BY 3.0), https://freesound.org/people/doubletrigger/sounds/112379/ (the armoured train)
+- "woman fighting.wav" by drotzruhn (CC-BY 4.0), https://freesound.org/people/drotzruhn/sounds/405328/ (Warden Marr's voice)
+- "RunningPast.wav" by edwar64896 (CC-BY 3.0), https://freesound.org/people/edwar64896/sounds/250940/ (running crowds)
+- "steam train horn 02" by eliasheuninck (CC-BY 3.0), https://freesound.org/people/eliasheuninck/sounds/170848/ (the train's whistle)
+- "CHAIN_DOOR_SQUEAK_OPEN_001.wav" by JoelAudio (CC-BY 3.0), https://freesound.org/people/JoelAudio/sounds/135448/ (the big gate)
+- "Nikon FM Shutter 125 Crank and Shot 2" by joshuaempyre (CC-BY 3.0), https://freesound.org/people/joshuaempyre/sounds/396090/ (photo mode)
+- "warcry.wav" by JPolito (CC-BY 3.0), https://freesound.org/people/JPolito/sounds/144337/ (Brask's roar)
+- "steam train 02.wav" by klankbeeld (CC-BY 3.0), https://freesound.org/people/klankbeeld/sounds/174203/ (the train setting off)
+- "big-gate-close.wav" by newagesoup (CC-BY 3.0), https://freesound.org/people/newagesoup/sounds/339369/ (the big gate)
+- "old clock.wav" by Sempoo (CC-BY 3.0), https://freesound.org/people/Sempoo/sounds/380760/ (the countdown)
+- "Group of people - Screaming Yeaaaah - Outside - 02 / 03 / 04 / 06.wav" by Sirderf (CC-BY 3.0), https://freesound.org/people/Sirderf/sounds/332316/, 332314, 332315 and 332318 (rebels)
+- "splashing footsteps.mp3" and "splashing footsteps1.mp3" by soundmary (CC-BY 3.0), https://freesound.org/people/soundmary/sounds/194993/ ; https://freesound.org/people/soundmary/sounds/194991/ (steps in the rain)
+- "scream_group_women.aif" by thanvannispen (CC-BY 3.0), https://freesound.org/people/thanvannispen/sounds/30279/ (townspeople)
+- "Warcry Yarghh! - British Male" by theuncertainman (CC-BY 3.0), https://freesound.org/people/theuncertainman/sounds/402645/ (Skarn's roar)
+- "small crowd yelling 'YEAH'.wav" and "small crowd cheering and clapping.wav" by Tomlija (CC-BY 3.0), https://freesound.org/people/Tomlija/sounds/99636/ ; https://freesound.org/people/Tomlija/sounds/99634/ (the ring and the townspeople)
+- "crowdbooing_01.wav" and "rowdy crowd.wav" by xtrgamr (CC-BY 3.0), https://freesound.org/people/xtrgamr/sounds/239595/ ; https://freesound.org/people/xtrgamr/sounds/243798/ (the ring round a duel)
+- "MedievalArmyMarchingAndChanting.mp3" by Yap_Audio_Production (CC-BY 3.0), https://freesound.org/people/Yap_Audio_Production/sounds/218999/ (marching columns)
+- "steel_doors.mp3" by zaphodikus (CC-BY 3.0), https://freesound.org/people/zaphodikus/sounds/342989/ (the big gate)
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
@@ -1525,8 +1559,11 @@ bruno.auzet, elonen, j1987, jdr3productions, jedg, klangfabrik, ldezem, mael46, 
 serøutōnin--deprivəd, sit_walk, tonalt, wolfdoctor, 13FPanska_Mokrolusky_Tomas, 1urker, Canardo55,
 NIkhill Kumar, Nic3_one, Pfannkuchn, RealSquink, Rmutt, RutgerMuller, Urkki69, achats57, actioncircus,
 belanhud, deleted_user_229898, genel, genghisattenborough, gokalp_gonen, hinchinbrook, klakmart, morosopher,
-schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73 and yurkobb from https://freesound.org and
-https://opengameart.org, plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition. The pigeons are
+schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73, yurkobb, Adam_N, akennedybrewer, ani_music,
+BaggoNotes, benjaminharveydesign, bertiehs, celadon_noise, cognito perceptu, gpag1, Halgrimm, Heigh-hoo,
+JohnsonBrandEditing, Reitanna, Rhulk, ShadowFlayer, SnowFightStudios, Sojan, tcrocker68, Volvion,
+WelvynZPorterSamples and Yin_Yang_Jake007 from https://freesound.org and https://opengameart.org (many of the
+last ones by way of the FSD50K collection, https://zenodo.org/records/4060432), plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition. The pigeons are
 from the USC Cinema / Sunset Editorial Collection, https://archive.org/details/Red_Library_Animals_Birds.
 
 **Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by

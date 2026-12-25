@@ -48,6 +48,11 @@ Harbour and artillery recordings by YleArkisto  -  "Seagull Calls" by iamaviolin
 "Metal Creaks_Groans" by Cell31_Sound_Productions  -  "Boards Fall 2" by AleXZavesa  -  "Heavy_Steel_Pipe_On_Concrete" by dheming  -  "Metal clangs" by snapssound  (CC-BY 4.0)
 "Metal heavy mechanics" by jorickhoofd  -  "Bubbling, Large, A" by InspectorJ  -  "heavy large metal scraping" by jerry.berumen  -  "Water Splash, Big" by designerschoice  (CC-BY 4.0)
 "ship2_bergen" by milo  -  "industrial_skipbin" by gilly11  -  "big_metal_unlock_and_slam" by simpsi  -  "Thick Gurgling Water Drain" by Tomlija  (CC-BY 3.0)
+"VideoGameMaleVoice" by C.E.Bailey  -  "woman fighting" by drotzruhn  -  "Fighting Game grunts" and "Terrified Screams" by AderuMoro  (CC-BY 4.0 / 3.0)
+"warcry" by JPolito  -  "Warcry Yarghh!" by theuncertainman  -  "Screaming Yeaaaah" by Sirderf  -  "small crowd yelling YEAH" by Tomlija  -  "rowdy crowd" by xtrgamr  (CC-BY 3.0)
+"K183" by doubletrigger  -  "steam train 02" by klankbeeld  -  "steam train horn 02" by eliasheuninck  -  "train_breaking_outside" by Anton  -  "boo 01" by Corsica_S  (CC-BY 3.0)
+"MedievalArmyMarchingAndChanting" by Yap_Audio_Production  -  "RunningPast" by edwar64896  -  "splashing footsteps" by soundmary  -  "old clock" by Sempoo  (CC-BY 3.0)
+"big-gate-close" by newagesoup  -  "steel_doors" by zaphodikus  -  "CHAIN_DOOR_SQUEAK" by JoelAudio  -  "Nikon FM Shutter" by joshuaempyre  -  "scream_group_women" by thanvannispen  (CC-BY 3.0)
 Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
 CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team, Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth,
 untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove, Sheyvan, unfa, Seidolon,
@@ -61,8 +66,9 @@ Alex_hears_things, Stefan021, Tim_Verberne, bruno.auzet, CHallSmith, Laughingfis
 AugustSandberg, Bandslam33, C_Sander, GryffDavid, Hano_van_Dalen, JackMenhorn, Profispiesser, Robo9418, Sonic-ranger, Volonda, Walking.With.Microphones, betchkal,
 birdswkaren, breiti, j1987, jdr3productions, jedg, ldezem, mael46, oscaraudiogeek, pwausc1, tonalt, wolfdoctor, serøutōnin--deprivəd,
 13FPanska_Mokrolusky_Tomas, 1urker, Canardo55, NIkhill Kumar, Nic3_one, Pfannkuchn, RealSquink, Rmutt, RutgerMuller, Urkki69, achats57, actioncircus, belanhud,
-deleted_user_229898, genel, genghisattenborough, gokalp_gonen, hinchinbrook, klakmart, morosopher, schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73
-and yurkobb (Freesound / OGA).
+deleted_user_229898, genel, genghisattenborough, gokalp_gonen, hinchinbrook, klakmart, morosopher, schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73, yurkobb,
+Adam_N, akennedybrewer, ani_music, BaggoNotes, benjaminharveydesign, bertiehs, celadon_noise, cognito perceptu, gpag1, Halgrimm, Heigh-hoo, JohnsonBrandEditing,
+Reitanna, Rhulk, ShadowFlayer, SnowFightStudios, Sojan, tcrocker68, Volvion, WelvynZPorterSamples and Yin_Yang_Jake007 (Freesound, FSD50K, OGA).
 Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 
@@ -196,6 +202,10 @@ func _ready() -> void:
 		_gather()
 
 
+func _exit_tree() -> void:
+	Sfx.stop_loops(1.0)
+
+
 ## The others gather round the fire as soon as their models are there.
 func _gather() -> void:
 	for id in Fighters.ready_to_play():
@@ -310,6 +320,11 @@ func _scene() -> void:
 	# whoever was played last stands in the light; behind them a fire, their banner and a quiet street
 	_join(_shown, FRONT)
 	_model("campfire", FIRE, 0.0)
+	# it crackles where it burns, and beyond it lies the city at night
+	var crackle := Sfx.loop3d(self, "fire_loop", 1.0, 60.0, 7.0)
+	if crackle:
+		crackle.position = FIRE + Vector3(0, 0.4, 0)
+	Sfx.set_loop("city_night_loop", -26.0, 3.0)
 	_model("flag_rebel", Vector3(7.1, 0, -7.5), 0.0, "wave")
 	_model("bld_block_b", Vector3(-14, 0, -22), 0.0)
 	_model("bld_block_a", Vector3(4, 0, -26), 0.0)
@@ -566,6 +581,8 @@ func _move_hero(id: String, delta: float) -> void:
 	h.rotation.y = lerp_angle(h.rotation.y, _facing(id) if chosen else float(_homes[id][1]), 1.0 - exp(-9.0 * delta))
 	if _doing[id] == "run":
 		_hero_anim(id, "victory" if chosen else "idle")
+		if chosen:
+			_salute(id)
 	elif _doing[id] == "victory":
 		var ap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if ap == null or ap.current_animation_position > ap.current_animation_length - 0.3 or not chosen:
@@ -583,6 +600,16 @@ func _move_hero(id: String, delta: float) -> void:
 			var ap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
 			if ap and ap.has_animation("idle_b"):
 				_hero_anim(id, "idle_b", 0.3)
+
+
+## They raise their weapon: a swing and a short shout, not loud.
+func _salute(id: String) -> void:
+	var f: Dictionary = SoundEvents.FIGHTERS.get(id, {})
+	if f.is_empty():
+		return
+	var at: Vector3 = (_heroes[id] as Node3D).global_position + Vector3(0, 1.4, 0)
+	Sfx.later(0.1, String(f.swing) + "_heavy", at, -7.0)
+	Sfx.later(0.22, "effort_" + String(f.voice), at, -11.0, float(f.pitch))
 
 
 ## How the fighter in the light is turned: past the camera a little, each in their own way.

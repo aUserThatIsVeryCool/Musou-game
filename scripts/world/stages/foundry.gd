@@ -145,7 +145,7 @@ func _setup_stage() -> void:
 
 func intro_done() -> void:
 	audio.set_mode("auto")
-	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
+	Sfx.event("rebel_cheer", null, -2.0)
 	_first_words()
 	_radio("Morning, comrade. The Directorate has turned the ironworks into a barracks and the workers into slaves.")
 	_radio("Free the six workshops and the workers will rise with you. Watch that balloon - it calls in mortars.")

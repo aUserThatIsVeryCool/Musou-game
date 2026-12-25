@@ -14,6 +14,10 @@ var _ripples: CPUParticles3D
 var _thunder_t := 30.0
 
 
+func _exit_tree() -> void:
+	Sfx.wet = 0.0
+
+
 func setup(lv: Level, dc: DayCycle) -> void:
 	level = lv
 	day = dc
@@ -190,5 +194,6 @@ func _apply() -> void:
 	if day:
 		day.rain = w
 	Sfx.set_loop("rain_loop", lerpf(-60.0, -11.0, sqrt(w)), 0.5)
+	Sfx.wet = w
 	for m in level.ground_mats:
 		m.set_shader_parameter("wet", w)   # darker, glossy, water standing in the joints (GroundShading)

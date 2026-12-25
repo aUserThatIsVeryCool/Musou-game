@@ -118,6 +118,7 @@ var _phase := ""
 var _noun := "OUTPOSTS"
 var _needed := 0
 var _clock_info: Array = []
+var _tick := -1                    # the second that was last heard
 var _objective_pos := Vector3.INF
 var _objective_unit: Node3D
 var _morale_t := 0.0
@@ -1150,6 +1151,11 @@ func _scan_tips() -> void:
 ## The stage's event lines on the leaflet, less what the clock already shows.
 func _update_events() -> void:
 	_clock_info = _read_clock()
+	if not _clock_info.is_empty() and _clock_info[2] and float(_clock_info[1]) <= 10.0:
+		var s := ceili(float(_clock_info[1]))
+		if s != _tick and s > 0:
+			Sfx.event("clock_tick", null, lerpf(4.0, -2.0, s / 10.0))   # the last ten seconds can be heard
+		_tick = s
 	var lines: PackedStringArray = battle.hud_event_lines() if battle.has_method("hud_event_lines") \
 			else PackedStringArray()
 	var out := PackedStringArray()

@@ -591,7 +591,7 @@ func flare_called(pos: Vector3) -> void:
 	var n := _spawn_allies(from, 4).size()
 	Game.add_morale(5.0, "Comrades answer the flare!" if n > 0 else "The flare lights up the night")
 	if n > 0:
-		Sfx.play("battle_cry", from, -2.0, 1.1, 0.05)
+		Sfx.event("rebel_cheer", from + Vector3(0, 1.6, 0))
 
 
 func _spawn_sniper(tower: Vector3) -> Enemy:
@@ -848,8 +848,27 @@ func march(from: Vector3, n: int, mix: Array, goal: Vector3) -> Array:
 		e.move_speed *= MARCH_PACE
 		e.home = path[0]
 		out.append(e)
-	_columns.append({"units": out, "path": path, "i": 0, "dir": dir})
+	# many boots in step, from the middle of the column
+	var boots := Node3D.new()
+	units_root.add_child(boots)
+	boots.position = from
+	var tramp := Sfx.loop3d(boots, "march_loop", -40.0, 120.0, 20.0)   # it carries: you hear them come
+	if tramp:
+		tramp.create_tween().tween_property(tramp, "volume_db", 6.0, 1.5)
+	_columns.append({"units": out, "path": path, "i": 0, "dir": dir, "boots": boots})
 	return out
+
+
+## The column is gone or runs: its tramp fades.
+func _still_boots(c: Dictionary) -> void:
+	var b: Node3D = c.get("boots")
+	if b == null or not is_instance_valid(b):
+		return
+	c.boots = null
+	var t := b.create_tween()
+	for p in b.get_children():
+		t.tween_property(p, "volume_db", -50.0, 0.8)
+	t.tween_callback(b.queue_free)
 
 
 ## Moves the marching columns on: each soldier heads for the column's current waypoint (keeping his
@@ -862,6 +881,7 @@ func _march_columns() -> void:
 		var alive: Array = c.units.filter(func(e): return is_instance_valid(e) and not e.dead)
 		c.units = alive
 		if alive.is_empty():
+			_still_boots(c)
 			_columns.erase(c)
 			continue
 		var mid := Vector3.ZERO
@@ -871,6 +891,8 @@ func _march_columns() -> void:
 			if e.aggro or e.passive > 0:
 				engaged = true
 		mid /= alive.size()
+		if is_instance_valid(c.boots):
+			c.boots.position = mid
 		var path: PackedVector3Array = c.path
 		var i: int = c.i
 		while i < path.size() and Vector2(mid.x - path[i].x, mid.z - path[i].z).length() < 7.0:
@@ -894,6 +916,7 @@ func _march_columns() -> void:
 
 ## The column has arrived: its soldiers charge the hero (or keep fighting whoever they met).
 func _release_column(c: Dictionary) -> void:
+	_still_boots(c)
 	var lead: Node3D = null
 	for e in c.units:
 		if is_instance_valid(e) and not e.dead:
@@ -996,7 +1019,7 @@ func _send_boss_aid(n: int) -> int:
 	boss_aid.append_array(sent)
 	if not sent.is_empty():
 		Game.say("%d fighters from %s march on %s!" % [sent.size(), from, boss.display_name], Game.COL_GOOD)
-		Sfx.play("battle_cry", sent[0].global_position, -2.0, 1.1, 0.05)
+		Sfx.event("rebel_cheer", sent[0].global_position + Vector3(0, 1.6, 0))
 	return sent.size()
 
 

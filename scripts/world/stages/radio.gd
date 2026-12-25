@@ -155,7 +155,7 @@ func _setup_stage() -> void:
 
 func intro_done() -> void:
 	audio.set_mode("auto")
-	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
+	Sfx.event("rebel_cheer", null, -2.0)
 	_first_words()
 	_radio("Dana here. The broadcasting house only goes out to the city through its two relay stations.")
 	_radio("Take both relays - and the Arcades, the Press House and the Tram Depot that guard them. Then I can get Ilya's broadcast on the air.")

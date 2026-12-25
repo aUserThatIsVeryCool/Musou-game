@@ -5,6 +5,8 @@ extends Node
 ##   armoured car and Vorn, a dawn theme for the ending;
 ## - the Directorate's loudspeakers, which crackle out propaganda until their district is liberated;
 ## - the crowd's chants, which swell as the uprising's morale rises;
+## - the tramp of many boots wherever a crowd of soldiers and rebels is running (only the few nearest units
+##   have footsteps of their own, see Sfx.foley_slot);
 ## - moments of silence: when a district or a named enemy falls the music drops away for a few seconds -
 ##   only the wind, a bell somewhere across the city and distant cheering - then it comes back (breath).
 
@@ -36,6 +38,11 @@ var boss_db := -6.0          # its volume: the old boss theme is a quiet recordi
 var _breath_last := -100.0
 var _breath_until := -100.0
 
+var _boots: AudioStreamPlayer3D      # many people running
+var _boots_db := -60.0               # what its volume moves towards
+var _boots_at := Vector3.ZERO
+
+const BOOTS_R := 32.0        # metres round the hero in which running people are counted
 const BREATH_GAP := 40.0     # seconds between two moments of silence at the most
 const BREATH_HOLD := 5.8     # seconds the music stays away (the bell tolls twice in it)
 
@@ -91,7 +98,13 @@ func _apply_auto(force := false) -> void:
 
 
 func _process(delta: float) -> void:
-	if battle == null or battle.ended or not Game.in_battle:
+	var over: bool = battle == null or battle.ended or not Game.in_battle
+	if is_instance_valid(_boots):
+		var want := -60.0 if over or Game.cinematic else _boots_db
+		_boots.volume_db = move_toward(_boots.volume_db, want, delta * (24.0 if want > -59.0 else 34.0))
+		_boots.global_position = _boots.global_position.lerp(_boots_at, 1.0 - exp(-3.0 * delta))
+		_boots.stream_paused = _boots.volume_db < -58.0
+	if over:
 		return
 	var pl: Node3D = battle.player
 	if not is_instance_valid(pl):
@@ -101,6 +114,7 @@ func _process(delta: float) -> void:
 		_scan = 0.5
 		_update_intensity(pl)
 		_update_crowd()
+		_update_boots(pl)
 	if not Game.cinematic:
 		_bc_t -= delta
 		if _bc_t <= 0.0:
@@ -126,6 +140,29 @@ func _update_intensity(pl: Node3D) -> void:
 			_combat = false
 	if mode == "auto" and not Game.cinematic:
 		_apply_auto()
+
+
+## Counts who is running near the hero (the nearer the more) and moves the tramp to the middle of them.
+func _update_boots(pl: Node3D) -> void:
+	var w := 0.0
+	var mid := Vector3.ZERO
+	if not Game.cinematic:
+		for u: Unit in Game.units_near(pl.global_position, BOOTS_R):
+			if u.state != Unit.State.MOVE or u.dead or u == pl or u is ArmoredCar or u is MountedPolice \
+					or u is Enemy and (u as Enemy).kind == Enemy.Kind.DOG:
+				continue
+			var k := 1.0 - u.global_position.distance_to(pl.global_position) / BOOTS_R * 0.75
+			w += k
+			mid += u.global_position * k
+	if w < 3.0:
+		_boots_db = -60.0
+		return
+	_boots_at = mid / w + Vector3(0, 0.3, 0)
+	_boots_db = lerpf(-18.0, 1.0, sqrt(clampf((w - 3.0) / 17.0, 0.0, 1.0)))
+	if _boots == null and is_instance_valid(battle.level):
+		_boots = Sfx.loop3d(battle.level, "army_run_loop", -60.0, 60.0, 11.0)
+		if _boots:
+			_boots.global_position = _boots_at
 
 
 func _update_crowd() -> void:

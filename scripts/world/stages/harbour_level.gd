@@ -338,14 +338,14 @@ func _h_decks() -> void:
 	place("lock_bridge", Vector3(c.x, 0.02, c.y), 0.0)
 	place("lock_gates", Vector3(c.x, 0, -38.2), 0.0, false)
 	place("lock_gates", Vector3(c.x, 0, -21.8), 180.0, false)
-	surface(LOCK_BRIDGE, "metal", 0.2)
+	surface(LOCK_BRIDGE, "wood", 0.2)        # plank decks, all three of them
 	for i in 5:
 		place("pontoon_bridge", Vector3(PONTOON.position.x + 5.2 + 10.4 * i, 0.02, PONTOON.get_center().y), 0.0)
-	surface(PONTOON, "metal", 0.2)
+	surface(PONTOON, "wood", 0.2)
 	place("drawbridge_frame", Vector3(0, 0, -81), 0.0)
 	leaf = place("drawbridge_leaf", HINGE, 0.0, false)
 	leaf.rotation.x = deg_to_rad(RAISED)
-	surface(DRAWBRIDGE, "metal", 0.2)
+	surface(DRAWBRIDGE, "wood", 0.2)
 
 
 ## The drawbridge comes down (`time` seconds; 0: at once) and the way to Battery Point is open.

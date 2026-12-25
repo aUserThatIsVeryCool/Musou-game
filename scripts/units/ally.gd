@@ -437,6 +437,7 @@ func _shoulder_charge(to: Vector3) -> void:
 	start_attack("attack2", 1.25)
 	extra_vel = forward() * 4.5
 	Sfx.play("swing_heavy", global_position + Vector3(0, 1.2, 0), -12.0, 1.1)
+	shout("attack")
 
 
 func _on_attack_hit(n: String, _i: int) -> void:
@@ -454,6 +455,8 @@ func _on_attack_hit(n: String, _i: int) -> void:
 	var landed := Combat.melee(self, {"radius": 2.5, "arc": 100, "offset": 0.8, "damage": damage,
 		"kind": "light", "force": 2.5, "spark": Color(0.6, 0.8, 1.0)})
 	Sfx.event("swing_blade", global_position + Vector3(0, 1.2, 0), -5.0, 0.92)
+	if randf() < 0.22:
+		shout("attack")
 	if landed > 0:
 		var at := global_position + forward() + Vector3(0, 1, 0)
 		Sfx.event("hit_blunt" if randf() < 0.5 else "hit_blade", at, -5.0)
@@ -473,7 +476,7 @@ func _on_death(_h: Dictionary) -> void:
 	vips.erase(self)
 	if not uncounted:
 		Game.allies_lost += 1
-	Sfx.play("pain", global_position + Vector3(0, 1.4, 0), -6.0, 1.1)
+	shout("down")
 	Game.add_morale(-0.5)
 
 
@@ -483,6 +486,12 @@ func cheer() -> void:
 	state = State.GUARD
 	move_dir = Vector3.ZERO
 	play("cheer", 0.3)
+	Sfx.event("rebel_cheer", global_position + Vector3(0, 1.6, 0))
+
+
+## "attack" or "down", in a man's or a woman's voice.
+func shout(what: String) -> void:
+	Sfx.event(("rebelf_" if model_name == "rebel_b" else "rebel_") + what, global_position + Vector3(0, 1.5, 0))
 
 
 # --- crowd mode (far from the hero, see Crowd) -----------------------------------------------------------

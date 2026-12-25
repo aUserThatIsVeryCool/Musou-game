@@ -51,6 +51,7 @@ var _slow_k := 0.0
 var _slow_pitch := 1.0
 var _cutoff := 20000.0
 var _heart := false
+var wet := 0.0                    # how wet the streets are (Weather): steps splash
 var _foley: Dictionary = {}       # unit id -> [squared distance from the hero, clock] (foley_slot)
 # the stage's acoustics (set_space)
 var _areas: Array[Area3D] = []
@@ -338,13 +339,16 @@ func _start(cat_name: String, ev_name: String, ev_max: int, s: AudioStream, pos,
 
 # --- footsteps -------------------------------------------------------------------------------------------------
 
-## A footstep of `u` on the ground under it (Level.surface_at), with the clank of armour for armoured kinds.
+## A footstep of `u` on the ground under it (Level.surface_at), with the clank of armour for armoured kinds and,
+## in the rain, a splash with most of them.
 func footstep(u: Node3D, armored := false, own := false, vol_db := 0.0) -> void:
 	var pos := u.global_position
 	var surf := "stone"
 	if Game.level != null and is_instance_valid(Game.level) and Game.level.has_method("surface_at"):
 		surf = String(SoundEvents.SURFACES.get(Game.level.surface_at(pos), "stone"))
 	event("step_" + surf, pos, vol_db, 1.0, own)
+	if wet > 0.3 and randf() < 0.7:
+		event("step_wet", pos, vol_db + linear_to_db(wet), 1.0, own)
 	if armored:
 		event("armor_step", pos, vol_db, 1.0, own)
 

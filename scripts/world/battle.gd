@@ -165,7 +165,7 @@ func reinforce_mix() -> Array:
 ## Called when the intro flight is over (or skipped): the uprising begins.
 func intro_done() -> void:
 	audio.set_mode("auto")
-	Sfx.play("battle_cry", null, -4.0, 1.0, 0.0)
+	Sfx.event("rebel_cheer", null, -2.0)
 	_first_words()
 	_radio("This is Ilya. The whole city heard that broadcast - now let them hear us.")
 	_radio("They hold the bridges and nine outposts across the city. Take seven and the gate machinery is ours.")
@@ -298,7 +298,7 @@ func _engage_boss() -> void:
 		boss.alert()
 		Game.focus_changed.emit(boss)
 	audio.set_mode("boss")
-	Sfx.play("battle_cry", null, -6.0, 0.85, 0.0)
+	Sfx.event("rebel_cheer", null, -3.0)
 	_to_boss("Vorn! Your Directorate ends tonight!")
 
 

@@ -70,6 +70,7 @@ func _process(delta: float) -> void:
 	var wait := Duo.current.wait() if Duo.current else 0.0
 	if _wait > 0.0 and wait <= 0.0 and not _down:
 		_back = 1.0
+		Sfx.event("swap_ready")
 	elif _back > 0.0:
 		_back = maxf(0.0, _back - real * 1.6)
 		busy = true

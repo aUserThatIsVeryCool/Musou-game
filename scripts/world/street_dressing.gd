@@ -191,8 +191,8 @@ func _solid_at(p: Vector2) -> bool:
 
 func _index() -> void:
 	for s in level._surfaces:
-		if s[2] == "metal":
-			continue   # footstep-only patches (rails)
+		if s[2] in ["metal", "wood"]:
+			continue   # footstep-only patches (rails, the decks of the bridges)
 		var i := _surf.size()
 		_surf.append(s)
 		var r: Rect2 = s[0]
