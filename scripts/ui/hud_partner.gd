@@ -1,9 +1,9 @@
 class_name HudPartner
 extends Control
 ## The other one of the two fighters (Duo), in one small strip under the health banner: their face, how they are, how far
-## their Fury is, and the button that brings them in. It turns golden when both can let their Fury loose together, and grey
-## while they are down (the bar shows how far they have come round). Goes away with the rest of the HUD when nothing is
-## going on, unless they are in a bad way.
+## their Fury is, and the button that brings them in: after a swap it counts down the seconds until it works again. The strip
+## turns golden when both can let their Fury loose together, and grey while they are down (the bar shows how far they have
+## come round). Goes away with the rest of the HUD when nothing is going on, unless they are in a bad way.
 
 const W := 268.0
 const H := 40.0
@@ -19,6 +19,8 @@ var _down := false
 var _round := 1.0            # how far they have come round
 var _gold := 0.0
 var _pop := 0.0              # just changed over
+var _wait := 0.0             # seconds until the button works again
+var _back := 0.0             # it has just come back
 var _t := 0.0
 
 
@@ -65,6 +67,15 @@ func _process(delta: float) -> void:
 	_round = Duo.current.recovered() if Duo.current else 1.0
 	_gold = move_toward(_gold, 1.0 if Duo.both_ready() else 0.0, real * 4.0)
 	_pop = maxf(0.0, _pop - real * 0.7)
+	var wait := Duo.current.wait() if Duo.current else 0.0
+	if _wait > 0.0 and wait <= 0.0 and not _down:
+		_back = 1.0
+	elif _back > 0.0:
+		_back = maxf(0.0, _back - real * 1.6)
+		busy = true
+	if ceili(wait) != ceili(_wait) or Duo.current and Duo.current.refused > 0.0:
+		busy = true
+	_wait = wait
 	if busy or _down or _lag > _hp + 0.002 or _hp < 0.3 or _fury >= 1.0:
 		queue_redraw()
 
@@ -103,10 +114,17 @@ func _draw() -> void:
 		if _fury > 0.01:
 			var col := Color(1.0, 0.55, 0.18) if _fury < 1.0 else Color(1.0, 0.6, 0.2).lerp(UiKit.GOLD, pulse)
 			draw_line(Vector2(BAR.position.x, y), Vector2(BAR.position.x + BAR.size.x * _fury, y), col, 3.0)
-	var key := UiKit.key_for("swap")
+	# the button; or how long until it works again
+	var soon := _wait > 0.0 and not _down
+	var key := UiKit.key_for("swap") if not soon else str(ceili(_wait))
 	var kw := UiKit.text_width(key, 15) + 14.0
-	UiKit.key_cap(self, Vector2(BAR.end.x + 12.0 + maxf(0.0, (48.0 - kw) * 0.5), 26), key, 15,
-			UiKit.CREAM if not _down else Color(UiKit.CREAM_DIM, 0.5))
+	var at := Vector2(BAR.end.x + 12.0 + maxf(0.0, (48.0 - kw) * 0.5), 26)
+	var col := UiKit.CREAM.lerp(UiKit.GOLD, _back)
+	if _down:
+		col = Color(UiKit.CREAM_DIM, 0.5)
+	elif soon:
+		col = Color(UiKit.CREAM_DIM, 0.75).lerp(UiKit.RED_BRIGHT, Duo.current.refused if Duo.current else 0.0)
+	UiKit.key_cap(self, at, key, 15, col)
 
 
 func _part(k: float, col: Color) -> void:

@@ -1228,7 +1228,7 @@ func _show_how_to_play() -> void:
 	for t in ["Attack a few times, then charge: every number of attacks has a finisher of its own.",
 			"A red flash means that the blow breaks through your guard. Dodge it.",
 			"Attack right after you have stopped a blow with your guard: a counter.",
-			"Two fighters go into battle. Swap at any time: the other one gets their breath back. Both Furies full: together."]:
+			"Two fighters go into battle. Swap every 30 seconds: the other one gets their breath back. Both Furies full: together."]:
 		box.add_child(UiKit.label(t, 24, UiKit.CREAM, 0, UiKit.body_font()))
 	_show_panel("HOW TO PLAY", box)
 

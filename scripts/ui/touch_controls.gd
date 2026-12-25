@@ -3,7 +3,7 @@ extends Control
 ## On-screen controls for phones and tablets (Settings.touch_controls).
 ## Left side: a floating stick (touch anywhere there and drag). Right side: drag to turn the
 ## camera, plus buttons for Attack, Charge, Dodge, Fury and Lock-on; Pause and the Map sit at the top. With two fighters
-## (Duo) the other one's face is a button, too: it swaps them.
+## (Duo) the other one's face is a button, too: it swaps them (and lies in shadow, with a clock, until it works again).
 ## Every button simply presses the matching input action, so the game code needs no changes.
 ## During cut-scenes the controls hide and a tap skips.
 
@@ -209,11 +209,19 @@ func _draw_swap(p: Vector2, r: float, down: bool, pal: Player) -> void:
 		pts.append(p + d * (r - 9.0))
 		uvs.append(Vector2(0.5, 0.5) + d * 0.46)
 	draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.92) if not pal.fallen else Color(0.45, 0.45, 0.45, 0.8)]), uvs, _face)
+	var wait := Duo.current.wait() if Duo.current and not pal.fallen else 0.0
+	if wait > 0.0:
+		var left := minf(wait / Duo.AGAIN, 0.99)
+		var shade := PackedVector2Array([p])
+		for i in 33:
+			shade.append(p + Vector2.from_angle(-PI * 0.5 + TAU * (1.0 - left * (1.0 - i / 32.0))) * (r - 9.0))
+		draw_colored_polygon(shade, Color(0.03, 0.02, 0.02, 0.72))
+		_text(p, str(ceili(wait)), 30, Color.WHITE.lerp(UiKit.RED_BRIGHT, Duo.current.refused))
 	draw_arc(p, r - 4.0, 0.0, TAU, 40, Color(0, 0, 0, 0.5), 6.0, true)
 	var k := clampf(pal.hp / maxf(pal.max_hp, 1.0), 0.0, 1.0) if not pal.fallen else Duo.current.recovered() if Duo.current else 0.0
 	if k > 0.01:
 		draw_arc(p, r - 4.0, -PI * 0.5, -PI * 0.5 + TAU * k, 40, UiKit.RED_BRIGHT if not pal.fallen else C_EDGE, 6.0, true)
-	_text(p + Vector2(0, r + 14), "SWAP" if not pal.fallen else "DOWN", 17, Color(1, 1, 1, 0.8))
+	_text(p + Vector2(0, r + 14), "SWAP" if not pal.fallen else "DOWN", 17, Color(1, 1, 1, 0.8 if wait <= 0.0 else 0.45))
 
 
 func _draw() -> void:

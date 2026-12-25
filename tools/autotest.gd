@@ -258,15 +258,17 @@ func _keep_alive() -> void:
 
 
 ## With a second fighter along: every few seconds the two trade places, in the middle of whatever is going on, and back
-## again a moment later (the steps of this test go on with the first one).
+## again a moment later (the steps of this test go on with the first one). It does not wait the half minute between two swaps.
 func _swapper() -> void:
 	while is_inside_tree() and battle.duo:
 		await wait(8.0)
+		battle.duo._again = 0.0
 		if battle.ended or Game.cinematic or not battle.duo.can_swap():
 			continue
 		var before := Game.player
 		await press("swap")
 		await wait(1.0)
+		battle.duo._again = 0.0
 		for i in 40:
 			if Game.player == before or battle.ended:
 				break

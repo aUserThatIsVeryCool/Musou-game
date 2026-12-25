@@ -3,7 +3,7 @@ extends Node
 ## Two fighters in one battle. The player takes two along: one is in their hands, the other one fights beside them with a
 ## head of their own (PartnerMind) and gets their breath back meanwhile. One button (the action "swap") and the two trade
 ## places: the other one dashes in with a move of theirs, the camera, the HUD and the whole stage follow, and the first
-## one fights on alone.
+## one fights on alone. Then it takes a while (AGAIN) until the button works again.
 ## With both Furies full, the Fury button lets them loose together (unleash). Whoever is struck down lies there for a
 ## while and comes round again; the stage is lost only when both of them are down.
 ## Whoever goes alone has no Duo: nothing here runs then.
@@ -12,8 +12,7 @@ const MIGHT := 0.5               # what a blow of the one beside the player is w
 const HURT := 0.4                # ... and how much of a blow they feel
 const MENDS := 0.006             # the share of their health they get back every second
 const LEARNS := 0.1              # the experience they get, of what the one in the player's hands gets
-const PAUSE := 0.8               # seconds until the two can trade places again
-const RUSH_EVERY := 5.0          # seconds until somebody can come in with a blow again (without one: at any time)
+const AGAIN := 30.0              # seconds until the player can swap the two again (whoever falls is always relieved)
 const RUSH_R := 7.5              # somebody has to stand this close, or there is nobody to strike
 const RUSH_SPEED := 27.0         # metres a second
 const FAR := 11.0                # farther away than this they don't run: they come in from behind the camera
@@ -43,9 +42,9 @@ var together := false            # both Furies are running
 var out_t := 0.0                 # how long the one on the ground has been lying there (up to OUT)
 var swaps := 0                   # (for tests)
 var unleashed := 0
-var _pause := 0.0
-var _rush_t := 0.0
+var _again := 0.0                # seconds until the next swap
 var _wanted := 0.0               # the button was pressed at a bad moment: they trade places as soon as it is over
+var refused := 0.0               # 1 .. 0: it was pressed much too early (for the display)
 var _finals := 0
 var _last_t := -1.0
 var _t := 0.0
@@ -137,15 +136,15 @@ func _physics_process(delta: float) -> void:
 	var p := pal()
 	if p == null or Game.cinematic:
 		return
+	var real := delta / maxf(Engine.time_scale, 0.05)
+	_again = maxf(_again - real, 0.0)
+	_wanted = maxf(_wanted - real, 0.0)
+	refused = maxf(refused - real * 2.0, 0.0)
 	if together:
 		_run_together(delta)
 		return
 	if battle.ended:
 		return
-	var real := delta / maxf(Engine.time_scale, 0.05)
-	_pause = maxf(_pause - real, 0.0)
-	_rush_t = maxf(_rush_t - delta, 0.0)
-	_wanted = maxf(_wanted - real, 0.0)
 	if p.fallen:
 		_lies_there(p, delta)
 	if Input.is_action_just_pressed("swap"):
@@ -154,28 +153,38 @@ func _physics_process(delta: float) -> void:
 			_wanted = 0.0
 			Sfx.play("ui_move", null, -8.0, 0.6, 0.0)
 			Game.say_anyway("%s is still down" % p.display_name, Game.COL_BAD)
+		elif _again > _wanted:
+			_wanted = 0.0
+			refused = 1.0
+			Sfx.play("ui_move", null, -8.0, 0.6, 0.0)
+			battle.hud.swap_again_in(_again)
 	if _wanted > 0.0 and can_swap():
 		swap()
 
 
 # --- trading places ---------------------------------------------------------------------------------------------
 
+## Seconds until the player can swap again (0: now), for the display.
+func wait() -> float:
+	return _again
+
+
 func can_swap() -> bool:
 	var p := pal()
 	var h := battle.player
-	return p != null and not p.dead and not p.fallen and _pause <= 0.0 and not together and not battle.ended \
+	return p != null and not p.dead and not p.fallen and _again <= 0.0 and not together and not battle.ended \
 			and not Game.cinematic and not Game.film \
 			and not (h.state == Unit.State.ATTACK and h.attack_name in ["musou", "enter"])
 
 
 ## The two trade places. `down`: the one who was in the player's hands has been struck down.
-func swap(down := false) -> void:
+func swap() -> void:
 	var old := battle.player
 	var new := pal()
 	if new == null:
 		return
 	_wanted = 0.0
-	_pause = PAUSE
+	_again = AGAIN
 	swaps += 1
 	var lock := _standing(old.lock_target)
 	var at := old.global_position
@@ -197,8 +206,7 @@ func swap(down := false) -> void:
 		new.lock_target = lock
 		new.lock_changed.emit(lock)
 	# ... and in they come
-	if foe != null and (_rush_t <= 0.0 or down):
-		_rush_t = RUSH_EVERY
+	if foe != null:
 		var to := old.flat_to(foe.global_position)
 		var dir := to.normalized() if to.length() > 0.2 else old.forward()
 		var side := Vector3.UP.cross(dir)
@@ -296,7 +304,7 @@ func _after_fall(who: Player) -> void:
 	if p == null or battle.ended or who != battle.player:
 		return
 	Game.say_anyway("%s is down! %s takes over." % [who.display_name, p.display_name], Game.COL_BAD)
-	swap(true)
+	swap()                               # (however long it has been since the last time)
 	battle.player.safe_t = 1.6
 
 

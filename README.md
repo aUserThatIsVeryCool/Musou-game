@@ -189,10 +189,11 @@ one step (a teleport) is shown at once.
 You take **two fighters** into a battle. One is in your hands, the other one fights beside you. Pick the first in the
 fighter select, then who goes along; your last pair is suggested, and *Go Alone* is always there.
 
-- **Swap with one button** (T, or D-pad down, or the other one's face on a touchscreen), at any time, even in the middle of
-  a beating. The other one dashes in with a move of their own that hits everybody around (every 5 seconds; without the blow
-  you can swap after less than one), and the camera, the HUD, your lock-on and the whole mission follow. If they are far
-  away, they come in from behind the camera.
+- **Swap with one button** (T, or D-pad down, or the other one's face on a touchscreen), even in the middle of a beating.
+  The other one dashes in with a move of their own that hits everybody around, and the camera, the HUD, your lock-on and the
+  whole mission follow. If they are far away, they come in from behind the camera. **After that it takes 30 seconds until you
+  can swap again**: the button on the strip (and the face on a touchscreen) counts them down. If your fighter falls, the
+  other one takes over at once, however long ago the last swap was.
 - **Whoever is not in your hands** follows you, takes on the shooters and whoever stands behind your back, guards and
   dodges, and leaves officers and bosses mostly to you. They strike half as hard as in your hands (in a crowd about a
   quarter of the KOs are theirs), feel less than half of a blow, and slowly get their breath back: swap to let somebody
@@ -999,7 +1000,7 @@ numbers, Barlow Semi Condensed for text). It shows little until it matters:
   Out of a fight they fade away, leaving only the health banner; they are back the moment the fighting
   starts.
 - **The other fighter** (when you have taken two): a small strip under your health with their face, health, Fury and the swap
-  button. It turns gold when both can let their Fury loose together, and grey while they are down.
+  button (or the seconds until it works again). It turns gold when both can let their Fury loose together, and grey while they are down.
 - **When it matters:** a clock for timed objectives (the closing gate, the furnace charges, the broadcast),
   the boss's or locked target's health, officers' names over their heads when they are near, morale when it
   moves, a toast with an arrow when an outpost is attacked or lost, a **LIBERATED** stamp when one falls, KO

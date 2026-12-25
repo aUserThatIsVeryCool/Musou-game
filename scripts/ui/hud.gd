@@ -23,6 +23,7 @@ const C_GOLD := UiKit.GOLD
 
 const CALM_RANGE := 20.0       # a Directorate soldier this close: in a fight
 const CALM_TIME := 5.0         # seconds without a blow given or taken before the HUD calms down
+const NOT_YET := "SWAP AGAIN IN"
 const LOG_LINES := 3
 const LOG_HOLD := 3.5
 const KO_MILESTONES := {100: "A HUNDRED DOWN", 250: "THE STREETS ANSWER", 500: "THE GUARD WAVERS",
@@ -957,6 +958,13 @@ func _tip(id: String, action: String, text: String, limit: int) -> void:
 	_show_prompt(UiKit.key_for(action) if action != "" else "", text, 3.5)
 
 
+## The button to swap the two was pressed too early.
+func swap_again_in(seconds: float) -> void:
+	if Settings.hud_mode < 2 and (_prompt_t <= 0.0 or _prompt_text.begins_with(NOT_YET)):
+		var s := ceili(seconds)
+		_show_prompt(UiKit.key_for("swap"), "%s %d SECOND%s" % [NOT_YET, s, "" if s == 1 else "S"], 1.4)
+
+
 func _show_prompt(key: String, text: String, hold: float) -> void:
 	_prompt_key = key
 	_prompt_text = text
@@ -1126,7 +1134,7 @@ func _scan_tips() -> void:
 	if Game.battle_time > 12.0:
 		_tip("map", "map", "OPEN THE MAP", 2)
 	var pal := Game.pal()
-	if pal != null and Game.battle_time > 20.0 and _prompt_t <= 0.0:
+	if pal != null and Game.battle_time > 20.0 and _prompt_t <= 0.0 and Duo.current.wait() <= 0.0:
 		_tip("swap", "swap", "PLAY AS %s" % Fighters.short_name(pal.char_id).to_upper(), 3)
 	var lvl = battle.get("level")
 	if lvl != null and "towers" in lvl:

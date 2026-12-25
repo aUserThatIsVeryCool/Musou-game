@@ -22,7 +22,7 @@ const TIPS := [
 	"Open the full map to plan your route: the battle goes on while you look.",
 	"Some fighters have to be won over first. Their cards in the fighter select say what it takes and how far you are.",
 	"A fighter you have not won over yet can still be tried out in the Training Yard.",
-	"Whoever you swap in comes with a blow of their own. Whoever fights beside you gets their breath back meanwhile.",
+	"You can swap fighters every 30 seconds. Whoever comes in brings a blow of their own, the other one gets their breath back.",
 	"When both Fury fuses have burnt down, the Fury button lets both fighters loose at once, with one more blast at the end.",
 	"A fighter who is struck down is not lost: stay close and they are back on their feet much sooner.",
 	"Experience goes to the fighter you are playing. Whoever fights beside you gets only a tenth of it, so swap now and then.",
