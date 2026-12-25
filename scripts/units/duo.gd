@@ -17,8 +17,8 @@ const RUSH_EVERY := 5.0          # seconds until somebody can come in with a blo
 const RUSH_R := 7.5              # somebody has to stand this close, or there is nobody to strike
 const RUSH_SPEED := 27.0         # metres a second
 const FAR := 11.0                # farther away than this they don't run: they come in from behind the camera
-const OUT := 60.0                # seconds somebody who has been struck down lies there ...
-const HELPED := 4.0              # ... or so many times faster, with the other one beside them ...
+const OUT := 70.0                # seconds somebody who has been struck down lies there ...
+const OUT_NEAR := 30.0           # ... or only so many, if the other one stays beside them ...
 const HELP_R := 3.4              # ... this near
 const BACK_WITH := 0.4           # the share of their health they get up with
 
@@ -302,7 +302,7 @@ func _after_fall(who: Player) -> void:
 
 func _lies_there(p: Player, delta: float) -> void:
 	var near: bool = battle.player.flat_to(p.global_position).length() < HELP_R
-	out_t += delta * (HELPED if near else 1.0)
+	out_t += delta * (OUT / OUT_NEAR if near else 1.0)
 	if out_t >= OUT:
 		p.come_round(BACK_WITH)
 		Game.say_anyway("%s is back on %s feet!" % [p.display_name, "his" if p.pronoun() == "him" else "her"], Game.COL_GOOD)

@@ -198,8 +198,8 @@ fighter select, then who goes along; your last pair is suggested, and *Go Alone*
   quarter of the KOs are theirs), feel less than half of a blow, and slowly get their breath back: swap to let somebody
   recover. In a duel they watch from the edge of the ring.
 - **Struck down is not lost.** If the fighter in your hands goes down, the other one takes over at once. Whoever is down
-  comes round after 60 seconds with 40 % of their health, or four times as fast with you beside them. The stage is lost only
-  when both are down.
+  comes round after 70 seconds with 40 % of their health, or after 30 if you stay beside them. The stage is lost only when
+  both are down.
 - **Fury together.** The other one has a Fury gauge of their own, but never uses it alone. When both are full, the Fury
   button lets both loose at once, shoulder to shoulder, 20 % stronger, and they end it with one more blast that reaches 14 m.
   With only yours full, it is the Fury you know.
