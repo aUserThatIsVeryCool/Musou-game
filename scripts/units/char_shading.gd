@@ -47,6 +47,7 @@ const CHAR_VERTEX := """
 ## boot, rubber, steel, brass, gunmetal, glass, glow, wood, paint, eye, matte, mouth, fur, coat (a horse's sleek one).
 const COMMON := """
 global uniform vec4 char_rim;   // rgb: faint rim light from the sky (linear), a: wetness (rain)
+global uniform float snow_cover;       // winter: how much snow lies on everything (Snow)
 global uniform vec4 char_fill;  // rgb: the characters' own soft light (linear), a: how much of it black cloth returns
 
 uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
@@ -128,6 +129,20 @@ void char_wet(float porosity, float soak, inout vec3 alb, inout float rough) {
 	float w = max(char_rim.a, soak);
 	alb *= 1.0 - 0.38 * w * porosity;
 	rough = mix(rough, max(0.22, rough * 0.55), w * (0.5 + 0.5 * porosity));
+}
+
+// Winter (Snow.cover): flakes settle on hats, helmets and shoulders, boots and shins are caked with it. p, n: the rest pose, so it
+// stays where it is while they move. share: how much of it (the hero in the player's hands brushes most of it off).
+void char_snow(vec3 p, vec3 n, int c, float share, inout vec3 alb, inout float rough) {
+	if (snow_cover <= 0.0 || c == 0 || c == 12 || c == 13 || c == 16 || c == 18) {
+		return;
+	}
+	float grain = sin(p.x * 61.0 + sin(p.z * 47.0) * 1.7) * sin(p.z * 53.0 + p.y * 31.0) * 0.5 + 0.5;
+	float top = smoothstep(0.36, 0.74, n.y + (grain - 0.5) * 0.5) * smoothstep(1.1, 1.36, p.y) * (c == 1 ? 0.35 : 0.88);
+	float foot = (1.0 - smoothstep(0.06, 0.4, p.y + (grain - 0.5) * 0.34)) * 0.7;
+	float s = max(top, foot) * snow_cover * share;
+	alb = mix(alb, vec3(0.54, 0.59, 0.65), s);
+	rough = mix(rough, 0.92, s);
 }
 
 // Dripping wet (Enemy.soak): the film of water mirrors the sky at a glance, and drops run down it.
@@ -418,6 +433,7 @@ void fragment() {
 	}
 	nrm = char_bend(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX), rn, nrm, pert);
 	char_wet(cb.w, soaked, alb, rough);
+	char_snow(rest_p, rest_n, c, mix(0.4, 1.0, near_fade), alb, rough);
 	float met = ca.y;
 	char_bleed(rest_p, rest_n, alb, rough, met);
 	ALBEDO = char_occlude(alb, occ);
@@ -471,6 +487,7 @@ void fragment() {
 				NORMAL, pert);
 	}
 	char_wet(CLS_B[c].w, soaked, alb, rough);
+	char_snow(rest_p, rest_n, c, mix(0.4, 1.0, near_fade), alb, rough);
 	float met = ca.y;
 	char_bleed(rest_p, vec3(0.0, 0.0, 1.0), alb, rough, met);
 	ALBEDO = char_occlude(alb, occ);
@@ -656,6 +673,10 @@ void fragment() {
 		char_cloth(alb, rough, occ);
 	}
 	char_wet(CLS_B[c].w, 0.0, alb, rough);
+	if (snow_cover > 0.0 && c != 0) {      // (their rest pose is not known this far off: what looks up)
+		float up = (INV_VIEW_MATRIX * vec4(normalize(NORMAL), 0.0)).y;
+		alb = mix(alb, vec3(0.54, 0.59, 0.65), smoothstep(0.62, 0.95, up) * 0.6 * snow_cover);
+	}
 	ALBEDO = char_occlude(alb, occ);
 	ROUGHNESS = rough;
 	METALLIC = ca.y;
@@ -744,6 +765,7 @@ static func _globals() -> void:
 		return
 	_globals_done = true
 	CameraRig.register_globals()
+	Snow.register_globals()
 	RenderingServer.global_shader_parameter_add(&"char_rim", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
 			Vector4(0.32, 0.1, 0.068, 0.0))
 	RenderingServer.global_shader_parameter_add(&"char_fill", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)

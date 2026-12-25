@@ -118,6 +118,7 @@ const LINES := {
 	"prison": [["player", "Twenty years I had the keys to this place. Tonight I'm only here to open doors."]],
 	"radio": [["player", "They'll call us strays on every loudspeaker. Good. Strays look after each other."]],
 	"harbour": [["player", "She can't stand the water, my Nine. Funny. The marines won't like it either. Stay off the edge, girl."]],
+	"dam": [["player", "Look at her. Nine loves the snow. Off you go, girl - and when I whistle, you come away from the edge!"]],
 	"prison_boss": [["player", "You taught them to bite, Warden. I taught them to come when I call."]],
 	"ending": [["player", "The cells are empty, the kennels are empty. Come on, girl. Let's go home."]],
 }

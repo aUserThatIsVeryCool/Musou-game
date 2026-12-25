@@ -346,6 +346,8 @@ func footstep(u: Node3D, armored := false, own := false, vol_db := 0.0) -> void:
 	var surf := "stone"
 	if Game.level != null and is_instance_valid(Game.level) and Game.level.has_method("surface_at"):
 		surf = String(SoundEvents.SURFACES.get(Game.level.surface_at(pos), "stone"))
+	if surf == "snow" and SnowPrints.here != null and pos.y < 0.3:
+		SnowPrints.here.step(u)
 	event("step_" + surf, pos, vol_db, 1.0, own)
 	if wet > 0.3 and randf() < 0.7:
 		event("step_wet", pos, vol_db + linear_to_db(wet), 1.0, own)

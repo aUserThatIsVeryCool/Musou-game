@@ -145,6 +145,7 @@ func _make_shape() -> CollisionShape3D:
 func setup_model(mname: String) -> void:
 	Loader.pulse()   # a stage being built: keep the loading card moving
 	model = Game.model(mname).instantiate()
+	Uniforms.dress(model, mname)
 	CharShading.apply(model)
 	if self is Player:
 		CharShading.mark_hero(model)
@@ -652,7 +653,7 @@ func _walk_velocity(want: Vector3, _delta: float) -> Vector3:
 
 
 # --- the edge of a quay --------------------------------------------------------------------------
-# Where there is water beside the paving (Level.deep), the brink - a physics layer of its own - holds back whoever walks,
+# Where there is water (or a gorge) beside the paving (Level.deep), the brink - a physics layer of its own - holds back whoever walks,
 # but not whoever is thrown: he goes over it, falls and drowns.
 
 const THROWN := 3.5              # m/s: a blow this hard carries a soldier over the edge
@@ -665,10 +666,10 @@ func _can_fall() -> bool:
 	return false
 
 
-## The height it comes down on: the paving, or the bottom of the harbour.
+## The height it comes down on: the paving, or the bottom of the harbour, or of the gorge.
 func _quay_floor() -> float:
 	if overboard:
-		return Level.DROWNED
+		return _quay.depth_at(position)
 	var loose := _can_fall() and (dead or state == State.AIR or knock.length_squared() > THROWN * THROWN)
 	if _held == loose:
 		_held = not loose
@@ -685,12 +686,16 @@ func _quay_floor() -> float:
 			state = State.AIR
 			state_time = 0.0
 			play(_air_clip(), 0.15, 1.0, true)
-	return Level.DROWNED
+	return _quay.depth_at(position)
 
 
-## On the way down: clear of the quay wall, then into the water.
+## On the way down: clear of the quay wall, then into the water, or down the gorge.
 func _drop_in(hv: Vector3, delta: float) -> Vector3:
-	if position.y < Sea.LEVEL + 0.35:
+	if _quay.chasm(position):
+		if position.y < -2.4:
+			_go_down(hv)
+			return Vector3.ZERO
+	elif position.y < Sea.LEVEL + 0.35:
 		_go_under()
 		return Vector3.ZERO
 	var nxt := position + hv * (delta + 0.12)
@@ -701,9 +706,34 @@ func _drop_in(hv: Vector3, delta: float) -> Vector3:
 
 
 func _go_under() -> void:
+	Fx.plunge(global_position, 1.0)
+	_lost_below()
+	create_tween().tween_property(self, "position:y", Level.DROWNED, 1.5).set_ease(Tween.EASE_IN)
+
+
+## Down the gorge: lost at once, and for a while yet one sees them fall and turn over.
+func _go_down(hv: Vector3) -> void:
+	_lost_below()
+	var from := position
+	var v := Vector3(hv.x * 0.7, minf(vy, -1.0), hv.z * 0.7).limit_length(14.0)
+	var h := from.y - Level.ABYSS
+	var secs := (v.y + sqrt(v.y * v.y + 2.0 * GRAVITY * h)) / GRAVITY
+	var spin := Vector3(randf_range(1.2, 2.6) * (1.0 if randf() < 0.5 else -1.0), randf_range(-0.8, 0.8), randf_range(-1.5, 1.5))
+	var base := model.transform if model else Transform3D()
+	var middle := Vector3(0, 0.95, 0)
+	var t := create_tween()
+	t.tween_method(func(k: float):
+		position = from + Vector3(v.x * k, v.y * k - 0.5 * GRAVITY * k * k, v.z * k)
+		if model:
+			model.transform = Transform3D(Basis(), middle) * Transform3D(Basis(spin.normalized(), spin.length() * k * 0.6), Vector3.ZERO) \
+					* Transform3D(Basis(), -middle) * base, 0.0, secs, secs)
+	t.tween_callback(func(): Fx.landed_below(global_position))
+
+
+## It is gone: whoever struck last gets it, and the battle counts it.
+func _lost_below() -> void:
 	sinking = true
 	velocity = Vector3.ZERO
-	Fx.plunge(global_position, 1.0)
 	if is_instance_valid(Game.battle) and Game.battle.has_method("went_under"):
 		Game.battle.went_under(self)
 	if not dead:
@@ -713,7 +743,6 @@ func _go_under() -> void:
 		hp = 0.0
 		_on_damaged(h)
 		_die(h, Vector3.ZERO)
-	create_tween().tween_property(self, "position:y", Level.DROWNED, 1.5).set_ease(Tween.EASE_IN)
 
 
 func _separation() -> Vector3:

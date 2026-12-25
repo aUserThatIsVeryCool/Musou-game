@@ -63,6 +63,7 @@ EXPLICIT = {
     "brass_shell": ("brass", "brass"), "straw": ("canvas", "canvas"),
 }
 RULES = [  # (substring, matt class, metal class)
+    ("rubber_", "rubber", "rubber"), ("apron_hide", "leather", "leather"), ("copper", "brass", "brass"),
     ("glow", "glow", "glow"), ("skin", "skin", "skin"), ("lip", "skin", "skin"), ("stubble", "skin", "skin"),
     ("hair", "hair", "hair"), ("fur", "hair", "hair"),
     ("eye", "eye", "eye"), ("iris", "eye", "eye"), ("pupil", "eye", "eye"),

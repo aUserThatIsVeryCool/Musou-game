@@ -47,6 +47,9 @@ GROUND = {
     "clods": ("brown_mud_dry", 0.15, 0.75),
     "grass": ("leafy_grass", 0.13, 0.9),
     "rubble": ("rubble", 0.2, 0.7),
+    "snow": ("snow_02", 0.6, 0.6),                           # powder, untouched
+    "snow_trodden": ("snow_01", 0.52, 0.6),                  # full of tracks
+    "snow_mud": ("snow_03", 0.36, 0.7),                      # trampled down to the earth
 }
 
 # layer order of the wall atlas: (Poly Haven id, kind)

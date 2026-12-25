@@ -3,7 +3,7 @@ extends Node
 ## and cheats, saving screenshots. Covers lock-on, the new enemy types and
 ## every mission event. Run with:
 ##   godot --path . res://tools/autotest.tscn -- <out_dir> [<fighter>] [cine] [rain|clear] [stage=<id>]
-## stage=foundry / prison / radio / harbour plays that campaign stage instead of the Battle of Kaldor.
+## stage=foundry / prison / radio / harbour / dam plays that campaign stage instead of the Battle of Kaldor.
 ## second=<fighter> takes a second fighter along (Duo): every few seconds the two trade places for a moment.
 ## "cine" plays the cut-scenes (intro, entrances, ending) instead of skipping them;
 ## "quick" takes the camps without fighting them down first (Foundry, Radio, Harbour);
@@ -1546,6 +1546,8 @@ func _run_stage() -> void:
 			await _radio()
 		"harbour":
 			await _harbour()
+		"dam":
+			await _dam()
 	await _boss_steps()
 
 
@@ -1569,7 +1571,7 @@ func _capture_all() -> void:
 func _stage_hook_after_capture() -> void:
 	while Game.cinematic:
 		await wait(0.5)
-	if stage in ["foundry", "harbour"] and battle._duel_state == 0:
+	if stage in ["foundry", "harbour", "dam"] and battle._duel_state == 0:
 		teleport((battle.CROSSING if stage == "foundry" else battle.DUEL_AT) + Vector3(0, 0, 6), 0.0)
 		await wait(1.5)
 		log_line("duel: state=%d" % battle._duel_state)
@@ -1786,6 +1788,70 @@ func _harbour() -> void:
 			await wait(0.5)
 		await wait(1.0)
 		log_line("shot %d: fired=%s cruiser hits=%d down=%s phase=%d" % [i + 1, gun.shots > shot0, battle.cruiser.hits, battle.cruiser.down, battle.phase])
+
+
+func _dam() -> void:
+	var pl: Player = Game.player
+	# whoever is thrown over an edge falls
+	var foe := Enemy.create(Enemy.Kind.GRUNT)
+	foe.position = Vector3(-33.2, 0, -14)
+	battle.units_root.add_child(foe)
+	await wait(0.3)
+	foe.take_hit({"damage": 5.0, "kind": "launch", "dir": Vector3.RIGHT, "force": 14.0, "lift": 5.0, "source": pl})
+	var low := 0.0
+	for i in 60:
+		await wait(0.05)
+		if is_instance_valid(foe):
+			low = minf(low, foe.position.y)
+	log_line("gorge: a soldier thrown in fell to %.0f m, counted %d" % [low, battle.swept])
+	# the electric fence bites whoever is driven against it
+	var seg: Array = battle.map.fences[1]
+	var at: Vector3 = ((seg[0] as Vector3) + seg[1]) * 0.5
+	teleport(open_near(at + Vector3(8, 0, 0)), 0.0)
+	var foe2 := Enemy.create(Enemy.Kind.GRUNT)
+	foe2.position = at + Vector3(2.4, 0, 0)
+	battle.units_root.add_child(foe2)
+	await wait(0.3)
+	foe2.take_hit({"damage": 5.0, "kind": "knockdown", "dir": Vector3.LEFT, "force": 14.0, "source": pl})
+	await wait(1.2)
+	log_line("fence: live=%s struck=%d" % [battle.fence.live, battle.fence.struck])
+	# a stack of logs
+	var stack: Destructible = Game.level.destructibles.filter(func(d): return d.kind == "logs")[0]
+	teleport(open_near(stack.global_position + Vector3(0, 0, -6)), 0.0)
+	await wait(0.4)
+	stack.damage(999.0, Vector3.BACK, true)
+	await wait(3.0)
+	await shot("logs")
+	log_line("logs: broken=%s counted over the edge=%d" % [stack.is_broken, battle.swept])
+	await _capture_all()
+	log_line("valley: captured=%d fences live=%s cabins up=%d avalanche took %d over the edge=%d" % [battle.captured, battle.fence.live, battle.cable.rides, battle.slide.taken, battle.swept])
+	var t0 := 0.0
+	while not battle.map.crest_open and t0 < 30.0:
+		await film_over()
+		await wait(0.5)
+		t0 += 0.5
+	await film_over()
+	await wait(4.0)
+	var way: PackedVector3Array = Game.level.find_path(Vector3(-79, 0, -101), DamLevel.DAM)
+	log_line("crest: open=%s phase=%d, path from the west road=%d points, %.0f m" % [battle.map.crest_open, battle.phase, way.size(), _length(way)])
+	teleport(Vector3(-46, 0, -100), 0.0)
+	t0 = 0.0
+	while battle.phase == 1 and t0 < 220.0:
+		var live: Array = battle._live()
+		if live.is_empty():
+			await wait(0.5)
+			t0 += 0.5
+			continue
+		var t: ChargeTrolley = live[0]
+		teleport(t.global_position + Vector3(0, 0, 1.2), 0.0)
+		pl.hp = pl.max_hp
+		await wait(0.25)
+		t0 += 0.25
+		if t.progress > 0.4 and not has_meta("trolley"):
+			set_meta("trolley", true)
+			await shot("trolley")
+	log_line("charges: sent=%d stopped=%d blown=%d wave=%d phase=%d after %.0f s" % [battle.trolleys.size(), battle.trolleys.filter(func(x): return not is_instance_valid(x) or x.done).size(),
+		battle.blown, battle._wave, battle.phase, t0])
 
 
 func _length(way: PackedVector3Array) -> float:

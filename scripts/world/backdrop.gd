@@ -52,6 +52,7 @@ var pieces := 0               # models placed (tests)
 ## "land": landmarks [[model, x, z, yaw in degrees, scale (, tint)], ...]; "vistas": {side: [model, ...]}, what stands at
 ## the end of the streets that leave the map on that side (in the order of the level's list of streets; "" = nothing);
 ## "sea": the z of a coast. North of it is nothing but water, which the stage brings along (Sea).
+## "valley": the stage brings its own country along (Valley): only the horizon is made here; "roofs": how high its roofs are.
 func build(lv: Level, st: Dictionary) -> void:
 	level = lv
 	style = st
@@ -62,6 +63,9 @@ func build(lv: Level, st: Dictionary) -> void:
 		_clear.append(r)
 	_coast = float(st.get("sea", -1e6))
 	_clear.append(Rect2(-2e6, -2e6, 4e6, 2e6 + _coast - 3.0))
+	if st.get("valley", false):
+		_horizon()
+		return
 	_ways_out()
 	_far_ground()
 	for l in st.get("land", []):
@@ -93,6 +97,8 @@ func _process(delta: float) -> void:
 		if is_instance_valid(l):
 			k = l.light_energy
 			break
+	if level.has_meta("blackout"):         # the current is off, all over the city (Kessel Dam)
+		k = 0.0
 	_night(k)
 	if _env and _hill_mat:
 		var hz := _env.fog_light_color.srgb_to_linear() * _env.fog_light_energy
@@ -693,7 +699,12 @@ func _horizon() -> void:
 			var h := noise.get_noise_3d(cos(a) * (2.6 + layer), sin(a) * (2.6 + layer), layer * 7.0) * 0.5 + 0.5
 			pts.append(Vector3(a, (10.0 + 52.0 * h * h if layer == 0 else 3.0 + 30.0 * h * h) * amp, 0.0))
 		_strip(st, pts, float(layer), HORIZON_R - 4.0 * layer)
-	_strip(st, _roofs(far) if far in ["city", "industry"] else _treeline(noise, amp), 2.0, HORIZON_R - 8.0)
+	var front := _roofs(far) if far in ["city", "industry"] else _treeline(noise, amp)
+	var low := float(style.get("roofs", 1.0))
+	if low != 1.0:
+		for i in front.size():
+			front[i] *= Vector3(1.0, low, low)
+	_strip(st, front, 2.0, HORIZON_R - 8.0)
 	var sh := Shader.new()
 	sh.code = HILL_SHADER.replace("//SKY//", StageSky.SAMPLER)
 	_hill_mat = ShaderMaterial.new()

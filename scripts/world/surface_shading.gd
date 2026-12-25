@@ -13,6 +13,8 @@ extends RefCounted
 ## - Window glass mirrors the sky and has a room behind it: walls, floor, ceiling and a lamp worked out per pixel
 ##   (interior mapping), dark by day, warm where somebody is at home (`lit_material` for windows that light up).
 ## - In the rain everything porous turns darker, and roofs and metal shine.
+## - In winter (Snow.cover) snow lies on whatever looks up and in little drifts at the foot of the walls; on Low quality
+##   the plain colours get a small shader of their own for that (LITE).
 
 const DIR := "res://assets/textures/scans/"
 
@@ -30,7 +32,7 @@ const MEANS := [Vector3(0.228, 0.133, 0.088), Vector3(0.140, 0.077, 0.051), Vect
 
 ## The classes of tools/gen_detail_textures.py, in the order of the shader's CA / CB / CC.
 const CLASSES := ["generic", "brick", "plaster", "concrete", "stone", "tiles", "wood", "metal", "rust", "corrugated",
-	"cloth", "tar", "brick_dark", "slate", "ashlar", "masonry", "timber", "bark", "rock", "glass"]
+	"cloth", "tar", "brick_dark", "slate", "ashlar", "masonry", "timber", "bark", "rock", "glass", "snow", "ice"]
 
 const COMMON := """
 uniform sampler2DArray scans : filter_linear_mipmap_anisotropic, repeat_enable;     // rgb sqrt(ratio / 3), a: see gen_scans.py
@@ -74,6 +76,7 @@ uniform float specular = 0.5;
 uniform float metal = 0.0;
 uniform float house = 0.0;          // 1: every house has its own shade of plaster, brick and roof tiles
 global uniform float cam_near_fade;
+global uniform float snow_cover;
 //COMMON//
 // generic, brick, plaster, concrete, stone, tiles, wood, metal, rust, corrugated, cloth, tar,
 // brick_dark, slate, ashlar, masonry, timber, bark, rock
@@ -100,6 +103,9 @@ const vec4 CC[19] = vec4[19](
 	vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0), vec4(-1.0, 1.0, 9.0, 0.0));
 const int ROCK = 18;
 const int GLASS = 19;
+const int SNOW = 20;
+const int ICE = 21;
+const vec3 WHITE = vec3(0.6, 0.65, 0.71);
 const vec3 PLASTERS[7] = vec3[7](vec3(1.0), vec3(1.14, 0.98, 0.72), vec3(0.84, 0.97, 0.82), vec3(1.12, 0.88, 0.77), vec3(0.82, 0.92, 1.03),
 	vec3(0.74, 0.72, 0.7), vec3(1.16, 1.12, 1.03));
 const vec3 BRICKS[4] = vec3[4](vec3(1.0), vec3(0.78, 0.76, 0.77), vec3(1.2, 1.06, 0.84), vec3(0.96, 0.82, 0.82));
@@ -142,6 +148,15 @@ void fragment() {
 		METALLIC = 0.0;
 		SPECULAR = 0.9;
 		ROUGHNESS = 0.07;
+	} else if (c == SNOW || c == ICE) {
+		vec4 wa = texture(weather, opos.xz / 4.3 + place.xz * 0.13);
+		vec4 wb = texture(weather, vec2(opos.x + opos.z, opos.y + opos.z * 0.3) / 1.7);
+		vec3 nn = normalize(n + vec3(wb.r - 0.5, 0.0, wa.b - 0.5) * (c == SNOW ? 0.24 : 0.1));
+		ALBEDO = c == SNOW ? base.rgb * 0.8 * (0.86 + 0.24 * wa.r) : base.rgb * mix(0.4, 0.85, wb.b);
+		ROUGHNESS = c == SNOW ? 0.8 : mix(0.08, 0.34, wb.b);
+		SPECULAR = c == SNOW ? 0.3 : 0.7;
+		METALLIC = 0.0;
+		NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(nn, 0.0)).xyz);
 	} else if (c > GLASS) {
 		ALBEDO = base.rgb;
 		METALLIC = metallic;
@@ -234,8 +249,19 @@ void fragment() {
 		if (!FRONT_FACING) {
 			nn = -nn;
 		}
+		float snow = 0.0;
+		if (snow_cover > 0.0) {      // it settles on what looks up, and drifts against the foot of the walls
+			snow = smoothstep(0.44, 0.62, nn.y + (mc.b - 0.5) * 0.34 + (mf.b - 0.5) * 0.2);
+			if (kind < 0) {
+				snow = max(snow, 1.0 - smoothstep(0.02, 0.05 + ms.b * ms.b * 0.42, opos.y));
+			}
+			snow *= snow_cover;
+			rgb = mix(rgb, WHITE * (0.84 + 0.28 * mf.r), snow);
+			r = mix(r, 0.8, snow);
+			nn = normalize(mix(nn, normalize(n + vec3(mf.r - 0.5, 0.0, mf.b - 0.5) * 0.3), snow));
+		}
 		ALBEDO = rgb;
-		METALLIC = metallic * (1.0 - worn) * (c == 8 ? 0.35 : 1.0);
+		METALLIC = metallic * (1.0 - worn) * (c == 8 ? 0.35 : 1.0) * (1.0 - snow);
 		ROUGHNESS = clamp(r, 0.05, 1.0);
 		SPECULAR = specular;
 		NORMAL = normalize((VIEW_MATRIX * (kind < 0 ? MODEL_MATRIX * vec4(nn, 0.0) : vec4(nn, 0.0))).xyz);
@@ -343,6 +369,35 @@ void fragment() {
 }
 """
 
+## Low quality in winter: the plain palette colours, with snow on what looks up.
+const LITE := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
+uniform bool plain = false;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float metallic = 0.0;
+uniform float roughness = 0.9;
+uniform float specular = 0.5;
+global uniform float cam_near_fade;
+global uniform float snow_cover;
+varying float up;
+varying vec3 at;
+void vertex() {
+	up = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+//NEAR_FADE//
+	vec3 c = plain ? tint.rgb * COLOR.rgb : texture(palette, UV).rgb * tint.rgb * COLOR.rgb;
+	float snow = snow_cover * smoothstep(0.46, 0.6, up + sin(at.x * 2.1 + sin(at.z * 1.7) * 1.3) * 0.05);
+	ALBEDO = mix(c, vec3(0.6, 0.65, 0.71), snow);
+	METALLIC = metallic * (1.0 - snow);
+	ROUGHNESS = mix(roughness, 0.85, snow);
+	SPECULAR = specular;
+}
+"""
+
 static var _shaders := {}
 static var _tex := {}
 
@@ -359,6 +414,8 @@ const SOLID := ["blast_furnace", "factory_hall", "ministry", "cell_block", "pris
 ## `prop` is the model's name, if the scene does not know its file.
 static func apply(inst: Node, prop := "") -> void:
 	if Settings.quality < 1:
+		if Snow.cover > 0.0:
+			_frost(inst)
 		return
 	if prop == "":
 		prop = inst.scene_file_path.get_file().get_basename()
@@ -375,6 +432,29 @@ static func apply(inst: Node, prop := "") -> void:
 					if prop.begins_with("bld_"):
 						sm.set_shader_parameter("house", 1.0)
 					m.surface_set_material(i, sm)
+
+
+## Low quality: snow on the plain materials of a prop.
+static func _frost(inst: Node) -> void:
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		if m == null:
+			continue
+		for i in m.get_surface_count():
+			var src := m.surface_get_material(i) as StandardMaterial3D
+			if src == null or src.emission_enabled or src.albedo_texture == null or src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			if not src.has_meta("frost_mat"):
+				var sm := ShaderMaterial.new()
+				sm.resource_name = src.resource_name
+				sm.shader = _shader("lite", src.cull_mode == BaseMaterial3D.CULL_DISABLED, true)
+				sm.set_shader_parameter("palette", src.albedo_texture)
+				sm.set_shader_parameter("tint", src.albedo_color)
+				sm.set_shader_parameter("metallic", src.metallic)
+				sm.set_shader_parameter("roughness", src.roughness)
+				sm.set_shader_parameter("specular", src.metallic_specular)
+				src.set_meta("frost_mat", sm)
+			m.surface_set_material(i, src.get_meta("frost_mat"))
 
 
 static func ready() -> bool:
@@ -394,7 +474,8 @@ static func _shader(kind: String, both_sides: bool, fades: bool) -> Shader:
 	if not _shaders.has(key):
 		CameraRig.register_globals()
 		CharShading._globals()
-		var code: String = {"solid": SHADER, "lit": LIT_SHADER}[kind]
+		Snow.register_globals()
+		var code: String = {"solid": SHADER, "lit": LIT_SHADER, "lite": LITE}[kind]
 		var means := PackedStringArray()
 		for m in MEANS:
 			means.append("vec3(%.4f, %.4f, %.4f)" % [m.x, m.y, m.z])
@@ -441,6 +522,12 @@ static func _set_scans(sm: ShaderMaterial) -> void:
 ## One kind of surface (a name of CLASSES) for anything that is not one of the props: quay walls, bridges, kerbs, rubble.
 ## Laid in world space; the vertex (or MultiMesh) colours times `tint` give its colour.
 static func plain(what: String, tint := Color.WHITE) -> Material:
+	if Settings.quality < 1 and Snow.cover > 0.0:
+		var lite := ShaderMaterial.new()
+		lite.shader = _shader("lite", false, false)
+		lite.set_shader_parameter("plain", true)
+		lite.set_shader_parameter("tint", tint)
+		return lite
 	if Settings.quality < 1 or not ready():
 		var flat := StandardMaterial3D.new()
 		flat.albedo_color = tint

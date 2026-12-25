@@ -4,8 +4,9 @@ A Musou-style ("one against a thousand") action game for **Godot 4.8**.
 
 The city of Kaldor has lived for fourteen years under **the Directorate**, a fictional fascist regime with
 curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising with nine fighters, **two of
-them side by side in every battle**, through a campaign of five stages: free the ironworks, break open Blackwater
-Prison, seize Radio Kaldor, take the harbour and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
+them side by side in every battle**, through a campaign of six stages: free the ironworks, break open Blackwater
+Prison, seize Radio Kaldor, take the harbour, save the Kessel Dam high in the snow and finally storm the Ministry of Order
+and bring down Grand Marshal Vorn.
 
 | Fighter | Weapon | Style |
 |---|---|---|
@@ -24,7 +25,7 @@ Prison, seize Radio Kaldor, take the harbour and finally storm the Ministry of O
 All characters, places and organizations are fictional.
 
 **Trailer:** [watch `docs/trailer.mp4`](docs/trailer.mp4) (1080p, 2:39, recorded from the game): the whole game, with
-all five stages, nine fighters and five bosses. The two older trailers are
+five of the six stages, nine fighters and five bosses. The two older trailers are
 [`docs/trailer_second.mp4`](docs/trailer_second.mp4) (110 seconds, Ivo Raszek and the new enemies) and
 [`docs/trailer_first.mp4`](docs/trailer_first.mp4) (88 seconds, the first campaign); they show the old characters and
 maps. How they are made, and the credits for their music and sounds, are in [`trailer/README.md`](trailer/README.md).
@@ -41,7 +42,7 @@ maps. How they are made, and the credits for their music and sounds, are in [`tr
 | ![Finisher: the Fire Chief turns the hose on Colonel Kreutz](docs/screenshots/finisher_august.jpg) | ![Finisher: No. 307 stops Overseer Brask's club with his rifle](docs/screenshots/finisher_nobody.jpg) |
 | ![Finisher: Tomas brings the hammer down on Colonel Kreutz](docs/screenshots/finisher_kreutz.jpg) | ![Finisher: Mara vaults over Grand Marshal Vorn](docs/screenshots/finisher_vorn.jpg) |
 | ![Finisher: Mara under Commodore Skarn's anchor](docs/screenshots/finisher_skarn.jpg) | ![Finisher: Nine holds the commodore while Radek tears the anchor out of his hands](docs/screenshots/finisher_radek.jpg) |
-| ![The campaign: five stages, best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
+| ![The campaign: best rank per stage](docs/screenshots/campaign_select.jpg) | ![Stage clear: results, rank, and a new fighter joins](docs/screenshots/results_rank.jpg) |
 | ![Stage 1, The Foundry: a duel at the rail crossing](docs/screenshots/foundry_duel.jpg) | ![The fight against Overseer Brask at the blast furnace](docs/screenshots/foundry_brask.jpg) |
 | ![Stage 2, Blackwater Prison: a searchlight finds you](docs/screenshots/prison_alarm.jpg) | ![Warden Ilse Marr and her dogs](docs/screenshots/prison_marr.jpg) |
 | ![Stage 3, Radio Kaldor: the propaganda boulevard](docs/screenshots/radio_boulevard.jpg) | ![Main menu: the fighter you played last, the others at the fire](docs/screenshots/main_menu.jpg) |
@@ -70,7 +71,7 @@ at High quality, volumetric fog.*
 
 ### The campaign
 
-Five stages, played in order; each cleared stage unlocks the next. Every stage is a big map (about
+Six stages, played in order; each cleared stage unlocks the next. Every stage is a big map (about
 180 to 350 m across) with **650 to 1,000 Directorate soldiers** to beat on the way. Progress and the best result
 of every stage and fighter are saved to `user://progress.cfg`. **Campaign** in the main menu lists the stages with
 your best rank; under them stand the place, the task in one sentence, the boss and your best run, and the
@@ -82,7 +83,8 @@ your best rank; under them stand the place, the task in one sentence, the boss a
 | **2. Blackwater Prison** | Prison, deep night | Knock out three searchlight towers without being seen (a beam that finds you raises the alarm and the dogs come), get through the gate, smash open three cell blocks and free Ilya. Then **break out**: through the work gate, across the exercise yard and down the quarry road past three roadblocks to the quarry halt (Ilya holds the work gate with five freed prisoners; more run over from the cells while it is attacked) | **Warden Ilse Marr**: baton and pistol, then dogs and tear gas, then ambushes from the smoke |
 | **3. Radio Kaldor** | Boulevard of Unity, dusk | Take the two relay stations and the three strongpoints round them (Old Arcades, Press House, Tram Depot, which also stops the armoured tram), then hold the plaza for 2 minutes against 13 marching waves while Dana broadcasts Ilya's call to rise (the broadcast stops while soldiers reach the transmitter) | **Colonel Anton Kreutz**, in a duel ring: parries, then riot police and side-steps, then lightning lunges |
 | **4. The Harbour** | Docks, high noon | Free the six strongpoints of the docks while the cruiser *Obedience* shells the quays and lands marines from barges; every strongpoint you take hurts the fleet. Cross the drawbridge to Battery Point, take the Directorate's own coastal gun and sink the cruiser with three shells (see *The Harbour*) | **Commodore Jorund Skarn** climbs out of the water with his ship's anchor: waves over the quay, then the anchor cast on its chain, then the whirl |
-| **5. The Battle of Kaldor** | The whole city, dusk to dawn | Cross the river, liberate 7 of the 9 outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
+| **5. The Kessel Dam** | Mountain valley in the snow, afternoon | Free five of the six strongpoints on both banks of a gorge 56 m deep; each sets something going, from an avalanche to a cableway full of comrades. Then storm the crest of the dam and stop five trolleys full of dynamite, two of them coming from both ends at once (see *The Kessel Dam*) | **Chief Engineer Viktor Strahl** with an electric lance: arcs that jump nine metres, rings of current to roll through, lightning at marked spots until he burns himself out |
+| **6. The Battle of Kaldor** | The whole city, dusk to dawn | Cross the river, liberate 7 of the 9 outposts, get through the Ministry gate in time | **Grand Marshal Vorn** |
 
 Every boss changes tactics at 66 % and 33 % health, announced with a roar and a banner.
 
@@ -452,7 +454,53 @@ him, but he feels it once he has it back.
 Bram, the foreman of the dockers' union, is the voice on the radio in this stage, and every fighter has their own words
 for the harbour.
 
-### The Battle of Kaldor (stage 5)
+### The Kessel Dam (stage 5)
+
+The afternoon before the uprising, high in the mountains above the city. The Grand Marshal has signed his last order,
+*Nightfall*: if Kaldor rises, the dam is to be blown up and the city drowned. The map is about 250 x 250 m: the village of
+Kesselbach and its station in the south, a gorge 56 m deep in the middle, two banks, a steel arch bridge and an old stone
+bridge between them, and in the north the crest of the dam with the frozen lake behind it. Mountains stand all round, and in
+the south one looks down on the plain and the city.
+
+**Everything has an edge.** Whoever is thrown off a bridge, a cliff or the dam falls for almost three seconds and is gone (forty
+soldiers are a bonus goal). Your fighters and comrades never fall. Three more things on the map fight for whoever uses them:
+
+- **Electric fences** round the switchyard and the labour camp: a soldier who is knocked against the wires gets the current.
+  It costs you a little health too. They are dead once the switchyard is yours.
+- **Stacks of logs** beside the roads: one good blow, and sixteen trunks roll away from you over everybody in their way,
+  the ones by the gorge right over its edge.
+- **The snow** keeps your footprints, lies on roofs, firs, helmets and shoulders, and falls: a few flakes on a clear day, a thick
+  fall if the weather is set to rain.
+
+**Every strongpoint sets something going.** Five of the six are enough:
+
+| Strongpoint | What happens |
+|---|---|
+| Kesselbach Station | The stationmaster sets every signal to red: no more soldiers come by rail |
+| Sawmill | Dynamite, a banner and four sawyers for your side |
+| Cableway | The cabins run again, and bring three comrades up from the city every time one arrives |
+| Gravel Works | The quarrymen's last charge sets off **an avalanche** that buries the pass road and everybody on it |
+| Switchyard | The current is cut: fences, searchlights and loudspeakers are dead |
+| Labour Camp | Nine freed prisoners join you |
+
+Then the workers open the gates at both ends of the crest, and the engineers send **charges on electric trolleys** to the two shafts of
+the dam: one, then two at once from both ends, then two faster ones. A trolley stops as soon as somebody stands beside it; after three
+seconds its wires are cut. The second fighter takes the one you are not at, all by themselves. A trolley that reaches its shaft
+blows up after 16 seconds. The dam can take one of these, not two.
+
+**Chief Engineer Viktor Strahl** built the dam, and four hundred forced labourers died of it. He fights with a lineman's lance and
+the current from two coils on his back:
+
+- **At first** he sweeps with the lance (often there and back), smashes the fork into the ground, and stabs: after a red lane has
+  shown where, an arc jumps nine metres on from the fork, through his own men too.
+- **From two thirds of his health** he drives the lance into the dam, and **rings of current** run outwards from it. Roll through them.
+- **From one third** he takes the whole current upon himself: **lightning** strikes at marked spots, eleven times. Then the condenser
+  on his back bursts, he kneels for three seconds, and every blow counts half as much again.
+
+When he falls, the turbines run down, and far below in the plain the lights of the city go out. Enna, who ran the cableway until
+they took it from her, is the voice on the radio in this stage.
+
+### The Battle of Kaldor (stage 6)
 
 The city is about 350 x 290 m. You start south of the river; three bridges are the only ways across (a
 soldier knocked into the river doesn't come back). North of it lie the tenements with their narrow alleys,
@@ -1088,7 +1136,7 @@ that grows with their level.
 
 | Line | What is behind it |
 |---|---|
-| **Campaign** | the five stages, the difficulty, then the fighter select. A gold tag says when somebody new has joined |
+| **Campaign** | the six stages, the difficulty, then the fighter select. A gold tag says when somebody new has joined |
 | **Training Yard** | the fighter select, then the yard |
 | **Photos** | the photo album (see *Photo mode*), with the number of pictures |
 | **Extras** | The Story, How to Play (your own buttons in one table, and three tips) and the Credits |
@@ -1125,7 +1173,7 @@ played an older version keeps the quality they had (`scripts/ui/picture_test.gd`
 
 ```
 project.godot
-scenes/           main_menu.tscn, battle.tscn (stage 5), stage_foundry/prison/radio/harbour.tscn (all built in code)
+scenes/           main_menu.tscn, battle.tscn (stage 6), stage_foundry/prison/radio/harbour/dam.tscn (all built in code)
 scripts/
   autoload/       game.gd (units, spatial queries, morale, input map), campaign.gd (stages, unlocks,
                   records), loader.gd (the loading card between the menu and a stage), settings.gd (saved options,
@@ -1149,7 +1197,7 @@ scripts/
                   own light, blood), face_life.gd (blinking, talking, shouting faces),
                   body_life.gd (heads that follow the enemy, armoured bodies that jolt under a blow),
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
-  world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 5),
+  world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 6),
                   stages/ (foundry, prison, radio, harbour: mission + map per stage), level.gd (city builder,
                   A* grid, liberated districts), backdrop.gd (the city past the map edge, the skyline
                   and the hills), ground_shading.gd (the ground shader: relief, wear, grime at the walls, rain),

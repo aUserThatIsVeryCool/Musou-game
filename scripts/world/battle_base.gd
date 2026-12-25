@@ -76,6 +76,7 @@ func _ready() -> void:
 	if si >= 0:
 		Campaign.current = si
 	Campaign.joined.clear()
+	Uniforms.wear(stage_key())
 	Fx.clear()
 	_environment()
 	level = _make_level()

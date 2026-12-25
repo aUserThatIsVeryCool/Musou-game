@@ -114,6 +114,8 @@ func _arrow(at: Vector2, towards: Vector2, col: Color, s := 1.0) -> void:
 
 ## A wash of colour for a map area (the stages' area colours are dark; on paper they become light tones).
 static func _wash(c: Color) -> Color:
+	if c.a >= 1.0:
+		return Color(c.r, c.g, c.b, 0.78)      # as it is: a gorge has to show
 	var t := Color(c.r * 1.7, c.g * 1.7, c.b * 1.7)
 	return Color(UiKit.PAPER.lerp(t, 0.45), 0.55)
 

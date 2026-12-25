@@ -23,7 +23,7 @@ import glb
 S = 256  # size of the noise tiles in pixels
 # the order of CA / CB / CC in surface_shading.gd
 CLASSES = ["generic", "brick", "plaster", "concrete", "stone", "tiles", "wood", "metal", "rust", "corrugated",
-           "cloth", "tar", "brick_dark", "slate", "ashlar", "masonry", "timber", "bark", "rock", "glass"]
+           "cloth", "tar", "brick_dark", "slate", "ashlar", "masonry", "timber", "bark", "rock", "glass", "snow", "ice"]
 NONE = 255
 LIT_GLASS = {"glow_window"}   # panes with somebody at home
 
@@ -120,13 +120,16 @@ EXPLICIT = {
     "ashlar": ("ashlar", "ashlar"), "masonry": ("masonry", "masonry"), "rock": ("rock", "rock"), "zinc": ("metal", "metal"),
     "brick_raw": ("concrete", "concrete"), "brick_burnt": ("concrete", "concrete"),
     "canvas_sail": ("cloth", "cloth"), "canvas_tarp": ("cloth", "cloth"), "wood_tar": ("timber", "timber"),
+    "snow": ("snow", "snow"), "snow_shade": ("snow", "snow"), "ice": ("ice", "ice"), "ice_deep": ("ice", "ice"),
+    "copper": ("metal", "metal"), "copper_dark": ("metal", "metal"), "log_end": ("timber", "timber"), "shingle": ("slate", "slate"),
+    "gravel_grey": ("stone", "stone"), "insulator": ("generic", "generic"), "insulator_white": ("generic", "generic"),
 }
 RULES = [  # (substring, matt class, metal class)
     ("lacquer", "generic", "generic"),
     ("glow", None, None), ("skin", None, None), ("hair", None, None), ("gore_", None, None),
     ("brick", "brick", "brick"), ("plaster", "plaster", "plaster"), ("stucco", "plaster", "plaster"),
     ("roof", "tiles", "tiles"), ("asbestos", "corrugated", "corrugated"), ("bark", "bark", "bark"),
-    ("wood", "wood", "wood"), ("concrete", "concrete", "concrete"),
+    ("wood", "wood", "wood"), ("concrete", "concrete", "concrete"), ("enamel", "metal", "metal"),
     ("rust", "rust", "rust"), ("iron", "rust", "rust"), ("sand", "cloth", "cloth"), ("khaki", "cloth", "metal"),
     ("olive", "cloth", "metal"), ("camo", "cloth", "metal"), ("army", "cloth", "metal"),
     ("denim", "cloth", "metal"), ("steel", "metal", "metal"), ("gunmetal", "metal", "metal"),

@@ -1,5 +1,5 @@
 extends BattleBase
-## Stage 5: the Battle of Kaldor. Cross the river, liberate seven of the city's nine outposts, storm the
+## Stage 6: the Battle of Kaldor. Cross the river, liberate seven of the city's nine outposts, storm the
 ## Ministry, defeat Vorn. Mission events along the way: rescue the rebel leader Ilya Sorn, free a prisoner
 ## convoy, an armoured car, the parade on the parade ground, the armoured train in the rail yard,
 ## counterattacks on liberated outposts and a time limit at the Ministry gate. Soldiers knocked into the

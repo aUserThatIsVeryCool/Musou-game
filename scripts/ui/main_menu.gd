@@ -12,7 +12,7 @@ The uprising begins with a handful of people. Mara Kade, a foundry worker whose 
 
 Others are still on the wrong side of the barricades. Fight well enough, and they will come over.
 
-Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call the city to rise. Shut the harbour before Vorn's reserves come ashore. Then bring down the Grand Marshal himself. One fighter. One city. A thousand soldiers of the regime."""
+Free the ironworks. Break open Blackwater Prison. Seize Radio Kaldor and call the city to rise. Shut the harbour before Vorn's reserves come ashore. Take the Kessel Dam before he drowns the city with it. Then bring down the Grand Marshal himself. One fighter. One city. A thousand soldiers of the regime."""
 
 const CREDITS := """RED BANNER: UPRISING  -  a Musou-style action game made with Godot 4.8.
 All 3D models, animations, textures and portraits were made procedurally for this game (tools/ folder).

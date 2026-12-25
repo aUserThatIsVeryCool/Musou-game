@@ -7,6 +7,8 @@ extends Enemy
 ##   Colonel Anton Kreutz (radio)  parrying duelist  ->  riot police and side-step dashes  ->  blitz lunges
 ##   Commodore Jorund Skarn (harbour)  sweeps with his ship's anchor and casts it  ->  calls up a wave, hauls the anchor back
 ##       through everyone in its way  ->  whirls it round him
+##   Chief Engineer Viktor Strahl (Kessel Dam)  sweeps, blows and arcs from his lance  ->  rings of current out of the ground  ->
+##       lightning, until he burns himself out (StrahlFight)
 ##   Grand Marshal Vorn (Kaldor)  sweeps and leaping slams  ->  calls the Iron Guard  ->  slam chains and fire
 
 ## "two": against two fighters at once (Duo) he has that many times the health; "haste": see _haste. The others are hard enough
@@ -32,9 +34,14 @@ const INFO := {
 		"subtitle": "Commodore of the Obedience", "hp": 7000.0, "speed": 3.9, "damage": 52.0, "speaker": "skarn",
 		"line": "You have sunk my ship. Good. Now there is nothing left for me to do but you.",
 		"phases": ["", "Skarn calls up the sea!", "DOWN WITH ALL HANDS - Skarn whirls his anchor!"]},
+	"strahl": {"model": "strahl", "fallback": "general", "name": "Chief Engineer Viktor Strahl",
+		"subtitle": "Builder of the Kessel Dam", "hp": 7200.0, "speed": 4.5, "damage": 54.0, "speaker": "strahl",
+		"line": "You have stopped the charges. A pity. Then I shall have to do the arithmetic by hand.",
+		"phases": ["", "Strahl earths his lance - roll through the rings!", "OVERLOAD - Strahl takes the whole current!"]},
 }
 
-const MUTE := ["taunt", "shoot", "dash", "haul", "whirl_in", "whirl", "whirl_out"]   # moves without a shout of their own
+const MUTE := ["taunt", "shoot", "dash", "haul", "whirl_in", "whirl", "whirl_out", "plant_in", "plant", "plant_out", "charge_in", "charge",
+		"spent_in", "spent", "spent_out"]   # moves without a shout of their own
 
 var boss_id := "vorn"
 var subtitle := ""
@@ -85,6 +92,7 @@ var _spark_t := 0.0
 var _swoosh: WeaponTrail     # behind the anchor where it flies in a curve
 var _spray: CPUParticles3D   # the sea it flings off
 var _reach: DangerRing
+var _own: StrahlFight        # Strahl: how he fights
 
 
 func setup_boss(id: String) -> Boss:
@@ -109,7 +117,8 @@ func setup_boss(id: String) -> Boss:
 		radius = 0.65
 		weight = 6.0
 	# Vorn's mace and Brask's hammer are blunt and they wear plate; Marr swings a baton, Kreutz a sabre
-	weapon = {"vorn": "mace", "brask": "mace", "marr": "baton", "kreutz": "saber", "skarn": "anchor"}[boss_id]
+	weapon = {"vorn": "mace", "brask": "mace", "marr": "baton", "kreutz": "saber", "skarn": "anchor", "strahl": "mace"}[boss_id]
+	_own = StrahlFight.new(self) if boss_id == "strahl" else null
 	armored = boss_id == "vorn" or boss_id == "brask"
 	phase_changed.connect(_enter_phase)
 	return self
@@ -233,6 +242,9 @@ func _enter_phase(_e: Enemy, p: int) -> void:
 			_next_special = "wave" if p == 1 else "whirl_in"
 			if p == 2:
 				damage *= 1.08
+		"strahl":
+			_aura.color = Color(0.35, 0.65, 1.0) if p == 1 else Color(0.6, 0.85, 1.4)
+			_own.enter_phase(p)
 
 
 func _drop_shield() -> void:
@@ -274,6 +286,8 @@ func _boss(d: float, to: Vector3, delta: float) -> void:
 			_kreutz(d, to, delta)
 		"skarn":
 			_skarn(d, to, delta)
+		"strahl":
+			_own.tick(d, to, delta)
 		_:
 			_vorn(d, to, delta)
 
@@ -552,6 +566,8 @@ func _blow(n: String, blend := 0.1) -> void:
 ## The red flash; for the throw, the haul and the wave also the lane on the ground.
 func warn_danger(lead: float) -> void:
 	super.warn_danger(lead)
+	if _own:
+		_own.warn(lead)
 	if boss_id != "skarn" or not attack_name in ["throw", "haul", "wave"]:
 		return
 	if _lane != null and is_instance_valid(_lane):
@@ -862,6 +878,9 @@ func _attack_control(delta: float) -> void:
 	if boss_id == "skarn":
 		_skarn_control(delta)
 		return
+	if _own:
+		_own.control(delta)
+		return
 	if attack_name == "dash":
 		var k := clampf(1.0 - attack_t() / maxf(attack_len, 0.1), 0.0, 1.0)
 		extra_vel = _rush_dir * 14.0 * k
@@ -925,6 +944,9 @@ func _on_attack_hit(n: String, i: int) -> void:
 	if boss_id == "skarn":
 		_skarn_hit(n, i)
 		return
+	if _own:
+		_own.hit(n, i)
+		return
 	var p := {"radius": 3.6, "arc": 140, "offset": 0.8, "damage": damage, "kind": "heavy", "force": 6.0}
 	match n:
 		"shoot":
@@ -970,7 +992,7 @@ func _on_attack_hit(n: String, i: int) -> void:
 
 
 func _on_attack_end(n: String) -> void:
-	if boss_id == "skarn" and _skarn_goes_on(n):
+	if boss_id == "skarn" and _skarn_goes_on(n) or _own and _own.goes_on(n):
 		return
 	if n == "attack2" and _blitz_n > 0 and target and is_instance_valid(target) and not target.dead:
 		_blitz_n -= 1
@@ -1011,6 +1033,13 @@ func _throw_special() -> void:
 
 
 # --- reactions --------------------------------------------------------------------------------------------------
+
+func take_hit(h: Dictionary) -> int:
+	if _own and _own.weak() > 1.0:
+		h = h.duplicate()
+		h["damage"] = float(h.get("damage", 10.0)) * _own.weak()
+	return super.take_hit(h)
+
 
 func _try_block(h: Dictionary, dir: Vector3) -> bool:
 	if h.get("guard_break", false) and not has_shield():
@@ -1057,6 +1086,8 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 		# nothing tears the chain out of his hands, but he will feel it as soon as he has the anchor back
 		poise = minf(poise + float(h.get("damage", 0.0)), poise_max * 1.5)
 		return
+	if _own and _own.unstoppable():
+		return
 	super._react(k, dir, h)
 
 
@@ -1075,10 +1106,12 @@ func _interrupt() -> void:
 	if _lane != null and is_instance_valid(_lane):
 		_lane.finish()
 	_lane = null
+	if _own:
+		_own.drop_lane()
 
 
 func _roar() -> void:
-	if boss_id == "skarn" and state == State.ATTACK and attack_name in ANCHOR_OUT:
+	if boss_id == "skarn" and state == State.ATTACK and attack_name in ANCHOR_OUT or _own and _own.unstoppable():
 		_roar_due = true
 		return
 	super._roar()

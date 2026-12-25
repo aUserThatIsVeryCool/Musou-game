@@ -132,6 +132,7 @@ const NO_COLLISION := ["rail_track", "searchlight", "balloon"]
 ## not whoever is thrown (Unit._brink).
 const EDGE := 16
 const DROWNED := -3.6         # how deep whoever goes over the edge sinks
+const ABYSS := -55.5          # ... or falls, where there is a gorge (chasm)
 
 ## Watchtowers stand free: no prop within this distance of a tower's centre (its legs stand 1.5 m out, so two
 ## metres of open ground all round to walk up to it and hack at the legs, and nothing growing out of them).
@@ -192,7 +193,8 @@ var keep_open: Array = []       # [Rect2] ... and the ways onto bridges, through
 var ivy_walls: Array = []       # [foot of the wall, outward normal, height, half the width]: walls ivy grows on (Plants)
 var tram_lines: Array = []      # [Vector3 a, Vector3 b]: tram tracks set into the road (StreetDressing)
 var destructibles: Array = []   # Destructible: loudspeakers, billboards, doors, winches ...
-var deep := false               # there is water here to be thrown into (over_water)
+var deep := false               # there is water (or a gorge) here to be thrown into (over_water)
+var winter := false             # snow: on everything (Snow.cover), and in the air instead of rain (Weather)
 var gate_open := false
 var gate_pos := GATE_POS         # the stage's gate (Kaldor: the Ministry gate)
 var train: Node3D                # Kaldor: the armoured train in the rail yard (ArmouredTrain)
@@ -376,6 +378,7 @@ func surface_detail(inst: Node, prop := "") -> void:
 func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, parent: Node3D = null) -> Node3D:
 	Loader.pulse()
 	var inst: Node3D = scene(n).instantiate()
+	Uniforms.dress(inst, n)          # the army's vehicles wear the troop's colours
 	surface_detail(inst, n)
 	Settings.thing_detail(inst)
 	Plants.dress(inst, n)
@@ -849,10 +852,25 @@ func is_open(p: Vector3) -> bool:
 	return not _solid(world_to_cell(p))
 
 
-# --- water one can fall into (HarbourLevel) -----------------------------------------------------------------
+# --- water and gorges one can fall into (ShoreLevel) ---------------------------------------------------------
 
 func over_water(_p: Vector3) -> bool:
 	return false
+
+
+## Whether what lies below `p` is no water but a long drop.
+func chasm(_p: Vector3) -> bool:
+	return false
+
+
+## How far down whoever goes over the edge at `p` gets.
+func depth_at(p: Vector3) -> float:
+	return ABYSS if chasm(p) else DROWNED
+
+
+## The height of what is below `p` there: the water, or the bottom of the gorge.
+func below(p: Vector3) -> float:
+	return ABYSS if chasm(p) else Sea.LEVEL
 
 
 ## The nearest place on dry land.

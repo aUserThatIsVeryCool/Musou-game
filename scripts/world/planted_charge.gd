@@ -21,7 +21,12 @@ var _blink_mat: StandardMaterial3D
 var _t := 0.0
 
 
-func _ready() -> void:
+## Whether whoever derives from this brings a model of its own.
+func _own_look() -> bool:
+	return false
+
+
+func _box() -> void:
 	var crate := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.7, 0.4, 0.45)
@@ -44,6 +49,11 @@ func _ready() -> void:
 		st.rotation.z = PI * 0.5
 		st.position = Vector3(0, 0.45, -0.15 + i * 0.1)
 		add_child(st)
+
+
+func _ready() -> void:
+	if not _own_look():
+		_box()
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.15, 0.1)
 	_light.light_energy = 2.0

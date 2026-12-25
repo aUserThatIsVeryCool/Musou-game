@@ -120,6 +120,8 @@ const LINES := {
 	"prison": [["player", "I carried the letters out of here. To the stove. Tonight the people who wrote them walk out."]],
 	"radio": [["player", "They read out numbers on that radio, never names. Let's change the programme."]],
 	"harbour": [["player", "Somebody over there counts the men who get off the boats. Nobody counts the ones who don't."]],
+	"dam": [["player", "Four hundred men under that wall. I carried the list once. No names on it, only numbers. That's how I know it's true."]],
+	"dam_boss": [["player", "You reckoned us in cubic metres, Engineer. I was number three hundred and seven."]],
 	"prison_boss": [["player", "I burned their letters for you, Warden. The last one I read."]],
 	"kaldor_boss": [["player", "I saluted you every morning for two years, Marshal. You never once looked down."]],
 	"ending": [["citizen", "You there, with the number on your helmet! We're writing down everyone who was here. What's your name?"],

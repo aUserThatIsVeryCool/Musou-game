@@ -265,20 +265,23 @@ func _physics_process(delta: float) -> void:
 				return
 	if global_position.y <= 0.06:
 		if Water.under(global_position):
-			if global_position.y < Sea.LEVEL:
+			if global_position.y < Water.surface(global_position):
 				_into_the_water()
 			return
 		global_position.y = 0.05
 		_land()
 
 
-## Over the edge of the quay: it goes out, or goes off down there and only throws up water.
+## Over the edge: it goes out, or goes off down there and only throws up water (in a gorge: snow).
 func _into_the_water() -> void:
 	_landed = true
 	dead = true
 	if _snd:
 		_snd.stop()
-	if kind in ["dynamite", "grenade", "stick", "bundle"]:
+	if (Game.level as Level).chasm(global_position):
+		if kind in ["dynamite", "grenade", "stick", "bundle"]:
+			Fx.explosion(global_position, 0.8)
+	elif kind in ["dynamite", "grenade", "stick", "bundle"]:
 		Fx.water_blast(global_position, 0.8 if kind == "grenade" else 1.0)
 	else:
 		Fx.splash(global_position, Vector3.UP, 0.7)

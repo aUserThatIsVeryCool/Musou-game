@@ -231,6 +231,7 @@ static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0) -> bo
 	cap.transform = m["stump_" + part].xf
 	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ba.add_child(cap)
+	Uniforms.dress(cap, "gore")
 	CharShading.apply_mesh(cap)
 	u.set_meta("gore_" + part, cap)
 	Gore.spurt(cap, cap.global_basis.y.normalized(), randf_range(1.2, 2.0), 1.0)
@@ -387,6 +388,7 @@ class Field extends Node3D:
 		p.node.mesh = e.mesh
 		p.node.visibility_range_end = 70.0
 		add_child(p.node)
+		Uniforms.dress(p.node, "gore")
 		CharShading.apply_mesh(p.node)
 		p.node.global_transform = xf.orthonormalized()
 		if e.has("wound"):
@@ -529,7 +531,7 @@ class Field extends Node3D:
 
 	func _ground_at(p: Vector3) -> float:
 		if Water.under(p):
-			return Level.DROWNED
+			return (Game.level as Level).depth_at(p)
 		var g := Level.step_lift(p)
 		var space := get_world_3d().direct_space_state if is_inside_tree() else null
 		if space != null:

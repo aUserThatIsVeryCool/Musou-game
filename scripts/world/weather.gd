@@ -2,6 +2,7 @@ class_name Weather
 extends Node3D
 ## Optional rain: streaks and splashes that follow the camera, wet and glossy streets with reflections
 ## and puddles (WetStreets), lightning and thunder. Turned on per battle by Settings.weather (Clear / Rain / Random).
+## Up in the mountains (Level.winter) it snows instead (Snow): a few flakes on a clear day, a thick fall on a grey one.
 
 var day: DayCycle
 var level: Level
@@ -12,10 +13,13 @@ var _rain: CPUParticles3D
 var _splash: CPUParticles3D
 var _ripples: CPUParticles3D
 var _thunder_t := 30.0
+var _snow: Snow
 
 
 func _exit_tree() -> void:
 	Sfx.wet = 0.0
+	if _snow:
+		Snow.lie(0.0)
 
 
 func setup(lv: Level, dc: DayCycle) -> void:
@@ -28,6 +32,13 @@ func setup(lv: Level, dc: DayCycle) -> void:
 			raining = true
 		_:
 			raining = randf() < 0.5
+	if level.winter:
+		_snow = Snow.new()
+		add_child(_snow)
+		_target = 1.0 if raining else 0.0
+		amount = _target
+		_apply()
+		return
 	if not raining:
 		return
 	_target = 1.0
@@ -51,7 +62,9 @@ func setup(lv: Level, dc: DayCycle) -> void:
 func clear_now() -> void:
 	_target = 0.0
 	amount = 0.0
-	if raining:
+	if _snow:
+		_apply()
+	elif raining:
 		_rain.emitting = false
 		_splash.emitting = false
 		_ripples.emitting = false
@@ -159,9 +172,12 @@ func _make_ripples() -> CPUParticles3D:
 
 
 func _process(delta: float) -> void:
-	if not raining:
+	if not raining and _snow == null:
 		return
 	amount = move_toward(amount, _target, delta * 0.08)
+	if _snow:
+		_apply()
+		return
 	var c := get_viewport().get_camera_3d()
 	if c:
 		var f := c.global_position
@@ -191,6 +207,15 @@ func lightning() -> void:
 
 func _apply() -> void:
 	var w := amount
+	if _snow:
+		if day:
+			day.rain = w * 0.8
+			if day.sun:
+				var c := day.sun.light_color.lerp(Color(0.85, 0.92, 1.0), 0.45 + 0.4 * w) * clampf(day.sun.light_energy * 0.62, 0.3, 1.05)
+				_snow.light_up(Color(c.r, c.g, c.b))
+		_snow.heavy = w
+		_snow.wind = Vector3(lerpf(0.5, 2.6, w), 0.0, lerpf(0.2, 0.9, w))
+		return
 	if day:
 		day.rain = w
 	Sfx.set_loop("rain_loop", lerpf(-60.0, -11.0, sqrt(w)), 0.5)

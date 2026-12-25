@@ -384,6 +384,66 @@ func boss_entrance(boss: Enemy) -> void:
 	_end()
 
 
+## Chief Engineer Strahl at the big wheel of the sluices: he turns it to the end, the water below roars louder; then he takes up
+## his lance and turns round. `wheel`: the pedestal, `boss` stands beside it.
+func wheel_entrance(boss: Enemy, wheel: Node3D) -> void:
+	if not is_instance_valid(boss) or not boss.has_anim("entrance") or wheel == null:
+		await boss_entrance(boss)
+		return
+	_begin("strahl", 1.0)
+	var at: Vector3 = boss.global_position
+	var f := (wheel.global_basis.z * Vector3(1, 0, 1)).normalized()
+	boss.face_now(f)
+	var r := f.cross(Vector3.UP)
+	var info: Dictionary = boss.entrance_info() if boss.has_method("entrance_info") else {}
+	battle.hud.dialogue.clear()
+	battle.audio.set_mode("none")
+	boss.puppet = true
+	_frame_subject(boss, 2.2)
+	boss.play("entrance", 0.0, 1.0, true)
+	var rim := wheel.find_child("wheel", true, false) as Node3D
+	if rim:
+		var t := rim.create_tween()
+		t.tween_property(rim, "rotation:z", rim.rotation.z - 2.6, 1.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	Sfx.event("big_wheel", wheel.global_position + Vector3(0, 1.2, 0))
+	# 1. his hand at the wheel, from behind it
+	if not await _shot(1.75, func(t: float):
+			var e := _smooth(t)
+			return [at - r * lerpf(3.1, 2.7, e) + f * lerpf(1.7, 2.1, e) + Vector3(0, lerpf(1.25, 1.45, e), 0),
+				at - r * lerpf(0.5, 0.2, e) + Vector3(0, lerpf(1.25, 1.55, e), 0)], {0.9: func(): Sfx.event("sluice_open", at)}):
+		# 2. the lance comes down
+		await _shot(3.0, func(t: float):
+			var e := _smooth(t)
+			return [at + f * lerpf(4.6, 3.6, e) + r * lerpf(1.6, 0.9, e) + Vector3(0, lerpf(0.5, 0.8, e), 0), at + Vector3(0, lerpf(1.3, 1.75, e), 0)],
+			{0.2: func(): battle.audio.set_mode("boss"), 1.87: func():
+				var foot := at + f * 0.6
+				Fx.shockwave(foot, 3.4, Color(0.5, 0.75, 1.0), 0.5)
+				for k in 6:
+					var a := TAU * k / 6.0
+					Arcs.bolt(foot + Vector3(0, 0.2, 0), foot + Vector3(cos(a), 0.05, sin(a)) * randf_range(1.6, 3.0), 0.3, 0.05)
+				Sfx.event("arc_big", foot)
+				Game.shake(0.5)
+				Game.rumble(0.6, 1.0, 0.5)})
+	if not is_instance_valid(boss):
+		_end()
+		return
+	boss.puppet = false
+	boss.play("idle", 0.15 if not _skipped else 0.0)
+	battle.audio.set_mode("boss")
+	if info.has("line") and not _skipped:
+		Game.talk(info.get("speaker", "strahl"), info.line)
+	if not _skipped:
+		await _shot(4.4, func(t: float):
+			var e := _smooth(t)
+			return [at + f * lerpf(3.6, 2.7, e) - r * lerpf(1.3, 0.8, e) + Vector3(0, lerpf(1.1, 1.45, e), 0),
+				at + Vector3(0, lerpf(1.6, 1.85, e), 0)], {0.5: func():
+					if is_instance_valid(boss):
+						battle.hud.title_card(String(info.get("title", boss.display_name.to_upper())), String(info.get("subtitle", "")), 2.8)})
+	if is_instance_valid(boss):
+		boss.puppet = false
+	_end()
+
+
 ## Commodore Skarn comes out of the harbour: first his anchor flies over the edge of the quay and bites into the stones, then
 ## he climbs up its chain and tears it out again. `boss` stands where he ends up, his back to the water, the edge a metre
 ## behind him.

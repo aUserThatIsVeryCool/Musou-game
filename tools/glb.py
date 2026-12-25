@@ -194,6 +194,16 @@ PALETTE.update({
     "weed": (58, 70, 40), "canvas_sail": (116, 66, 42), "canvas_tarp": (92, 98, 82)})
 for _n in ("wood", "wood_dark", "wood_deck", "wood_tar", "wood_teal", "wood_ox", "wood_white"):
     PALETTE[_n + "_x"] = PALETTE[_n]                  # the same boards lying: hull planks, decks, cases (gen_detail_textures.py)
+# the Kessel Dam (tools/gen_dam.py, tools/gen_alpine.py) and its chief engineer (tools/gen_strahl.py); last again
+PALETTE.update({
+    "snow": (226, 233, 241), "snow_shade": (190, 203, 220), "ice": (172, 204, 220), "ice_deep": (96, 146, 172),
+    "insulator": (104, 54, 36), "insulator_white": (208, 208, 200), "copper": (166, 92, 56), "copper_dark": (104, 58, 38),
+    "enamel_green": (60, 86, 74), "enamel_grey": (124, 131, 130), "enamel_dark": (52, 58, 60), "enamel_yellow": (196, 152, 46),
+    "wood_new": (196, 164, 118), "wood_new_x": (196, 164, 118), "log_end": (192, 156, 108), "shingle": (92, 82, 72),
+    "gravel_grey": (132, 129, 122), "concrete_pale": (158, 156, 150),
+    "rubber_coat": (43, 46, 44), "rubber_coat_fold": (27, 29, 28), "rubber_coat_worn": (78, 81, 77),
+    "rubber_red": (132, 44, 32), "rubber_red_fold": (88, 28, 21), "apron_hide": (98, 63, 39), "apron_hide_fold": (66, 41, 26),
+    "glow_arc": (150, 205, 255), "glow_arc_white": (228, 242, 255)})
 
 
 def _palette_index():

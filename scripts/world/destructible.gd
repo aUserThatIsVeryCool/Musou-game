@@ -55,6 +55,10 @@ static func create(level: Node, k: String, n: String, pos: Vector3, rot_deg: flo
 			d.reach = 2.2
 			d.height = 2.0
 			d.title = "Balloon winch"
+		"logs":
+			d.reach = 3.6
+			d.height = 2.4
+			d.title = "Log stack"
 	if n != "":
 		d.model = level.scene(n).instantiate()
 		d.add_child(d.model)
@@ -105,7 +109,7 @@ func damage(amount: float, dir: Vector3, heavy: bool) -> bool:
 	_wobble_dir = Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.01 else Vector3.FORWARD
 	var at := global_position + Vector3(0, minf(height * 0.6, 2.0), 0) - _wobble_dir * 0.4
 	match kind:
-		"billboard", "door":
+		"billboard", "door", "logs":
 			Sfx.play("wood_crash" if hp <= 0.0 else "hit_heavy", at, -6.0, randf_range(1.1, 1.3))
 			Fx.dust(at, 0.5)
 		_:
@@ -157,6 +161,10 @@ func _break(dir: Vector3) -> void:
 			Sfx.play("explosion", global_position, -2.0, 1.2)
 			Game.shake(0.4)
 			_fly_part(dir, 5.0)
+		"logs":                 # the trunks go on by themselves (LogStack)
+			Sfx.play("wood_crash", global_position + Vector3(0, 1, 0), 0.0, 0.8)
+			if model:
+				model.visible = false
 	if morale > 0.0:
 		Game.add_morale(morale, title + " destroyed")
 	broken.emit(self)

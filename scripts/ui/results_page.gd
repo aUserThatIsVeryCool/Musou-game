@@ -12,6 +12,7 @@ const HEADLINES := {
 	"prison": ["BLACKWATER FALLS", "BLACKWATER BREAKOUT FOILED"],
 	"radio": ["KALDOR HEARS THE CALL", "TRAITORS' BROADCAST SILENCED"],
 	"harbour": ["THE OBEDIENCE IS SUNK", "THE FLEET HAS LANDED"],
+	"dam": ["THE LIGHTS ARE OUT", "THE DAM STILL OBEYS HIM"],
 	"kaldor": ["KALDOR RISES", "THE UPRISING IS CRUSHED"],
 }
 const RANK_TITLES := {"S": "Legend of the Revolution", "A": "Hero of the Uprising", "B": "Banner Bearer",

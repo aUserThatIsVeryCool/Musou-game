@@ -472,7 +472,7 @@ const WEAPONS := {
 
 ## Footstep surfaces by ground texture (Level.surface_at).
 const SURFACES := {"cobblestone": "stone", "asphalt": "stone", "concrete": "stone", "plaza_tiles": "stone",
-	"gravel": "dirt", "dirt": "dirt", "metal": "metal", "stone": "stone", "wood": "wood"}
+	"gravel": "dirt", "dirt": "dirt", "metal": "metal", "stone": "stone", "wood": "wood", "snow": "snow"}
 
 ## Acoustics. The open-air preset drives the "Reverb" bus, the enclosed one "ReverbRoom". room / damp /
 ## spread / pre (pre-delay ms) / fb (pre-delay feedback, the slap of facades) / hp (high-pass) set the

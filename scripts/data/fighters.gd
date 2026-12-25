@@ -65,6 +65,7 @@ const LINES := {
 		"prison": [["player", "Hold on, Ilya. We're coming for you."]],
 		"radio": [["player", "Kaldor has listened to their lies long enough. Tonight it hears the truth!"]],
 		"harbour": [["player", "The whole city heard Ilya last night. So did their fleet. Come on - let's welcome them to Kaldor."]],
+		"dam": [["player", "There's a labour camp up here too. Somebody in it may remember my brother. Let's go and ask - and nobody drowns today."]],
 		"ending": [["player", "Camp 7 is open, they say. My brother is somewhere on that road. I'm going to meet him."]]},
 	"tomas": {
 		"kaldor": [["player", "Twenty years I forged their chains. Tonight we break them! With me, comrades!"]],
@@ -73,6 +74,7 @@ const LINES := {
 		"radio": [["player", "One broadcast and the whole city hears us. Let's make it loud."]],
 		"harbour": [["player", "Half the anchors in this harbour came off my anvil. Time they held something down for us."]],
 		"harbour_boss": [["player", "I forged that anchor, Commodore. It was made to hold a ship. Not to break people."]],
+		"dam": [["player", "Good concrete. Honest work, done by men in chains. The wall stays up. Everybody standing on it comes down."]],
 		"ending": [["player", "All that bronze. That's bells for half the city. I'd better light the forge."]]},
 	"vesna": {
 		"kaldor": [["player", "Every train they ran to the camps, I stopped one tonight. Now the city! Follow me!"]],
@@ -80,6 +82,8 @@ const LINES := {
 		"prison": [["player", "Lights first, then the gate. Quiet as a cat... for about a minute."]],
 		"radio": [["player", "Billboards, loudspeakers, a radio house. They talk a lot. Time we answered."]],
 		"harbour": [["player", "I've stopped trains, trams and a bridge. Never a warship. I'm told it's only a matter of size."]],
+		"dam": [["player", "A whole dam, mined and ready, and for once it's my job that it doesn't go off. Don't tell anybody."]],
+		"dam_boss": [["player", "Neat fuses, Engineer. A little slow. I'd have used the short ones."]],
 		"ending": [["player", "First train leaves at noon. No guards, no wire. I checked the rails myself."]]},
 	"ivo": {
 		"kaldor": [["player", "I wore their uniform on this square once. Tonight I take it back - for the people I was told to shoot. Forward!"]],
@@ -87,6 +91,7 @@ const LINES := {
 		"prison": [["player", "I signed men into this place once. Now I'm signing them out. Lights first."]],
 		"radio": [["player", "They read my name on that radio as a traitor. Let's see who the city believes now."]],
 		"harbour": [["player", "Two thousand marines, and every one of them has been told we are a mob. Let's show them a city."]],
+		"dam": [["player", "Nightfall. I saw that file once, years ago, and took it for a threat. It was a plan. Quickly now!"]],
 		"ending": [["player", "A full square, and nobody gives the order to fire. I waited years to see that."]]},
 }
 

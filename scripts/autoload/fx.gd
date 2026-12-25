@@ -587,6 +587,14 @@ func plunge(pos: Vector3, size: float = 1.0) -> void:
 			g.add_to_group("spouts")
 
 
+## Somebody has reached the bottom of a gorge: a puff of snow far below, and a thud.
+func landed_below(pos: Vector3) -> void:
+	if _cam_dist(pos) > 95.0:
+		return
+	Sfx.event("fall_far", pos)
+	dust(pos + Vector3(0, 0.4, 0), 2.6)
+
+
 ## A shell (or a charge) goes off in the water: a white column that falls back as spray. No fire, no harm.
 func water_blast(pos: Vector3, size: float = 1.0) -> void:
 	var p := Vector3(pos.x, Water.surface(pos) + 0.05, pos.z)

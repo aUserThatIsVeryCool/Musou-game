@@ -1,5 +1,5 @@
 extends Node
-## The campaign: five stages played in order, which stages are unlocked, the best results per
+## The campaign: six stages played in order, which stages are unlocked, the best results per
 ## stage and fighter, each fighter's experience, and the deeds that win further fighters over
 ## (Fighters.LOCKS). Saved to user://progress.cfg.
 
@@ -25,10 +25,14 @@ const STAGES := [
 		"place": "Docks of Kaldor  -  noon", "boss": "Commodore Jorund Skarn", "par_time": 1320.0, "ko_target": 800,
 		"short": "Free the docks, take the coastal battery and sink the cruiser that brings Vorn's reserves.",
 		"briefing": "Tonight the city will rise. But Grand Marshal Vorn has called in his reserves: an army on barges, and the cruiser Obedience to put it ashore. Whoever holds the docks tonight holds Kaldor.\n\nTake the six strongpoints along the quays, shut the berths to the landing barges and cross the drawbridge to Battery Point. Then turn the Directorate's own coastal gun on its cruiser - and on Commodore Skarn, who has never lost a ship."},
-	{"id": "kaldor", "scene": "res://scenes/battle.tscn", "chapter": "STAGE 5", "title": "THE BATTLE OF KALDOR",
+	{"id": "dam", "scene": "res://scenes/stage_dam.tscn", "chapter": "STAGE 5", "title": "THE KESSEL DAM",
+		"place": "Kessel Valley  -  winter afternoon", "boss": "Chief Engineer Viktor Strahl", "par_time": 1320.0, "ko_target": 850,
+		"short": "Fight up both banks of the gorge, take the crest of the dam and turn off the Marshal's lights.",
+		"briefing": "The harbour is shut, and Grand Marshal Vorn has given his last order: Nightfall. If Kaldor rises, the Kessel Dam is to be blown up, and the city drowned with everybody in it.\n\nFree the strongpoints on both banks of the gorge, storm the crest and stop the charges before they reach the shafts. Then turn off the turbines: without them the searchlights, the loudspeakers and the gates of Kaldor are dead. Chief Engineer Strahl built this dam. He will not hand it over."},
+	{"id": "kaldor", "scene": "res://scenes/battle.tscn", "chapter": "STAGE 6", "title": "THE BATTLE OF KALDOR",
 		"place": "Kaldor  -  dusk to dawn", "boss": "Grand Marshal Vorn", "par_time": 1500.0, "ko_target": 1000,
 		"short": "Cross the river, break the outposts, open the Ministry gate and bring down the Grand Marshal.",
-		"briefing": "The whole city heard the broadcast, and the harbour is shut: no help is coming for the Grand Marshal. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One city. A thousand soldiers of the regime."},
+		"briefing": "The whole city heard the broadcast, the harbour is shut and the turbines of the Kessel Dam stand still: no help is coming for the Grand Marshal, and no light. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One city. A thousand soldiers of the regime."},
 ]
 
 ## The stages there were when a save did not name them yet.

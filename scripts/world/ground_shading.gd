@@ -33,6 +33,9 @@ const LOOKS := {
 	"clods": ["clods", 3.2, 0.035, 1.0, 1.0, 2.2, 0.0, 0.2],
 	"grass": ["grass", 2.6, 0.03, 1.0, 1.0, 0.5, 0.5, 0.0],
 	"rubble": ["rubble", 3.0, 0.05, 1.0, 1.0, 2.4, 0.4, 0.0],
+	"snow": ["snow", 5.2, 0.05, 0.85, 1.0, 1.8, 0.0, 0.0],
+	"snow_trodden": ["snow_trodden", 4.6, 0.03, 0.5, 1.0, 1.8, 0.0, 0.0],
+	"snow_mud": ["snow_mud", 2.8, 0.05, 1.0, 1.0, 2.2, 0.55, 0.0],
 }
 
 const SHADER := """
@@ -56,6 +59,8 @@ uniform float mossy = 0.0;
 uniform float road = 0.0;
 uniform vec4 rect = vec4(-1e4, -1e4, 1e4, 1e4);     // the patch: x0, z0, x1, z1
 uniform float wet = 0.0;
+uniform float snowy = 0.0;                          // 1: the "dirt" is snow; the wheels keep the tracks clear of it
+uniform float sooty = 1.0;                          // how much of the grime along the walls shows
 global uniform float ground_detail;
 global uniform sampler2D ground_grime : filter_linear_mipmap, repeat_disable;
 global uniform vec4 ground_grime_rect;
@@ -142,6 +147,7 @@ void fragment() {
 	alb *= 0.8 + 0.4 * na.r;
 	alb *= mix(vec3(1.05, 1.0, 0.94), vec3(0.95, 0.99, 1.05), nb.r);
 	// the roads: wheel tracks, and patches where the asphalt was dug up and laid again
+	float clear_ = 0.0;
 	if (road > 0.5) {
 		bool east = rect.z - rect.x > rect.w - rect.y;
 		float across = east ? w.y - (rect.y + rect.w) * 0.5 : w.x - (rect.x + rect.z) * 0.5;
@@ -149,6 +155,7 @@ void fragment() {
 		float lane = abs(abs(across) - 2.1);
 		float rut = (lane - 0.85) / 0.28;
 		float track = exp(-rut * rut) * (0.5 + 0.5 * nb.r);
+		clear_ = track * snowy;
 		alb *= 1.0 - 0.2 * track;
 		rough *= 1.0 - 0.16 * track;
 		vec2 cell = vec2(floor(along / 7.3), floor(across / 3.7));
@@ -169,11 +176,11 @@ void fragment() {
 	vec2 gp = (w - ground_grime_rect.xy) / ground_grime_rect.zw;
 	float on_map = step(0.0, gp.x) * step(gp.x, 1.0) * step(0.0, gp.y) * step(gp.y, 1.0);
 	float grime = clamp(textureLod(ground_grime, gp, 1.0).r * 1.3 + textureLod(ground_grime, gp, 3.0).r * 0.9, 0.0, 1.0)
-			* on_map * (0.7 + 0.6 * nb.b);
+			* on_map * (0.7 + 0.6 * nb.b) * sooty;
 	if (ground_detail > 0.5) {
 		// earth settles in the joints first, then it covers the stones; most of it along the walls and in the gutters
 		float gutter = road > 0.5 ? exp(-max(inner, 0.0) / 0.5) * (0.35 + 0.65 * nc.r) : 0.0;
-		float soil = dirty * (smoothstep(0.35, 1.0, nb.b) * 0.75 + nc.b * 0.22 + grime * 0.75 + gutter);
+		float soil = dirty * (smoothstep(0.35, 1.0, nb.b) * 0.75 + nc.b * 0.22 + grime * 0.75 + gutter) * (1.0 - 0.75 * clear_);
 		float k = smoothstep(0.0, 0.25, soil * 1.2 - h * 0.95) * 0.92;
 		// moss in the damp joints
 		float green = mossy * (smoothstep(0.35, 0.95, na.b * 0.5 + nb.r * 0.5) + grime * 0.35) * (0.55 + 0.5 * nc.b);
@@ -187,6 +194,7 @@ void fragment() {
 			nm.xy = mix(nm.xy, dn.xy * 2.0 - 1.0, k);
 			rough = mix(rough, dn.b, k);
 			h = mix(h, max(h, dt.a * 0.6), k);
+			grime *= 1.0 - k * snowy;
 			float m = smoothstep(0.0, 0.22, green - h * 0.9) * 0.9;
 			alb = mix(alb, mix(vec3(0.035, 0.05, 0.012), vec3(0.11, 0.125, 0.035), nc.r) * (0.7 + dt.g * 2.2), m);
 			rough = mix(rough, 0.95, m);
@@ -277,8 +285,11 @@ static func material(look: String, rect: Rect2, tint := Color.WHITE, soil := {})
 	m.shader = _shader
 	m.set_shader_parameter("scan", map(k[0]))
 	m.set_shader_parameter("scan_n", map(k[0] + "_n"))
-	m.set_shader_parameter("dirt", map("earth"))
-	m.set_shader_parameter("dirt_n", map("earth_n"))
+	var what := String(soil.get("look", "earth"))       # what gathers in the joints: earth, or in winter snow
+	m.set_shader_parameter("dirt", map(what))
+	m.set_shader_parameter("dirt_n", map(what + "_n"))
+	m.set_shader_parameter("snowy", 1.0 if what.begins_with("snow") else 0.0)
+	m.set_shader_parameter("sooty", 0.25 if look.begins_with("snow") else 1.0)
 	m.set_shader_parameter("noise", map("weather"))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("dirt_tint", soil.get("dirt_tint", Color(0.85, 0.8, 0.76)))

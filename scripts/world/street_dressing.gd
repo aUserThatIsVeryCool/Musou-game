@@ -425,6 +425,8 @@ func _rubble(c: Vector3, kind: String) -> void:
 ## One flat thing on the ground. `basis` sets its size (x, z) and turn; the cell's own size range is used
 ## when the basis is not scaled.
 func _add(cell: int, pos: Vector3, basis: Basis, tint := Color.WHITE) -> void:
+	if level.winter and cell in [LEAVES_A, LEAVES_B, LEAVES_C, DAMP]:
+		return                       # under the snow
 	var look: Array = LOOKS[cell]
 	if is_equal_approx(basis.get_scale().x, 1.0):
 		var s := rng.randf_range(look[0].x, look[0].y)

@@ -64,15 +64,15 @@ static func _host() -> Node:
 	return Game.level if Game.level != null and is_instance_valid(Game.level) else null
 
 
-## Whether there is water below `p` instead of ground (the harbour).
+## Whether there is water below `p` instead of ground (the harbour), or a gorge.
 static func under(p: Vector3) -> bool:
 	var lv := Game.level as Level
 	return lv != null and lv.deep and lv.over_water(p)
 
 
-## The height of the ground, or of the water, at `p`.
+## The height of the ground, or of the water (or the bottom of the gorge), at `p`.
 static func surface(p: Vector3) -> float:
-	return Sea.LEVEL if under(p) else Level.step_lift(p)
+	return (Game.level as Level).below(p) if under(p) else Level.step_lift(p)
 
 
 static func _far(at: Vector3, most := NEAR) -> bool:

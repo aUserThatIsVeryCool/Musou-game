@@ -106,6 +106,9 @@ const SOLDIERS := ["soldier", "soldier_b", "soldier_c", "soldier_d"]
 
 
 static func _soldier(shares: Array) -> String:
+	var own := Uniforms.own_body()       # this map's own troop
+	if own != "":
+		return own
 	var r := randf()
 	for i in SOLDIERS.size():
 		r -= float(shares[i])

@@ -31,6 +31,7 @@ uniform float sway = 1.0;
 global uniform vec4 char_rim;        // a: how wet it is (rain)
 global uniform vec3 hero_at;
 global uniform float cam_near_fade;
+global uniform float snow_cover;
 varying vec4 grow;                   // -, -, light, yellow
 varying float up;                    // cards: 0 at the foot, 1 at the top
 varying vec3 at;
@@ -73,7 +74,12 @@ void fragment() {
 	ALBEDO = mix(ground, ALBEDO, smoothstep(0.0, 0.42, up));     // the foot sinks into the soil
 	AO = mix(1.0, AO, smoothstep(0.0, 0.42, up));
 #endif
-	BACKLIGHT = ALBEDO * vec3(0.55, 0.6, 0.35);
+	if (snow_cover > 0.0) {                  // the branches carry snow where they look out and up
+		float wy = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+		float s = smoothstep(0.34, 0.62, wy * 0.55 + grow.z * 0.4 + sin(at.x * 5.3 + at.y * 7.1) * sin(at.z * 6.1 - at.y * 5.3) * 0.2);
+		ALBEDO = mix(ALBEDO, vec3(0.56, 0.61, 0.67), s * snow_cover * 0.92);
+	}
+	BACKLIGHT = ALBEDO * vec3(0.55, 0.6, 0.35) * (1.0 - 0.6 * snow_cover);
 	ROUGHNESS = mix(0.78, 0.42, char_rim.a);
 	SPECULAR = 0.25;
 	if (!FRONT_FACING) {
@@ -88,6 +94,7 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords;
 uniform sampler2D sheet : source_color, filter_linear_mipmap, repeat_disable;
 global uniform vec4 char_rim;
+global uniform float snow_cover;
 varying vec2 on;                     // where on the tree: -1..1 across, 0..1 up
 varying vec3 right;
 varying vec3 out_;
@@ -120,6 +127,12 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = t.rgb * mix(vec3(1.0), vec3(1.5, 1.15, 0.6), yellow) * (0.62 + 0.5 * on.y) * (1.0 - 0.25 * char_rim.a);
+	if (snow_cover > 0.0) {
+		float light = dot(t.rgb, vec3(0.3, 0.6, 0.1));
+		float tier = sin(on.y * 58.0 + abs(on.x) * 15.0 + sin(on.x * 21.0) * 0.8) * 0.5 + 0.5;      // it lies on the branches, in tiers
+		float s = smoothstep(0.42, 0.8, tier * 0.6 + smoothstep(0.02, 0.11, light) * 0.34 + on.y * 0.16);
+		ALBEDO = mix(ALBEDO, vec3(0.5, 0.55, 0.61), s * snow_cover * 0.88);
+	}
 	BACKLIGHT = ALBEDO * 0.3;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
@@ -157,6 +170,7 @@ static func material(kind: String) -> ShaderMaterial:
 	if _mats.has(kind):
 		return _mats[kind]
 	register_globals()
+	Snow.register_globals()
 	CharShading._globals()   # how wet it is, and the near fade of the camera
 	var sh := Shader.new()
 	match kind:
@@ -310,8 +324,9 @@ func build(lv: Level, d: StreetDressing) -> void:
 		set_process(false)
 		return
 	var t0 := Time.get_ticks_msec()
-	_lawns()
-	_weeds()
+	if not lv.winter:            # (in winter it all lies under the snow)
+		_lawns()
+		_weeds()
 	var n := 0
 	for k in _patches:
 		n += (_patches[k] as Array).size()

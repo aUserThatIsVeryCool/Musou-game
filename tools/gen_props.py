@@ -8393,4 +8393,9 @@ def build_all(out_dir):
     # the docks, the ships and boats of the harbour stage (tools/gen_harbour.py, tools/gen_ships.py)
     import gen_harbour
     gen_harbour.build_all(OUT, collide)
+    # the dam, the bridges, the switchyard, the village and the works of the Kessel Dam stage
+    import gen_alpine
+    import gen_dam
+    gen_dam.build_all(OUT, collide)
+    gen_alpine.build_all(OUT, collide)
     print(f"props: {len(META)} written")

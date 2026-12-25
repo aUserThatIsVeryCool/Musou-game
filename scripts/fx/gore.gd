@@ -348,7 +348,7 @@ static func _rain_amount() -> float:
 static func _ground_y(p: Vector3) -> float:
 	if Game.level == null:
 		return 0.0
-	return Sea.LEVEL if Water.under(p) else Level.step_lift(p)
+	return Water.surface(p)
 
 
 func _update_tint() -> void:
