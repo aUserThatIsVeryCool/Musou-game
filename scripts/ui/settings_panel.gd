@@ -57,6 +57,10 @@ func _ready() -> void:
 			Settings.FINISHER_NAMES, Settings.finishers, func(i: int):
 		Settings.finishers = i
 		Settings.apply())
+	_choice(left, "Second fighter", "On their own: goes after shooters, holds camps, flanks and scouts, and comes when you are in trouble.  "
+			+ "By your side: never far from you.", ["On their own", "By your side"], 0 if Settings.partner_free else 1, func(i: int):
+		Settings.partner_free = i == 0
+		Settings.apply())
 	_choice(left, "Blood and gore", "Full: blood and severed limbs.  Blood: blood only.  Off: neither.",
 			Settings.GORE_NAMES, Settings.gore, func(i: int):
 		Settings.gore = i

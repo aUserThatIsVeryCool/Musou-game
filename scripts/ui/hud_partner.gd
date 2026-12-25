@@ -22,6 +22,8 @@ var _pop := 0.0              # just changed over
 var _wait := 0.0             # seconds until the button works again
 var _back := 0.0             # it has just come back
 var _t := 0.0
+var _about := ""             # what they are up to on their own ...
+var _about_a := 0.0          # ... fading in and out beside the strip
 
 
 func _ready() -> void:
@@ -77,6 +79,15 @@ func _process(delta: float) -> void:
 	if ceili(wait) != ceili(_wait) or Duo.current and Duo.current.refused > 0.0:
 		busy = true
 	_wait = wait
+	var up_to := Duo.current.pals_errand() if Duo.current and not _down else ""
+	if up_to != "":
+		if up_to != _about:
+			busy = true
+		_about = up_to
+	var a := move_toward(_about_a, 1.0 if up_to != "" else 0.0, real * 4.0)
+	if a != _about_a:
+		_about_a = a
+		busy = true
 	if busy or _down or _lag > _hp + 0.002 or _hp < 0.3 or _fury >= 1.0:
 		queue_redraw()
 
@@ -115,6 +126,8 @@ func _draw() -> void:
 		if _fury > 0.01:
 			var col := Color(1.0, 0.55, 0.18) if _fury < 1.0 else Color(1.0, 0.6, 0.2).lerp(UiKit.GOLD, pulse)
 			draw_line(Vector2(BAR.position.x, y), Vector2(BAR.position.x + BAR.size.x * _fury, y), col, 3.0)
+	if _about_a > 0.01:
+		UiKit.text(self, Vector2(W + 6.0 - 10.0 * (1.0 - _about_a), 27), _about, 18, Color(UiKit.CREAM, _about_a), 5)
 	# the button; or how long until it works again
 	var soon := _wait > 0.0 and not _down
 	var key := UiKit.key_for("swap") if not soon else str(ceili(_wait))

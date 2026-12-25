@@ -545,6 +545,9 @@ func _update_lod() -> void:
 			c.demote(self)   # hands the unit over to the cheap crowd simulation (Crowd)
 		return
 	var d := global_position.distance_to(Game.player.global_position)
+	var pal := Game.pal()
+	if pal != null:
+		d = minf(d, global_position.distance_to(pal.global_position))
 	var should_sleep := d > 95.0 and not wakeful and state in [State.IDLE, State.MOVE]
 	if should_sleep != dormant:
 		dormant = should_sleep

@@ -275,6 +275,14 @@ func _start_hold() -> void:
 	Game.say("Hold the plaza! The broadcast only runs while no soldier is near the transmitter.", Game.COL_GOLD)
 
 
+## While the broadcast runs the ring round the transmitter has to stay clear.
+func errands(_who: Player, _hero: Player) -> Array:
+	if phase != Phase.HOLD or _dana_state == 0:
+		return []
+	var n := Game.units_near(RadioLevel.TRANSMIT, HOLD_R + 3.0, Game.TEAM_REGIME).size()
+	return [{"at": RadioLevel.TRANSMIT, "w": 58.0 + minf(n, 8) * 3.0, "span": HOLD_R + 5.0, "apart": 7.0, "about": "holds the transmitter"}]
+
+
 func _hold_tick(delta: float) -> void:
 	if phase != Phase.HOLD or _dana_state == 0:
 		return

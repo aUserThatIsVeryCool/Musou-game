@@ -28,6 +28,7 @@ const THINK_FAR := 0.5         # ... and beyond FAR from the hero and the camera
 const FAR := 75.0
 const HYSTERESIS := 6.0        # metres beyond radius() before a unit leaves the full simulation
 const RADII := [26.0, 34.0, 46.0]     # full-simulation radius per Settings.crowd_detail
+const PAL_RADII := [12.0, 14.0, 17.0] # ... and round the second fighter, wherever they are
 const SHADOWS := [0.0, 60.0, 70.0]    # crowd units this close to the camera cast shadows (not in the coarsest two meshes)
 const DRAW_RANGE := 160.0      # like the full models' visibility range (plus a little)
 ## The meshes of a crowd soldier: each is the coarsest level of detail of the model that keeps at least this share of its triangles
@@ -148,6 +149,7 @@ var _jobs := {}                  # model name -> BakeJob under way
 var _paths := {}                 # (from, to) in 8 m cells -> [time, path]
 var _paths_sweep := 0.0
 var _player_pos := Vector3.INF
+var _pal_pos := Vector3.INF
 var _cam_pos := Vector3.INF
 var _radius := 34.0
 var _shadow_r := 60.0
@@ -233,11 +235,13 @@ func joins_crowd(u: Unit) -> bool:
 ## True if p is far enough from the hero and the camera for a unit there to join the crowd.
 func far(p: Vector3) -> bool:
 	var r := _radius + HYSTERESIS
-	return _flat_d2(p, _player_pos) > r * r and _flat_d2(p, _cam_pos) > r * r
+	var q: float = PAL_RADII[Settings.crowd_detail] + HYSTERESIS
+	return _flat_d2(p, _player_pos) > r * r and _flat_d2(p, _cam_pos) > r * r and _flat_d2(p, _pal_pos) > q * q
 
 
 func _near(p: Vector3) -> bool:
-	return _flat_d2(p, _player_pos) < _radius * _radius or _flat_d2(p, _cam_pos) < _radius * _radius
+	var q: float = PAL_RADII[Settings.crowd_detail]
+	return _flat_d2(p, _player_pos) < _radius * _radius or _flat_d2(p, _cam_pos) < _radius * _radius or _flat_d2(p, _pal_pos) < q * q
 
 
 static func _flat_d2(a: Vector3, b: Vector3) -> float:
@@ -348,6 +352,8 @@ func _physics_process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"crowd_time", time)
 	var p := Game.player as Node3D
 	_player_pos = p.global_position if p != null and is_instance_valid(p) else Vector3.INF
+	var pal := Game.pal()
+	_pal_pos = pal.global_position if pal != null and not pal.fallen else _player_pos
 	var cam := get_viewport().get_camera_3d()
 	_cam_pos = cam.global_position if cam != null else _player_pos
 	if cam != null:

@@ -362,14 +362,17 @@ func fall_from_perch(dir: Vector3) -> void:
 		"source": Game.player, "guard_break": true, "no_finisher": true})
 
 
-## How many soldiers may swing at the hero at once: Easy 2, Normal 3, Hard 4, and one more as long as two heroes are on
-## their feet, but never more than 4 (at others: 2).
+const PAL_NEAR := 16.0
+
+
+## How many soldiers may swing at the hero at once: Easy 2, Normal 3, Hard 4, and one more as long as the other one of the
+## two heroes stands by them (PAL_NEAR), but never more than 4 (at others: 2).
 func max_attackers() -> int:
 	if target != Game.player:
 		return 2
 	var n := 2 if Game.difficulty < 0.85 else (3 if Game.difficulty < 1.2 else 4)
 	var pal := Game.pal()
-	return mini(n + 1, 4) if pal != null and not pal.fallen else n
+	return mini(n + 1, 4) if pal != null and not pal.fallen and pal.flat_to(target.global_position).length() < PAL_NEAR else n
 
 
 # --- AI ---------------------------------------------------------------------------------------
@@ -790,26 +793,7 @@ func bark(text: String) -> void:
 	if now - _last_bark < 2.5:
 		return
 	_last_bark = now
-	var l := Label3D.new()
-	l.text = text
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.fixed_size = true
-	l.pixel_size = 0.0007
-	l.font = Fx._num_font
-	l.font_size = 40
-	l.outline_size = 12
-	l.modulate = Color(1.0, 0.88, 0.62)
-	l.outline_modulate = Color(0, 0, 0, 0.9)
-	l.render_priority = 10
-	l.outline_render_priority = 9
-	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(l)
-	l.position = Vector3(0, 2.4, 0)
-	var t := l.create_tween().set_parallel()
-	t.tween_property(l, "position:y", 2.9, 1.8)
-	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(1.3)
-	t.chain().tween_callback(l.queue_free)
+	Fx.speech(self, text)
 
 
 func _eyes_on() -> Vector3:
@@ -1651,8 +1635,10 @@ func _on_death(h: Dictionary) -> void:
 	var src = h.get("source")
 	if src is Unit and src.team == Game.TEAM_REBEL and kind != Kind.BOSS:
 		spread_fear(global_position, (10.0 if src is Player else 4.0) * (2.0 if kind == Kind.OFFICER else 1.0))
-	if src == Game.player and kind == Kind.SNIPER:
-		Campaign.deed("snipers")
+	if src == Game.player:
+		Campaign.deed("own_kos")
+		if kind == Kind.SNIPER:
+			Campaign.deed("snipers")
 	if src is Player:
 		(src as Player).kit.felled(self)
 	if src is Player or kind in [Kind.OFFICER, Kind.BOSS, Kind.DUELIST]:

@@ -449,6 +449,15 @@ func _open_battery() -> void:
 
 # --- landing barges ----------------------------------------------------------------------------------------------
 
+## A barge that is putting its men ashore while the hero is elsewhere.
+func errands(_who: Player, hero: Player) -> Array:
+	var out := []
+	for b: LandingBarge in _barges:
+		if is_instance_valid(b) and b.state == LandingBarge.UNLOADING and hero.flat_to(b.goal).length() > 24.0:
+			out.append({"at": b.goal, "w": 56.0, "span": 14.0, "about": "meets a landing barge"})
+	return out
+
+
 func _barge_tick(delta: float) -> void:
 	_barges = _barges.filter(func(b): return is_instance_valid(b) and b.is_inside_tree())
 	if phase == Phase.BATTERY or phase >= Phase.BOSS:

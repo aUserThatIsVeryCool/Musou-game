@@ -89,6 +89,18 @@ func pal() -> Player:
 	return Game.pal()
 
 
+## What they are up to on their own, in a few words, and how far away they are ("" while they are with the hero).
+func pals_errand() -> String:
+	var p := pal()
+	if p == null or p.fallen or not p.hands is PartnerMind:
+		return ""
+	var m := p.hands as PartnerMind
+	var far := battle.player.flat_to(p.global_position).length()
+	if m.about == "" or m.about_t > 4.0 and far < 22.0:
+		return ""
+	return m.about if far < 22.0 else "%s  %d m" % [m.about, roundi(far)]
+
+
 # --- asked by others ------------------------------------------------------------------------------------------
 
 ## Both Furies are running at once.
@@ -258,7 +270,10 @@ func _from_behind(new: Player, old: Player) -> void:
 func gather() -> void:
 	var p := pal()
 	var h := battle.player
-	if p == null or p.dead or p.fallen or p.flat_to(h.global_position).length() < 9.0:
+	if p == null or p.dead or p.fallen:
+		return
+	_mind(p)                             # whatever they were up to is over
+	if p.flat_to(h.global_position).length() < 9.0:
 		return
 	var fwd := h.forward()
 	for way in [Vector3(2.4, 0, -0.8), Vector3(-2.4, 0, -0.8), Vector3(0, 0, -2.6), Vector3(1.4, 0, -0.4)]:
@@ -291,7 +306,9 @@ static func _clear(a: Vector3, b: Vector3) -> bool:
 func _on_fell(who: Player) -> void:
 	out_t = 0.0
 	if who.partner:
-		Game.say_anyway("%s is down! Stay close to help %s up." % [who.display_name, who.pronoun()], Game.COL_BAD)
+		var away := battle.player.flat_to(who.global_position).length()
+		var where := battle.near_what(who.global_position) if away > 25.0 else ""
+		Game.say_anyway("%s is down%s! Stay close to help %s up." % [who.display_name, where, who.pronoun()], Game.COL_BAD)
 		return
 	Game.slowmo(0.3, 0.8)
 	Sfx.event("slowmo", null, 0.0, 0.9)

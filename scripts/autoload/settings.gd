@@ -51,6 +51,8 @@ var gore := 2
 var fog := 1
 ## Films of the last blow (see Finisher): 0 bosses, officers, riders and vehicles, 1 the stages' bosses only, 2 none.
 var finishers := 0
+## The second fighter thinks for themselves (PartnerMind); off: they stay at the hero's side.
+var partner_free := true
 ## Colour-blind mode (0 off, 1 red-green, 2 blue-yellow): the danger warning's colour and a "!" sign.
 var colorblind := 0
 ## Remapped buttons (see Bindings): "action/slot" -> codes. Only what differs from the defaults.
@@ -109,6 +111,7 @@ func load_settings() -> void:
 	fog = clampi(int(cf.get_value("video", "fog", fog)), 0, 2)
 	gore = clampi(int(cf.get_value("gameplay", "gore", gore)), 0, 2)
 	finishers = clampi(int(cf.get_value("gameplay", "finishers", finishers)), 0, 2)
+	partner_free = bool(cf.get_value("gameplay", "partner_free", partner_free))
 	colorblind = clampi(int(cf.get_value("gameplay", "colorblind", colorblind)), 0, 2)
 	bindings = {}
 	for k in (cf.get_section_keys("bindings") if cf.has_section("bindings") else PackedStringArray()):
@@ -145,6 +148,7 @@ func save_settings() -> void:
 	cf.set_value("video", "fog", fog)
 	cf.set_value("gameplay", "gore", gore)
 	cf.set_value("gameplay", "finishers", finishers)
+	cf.set_value("gameplay", "partner_free", partner_free)
 	cf.set_value("gameplay", "colorblind", colorblind)
 	for k in bindings:
 		cf.set_value("bindings", k, bindings[k])

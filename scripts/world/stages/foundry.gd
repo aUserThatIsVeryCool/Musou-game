@@ -59,6 +59,7 @@ const CROSSING := Vector3(0, 0, 9)
 var balloon: SpotterBalloon
 var charges: Array = []
 var _sapper_t := -1.0
+var _helped := false       # the second fighter has defused one on their own
 var _defused := 0
 var _furnace_lost := false
 var _duel: Duel
@@ -263,8 +264,10 @@ func _relief(n: int, line: String) -> void:
 		_radio(line)
 
 
-func _on_charge_defused(_c: PlantedCharge) -> void:
+func _on_charge_defused(c: PlantedCharge) -> void:
 	_defused += 1
+	if player.global_position.distance_to(c.global_position) > PlantedCharge.RADIUS + 0.5:
+		_helped = true
 	_set_objective()
 	Game.add_morale(5.0, "Charge defused!")
 	if _defused >= 3:
@@ -272,6 +275,15 @@ func _on_charge_defused(_c: PlantedCharge) -> void:
 		Game.add_morale(10.0, "The blast furnace is saved!")
 		_radio("All charges are safe! The furnace stays ours.")
 		_start_boss()
+
+
+## One of the charges on the furnace is the second fighter's business: one the hero is not at.
+func errands(_who: Player, _hero: Player) -> Array:
+	var out := []
+	for c: PlantedCharge in charges if not _helped else []:
+		if is_instance_valid(c) and not c.done and not c.exploded:
+			out.append({"at": c.global_position, "w": 78.0, "span": 6.0, "stand": true, "apart": 8.0, "about": "defuses a charge"})
+	return out
 
 
 func _sapper_tick(delta: float) -> void:

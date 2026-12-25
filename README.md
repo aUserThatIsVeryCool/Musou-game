@@ -213,10 +213,17 @@ fighter select, then who goes along; your last pair is suggested, and *Go Alone*
   whole mission follow. If they are far away, they come in from behind the camera. **After that it takes 30 seconds until you
   can swap again**: the button on the strip (and the face on a touchscreen) counts them down. If your fighter falls, the
   other one takes over at once, however long ago the last swap was.
-- **Whoever is not in your hands** follows you, takes on the shooters and whoever stands behind your back, guards and
-  dodges, and leaves officers and bosses mostly to you. They strike half as hard as in your hands (in a crowd about a
-  quarter of the KOs are theirs), feel less than half of a blow, and slowly get their breath back: swap to let somebody
-  recover. In a duel they watch from the edge of the ring.
+- **Whoever is not in your hands thinks for themselves.** About once a second they weigh what matters most and go and do it:
+  they come running when you are in trouble; fetch a ration when they are badly hurt; hurry to a strongpoint of yours that is
+  being taken back while you are elsewhere, and hold it; stand by Ilya or Dana, defuse one of the sappers' charges, meet a
+  landing barge; go after machine gunners (round the side of the nest, never into the barrel), grenadiers, riflemen and
+  officers up to 40 m away; come into a strongpoint you are storming from another side; and when nothing is going on they
+  look ahead. Whatever they have done for a while they get tired of, and everybody has their own taste: Vesna and Runa like
+  hunting, Ivo goes for officers, Tomas and Halina for holding a place, August for helping you. A few words beside their
+  strip say what they are up to and how far away they are. With a boss they stay with you, in a duel they watch from the edge.
+- They strike half as hard as in your hands (about as many KOs as when they never left your side), feel less than half of a
+  blow, and slowly get their breath back: swap to let somebody recover. *Settings > Second fighter > By your side* keeps
+  them close, as they used to be.
 - **Struck down is not lost.** If the fighter in your hands goes down, the other one takes over at once. Whoever is down
   comes round after 70 seconds with 40 % of their health, or after 30 if you stay beside them. The stage is lost only when
   both are down.
@@ -232,8 +239,9 @@ fighter select, then who goes along; your last pair is suggested, and *Go Alone*
   changes either of the two).
 
 How it works: a fighter asks its `Hands` what to do (`scripts/units/hands.gd`): those are your buttons or, for the other
-one, a head of their own that presses the same buttons (`partner_mind.gd`). So both follow the very same rules, and all nine can
-stand in either place. `duo.gd` holds the pair together. What the second one does on their own shakes no camera, stops no
+one, a head of their own that presses the same buttons (`partner_mind.gd`: `_ponder` weighs the errands, `TEMPER` holds the
+tastes, a stage adds its own jobs with `errands()`). So both follow the very same rules, and all nine can
+stand in either place. Soldiers around the second one are fully simulated too, wherever they are (`Crowd.PAL_RADII`). `duo.gd` holds the pair together. What the second one does on their own shakes no camera, stops no
 time and is a little quieter (`Game.aside`).
 
 ### Fighter levels
@@ -288,13 +296,14 @@ Mara, Tomas, Vesna, Ivo and August are there from the start. The other four join
 
 | Fighter | What it takes |
 |---|---|
-| **Halina Mur, the Wall** | Stop 50 blows with Guard |
-| **No. 307, the Nobody** | 1,000 soldiers knocked out, all battles together (the KO number on the screen, so your comrades' KOs count too) |
-| **Radek Wolny, the Houndmaster** | Clear stage 2, Blackwater Prison |
-| **Runa Lind, the Owl** | Bring down 10 snipers yourself (with a blow or a shot, or by knocking their watchtower over) |
+| **Halina Mur, the Wall** | Stop 120 blows with Guard |
+| **No. 307, the Nobody** | Knock out 1,500 soldiers yourself, all battles together (your comrades' KOs don't count) |
+| **Radek Wolny, the Houndmaster** | Clear stage 2, Blackwater Prison, with rank **A** or better |
+| **Runa Lind, the Owl** | Bring down 20 snipers yourself (with a blow or a shot, or by knocking their watchtower over) |
 
-- It doesn't matter with whom you do it, how hard the difficulty is, or whether the battle is won. Only the training
-  yard doesn't count.
+- It doesn't matter with whom you do it or how hard the difficulty is, and what you count up counts even if the battle is
+  lost. The training yard doesn't count, and neither does what the second fighter does on their own.
+- Whoever you have won over once stays with you, whatever these numbers become later.
 - The fighter select shows them as dark figures behind a padlock, with what to do and how far you are. **You can already try
   them in the training yard**, straight from there.
 - When it is done, a banner with their portrait drops into the battle, the results page reports it, and a gold **NEW** tag

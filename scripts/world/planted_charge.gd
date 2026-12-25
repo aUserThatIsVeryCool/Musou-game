@@ -1,7 +1,7 @@
 class_name PlantedCharge
 extends Node3D
-## A demolition charge the Directorate's sappers have planted (Foundry: on the blast furnace). The hero
-## defuses it by standing next to it for a few seconds; if the mission timer runs out first it blows up.
+## A demolition charge the Directorate's sappers have planted (Foundry: on the blast furnace). The hero, or whoever fights
+## beside them, defuses it by standing next to it for a few seconds; if the mission timer runs out first it blows up.
 
 signal defused(c: PlantedCharge)
 
@@ -97,9 +97,8 @@ func _physics_process(delta: float) -> void:
 	var on := fmod(_t, 0.8) < 0.15
 	_light.light_energy = 2.5 if on else 0.3
 	_blink.visible = on
-	var pl := Game.player as Unit
-	if pl and not pl.dead and not Game.cinematic and \
-			Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() < RADIUS:
+	if not Game.cinematic and Game.heroes().any(func(h): return not h.dead and not h.fallen \
+			and Vector2(h.global_position.x - global_position.x, h.global_position.z - global_position.z).length() < RADIUS):
 		progress += delta / TIME
 		_ring_mat.albedo_color = Color(0.4, 1.0, 0.5, 0.5 + 0.4 * progress)
 		if progress >= 1.0:

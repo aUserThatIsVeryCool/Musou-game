@@ -15,17 +15,18 @@ const Runa := preload("res://scripts/data/fighters/runa.gd")
 const ORDER := ["mara", "tomas", "vesna", "ivo", "august", "halina", "nobody", "radek", "runa"]
 const MEN := ["tomas", "ivo", "august", "nobody", "radek"]
 
-## What it takes to win a fighter over: `need` times the deed `deed` over all battles (Campaign.deeds), or the stage
-## `stage` cleared once with anybody. `how` says it in the fighter select, `done` when it has been done (%s: the number).
+## What it takes to win a fighter over: `need` times the deed `deed` over all battles (Campaign.deeds; only what the player
+## does with their own hands counts), or the stage `stage` cleared once with anybody, with the rank `rank` or better.
+## `how` says it in the fighter select, `done` when it has been done (%s: the number).
 ## Change `need` to make it easier or harder; everybody who is not in this list can be played from the start.
 const LOCKS := {
-	"halina": {"deed": "blocks", "need": 50, "how": "Stop %s blows with Guard", "done": "%s blows stopped with Guard",
+	"halina": {"deed": "blocks", "need": 120, "how": "Stop %s blows with Guard", "done": "%s blows stopped with Guard",
 		"unit": "blows stopped"},
-	"nobody": {"deed": "kos", "need": 1000, "how": "Knock out %s soldiers, all battles together",
+	"nobody": {"deed": "own_kos", "need": 1500, "how": "Knock out %s soldiers yourself, all battles together",
 		"done": "%s soldiers knocked out", "unit": "soldiers"},
-	"radek": {"stage": "prison", "need": 1, "how": "Clear stage 2, Blackwater Prison", "done": "Blackwater Prison is open",
-		"unit": ""},
-	"runa": {"deed": "snipers", "need": 10, "how": "Bring down %s snipers yourself", "done": "%s snipers brought down",
+	"radek": {"stage": "prison", "rank": "A", "need": 1, "how": "Clear stage 2, Blackwater Prison, with rank A or better",
+		"done": "Blackwater Prison is open", "unit": ""},
+	"runa": {"deed": "snipers", "need": 20, "how": "Bring down %s snipers yourself", "done": "%s snipers brought down",
 		"unit": "snipers"},
 }
 
@@ -179,7 +180,8 @@ static func locked(id: String) -> bool:
 static func progress(id: String) -> int:
 	var l: Dictionary = LOCKS.get(id, {})
 	if l.has("stage"):
-		return 1 if Campaign.best_rank(String(l.stage)) != "" else 0
+		var points: Dictionary = Campaign.RANK_POINTS
+		return 1 if int(points.get(Campaign.best_rank(String(l.stage)), 0)) >= int(points.get(l.get("rank", "C"), 1)) else 0
 	return int(Campaign.deeds.get(l.get("deed", ""), 0))
 
 
@@ -206,11 +208,12 @@ static func progress_text(id: String) -> String:
 	return "%s / %s %s" % [_num(mini(progress(id), int(l.need))), _num(int(l.need)), l.unit]
 
 
-## The same, short enough for their card: "23 / 60", or the stage that has to be cleared.
+## The same, short enough for their card: "23 / 60", or the stage that has to be cleared (and the best rank so far).
 static func progress_short(id: String) -> String:
 	var l: Dictionary = LOCKS.get(id, {})
 	if l.has("stage"):
-		return "STAGE %d" % (Campaign.index_of(String(l.stage)) + 1)
+		var best := Campaign.best_rank(String(l.stage))
+		return "STAGE %d" % (Campaign.index_of(String(l.stage)) + 1) if best == "" else "SO FAR: %s" % best
 	return "%s / %s" % [_num(mini(progress(id), int(l.get("need", 1)))), _num(int(l.get("need", 1)))]
 
 

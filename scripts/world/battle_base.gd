@@ -735,6 +735,21 @@ func _outpost_lost(_o: Outpost) -> void:
 	pass
 
 
+## What there is to do on this stage for the second fighter on their own (PartnerMind): a list of {at, w (weight, about 55),
+## span (how far round it they fight), about (what the HUD says), stand (it takes standing right there), apart (the hero sees
+## to it if they are this near)}. Strongpoints and shooters they find by themselves.
+func errands(_who: Player, _hero: Player) -> Array:
+	return []
+
+
+## " at the Rail Depot" for a place near a strongpoint, or "".
+func near_what(at: Vector3) -> String:
+	for o in outposts:
+		if o.global_position.distance_to(at) < 26.0:
+			return " at %s" % o.title
+	return ""
+
+
 ## Room for more Directorate soldiers under the stage's soft cap (enemy_cap).
 func enemy_room() -> int:
 	var n := Game.count_team(Game.TEAM_REGIME)

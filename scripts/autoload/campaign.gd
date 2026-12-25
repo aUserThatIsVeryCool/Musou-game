@@ -48,8 +48,8 @@ var fresh: Array = []     # stages (ids) that came with an update, open already 
 var records: Dictionary = {}   # "stage_id:fighter" -> {rank, score, time, ko, combo, and "aside", see _keep}
 var xp: Dictionary = {}        # fighter -> total experience (see Progression)
 ## What has been done over all battles, by whoever was playing: blows stopped with the guard, soldiers knocked
-## out, snipers brought down.
-var deeds := {"blocks": 0, "kos": 0, "snipers": 0,
+## out (by anybody on our side, and with the player's own hands), snipers brought down.
+var deeds := {"blocks": 0, "kos": 0, "own_kos": 0, "snipers": 0,
 	"notches": 0}              # (the officers the Owl has brought down: her own count, it wins nobody over)
 var won_over: Array = []       # the fighters who had to be earned and have been (they stay)
 var unseen: Array = []         # ... and have not been looked at in the fighter select yet
@@ -266,6 +266,8 @@ func load_progress() -> void:
 		# a save from before anybody had to be earned: at least the knock-outs of the recorded battles count
 		for k in records:
 			deeds.kos += int(records[k].get("ko", 0))
+	if not cf.has_section_key("deeds", "own_kos"):
+		deeds.own_kos = roundi(deeds.kos * 0.6)      # nobody kept count of whose they were: the larger part
 	check_fighters()
 	if Fighters.locked(Game.character):
 		Game.character = "mara"

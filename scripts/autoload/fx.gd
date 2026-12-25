@@ -1439,6 +1439,34 @@ func make_smoke() -> CPUParticles3D:
 	return p
 
 
+# --- words over somebody's head ---------------------------------------------------------------------
+
+## What somebody calls out: a line that rises from their head and fades. (Who may speak when is up to the caller.)
+func speech(who: Node3D, text: String, color := Color(1.0, 0.88, 0.62)) -> void:
+	if Settings.hud_mode == 2 or Game.film or Game.cinematic:
+		return
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0007
+	l.font = _num_font
+	l.font_size = 40
+	l.outline_size = 12
+	l.modulate = color
+	l.outline_modulate = Color(0, 0, 0, 0.9)
+	l.render_priority = 10
+	l.outline_render_priority = 9
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	who.add_child(l)
+	l.position = Vector3(0, 2.4, 0)
+	var t := l.create_tween().set_parallel()
+	t.tween_property(l, "position:y", 2.9, 1.8)
+	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(1.3)
+	t.chain().tween_callback(l.queue_free)
+
+
 # --- damage numbers --------------------------------------------------------------------------------
 
 func _make_number() -> Label3D:

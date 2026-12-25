@@ -19,6 +19,8 @@ const SIZE := {"ration": 1.3, "supply": 1.15, "banner": 0.95}    # model scale
 const HOVER := {"ration": 0.42, "supply": 0.4, "banner": 0.12}   # height the model floats at
 const REACH := 1.7
 
+static var lying: Array = []       # everything that lies about (PartnerMind looks for rations)
+
 ## The rim of light on the model: brightest where its surface turns away from the camera, breathing slowly.
 const RIM_SHADER := "
 shader_type spatial;
@@ -59,7 +61,20 @@ var _ring: MeshInstance3D
 var _light: OmniLight3D
 var _motes: CPUParticles3D
 var _taken := -1.0      # time since it was collected (< 0: lying there)
+var _by: Player         # the second fighter, if it was them
 var _spin := 0.0
+
+
+func _enter_tree() -> void:
+	lying.append(self)
+
+
+func _exit_tree() -> void:
+	lying.erase(self)
+
+
+func free_to_take() -> bool:
+	return _taken < 0.0 and life > 1.5
 
 
 func _ready() -> void:
@@ -158,8 +173,15 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	var p := Game.player as Player
-	if p == null or p.dead or p.global_position.distance_to(global_position) >= REACH:
+	if p == null or p.dead:
 		return
+	if p.global_position.distance_to(global_position) >= REACH:
+		# the second fighter takes a ration when one of the two needs it; everything else is left to the hero
+		var pal := Game.pal()
+		if kind != "ration" or pal == null or pal.fallen or pal.global_position.distance_to(global_position) >= REACH \
+				or minf(pal.hp / pal.max_hp, p.hp / p.max_hp) > 0.75:
+			return
+		_by = pal
 	if kind == "ration":
 		for h in Game.heroes():
 			if not h.dead and not h.fallen:
@@ -186,7 +208,7 @@ func _process(delta: float) -> void:
 func _fly_to_player(delta: float) -> void:
 	_taken += delta
 	var k := clampf(_taken / 0.2, 0.0, 1.0)
-	var p := Game.player as Node3D
+	var p := _by if is_instance_valid(_by) else Game.player as Node3D
 	if is_instance_valid(p):
 		var to := p.global_position + Vector3(0, 1.1, 0)
 		_body.global_position = _body.global_position.lerp(to, minf(1.0, delta * 18.0))
