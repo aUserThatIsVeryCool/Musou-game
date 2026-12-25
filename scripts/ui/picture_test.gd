@@ -60,8 +60,7 @@ static func run(place: String, from: int) -> int:
 	var found := 0
 	var q := from
 	while q > 0:
-		Settings.quality = q
-		Settings.apply()
+		_show(q)
 		var need: float = await _need(tree, vp)
 		print("PictureTest: %s, %s: needs %.0f %% of its time" % [place, Settings.QUALITY_NAMES[q], need * 100.0])
 		if need <= 1.0:
@@ -73,16 +72,22 @@ static func run(place: String, from: int) -> int:
 	RenderingServer.viewport_set_measure_render_time(vp, false)
 	DisplayServer.window_set_vsync_mode(sync)
 	Engine.max_fps = most
-	Settings.quality = found
+	_show(found)
 	if place == "menu":
 		Settings.tested = {}               # every stage has to prove the new level once more
 	elif Settings.tested.has(place):
 		Settings.tested.erase("menu")      # the picture has changed its size: at the next start it may turn out that more is possible
 	Settings.tested[place] = device(place)
-	Settings.apply()
 	Settings.save_picture()
 	print("PictureTest: %s on %s" % [Settings.QUALITY_NAMES[found], device(place)])
 	return found
+
+
+## (Only the picture: Settings.apply would also put a maximised window back to its size.)
+static func _show(q: int) -> void:
+	Settings.quality = q
+	Settings.apply_graphics()
+	Settings.changed.emit()
 
 
 ## How much of the time there is for a frame the device needs, for the picture as it is drawn now (1.0: all of it).

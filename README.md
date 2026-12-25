@@ -163,6 +163,20 @@ farther out. The moment one is hit, comes near you or the camera, is locked on t
 fighter, it steps back into full simulation in the same place and pose. Officers, bosses, duelists, snipers on
 towers and anyone named are always fully simulated. With 500 enemies a frame takes about 8 ms instead of 76 ms.
 
+**Thirty decisions a second.** Soldiers near you make up their minds at every second physics step (`Unit.think_every`),
+one half of them at the even and the other half at the odd ones. In between they carry on: the same way, the same turn,
+the same pressing apart, so they walk and turn as smoothly as before. A blow is steered at every step, and so are the
+hero, the bosses, riders, duels and Radek's dogs. In a fight with 150 soldiers that takes about 15 % off the processor time
+of a frame.
+
+**Simple versions for far away.** On Low and Medium quality everything gets simpler with the distance, by a share of the
+screen rather than by metres, so that nobody sees it happen (`Settings.COARSE`). Houses, halls, quay walls, lamps and
+other things that stand about in numbers have two simple versions of themselves, built by the same generator in a "seen from
+afar" mode: no bevels, flat window frames, and nothing that shows from no side (`tools/far.py`; a town house has 8,300
+triangles, then 2,500, then 550). Distant soldiers go down to 600 and 300 triangles, rubble to stubs of 15 that are drawn
+only where the camera looks. Counted over whole pictures, shadows included, Low now draws 42 to 54 % fewer triangles than
+it used to, Medium 20 to 42 %. High looks as it always did.
+
 **Smooth movement at any frame rate.** Bodies move 60 times a second (the physics rate), but a screen may
 show 144 frames or more. Every fighter within 45 m of you is drawn part of the way between its last two
 physics steps (`Unit.vis` holds the model), and the camera, the name tags and the lock-on reticle follow that
@@ -834,8 +848,8 @@ already had that button, the two swap, so no action is left without one. A star 
 move list and the hints show your own buttons. Saved in `user://settings.cfg` (section `[bindings]`).
 
 **Touch controls (phones and tablets):** they appear automatically on a touchscreen; you can also turn them
-on or off in the settings. There the game starts with *Low* graphics and a smaller crowd, and both can be raised in
-the settings.
+on or off in the settings. There the game begins with *Low* graphics and a smaller crowd, tries out whether *Medium* runs
+smoothly too (see *Settings*), and both can be raised in the settings.
 
 | Action | Touch |
 |---|---|
@@ -977,8 +991,8 @@ the second one starts.
 
 ### Settings
 
-Main menu or pause menu: music, effects and voice volume, mouse sensitivity, invert mouse Y, graphics quality
-(Low / Medium / High; Medium adds ground relief, the wet-street reflections and TAA, High adds deep ground
+Main menu or pause menu: music, effects and voice volume, mouse sensitivity, invert mouse Y, **graphics quality**
+(Auto / Low / Medium / High; Medium adds ground relief, the wet-street reflections and TAA, High adds deep ground
 relief, volumetric fog and light bouncing off walls), **smooth edges** (Auto / Fast FXAA / Sharp SMAA /
 Smooth SMAA + TAA; Auto uses Fast on Low and Smooth on Medium and High), fullscreen, weather (Clear / Rain / Random), HUD (Full / Minimal / Hidden, see *The HUD*), damage
 numbers, blood and gore (Off / Blood / Full), **boss finishers** (All / Bosses only / Off, see *Finishers*), **fog and
@@ -986,6 +1000,14 @@ smoke** (Off / Light / Full, see *Atmosphere*), controller vibration, touch cont
 out soldiers stay fully simulated, 26 / 34 / 46 m), **colour-blind mode** (Off / Red-green / Blue-yellow, see
 *Red flash = dodge!*) and **Controls** (button remapping, see *Controls*). Settings, the chosen fighter and the difficulty are
 saved to `user://settings.cfg` (with how often each prompt has been shown).
+
+**Auto: the game finds the right picture quality itself.** At the first start it draws its own main menu for a second or
+two behind a dark card, High first and then the next level down, until a frame is ready in time: 12 ms for a calm view,
+which leaves room for 60 pictures a second in the thick of a battle. The first time a stage is loaded, the stage itself is
+tried out as well, behind the loading card, because a battle is a much larger picture; there the quality can only go
+down. A slow processor also gets a smaller crowd detail. After that the matter is settled until the graphics card or the
+size of the picture changes. Picking Low, Medium or High switches this off, *Auto* tries again at once. Whoever has
+played an older version keeps the quality they had (`scripts/ui/picture_test.gd`).
 
 ## Project layout
 
@@ -1039,7 +1061,8 @@ scripts/
                   paper_panel.gd, print_stamp.gd, woodcut_banner.gd, results_page.gd (the newspaper),
                   touch_controls.gd, main_menu.gd (with the campaign page and the fighter select), menu_entry.gd (a
                   line of the menu), fighter_card.gd (a fighter's portrait in the row), kit_badge.gd (the sign of a fighter's trait in the HUD),
-                  settings_panel.gd, photo_mode.gd (free camera, film looks, depth of field, screenshots),
+                  settings_panel.gd, picture_test.gd (finds the picture quality that suits the device),
+                  photo_mode.gd (free camera, film looks, depth of field, screenshots),
                   photo_gallery.gd (the photo album: prints, full view, delete, open folder),
                   bindings.gd + controls_panel.gd (button remapping), move_list_panel.gd,
                   training_panel.gd (the yard's options)
@@ -1061,7 +1084,8 @@ assets/
                   tools/portraits.tscn)
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
 tools/            Python asset generators, preview scenes, an automated play-through test and the
-                  trailers' directors (trailer.tscn, trailer_full.tscn); tools/data/ holds the public-domain human base
+                  trailers' directors (trailer.tscn, trailer_full.tscn); tools/data/ holds the public-domain human base;
+                  import_far.gd turns the simple versions of the houses into levels of detail when Godot imports them
 tools/concepts/   the mockups the five newcomers were chosen from (not part of the game); the cards are in docs/concepts/
 trailer/          the trailers' edits, title cards, music and sounds (see trailer/README.md)
 docs/             screenshots and the trailers
