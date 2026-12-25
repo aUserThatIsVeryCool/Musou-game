@@ -134,7 +134,8 @@ static func _middle(a: Array) -> float:
 	return s[s.size() / 2]
 
 
-## Whether the processor is too slow for the crowd detail a PC starts with (Settings.crowd_detail).
+## Whether the processor is too slow for the crowd detail a PC starts with (Settings.crowd_detail). Not while anything is drawn:
+## shaders that are being prepared keep every core busy.
 static func slow_processor() -> bool:
 	var took := INF
 	for k in 6:

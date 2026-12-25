@@ -201,16 +201,17 @@ func _gather() -> void:
 func _test_picture() -> void:
 	var card := PictureTest.card(self)
 	var first := Settings.tested.is_empty()
+	var rich := Settings.quality > 0         # how the square behind the card has been built
 	get_viewport().gui_disable_input = true
 	_picked = await PictureTest.run("menu", PictureTest.best())
 	get_viewport().gui_disable_input = false
-	if first and Settings.crowd_detail > 0 and PictureTest.slow_processor():
+	if first and Settings.slow_processor:
 		Settings.crowd_detail = 0    # fewer soldiers who think for themselves at a time, the others move as a crowd
 		Settings.save_picture()
 	if not is_inside_tree():
 		return
-	if _picked == 0:
-		get_tree().reload_current_scene()   # the walls and the ground were put up with the richer surfaces: once more, for Low
+	if _picked == 0 and rich:
+		get_tree().reload_current_scene()   # with the richer surfaces on the walls and the ground: once more, for Low
 		return
 	var t := create_tween()
 	t.tween_property(card.get_child(0), "modulate:a", 0.0, 0.7)

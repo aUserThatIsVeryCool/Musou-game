@@ -33,6 +33,7 @@ var quality := 2             # 0 low, 1 medium, 2 high
 var quality_auto := true
 ## Where that has been tried ("menu", or the id of a stage) -> on what (PictureTest.device). The [tested] section.
 var tested: Dictionary = {}
+var slow_processor := false     # looked at before the first test, right at the start, while nothing else keeps it busy
 var smooth_edges := 0        # see AA_NAMES
 var fullscreen := false
 var damage_numbers := true
@@ -72,6 +73,8 @@ func _ready() -> void:
 		quality = 0
 		crowd_detail = 0
 	load_settings()
+	if quality_auto and tested.is_empty() and DisplayServer.get_name() != "headless":
+		slow_processor = PictureTest.slow_processor()
 	apply()
 
 
