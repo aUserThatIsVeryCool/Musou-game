@@ -11,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
+import far
 import gen_props as P
 import gen_ships as S
 from gen_props import (UP, bbox, beam, curve_tube, extrude, fillet_poly, frame, handwheel, ibeam, ladder, lettering, local_geo, loft, plank,
@@ -1112,13 +1113,22 @@ def models():
     return S.MODELS + MODELS + gen_docks.MODELS + gen_quay.MODELS
 
 
+# what stands about in numbers or at the far end of the view: with simple versions of itself (tools/far.py)
+FROM_AFAR = ("quay_fender", "breakwater", "pontoon_bridge", "customs_house", "fish_hall", "granary", "dock_shed_a", "dock_shed_b",
+             "freighter", "slip_scaffold")
+
+
 def _build(job):
     """One model in a process of its own: (what to print, its collision boxes)."""
     out, name = job
     boxes = []
     S.OUT, S._collide = out, lambda n, *b: boxes.append((n, b))
     S.TRIS.clear()
-    next(f for f in models() if f.__name__ == name)()
+    build = next(f for f in models() if f.__name__ == name)
+    if name in FROM_AFAR:
+        far.build(build, save=S.write)
+    else:
+        build()
     return ", ".join(f"{n}: {t} tris" for n, t in S.TRIS.items()), boxes
 
 

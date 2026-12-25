@@ -9,7 +9,10 @@ static var all: Array = []
 static var _alike := 0
 
 var stay := 20.0                   # seconds they fight before they go
-var line: Player                   # holds a place in a line beside this hero (Shield Wall) ...
+var line: Player:                  # holds a place in a line beside this hero (Shield Wall), in step with them ...
+	set(v):
+		line = v
+		think_every = 1 if v != null else 2
 var line_at := Vector2.ZERO        # ... metres to the right of and in front of them
 var hits := {"radius": 2.4, "arc": 100.0, "offset": 0.8, "kind": "light", "force": 2.5}
 var sounds := ["swing_blade", "hit_blunt"]

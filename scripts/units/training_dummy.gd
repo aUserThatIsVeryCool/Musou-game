@@ -19,6 +19,7 @@ var _last_hit := -100.0
 
 func setup_dummy() -> TrainingDummy:
 	configure(Kind.GRUNT)
+	think_every = 1
 	model_name = "training_dummy" if ResourceLoader.exists("res://assets/models/training_dummy.glb") else ""
 	display_name = "Straw Dummy"
 	max_hp = 1000000.0

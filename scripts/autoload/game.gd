@@ -181,10 +181,13 @@ func unregister(u: Node) -> void:
 ## Cells are keyed by an int ((x + 32768) * 65536 + z + 32768): cheaper to hash than a Vector2i.
 func _rebuild_grid() -> void:
 	_grid.clear()
-	for u in units:
-		if not is_instance_valid(u) or u.dead or not u.is_inside_tree():   # (out of it: the stage is being left)
+	for each in units:
+		if not is_instance_valid(each):
 			continue
-		var p: Vector3 = u.global_position
+		var u: Unit = each         # (here and below: a variable that knows its type is read faster)
+		if u.dead or not u.is_inside_tree():   # (out of it: the stage is being left)
+			continue
+		var p := u.global_position
 		var k := (floori(p.x / CELL) + 32768) * 65536 + floori(p.z / CELL) + 32768
 		var cell = _grid.get(k)
 		if cell == null:
@@ -208,18 +211,59 @@ func units_near(pos: Vector3, r: float, team: int = -1, exclude_team: int = -1) 
 			var cell = _grid.get(kx + gz)
 			if cell == null:
 				continue
-			for u in cell:
-				if not is_instance_valid(u):
+			for each in cell:
+				if not is_instance_valid(each):
 					continue         # freed since the grid was built
+				var u: Unit = each
 				if team != -1 and u.team != team:
 					continue
 				if exclude_team != -1 and u.team == exclude_team:
 					continue
-				var dx: float = u.global_position.x - pos.x
-				var dz: float = u.global_position.z - pos.z
+				var p := u.global_position
+				var dx := p.x - pos.x
+				var dz := p.z - pos.z
 				if dx * dx + dz * dz <= r2:
 					out.append(u)
 	return out
+
+
+## What those who stand too close to `me` push it aside with, in metres a second (Unit._separation): the light give way to the
+## heavy. The commonest question of all, so it is answered right from the grid, without a list in between.
+func pressing(me: Unit) -> Vector3:
+	var radius := me.radius
+	var weight := me.weight
+	var push := Vector3.ZERO
+	var pos := me.global_position
+	var r := radius + 0.9
+	var r2 := r * r
+	var z0 := floori((pos.z - r) / CELL)
+	var z1 := floori((pos.z + r) / CELL)
+	for gx in range(floori((pos.x - r) / CELL), floori((pos.x + r) / CELL) + 1):
+		var kx := (gx + 32768) * 65536 + 32768
+		for gz in range(z0, z1 + 1):
+			var cell = _grid.get(kx + gz)
+			if cell == null:
+				continue
+			for each in cell:
+				if not is_instance_valid(each):
+					continue
+				var o: Unit = each
+				var p := o.global_position
+				var dx := pos.x - p.x
+				var dz := pos.z - p.z
+				var d2 := dx * dx + dz * dz
+				if d2 > r2 or o == me:
+					continue
+				var least := radius + o.radius
+				if d2 >= least * least:
+					continue
+				var dist := sqrt(d2)
+				if dist < 0.01:
+					dx = randf() - 0.5
+					dz = randf() - 0.5
+					dist = 0.01
+				push += Vector3(dx, 0.0, dz) * ((least - dist) * 9.0 * o.weight / ((weight + o.weight) * dist))
+	return push.limit_length(6.0)
 
 
 func nearest_unit(pos: Vector3, r: float, team: int) -> Node:

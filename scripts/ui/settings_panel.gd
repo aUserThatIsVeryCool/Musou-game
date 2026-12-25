@@ -9,6 +9,7 @@ signal closed
 var _first: Control
 var _controls: ControlsPanel   # the remapping page while it is open
 var _hint: Label
+var _quality: OptionButton
 
 
 func _ready() -> void:
@@ -76,11 +77,10 @@ func _ready() -> void:
 		Settings.apply())
 
 	_group(right, "Picture")
-	_choice(right, "Graphics quality", "Low: fastest, plain surfaces and flat ground.  Medium: real surfaces, wet-street reflections, grass.  "
-			+ "High: deeper ground, fog in the light beams, light that bounces off walls.  Applies fully to the next battle.",
-			Settings.QUALITY_NAMES, Settings.quality, func(i: int):
-		Settings.quality = i
-		Settings.apply())
+	_quality = _choice(right, "Graphics quality", "Auto: the game tries out what runs smoothly on this device.  Low: fastest, plain surfaces.  "
+			+ "Medium: real surfaces, wet-street reflections, grass.  High: deeper ground, light that bounces off walls.  Applies fully to the next battle.",
+			["Auto"] + Settings.QUALITY_NAMES, 0 if Settings.quality_auto else Settings.quality + 1, _pick_quality)
+	_name_auto()
 	_choice(right, "Smooth edges", "Fast costs least.  Sharp keeps edges crisp.  Smooth also stops thin wires, spears and rain from flickering.  "
 			+ "Auto: Fast on Low, Smooth on Medium and High.", Settings.AA_NAMES, Settings.smooth_edges, func(i: int):
 		Settings.smooth_edges = i
@@ -128,6 +128,28 @@ func _ready() -> void:
 	row.add_child(back)
 	box.add_child(row)
 	_first.grab_focus.call_deferred()
+
+
+## "Auto" says what it has come to.
+func _name_auto() -> void:
+	_quality.set_item_text(0, "Auto (%s)" % Settings.QUALITY_NAMES[Settings.quality] if Settings.quality_auto else "Auto")
+
+
+func _pick_quality(i: int) -> void:
+	Settings.quality_auto = i == 0
+	if i > 0:
+		Settings.quality = i - 1
+		Settings.apply()
+	else:       # tried out at once, on what lies behind this page (and again when a stage is loaded for the first time)
+		_quality.disabled = true
+		_quality.set_item_text(0, "Trying ...")
+		Settings.tested = {}
+		await PictureTest.run("menu", PictureTest.best())
+		if not is_instance_valid(_quality):
+			return
+		_quality.disabled = false
+		_quality.grab_focus()
+	_name_auto()
 
 
 ## One of the two sheets, as the grid its rows go into (name, control, value).

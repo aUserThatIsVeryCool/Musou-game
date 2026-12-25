@@ -125,6 +125,8 @@ func _ready() -> void:
 		setup_model(model_name)
 	Game.register(self)
 	_lod_t = randf() * 0.5
+	_beats += 1
+	_beat = _beats
 	_tick_from = global_position
 	_tick_yaw = rotation.y
 
@@ -162,6 +164,7 @@ func setup_model(mname: String) -> void:
 		var mi := m as MeshInstance3D
 		meshes.append(mi)
 		mi.visibility_range_end = 150.0
+	apply_detail()
 	FaceLife.add(model, mname, self)
 	if life == null and skeleton != null:
 		life = BodyLife.add(self)
@@ -175,6 +178,14 @@ func setup_model(mname: String) -> void:
 			if meta.get("loop", false):
 				anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
 	play("idle", 0.0)
+
+
+## How soon the model gets simpler with the distance (Settings.COARSE).
+func apply_detail() -> void:
+	var k := Settings.figure_detail(self is Player or named or super_armor)
+	for m in meshes:
+		if is_instance_valid(m):
+			m.lod_bias = k
 
 
 # --- animation helpers -----------------------------------------------------------
@@ -362,13 +373,20 @@ func forward() -> Vector3:
 func face(dir: Vector3, rate: float, delta: float) -> void:
 	if dir.x * dir.x + dir.z * dir.z < 1e-5:
 		return
-	rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(rate * delta, 0.0, 1.0))
+	_turn_to = atan2(dir.x, dir.z)
+	_turn_rate = rate
+	_turn(minf(delta, _step))
 
 
 func face_now(dir: Vector3) -> void:
 	if dir.x * dir.x + dir.z * dir.z < 1e-5:
 		return
 	rotation.y = atan2(dir.x, dir.z)
+	_turn_rate = 0.0
+
+
+func _turn(delta: float) -> void:
+	rotation.y = lerp_angle(rotation.y, _turn_to, clampf(_turn_rate * delta, 0.0, 1.0))
 
 
 func flat_to(p: Vector3) -> Vector3:
@@ -378,10 +396,27 @@ func flat_to(p: Vector3) -> Vector3:
 
 
 # --- main loop -----------------------------------------------------------------------
+# A hundred soldiers making up their minds is the dearest thing there is in a battle. So they do it at every second step of
+# the physics (30 times a second), one half of them at the even and the other half at the odd ones. In between they carry on:
+# the same way, the same turn, the same pressing apart. A blow is steered at every step, and whoever has to be exact (the hero,
+# bosses, a duel) decides at every step, too.
+
+var think_every := 1             # physics steps from one decision to the next
+var _beat := 0                   # which of the steps are this one's
+var _thinks := true              # this is one of them
+var _unthought := 0.0            # seconds since the last decision
+var _step := 1.0 / 60.0          # length of this physics step
+var _turn_to := 0.0              # the way he is turning to ...
+var _turn_rate := 0.0            # ... and how fast (0: he is not turning)
+var _apart := Vector3.ZERO       # what those around him push him aside with (see _separation)
+static var _beats := 0
+
 
 func _physics_process(delta: float) -> void:
 	if puppet:
 		return
+	_step = delta
+	_thinks = think_every < 2 or state == State.ATTACK or (Engine.get_physics_frames() + _beat) % think_every == 0
 	_tick_from = global_position
 	_tick_yaw = rotation.y
 	if sinking:
@@ -403,7 +438,13 @@ func _physics_process(delta: float) -> void:
 		elif broken:
 			move_dir = Vector3.ZERO
 		elif not dormant:
-			_tick(delta)
+			_unthought += delta
+			if _thinks:
+				_turn_rate = 0.0
+				_tick(_unthought)
+				_unthought = 0.0
+			elif _turn_rate > 0.0 and state in [State.IDLE, State.MOVE, State.GUARD]:
+				_turn(delta)
 		_update_state(delta)
 		_update_attack()
 		if _foley_near:
@@ -573,7 +614,9 @@ func _move(delta: float) -> void:
 	var grounded := (position.y <= floor_y + 0.001 or is_on_floor()) and vy <= 0.0
 	knock = knock.move_toward(Vector3.ZERO, (16.0 if grounded else 3.0) * delta)
 	if not dead and not dormant and not broken and not overboard:
-		hv += _separation()
+		if _thinks:
+			_apart = _separation()
+		hv += _apart
 	if ground_y > 1.0 and not dead:  # perched on a watchtower platform: nothing pushes it off sideways
 		hv = Vector3.ZERO
 		knock = Vector3.ZERO
@@ -673,21 +716,7 @@ func _go_under() -> void:
 
 
 func _separation() -> Vector3:
-	var push := Vector3.ZERO
-	for o in Game.units_near(global_position, radius + 0.9):
-		if o == self:
-			continue
-		var d: Vector3 = global_position - o.global_position
-		d.y = 0.0
-		var dist := d.length()
-		var min_d: float = radius + o.radius
-		if dist < min_d:
-			if dist < 0.01:
-				d = Vector3(randf() - 0.5, 0, randf() - 0.5)
-				dist = 0.01
-			var share: float = o.weight / (weight + o.weight)
-			push += d / dist * (min_d - dist) * 9.0 * share
-	return push.limit_length(6.0)
+	return Game.pressing(self)
 
 
 # --- attacks ---------------------------------------------------------------------------
@@ -1191,7 +1220,7 @@ func _round_wall(goal: Vector3, delta: float) -> void:
 		return
 	_hug_t -= delta
 	var way := _hug_dir if _hug_t > 0.0 else move_dir / pace
-	var step := pace * move_speed * delta
+	var step := pace * move_speed * _step
 	if get_slide_collision_count() > 0 and get_position_delta().length() < step * 0.2:
 		_wedged += delta
 		if _wedged > 0.5:   # caught in a gap too narrow for him: out of it, anywhere
@@ -1252,14 +1281,14 @@ func step_off(way: Vector3, delta: float) -> void:
 
 
 ## Whether a wall keeps him from getting on the way he is going.
-func held_up(delta: float) -> bool:
+func held_up() -> bool:
 	var pace := move_dir.length()
 	return pace > 0.05 and get_slide_collision_count() > 0 \
-			and _held_by(move_dir / pace, pace * move_speed * delta) != Vector3.ZERO
+			and _held_by(move_dir / pace, pace * move_speed * _step) != Vector3.ZERO
 
 
 ## The wall (its normal, flat) that keeps this one from getting on along `way`, of which he wanted to cover `step`
-## metres in the last frame. Zero if there is none, or if he slides along it well enough.
+## metres in the last physics step. Zero if there is none, or if he slides along it well enough.
 func _held_by(way: Vector3, step: float) -> Vector3:
 	var worst := -0.25
 	var out := Vector3.ZERO

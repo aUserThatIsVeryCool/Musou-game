@@ -97,6 +97,7 @@ const NINE_AT := Vector3(0.66, 0.0, 0.12)  # Radek's dog sits at his left hand (
 const TAP := 400              # ms: a portrait has to have been shown for so long before a second tap starts the battle
 const WAKE := 0.9             # s: the picture comes up out of the dark
 
+static var _picked := -1       # the picture quality just found (see _test_picture), to be mentioned once
 static var _free := "mara"    # the last fighter looked at who can be played (kept while a stage or the yard runs)
 var cam: Camera3D
 var _t := 0.0
@@ -181,8 +182,40 @@ func _ready() -> void:
 		_show_stages()
 	else:
 		_show_front(_campaign_line)
-	for id in Fighters.ready_to_play():   # the others gather round the fire as soon as their models are there
+	if PictureTest.due("menu") and get_tree().current_scene == self:
+		_test_picture()
+	else:
+		_gather()
+
+
+## The others gather round the fire as soon as their models are there.
+func _gather() -> void:
+	for id in Fighters.ready_to_play():
 		_call_up(id)
+	if _picked >= 0:
+		PictureTest.tell(_front.get_parent(), _picked)
+		_picked = -1
+
+
+## The first start on this device: behind a dark card the menu finds out which picture quality suits it.
+func _test_picture() -> void:
+	var card := PictureTest.card(self)
+	var first := Settings.tested.is_empty()
+	get_viewport().gui_disable_input = true
+	_picked = await PictureTest.run("menu", PictureTest.best())
+	get_viewport().gui_disable_input = false
+	if first and Settings.crowd_detail > 0 and PictureTest.slow_processor():
+		Settings.crowd_detail = 0    # fewer soldiers who think for themselves at a time, the others move as a crowd
+		Settings.save_picture()
+	if not is_inside_tree():
+		return
+	if _picked == 0:
+		get_tree().reload_current_scene()   # the walls and the ground were put up with the richer surfaces: once more, for Low
+		return
+	var t := create_tween()
+	t.tween_property(card.get_child(0), "modulate:a", 0.0, 0.7)
+	t.tween_callback(card.queue_free)
+	_gather()
 
 
 func _model(n: String, pos: Vector3, rot: float, anim_name := "", speed := 1.0) -> Node3D:

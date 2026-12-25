@@ -11,6 +11,7 @@ import math
 import os
 import struct
 from collections import defaultdict
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -302,10 +303,74 @@ def basis_from_axis(axis):
 # and so are the sides of anything built faceted (smooth=False).
 DETAIL = {"edge": 0.026, "max_sides": 32, "min_round": 6}
 
+# Seen from afar (tools/far.py): FAR is the size in metres of what cannot be made out any more, 0 for a model seen from close
+# by. While it is set, every shape is built as its own simple stand-in: round things with a few sides, boxes without
+# bevels and a thin board as its two broad faces, mouldings with the few facets that show, and nothing at all for wires,
+# rivets and knobs. The builders draw the same random numbers as ever, so it is the same house.
+FAR = 0.0
+
+
+@contextmanager
+def far_off(size):
+    global FAR
+    old, FAR = FAR, size
+    try:
+        yield
+    finally:
+        FAR = old
+
+
+def far_faces(size, faces="xXyYzZ"):
+    """The faces of a box that can be made out: none of a thin bar, the broad ones of a thin board."""
+    if FAR <= 0.0:
+        return faces
+    e = sorted(range(3), key=lambda i: abs(size[i]))
+    if abs(size[e[1]]) < FAR * 0.8:
+        return ""
+    if abs(size[e[0]]) < FAR * 2.0:
+        broad = "".join(f for f in faces if f in ("xX", "yY", "zZ")[e[0]])
+        return broad or faces
+    return faces
+
+
+def far_line(pts, tol, closed=False):
+    """Indices of the points a line needs to stay within `tol` of itself (Douglas-Peucker)."""
+    P = np.array([np.asarray(p, float) for p in pts])
+    n = len(P)
+    if n < 3:
+        return list(range(n))
+
+    def cut(i, j):
+        if j - i < 2:
+            return []
+        a, d = P[i], P[j % n] - P[i]
+        L2 = float(d @ d)
+        q = P[i + 1:j] - a
+        t = np.clip(q @ d / L2, 0.0, 1.0)[:, None] if L2 > 1e-12 else np.zeros((len(q), 1))
+        off = np.linalg.norm(q - t * d, axis=1)
+        k = int(off.argmax())
+        if off[k] <= tol:
+            return []
+        return cut(i, i + 1 + k) + [i + 1 + k] + cut(i + 1 + k, j)
+
+    if not closed:
+        return [0] + cut(0, n - 1) + [n - 1]
+    far = int(np.linalg.norm(P - P[0], axis=1).argmax())
+    return [0] + cut(0, far) + [far] + cut(far, n)
+
+
+def far_colors(colors, keep):
+    """The colours of the segments of a line of which only the points `keep` are left: each that of its longest stretch."""
+    return None if not colors else [colors[min((a + b) // 2, len(colors) - 1)] for a, b in zip(keep[:-1], keep[1:])]
+
 
 def round_sides(sides, r):
     if sides < DETAIL["min_round"]:
         return sides
+    if FAR > 0.0:      # as many as keep the outline within half of what can be made out
+        k = 1.0 - FAR * 0.5 / max(r, 1e-6)
+        n = 4 if k <= 0.5 else int(math.ceil(math.pi / math.acos(k)))
+        return min(max(4, n + n % 2), max(sides, DETAIL["max_sides"]))
     want = min(DETAIL["max_sides"], int(math.ceil(2 * math.pi * max(r, 0.0) / DETAIL["edge"])))
     n = max(sides, want)
     return n + (n % 2)  # even, so shapes stay symmetric
@@ -313,6 +378,8 @@ def round_sides(sides, r):
 
 def _arc_steps(steps, r, angle):
     """Segments for an arc of `angle` radians and radius r (at least `steps`)."""
+    if FAR > 0.0:
+        return max(2, int(math.ceil(round_sides(8, r) * angle / (2 * math.pi))))
     return max(steps, min(DETAIL["max_sides"] // 2, int(math.ceil(angle * max(r, 0.0) / DETAIL["edge"]))))
 
 
@@ -457,6 +524,7 @@ class Geo:
             colors=None):
         """Axis-aligned (or rotated) box. taper scales the top face (x, z).
         colors: optional dict face->color with faces +x,-x,+y,-y,+z,-z."""
+        show = far_faces(size)
         c = v3(center)
         hx, hy, hz = [s / 2 for s in size]
         tx, tz = taper
@@ -467,18 +535,28 @@ class Geo:
         b = [R @ p + c for p in b]
         t = [R @ p + c for p in t]
         col = lambda f: (colors or {}).get(f, color)
-        self.poly([b[0], b[1], b[2], b[3]], col("-y"), joint, mat)
-        self.poly([t[3], t[2], t[1], t[0]], col("+y"), joint, mat)
-        self.poly([b[3], b[2], t[2], t[3]], col("+z"), joint, mat)
-        self.poly([b[1], b[0], t[0], t[1]], col("-z"), joint, mat)
-        self.poly([b[2], b[1], t[1], t[2]], col("+x"), joint, mat)
-        self.poly([b[0], b[3], t[3], t[0]], col("-x"), joint, mat)
+        if "y" in show:
+            self.poly([b[0], b[1], b[2], b[3]], col("-y"), joint, mat)
+        if "Y" in show:
+            self.poly([t[3], t[2], t[1], t[0]], col("+y"), joint, mat)
+        if "Z" in show:
+            self.poly([b[3], b[2], t[2], t[3]], col("+z"), joint, mat)
+        if "z" in show:
+            self.poly([b[1], b[0], t[0], t[1]], col("-z"), joint, mat)
+        if "X" in show:
+            self.poly([b[2], b[1], t[1], t[2]], col("+x"), joint, mat)
+        if "x" in show:
+            self.poly([b[0], b[3], t[3], t[0]], col("-x"), joint, mat)
 
     def tube(self, p0, p1, r0, r1, color, joint=0, mat="cloth", sides=6, caps=True,
              phase=0.0, scale_u=1.0, smooth=None):
         """Prism from p0 to p1 with radii r0, r1 (scale_u stretches one axis).
         Round tubes (6+ sides) are tessellated for their size and shaded smooth (caps stay flat);
         smooth=False keeps the facets."""
+        if FAR > 0.0:
+            wide, long_ = 2 * max(r0, r1) * max(scale_u, 1.0), float(np.linalg.norm(v3(p1) - v3(p0)))
+            if wide < FAR or (wide < 4 * FAR and long_ < FAR * 1.01):
+                return
         if smooth is None:
             smooth = sides >= DETAIL["min_round"]
         if smooth:  # a faceted tube keeps exactly the sides it asked for (an octagon stays an octagon)
@@ -506,9 +584,14 @@ class Geo:
                colors_fn=None, smooth=True):
         c = v3(center)
         rx, ry, rz = radii if hasattr(radii, "__len__") else (radii, radii, radii)
+        if FAR > 0.0 and 2 * max(rx, ry, rz) < FAR * 1.5:
+            return
+        if FAR > 0.0 and max(rx, ry, rz) < FAR * 3:
+            rings, segs = 2, 4
         if segs >= DETAIL["min_round"]:
             segs = round_sides(segs, max(rx, rz))
-            rings = max(rings, _arc_steps(rings, max(rx, ry, rz), math.pi), segs // 2 - 2)
+            rings = max(rings, _arc_steps(rings, max(rx, ry, rz), math.pi), segs // 2 - 2) if FAR <= 0.0 \
+                else max(2, segs // 2)
         if smooth:
             self._sphere_smooth(c, (rx, ry, rz), color, joint, mat, rings, segs, colors_fn)
             return
@@ -534,6 +617,8 @@ class Geo:
                     self.poly(quad, col, joint, mat)
 
     def cone(self, base, tip, r, color, joint=0, mat="cloth", sides=6, smooth=None):
+        if FAR > 0.0 and (2 * r < FAR or float(np.linalg.norm(v3(tip) - v3(base))) < FAR):
+            return
         if smooth is None:
             smooth = sides >= DETAIL["min_round"]
         if smooth:
@@ -615,6 +700,9 @@ class Geo:
         next) while the faces stay flat; rounded=False leaves hard chamfers.
         colors: optional dict face->color for the six main faces (+x,-x,+y,-y,+z,-z); the
         bevels take the colour of `color`."""
+        if FAR > 0.0:
+            self.box(center, size, color, joint, mat, rot, taper, colors)
+            return
         c = v3(center)
         hx, hy, hz = [x / 2 for x in size]
         bv = min(bevel, hx * 0.9, hy * 0.9, hz * 0.9)
@@ -693,6 +781,11 @@ class Geo:
         """Surface of revolution around `axis` through `base`. profile: [(radius, height), ...]
         along the axis. Smooth shading except at creases sharper than `crease` degrees.
         colors: optional list with one colour per profile segment."""
+        if FAR > 0.0:
+            if 2 * max(r for r, _ in profile) < FAR:
+                return
+            keep = far_line(profile, FAR * 0.5)
+            profile, colors = [profile[i] for i in keep], far_colors(colors, keep)
         if smooth:  # faceted lathes keep their exact side count
             sides = round_sides(sides, max(r for r, _ in profile))
         base = v3(base)
@@ -777,6 +870,12 @@ class Geo:
             return
         if colors:
             colors = list(colors)
+        if FAR > 0.0:
+            if 2 * max(max(s_[1], s_[2]) for s_ in secs) < FAR:
+                return
+            keep = far_line([(*s_[0], s_[1], s_[2]) for s_ in secs], FAR * 0.5)
+            secs, colors, subdiv = [secs[i] for i in keep], far_colors(colors, keep), 0
+            n = len(secs)
         if n > 2 and subdiv != 0:
             secs, colors = _loft_refine(secs, colors, subdiv)
             n = len(secs)
@@ -821,7 +920,7 @@ class Geo:
             t = tang[0] if end == 0 else tang[-1]
             dirn = -t if end == 0 else t
             depth = cap_depth if cap_depth is not None else min(rx, rz) * 0.9
-            k = max(3, _arc_steps(3, min(rx, rz), math.pi / 2))
+            k = max(3, _arc_steps(3, min(rx, rz), math.pi / 2)) if FAR <= 0.0 else 2
             extra = []
             for m in range(1, k):
                 ph = math.pi / 2 * m / k

@@ -12,6 +12,7 @@ import random
 import numpy as np
 from PIL import Image, ImageDraw
 
+import far
 import gen_props as P
 import prop_ao
 from gen_props import (UP, bbox, beam, curve_tube, fillet_poly, frame, handwheel, ladder, lettering, local_geo, loft, plank,
@@ -32,6 +33,12 @@ def save(name, nodes, *boxes, shade=None):
     prop_ao.bake for things seen from afar (the fixed nodes darken each other, a moving one only itself)."""
     if isinstance(nodes, Geo):
         nodes = [("mesh", nodes, (0, 0, 0), [])]
+    if not far.take(name, nodes, boxes, shade):
+        write(name, nodes, boxes, shade)
+
+
+def write(name, nodes, boxes, shade, far=None):
+    """far: {node: its simple versions for far away} (tools/far.py)."""
     gl = GLTF()
     root = gl.node(name)
     tris = 0
@@ -46,6 +53,10 @@ def save(name, nodes, *boxes, shade=None):
             tex = spec[4] if len(spec) > 4 else None
             mesh = gl.mesh(nm, geo, textures=tex, extra=prop_ao.attributes(geo, tints=TINTS, **shade) if shade else None)
         idx = gl.node(nm, parent, translation=pivot - at, mesh=mesh)
+        for lv, simple in enumerate((far or {}).get(nm, ()), 1):
+            if simple is not None:
+                gl.node(f"{nm}_far{lv}", parent, translation=pivot - at,
+                        mesh=gl.mesh(f"{nm}_far{lv}", simple, extra=prop_ao.attributes(simple, tints=TINTS, **shade) if shade else None))
         for k in kids:
             add(idx, pivot, k)
 

@@ -10,7 +10,9 @@ import random
 
 import numpy as np
 
+import far
 import gen_ships as S
+import glb
 from gen_props import UP, bbox, beam, curve_tube, frame, lettering, loft, polygonal, qbox, tessellation, torus
 from gen_ships import lathe, net_png, netting, oriented, rod, save, tint, worn
 from glb import Geo, normalize, rot_x, rot_y, rot_z, v3
@@ -624,6 +626,8 @@ def boulder(g, p, r, rng, segs=8, rings=5, cuts=11):
     faces = [(normalize(v3(rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))), rng.uniform(0.5, 0.86)) for _ in range(cuts)]
     sc = v3(rng.uniform(0.95, 1.4), rng.uniform(0.68, 0.95), rng.uniform(0.85, 1.15)) * r
     R = rot_y(rng.uniform(0, 6.28)) @ rot_x(rng.uniform(-0.45, 0.45)) @ rot_z(rng.uniform(-0.45, 0.45))
+    if glb.FAR:                                                                     # (from afar: a few big faces)
+        segs, rings = (6, 4) if glb.FAR < far.FLAT else (5, 3)
     rows = []
     for i in range(rings + 1):
         phi = math.pi * i / rings

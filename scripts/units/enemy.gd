@@ -111,6 +111,7 @@ func configure(k: int) -> Enemy:
 	kind = k
 	team = Game.TEAM_REGIME
 	size_spread = 0.0 if k in [Kind.BOSS, Kind.DOG, Kind.MOUNTED, Kind.GUNNER] else 0.045
+	think_every = 1 if k in [Kind.BOSS, Kind.DUELIST, Kind.MOUNTED] else 2
 	_strafe = 1.0 if randf() < 0.5 else -1.0
 	_ring_r = randf_range(3.4, 5.2)
 	cooldown = randf_range(0.5, 2.0)
@@ -474,13 +475,13 @@ func blind(t: float) -> void:
 
 
 func _stumble(delta: float) -> void:
-	if _flee_dir == Vector3.ZERO or randf() < 0.02:
+	if _flee_dir == Vector3.ZERO or randf() < delta * 1.2:
 		_flee_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	move_dir = _flee_dir * 0.35
 	face(move_dir, 3.0, delta)
 	state = State.MOVE
 	step_towards(move_dir, 0.2)
-	if randf() < 0.004:
+	if randf() < delta * 0.24:
 		Sfx.play("cough", global_position + Vector3(0, 1.5, 0), -10.0, 1.0, 0.1, 1.0)
 
 
@@ -890,7 +891,7 @@ func _surround(to: Vector3, delta: float) -> void:
 		return
 	if to_p.length() > 0.8:
 		move_dir = to_p.normalized() * clampf(to_p.length() / 3.0, 0.3, 0.9)
-		if held_up(delta):   # that place cannot be reached: the one on this side of the target, then
+		if held_up():   # that place cannot be reached: the one on this side of the target, then
 			_ring_angle = atan2(-to.z, -to.x)
 			_strafe = -_strafe
 			if Game.level and not Game.level.line_clear(global_position, target.global_position):
@@ -901,7 +902,7 @@ func _surround(to: Vector3, delta: float) -> void:
 ## Sideways round the target; at a wall he turns back.
 func _sidle(to: Vector3, pace: float, delta: float) -> void:
 	move_dir = to.normalized().cross(Vector3.UP) * pace * _strafe
-	if held_up(delta):
+	if held_up():
 		_strafe = -_strafe
 		move_dir = -move_dir
 

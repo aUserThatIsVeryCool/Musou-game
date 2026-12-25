@@ -15,8 +15,10 @@ from contextlib import contextmanager
 
 import numpy as np
 
+import far
 import glb
-from glb import GLTF, Geo, basis_from_axis, euler_deg, normalize, round_sides, v3, write_static
+from far import write_static
+from glb import GLTF, Geo, basis_from_axis, euler_deg, normalize, round_sides, v3
 
 META = {}
 UP = (0, 1, 0)
@@ -92,6 +94,7 @@ PAINTED_DIRT = False
 
 def qbox(g, c, size, color, mat="stone", faces="xXyYzZ", rot=None, colors=None):
     """Box that only emits the listed faces (X=+x, x=-x, Y=+y, ...): skips faces hidden against a wall."""
+    faces = glb.far_faces(size, faces)
     c = v3(c)
     h = v3(size) / 2
     R = np.eye(3) if rot is None else np.array(rot)
@@ -150,6 +153,8 @@ def beam(g, p0, p1, w, t, color, mat="cloth", up=UP, bevel=None, faces=None):
     top = np.cross(a, side)
     R = np.column_stack([side, a, top])  # local y runs along the beam
     c = (p0 + p1) / 2
+    if glb.FAR:
+        bevel = 0.0
     if bevel is None:
         bevel = min(0.025, max(0.006, 0.2 * min(w, t))) if (mat == "cloth" and faces is None and min(w, t) >= 0.03) \
             else 0.0
@@ -199,6 +204,10 @@ def loft(g, rings, color, mat="cloth", smooth=True, close=True, cap0=False, cap1
     center: reference point for the orientation of closed shapes with flat ends (pillows).
     crease: with smooth shading, edges sharper than this many degrees stay hard (armour plates, stones)."""
     rings = [[v3(p) for p in r] for r in rings]
+    if glb.FAR:
+        rings, colors = thinned(rings, colors, close)
+        if not rings:
+            return
     nr, n = len(rings), len(rings[0])
     span = n if close else n - 1
     centers = [sum(r, v3(0, 0, 0)) / n for r in rings]
@@ -262,6 +271,36 @@ def loft(g, rings, color, mat="cloth", smooth=True, close=True, cap0=False, cap1
         g._oriented(rings[-1], out, colors[-1] if colors else color, 0, mat)
 
 
+def thinned(rings, colors, close):
+    """A loft as it looks from afar: without the rows and columns of points that the rest of it does not miss."""
+    if max(float(np.ptp(np.array(r), axis=0).max()) for r in rings) < glb.FAR and \
+            float(np.linalg.norm(rings[0][0] - rings[-1][0])) < glb.FAR * 2:
+        return None, None
+    A = np.array(rings)            # (rows, points, 3)
+
+    def spare(A, wrap, least):
+        keep = list(range(A.shape[1]))
+        while len(keep) > least:
+            best, where = glb.FAR * 0.8, -1
+            for k in range(len(keep)) if wrap else range(1, len(keep) - 1):
+                a, b, c = A[:, keep[k - 1]], A[:, keep[k]], A[:, keep[(k + 1) % len(keep)]]
+                d = c - a
+                L2 = np.maximum((d * d).sum(1), 1e-12)
+                t = np.clip(((b - a) * d).sum(1) / L2, 0.0, 1.0)[:, None]
+                off = float(np.linalg.norm(b - a - t * d, axis=1).max())
+                if off < best:
+                    best, where = off, k
+            if where < 0:
+                break
+            keep.pop(where)
+        return keep
+
+    cols = spare(A, close, 4 if close else 2)
+    A = A[:, cols]
+    rows = spare(A.transpose(1, 0, 2), False, 2)
+    return [list(A[i]) for i in rows], glb.far_colors(colors, rows)
+
+
 def ellipse_ring(c, rx, rz, n, y=None, phase=0.0, axis="y"):
     """Ring of n points: an ellipse around the y axis (or z axis) through c."""
     c = v3(c)
@@ -307,7 +346,7 @@ def spline_path(pts, step=None, max_turn=12.0):
     `max_turn` degrees of turning), straight spans stay single segments."""
     pts = [v3(p) for p in pts]
     n = len(pts)
-    if n < 3:
+    if n < 3 or glb.FAR:
         return pts
     def ang(a, b):
         la, lb = float(np.linalg.norm(a)), float(np.linalg.norm(b))
@@ -336,6 +375,10 @@ def curve_tube(g, pts, r, color, mat="metal", sides=6, r_end=None, smooth=True, 
     """Tube along a polyline (bent bars, ropes, branches). Smooth tubes follow a spline through the
     points and get enough sides to look round; smooth=False keeps the faceted polyline (wire)."""
     r_end = r if r_end is None else r_end
+    if glb.FAR:
+        if 2 * max(r, r_end) < glb.FAR:
+            return
+        pts = [pts[i] for i in glb.far_line(pts, glb.FAR)]
     if smooth:
         pts = spline_path(pts, max_turn=max_turn)
         sides = round_sides(max(sides, 6), max(r, r_end))
@@ -431,6 +474,13 @@ def sweep(g, path, profile, color, mat="stone", axis=UP, closed=False, crease=40
     at the bottom outwards, up the face and back to the wall at the top. Corners are mitred; curved
     parts of the profile shade smooth (edges sharper than `crease` degrees stay crisp); gentle bends of
     the path (less than `bend` degrees per corner: arches, curves) shade smooth along the path too."""
+    if glb.FAR:
+        if max(max(p_[k] for p_ in profile) - min(p_[k] for p_ in profile) for k in (0, 1)) < glb.FAR * 0.8:
+            return
+        keep = glb.far_line(profile, glb.FAR * 0.5)
+        profile, colors = [profile[i] for i in keep], glb.far_colors(colors, keep)
+        if len(path) > 4:
+            path = [path[i] for i in glb.far_line(path, glb.FAR * 0.5, closed)]
     path = [v3(p) for p in path]
     ax = normalize(v3(axis))
     n = len(path)
@@ -617,6 +667,9 @@ def prof_sill(out, hgt):
 def bbox(g, c, size, color, mat="stone", bevel=0.03, faces="xXyYzZ", rot=None, colors=None, rounded=True):
     """Bevelled box that only emits the listed faces (like qbox): edges between two listed faces get a
     rounded bevel, edges against a skipped face stay square so the box still meets the wall cleanly."""
+    if glb.FAR:
+        qbox(g, c, size, color, mat, faces, rot, colors)
+        return
     c = v3(c)
     h = v3(size) / 2
     bv = min(bevel, *(h * 0.45))
@@ -816,6 +869,8 @@ def opening(x, yb, w, h, arch=0.0, n=8, z=0.0):
 
 def console(g, x, ytop, depth, col, mat="stone", hgt=0.34, wid=0.1):
     """Small bracket under a hood or a balcony (wall frame): a block with a swelling quarter-round front."""
+    if glb.FAR and wid < glb.FAR * 2.5:
+        return
     prof = [(0.0, -hgt)]
     for k in range(4):
         a = math.radians(-90 + 90 * k / 3)
@@ -824,9 +879,37 @@ def console(g, x, ytop, depth, col, mat="stone", hgt=0.34, wid=0.1):
     sweep(g, [v3(x - wid / 2, ytop, 0), v3(x + wid / 2, ytop, 0)], prof, col, mat, axis=(0, 1, 0), crease=50)
 
 
-def window(g, dark, rng, x, yb, w, h, lit, sur=0.13, sur_col="concrete_dark", sur_d=0.1, sash="white",
-           sill=True, hood=False, transom=0.7, curtains=0.3, shutters=None, mullion=True, keystone=False,
-           arch=0.0, recess=0.2, wear=0.0, streak=None):
+def window(g, dark, rng, x, yb, w, h, lit, sur=0.13, sur_col="concrete_dark", sash="white", hood=False, shutters=None, arch=0.0,
+           sill=True, **more):
+    """A framed window (see _window). Far away it is painted on the wall: the surround, the sash and the pane as three flat
+    fields, with the shutters beside it."""
+    global _HOLES
+    kw = dict(more, sur=sur, sur_col=sur_col, sash=sash, hood=hood, shutters=shutters, arch=arch, sill=sill)
+    if glb.FAR < far.FLAT:
+        _window(g, dark, rng, x, yb, w, h, lit, **kw)
+        return
+    was, holes = rng.getstate(), _HOLES
+    tgt, col, mat = pane_target(g, dark, rng, lit)
+    rng.setstate(was)
+    _HOLES = None                  # (it draws its random numbers as ever, but its shapes go nowhere)
+    _window(Geo(), None if dark is None else (Geo(), Geo()), rng, x, yb, w, h, lit, **kw)
+    _HOLES = holes
+    if sur > 0:
+        top = 0.22 if hood else 0.0
+        quad(g, [(x - w / 2 - sur, yb - (0.1 if sill else 0.0), 0.05), (x + w / 2 + sur, yb - (0.1 if sill else 0.0), 0.05),
+                 (x + w / 2 + sur, yb + h + sur + top, 0.05), (x - w / 2 - sur, yb + h + sur + top, 0.05)], sur_col)
+    g._oriented(opening(x, yb, w, h, arch, n=2, z=0.08), v3(0, 0, 1), sash, 0, "cloth")
+    tgt._oriented(opening(x, yb + 0.07, w - 0.2, h - 0.17, arch, n=2, z=0.11), v3(0, 0, 1), col, 0, mat)
+    if shutters:
+        for sx in (-1, 1):
+            cx = x + sx * (w / 2 + sur + w / 4 + 0.02)
+            quad(g, [(cx - w / 4, yb, 0.06), (cx + w / 4, yb, 0.06), (cx + w / 4, yb + h, 0.06), (cx - w / 4, yb + h, 0.06)],
+                 shutters, "cloth")
+
+
+def _window(g, dark, rng, x, yb, w, h, lit, sur=0.13, sur_col="concrete_dark", sur_d=0.1, sash="white",
+            sill=True, hood=False, transom=0.7, curtains=0.3, shutters=None, mullion=True, keystone=False,
+            arch=0.0, recess=0.2, wear=0.0, streak=None):
     """Framed window in a wall frame (x right, y up, z out of the wall surface at z=0).
     x: centre, yb: bottom of the opening. Moulded architrave, a sill with a rounded nose, a mitred sash
     with mullion and transom, one glass pane (lit / dark node), optional hood cornice on consoles,
@@ -911,12 +994,15 @@ def window(g, dark, rng, x, yb, w, h, lit, sur=0.13, sur_col="concrete_dark", su
         quad(g2, [(fx - lw / 2 + 0.05, 0.05, 0.0), (fx + lw / 2 - 0.05, 0.05, 0.0), (fx + lw / 2 - 0.05, lh - 0.05, 0.0),
                   (fx - lw / 2 + 0.05, lh - 0.05, 0.0)], "window", "metal", double=True)
         g.pop()
-    if sur > 0:
-        sweep(g, opening(x, yb, w, h, arch), prof_architrave(sur, sur_d), sur_col, "stone", axis=(0, 0, 1),
-              closed=not sill, caps=False)
+    if sur > 0:                    # (from afar: just its front)
+        sweep(g, opening(x, yb, w, h, arch), prof_architrave(sur, sur_d) if not glb.FAR else [(sur, sur_d), (0.0, sur_d)],
+              sur_col, "stone", axis=(0, 0, 1), closed=not sill, caps=False)
     if sill:
         sx0 = w / 2 + sur + 0.07
-        sweep(g, [v3(x - sx0, yb, 0), v3(x + sx0, yb, 0)], prof_sill(0.18, 0.1), sur_col, "stone", axis=(0, 1, 0))
+        if glb.FAR:
+            qbox(g, (x, yb - 0.04, 0.09), (2 * sx0, 0.11, 0.18), sur_col, "stone", "ZYy")
+        else:
+            sweep(g, [v3(x - sx0, yb, 0), v3(x + sx0, yb, 0)], prof_sill(0.18, 0.1), sur_col, "stone", axis=(0, 1, 0))
         if streak and rng.random() < 0.6:  # rain washes dirt off the sill: a few thin drips
             for _ in range(rng.randint(1, 3)):
                 dx = x + rng.uniform(-w / 2, w / 2)
@@ -1268,6 +1354,10 @@ def lettering(g, text, x, y, z, width, height, col, mat="cloth", bold=0.19, rais
     t = bold * height
     cur = x - (sum(cells) + gap * (len(text) - 1)) * height * squeeze / 2
     zf = z + (raised if raised else depth)
+    if t < glb.FAR * 1.2:          # nobody can read it from there: a band as bright as the line of letters
+        quad(g, [(cur, y - height * 0.22, zf), (2 * x - cur, y - height * 0.22, zf), (2 * x - cur, y + height * 0.22, zf),
+                 (cur, y + height * 0.22, zf)], col, mat)
+        return
     lo, hi = y - height / 2, y + height / 2
     for c, w in zip(text, cells):
         w *= height * squeeze
@@ -1451,8 +1541,9 @@ def building_block(name, w, d, h, floors, wall, trim, seed, style, ground_col="c
     ch = (gf - 0.5) / 6
     joint = "black" if ground_col != "concrete_dark" else "charcoal"
     qbox(g, (0, (gf + 0.5) / 2, 0), (w + 0.24, gf - 0.5, d + 0.24), joint, "stone", "xXzZ")  # joint shadow
-    for k in range(6):
-        bbox(g, (0, 0.5 + (k + 0.5) * ch, 0), (w + 0.3, ch - 0.012, d + 0.3), ground_col, "stone", 0.035,
+    for k in range(6 if not glb.FAR else 1):
+        kh = ch if not glb.FAR else gf - 0.5       # (the joints between the courses do not show from afar)
+        bbox(g, (0, 0.5 + (k + 0.5) * kh, 0), (w + 0.3, kh - 0.012, d + 0.3), ground_col, "stone", 0.035,
              "xXzZyY")
     bbox(g, (0, 0.25, 0), (w + 0.44, 0.5, d + 0.44), "granite", "stone", 0.05, "xXzZY")  # socle
     # string course above the ground floor: rounded band and an ovolo back to the wall
@@ -1713,7 +1804,11 @@ def townhouse(name, w, d, h, floors, wall, roof, seed, lit=0.2, quoin="plaster",
                     sz_ = (0.45, 0.52, ln)
                     c = (sx * (w / 2 - 0.45 / 2 + 0.03), y + 0.26, sz * (d / 2 - ln / 2 + 0.03))
                 # only the faces that stand proud of the wall, with rounded arrises between them
-                bbox(g, c, sz_, quoin, "stone", 0.035, ("X" if sx > 0 else "x") + ("Z" if sz > 0 else "z") + "yY")
+                if glb.FAR < far.FLAT:
+                    bbox(g, c, sz_, quoin, "stone", 0.035, ("X" if sx > 0 else "x") + ("Z" if sz > 0 else "z") + "yY")
+                elif k == 0:
+                    qbox(g, (sx * (w / 2 - 0.27), (h + 0.4) / 2, sz * (d / 2 - 0.27)), (0.6, h - 1.4, 0.6), quoin, "stone",
+                         ("X" if sx > 0 else "x") + ("Z" if sz > 0 else "z"))
         y += 0.6
         k += 1
     # floor band above the ground floor and the eaves cornice
@@ -8209,25 +8304,30 @@ def armored_loco():
     collide("armored_loco", ((0, 1.9, 0), (10.6, 3.8, 3.0)))
 
 
-def build_all(out_dir):
-    global OUT
-    OUT = out_dir
-    building_block("bld_block_a", 14, 10, 15, 5, "stucco_grey", "concrete_dark", 1, lit=0.18, sash="white",
+def houses():
+    """The houses of the towns, each with its simple versions for far away (tools/far.py)."""
+    far.build(building_block, "bld_block_a", 14, 10, 15, 5, "stucco_grey", "concrete_dark", 1, lit=0.18, sash="white",
                    style={"balconies": {"cols": (1, 3), "floors": (2, 3, 4), "depth": 1.0},
                           "chimneys": 2, "antennas": 2, "roof": "mansard", "roof_col": "slate"})
-    building_block("bld_block_b", 10, 10, 21, 7, "stucco_ochre", "concrete_light", 2, lit=0.25, sash="wood_dark",
+    far.build(building_block, "bld_block_b", 10, 10, 21, 7, "stucco_ochre", "concrete_light", 2, lit=0.25, sash="wood_dark",
                    style={"balconies": {"cols": (1,), "floors": (2, 3, 4, 5, 6), "depth": 1.1, "panel": "concrete"},
                           "back_balconies": {"cols": (0, 2), "floors": (3, 5), "depth": 0.9},
                           "lesenes": True, "bands": False, "water_tank": True, "chimneys": 1, "antennas": 3})
-    building_block("bld_block_c", 15, 9, 12, 4, "stucco_green", "concrete_light", 3, ground_col="brick_dark",
+    far.build(building_block, "bld_block_c", 15, 9, 12, 4, "stucco_green", "concrete_light", 3, ground_col="brick_dark",
                    sash="cream", style={"hoods": True, "keystones": True, "chimneys": 3, "antennas": 1,
                                         "win_h": 1.6, "roof": "hipped", "roof_col": "roof_red", "oriel_col": 2})
-    townhouse("bld_house_a", 8, 8, 9, 3, "brick", "roof_red", 4, quoin="plaster", trim="plaster", sash="white")
-    townhouse("bld_house_b", 9, 7, 11, 3, "plaster", "roof_dark", 5, quoin="plaster_dark", trim="plaster_dark",
+    far.build(townhouse, "bld_house_a", 8, 8, 9, 3, "brick", "roof_red", 4, quoin="plaster", trim="plaster", sash="white")
+    far.build(townhouse, "bld_house_b", 9, 7, 11, 3, "plaster", "roof_dark", 5, quoin="plaster_dark", trim="plaster_dark",
               sash="wood_dark", shutters="dark_green")
-    townhouse("bld_house_c", 7, 9, 8, 2, "brick_dark", "slate", 6, quoin="concrete_light", trim="concrete_light",
+    far.build(townhouse, "bld_house_c", 7, 9, 8, 2, "brick_dark", "slate", 6, quoin="concrete_light", trim="concrete_light",
               sash="cream", dormer=False, shutters="brown_dark")
-    shop("bld_shop", 10, 8, 5, "plaster", "red", 7)
+    far.build(shop, "bld_shop", 10, 8, 5, "plaster", "red", 7)
+
+
+def build_all(out_dir):
+    global OUT
+    OUT = out_dir
+    houses()
     ministry()
     wall_segment()
     gate()
@@ -8237,7 +8337,7 @@ def build_all(out_dir):
     hedgehog()
     crate()
     barrel()
-    lamp()
+    far.build(lamp)
     loudspeaker()
     watchtower()
     booth()
@@ -8248,22 +8348,22 @@ def build_all(out_dir):
     fountain()
     bench()
     # campaign stages
-    factory_hall()
+    far.build(factory_hall)
     smokestack()
     pipe_rack()
-    rail_track()
+    far.build(rail_track)
     rail_wagon()
     coal_pile()
     steel_beams()
     blast_furnace()
-    prison_wall()
+    far.build(prison_wall)
     prison_gate()
     cell_block()
     searchlight()
     barbed_fence()
     guard_house()
     kennel()
-    radio_house()
+    far.build(radio_house)
     radio_mast()
     relay_station()
     billboard()
@@ -8272,7 +8372,7 @@ def build_all(out_dir):
     balloon()
     winch()
     # Kaldor's new districts
-    quay_railing()
+    far.build(quay_railing)
     market_stall()
     tribune()
     armored_loco()

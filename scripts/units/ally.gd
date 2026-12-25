@@ -37,6 +37,7 @@ func _init() -> void:
 	max_hp = 220.0
 	move_speed = randf_range(5.4, 6.2)
 	radius = 0.42
+	think_every = 2
 	var a := randf() * TAU
 	_follow_offset = Vector3(cos(a), 0, sin(a)) * randf_range(2.5, 5.0)
 

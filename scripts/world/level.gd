@@ -377,6 +377,7 @@ func place(n: String, pos: Vector3, rot_deg: float = 0.0, collide: bool = true, 
 	Loader.pulse()
 	var inst: Node3D = scene(n).instantiate()
 	surface_detail(inst, n)
+	Settings.thing_detail(inst)
 	Plants.dress(inst, n)
 	if n.begins_with("bld_"):
 		for w in ["win_a", "win_b"]:

@@ -28,6 +28,11 @@ var voice_volume := 1.0      # 0..1 (voices, within the effects)
 var mouse_sensitivity := 1.0 # multiplier, 0.2..3.0
 var invert_y := false
 var quality := 2             # 0 low, 1 medium, 2 high
+## The game picks the quality itself, by trying what the device can do (PictureTest): the first time it is started and the first
+## time each stage is loaded. Off as soon as the player picks one.
+var quality_auto := true
+## Where that has been tried ("menu", or the id of a stage) -> on what (PictureTest.device). The [tested] section.
+var tested: Dictionary = {}
 var smooth_edges := 0        # see AA_NAMES
 var fullscreen := false
 var damage_numbers := true
@@ -87,6 +92,8 @@ func load_settings() -> void:
 	voice_volume = clampf(float(cf.get_value("audio", "voice", voice_volume)), 0.0, 1.0)
 	mouse_sensitivity = clampf(float(cf.get_value("input", "mouse_sensitivity", mouse_sensitivity)), 0.2, 3.0)
 	invert_y = bool(cf.get_value("input", "invert_y", invert_y))
+	# (somebody who has played an older version keeps the quality they had)
+	quality_auto = bool(cf.get_value("video", "quality_auto", not cf.has_section_key("video", "quality")))
 	quality = clampi(int(cf.get_value("video", "quality", quality)), 0, 2)
 	smooth_edges = clampi(int(cf.get_value("video", "smooth_edges", smooth_edges)), 0, AA_NAMES.size() - 1)
 	fullscreen = bool(cf.get_value("video", "fullscreen", fullscreen))
@@ -109,6 +116,9 @@ func load_settings() -> void:
 	outfits = {}
 	for k in (cf.get_section_keys("outfits") if cf.has_section("outfits") else PackedStringArray()):
 		outfits[k] = int(cf.get_value("outfits", k, 0))
+	tested = {}
+	for k in (cf.get_section_keys("tested") if cf.has_section("tested") else PackedStringArray()):
+		tested[k] = String(cf.get_value("tested", k, ""))
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
 	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
 
@@ -120,7 +130,7 @@ func save_settings() -> void:
 	cf.set_value("audio", "voice", voice_volume)
 	cf.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cf.set_value("input", "invert_y", invert_y)
-	cf.set_value("video", "quality", quality)
+	_write_picture(cf)
 	cf.set_value("video", "smooth_edges", smooth_edges)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.set_value("gameplay", "damage_numbers", damage_numbers)
@@ -128,7 +138,6 @@ func save_settings() -> void:
 	cf.set_value("gameplay", "hud_mode", hud_mode)
 	cf.set_value("input", "vibration", vibration)
 	cf.set_value("input", "touch_controls", touch_controls)
-	cf.set_value("video", "crowd_detail", crowd_detail)
 	cf.set_value("video", "fog", fog)
 	cf.set_value("gameplay", "gore", gore)
 	cf.set_value("gameplay", "finishers", finishers)
@@ -148,6 +157,24 @@ func save_settings() -> void:
 				keep[k] = old.get_value("tips", k)
 	for k in keep:
 		cf.set_value("tips", k, keep[k])
+	cf.save(PATH)
+
+
+func _write_picture(cf: ConfigFile) -> void:
+	cf.set_value("video", "quality", quality)
+	cf.set_value("video", "quality_auto", quality_auto)
+	cf.set_value("video", "crowd_detail", crowd_detail)
+	for k in tested:
+		cf.set_value("tested", k, tested[k])
+
+
+## Writes down what a test of the picture has found, and nothing else (see tip_shown).
+func save_picture() -> void:
+	var cf := ConfigFile.new()
+	cf.load(PATH)
+	if cf.has_section("tested"):
+		cf.erase_section("tested")
+	_write_picture(cf)
 	cf.save(PATH)
 
 
@@ -232,8 +259,46 @@ func _apply_edges(vp: Viewport) -> void:
 
 ## Applies the quality preset to the viewport and to every node in the
 ## "world_env" (WorldEnvironment) and "sun" (DirectionalLight3D) groups.
+## How simple a model may get with the distance (Viewport.mesh_lod_threshold), per quality: by how many pixels it may be off, on a
+## picture 720 lines high - with more lines by as many more, on Low and Medium: it looks just as large on the screen, and a fine
+## display is no reason for a weak device to draw more. High keeps to the engine's one pixel.
+const COARSE := [3.0, 2.0, 1.0]
+## That is for the models with simple versions made for the purpose (tools/far.py). So many times finer the others are drawn, people,
+## and the hero and the big names.
+const THINGS := [2.0, 1.5, 1.0]
+const FIGURES := [1.5, 1.5, 1.0]
+const HEROES := [3.0, 2.0, 1.0]
+
+
+func _apply_coarseness() -> void:
+	var vp := get_tree().root
+	var lines := mini(vp.size.x, vp.size.y) if quality < 2 else 720
+	vp.mesh_lod_threshold = COARSE[quality] * maxf(lines / 720.0, 1.0)
+
+
+func figure_detail(big_name: bool) -> float:
+	return HEROES[quality] if big_name else FIGURES[quality]
+
+
+## A prop just set down: how soon it gets simpler with the distance.
+func thing_detail(prop: Node) -> void:
+	for n in prop.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh != null and not mi.mesh.has_meta("far"):
+			mi.lod_bias = THINGS[quality]
+			mi.add_to_group("things")
+
+
 func apply_graphics() -> void:
 	var vp := get_tree().root
+	_apply_coarseness()
+	if not vp.size_changed.is_connected(_apply_coarseness):
+		vp.size_changed.connect(_apply_coarseness)
+	for u in Game.units:
+		if is_instance_valid(u) and u is Unit:
+			(u as Unit).apply_detail()
+	for mi: MeshInstance3D in get_tree().get_nodes_in_group("things"):
+		mi.lod_bias = THINGS[quality]
 	match quality:
 		0:
 			vp.msaa_3d = Viewport.MSAA_DISABLED

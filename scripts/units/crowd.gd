@@ -20,19 +20,24 @@ extends Node3D
 ## (blending between frames, each instance at its own phase and tempo) and extrapolates the march,
 ## so an instance only changes when its unit is updated. Same palette textures, baked occlusion and
 ## material classes as the full model (CharShading, without the close-up detail), reduced-detail
-## levels of its mesh (a coarser one beyond MESH_FAR; only their vertices are baked), shadows only within
-## shadow_range(). A model may consist of several skinned meshes (a body and a face).
+## levels of its mesh (coarser with the distance, sooner on Low and Medium: STEPS; only their vertices are baked),
+## shadows only within shadow_range(). A model may consist of several skinned meshes (a body and a face).
 
 const THINK := 0.25            # seconds between updates of a crowd unit ...
 const THINK_FAR := 0.5         # ... and beyond FAR from the hero and the camera
 const FAR := 75.0
 const HYSTERESIS := 6.0        # metres beyond radius() before a unit leaves the full simulation
 const RADII := [26.0, 34.0, 46.0]     # full-simulation radius per Settings.crowd_detail
-const SHADOWS := [0.0, 60.0, 70.0]    # crowd units this close to the camera cast shadows (at most MESH_FAR)
+const SHADOWS := [0.0, 60.0, 70.0]    # crowd units this close to the camera cast shadows (not in the coarsest two meshes)
 const DRAW_RANGE := 160.0      # like the full models' visibility range (plus a little)
-const LOD_SHARE := 0.12        # coarsest mesh LOD that keeps at least this share of the triangles ...
-const LOD_SHARE_FAR := 0.05    # ... and beyond MESH_FAR from the camera
-const MESH_FAR := 70.0
+## The meshes of a crowd soldier: each is the coarsest level of detail of the model that keeps at least this share of its triangles
+## (about 2900, 1300, 600 and 300 are left of 20000) ...
+enum {NEAR, FAR_OFF, MIDDLE, TINY}
+const SHARES := [0.12, 0.05, 0.028, 0.012]
+## ... and where a model has none that is coarse enough, the corners within so many metres are drawn together into one.
+const DRAWN_TOGETHER := [0.0, 0.0, 0.05, 0.09]
+## Which mesh is drawn up to which distance from the camera, per Settings.quality.
+const STEPS := [[[NEAR, 40.0], [MIDDLE, 80.0], [TINY, INF]], [[NEAR, 55.0], [MIDDLE, 115.0], [TINY, INF]], [[NEAR, 70.0], [FAR_OFF, INF]]]
 const BAKE_BUDGET := 2500      # microseconds per frame for baking a model first seen in mid-battle
 ## Baked animations (frames per cycle). The march is "run"; it and "walk" are paced to the ground like the full model.
 const ANIMS := {"idle": 16, "run": 12, "walk": 12, "cheer": 10, "attack": 14}
@@ -124,13 +129,12 @@ class Batch:
 
 
 ## A model ready for batched drawing: baked animations (name -> [first row, frames, length]) and
-## its batches: near the camera with and without shadows, far off (coarser mesh).
+## its batches: one per mesh (NEAR ...), and those that can stand near the camera a second time with shadows.
 class Model:
 	var anims := {}
 	var ground_speed := {"run": 0.0, "walk": 0.0}      # metres a second at the tempo of the clip
-	var shadow: Batch
-	var plain: Batch
-	var far: Batch
+	var plain: Array[Batch] = []
+	var shadow: Array[Batch] = []                      # null where there is none
 
 
 var time := 0.0                  # crowd clock (game time, stops with the game)
@@ -147,6 +151,7 @@ var _player_pos := Vector3.INF
 var _cam_pos := Vector3.INF
 var _radius := 34.0
 var _shadow_r := 60.0
+var _steps: Array = STEPS[2]
 var _char_mats: Array[ShaderMaterial] = []   # crowd materials with the character shading
 
 
@@ -173,6 +178,7 @@ func _apply_settings() -> void:
 	var q := clampi(Settings.crowd_detail, 0, RADII.size() - 1)
 	_radius = RADII[q] if radius_override <= 0.0 else radius_override
 	_shadow_r = SHADOWS[q]
+	_steps = STEPS[clampi(Settings.quality, 0, STEPS.size() - 1)]
 	for mat in _char_mats:
 		mat.shader = _shader_for(true, mat.get_meta("face", false))
 
@@ -503,11 +509,13 @@ func _place(u: Unit, m: Model, p: Vector3) -> void:
 		_unplace(u)
 		return
 	var d2 := _flat_d2(p, _cam_pos)
-	var b: Batch = m.far
-	if d2 < _shadow_r * _shadow_r:
-		b = m.shadow
-	elif d2 < MESH_FAR * MESH_FAR:
-		b = m.plain
+	var i := 0
+	while i < _steps.size() - 1 and d2 >= float(_steps[i][1]) * float(_steps[i][1]):
+		i += 1
+	var k: int = _steps[i][0]
+	var b: Batch = m.shadow[k] if d2 < _shadow_r * _shadow_r else null
+	if b == null:
+		b = m.plain[k]
 	if u.crowd_batch != b:
 		_unplace(u)
 		_add(b, u)
@@ -526,6 +534,7 @@ func _add(b: Batch, u: Unit) -> void:
 	u.crowd_batch = b
 	u.crowd_slot = i
 	b.mm.visible_instance_count = b.units.size()
+	b.node.visible = true
 
 
 func _unplace(u: Unit) -> void:
@@ -542,6 +551,7 @@ func _unplace(u: Unit) -> void:
 		b.mm.set_instance_custom_data(i, o.crowd_data)
 	b.units.pop_back()
 	b.mm.visible_instance_count = b.units.size()
+	b.node.visible = not b.units.is_empty()
 	u.crowd_batch = null
 	u.crowd_slot = -1
 
@@ -562,8 +572,8 @@ func batches_in_use() -> int:
 		var m: Model = _models[k]
 		if m == null:
 			continue
-		for b in [m.shadow, m.plain, m.far]:
-			if not b.units.is_empty():
+		for b in m.shadow + m.plain:
+			if b != null and not b.units.is_empty():
 				n += b.mm.mesh.get_surface_count()
 	return n
 
@@ -611,13 +621,12 @@ func _bake_some(usec: int) -> void:
 			return
 
 
-## One surface of a model being baked, with only the vertices its two crowd levels of detail use.
+## One surface of a model being baked, with only the vertices its crowd levels of detail use.
 class Part:
 	var mat: Material          # as imported
 	var shading := false       # it has the characters' shading data
 	var arrays := []           # vertices, normals, uvs, colours, places in the fold textures (uv2), bones, weights
-	var near := PackedInt32Array()
-	var far := PackedInt32Array()
+	var meshes: Array[PackedInt32Array] = []   # the triangles of each level (NEAR ...)
 	var offset := 0            # its first column in the vertex animation textures
 
 
@@ -631,7 +640,7 @@ class BakeJob:
 	var skins: Array[MeshInstance3D] = []   # the reduced meshes on the model's skeleton, in the order of parts
 	var baked: Array[ArrayMesh] = []
 	var width := 0
-	var tris := [0, 0, 0]                   # triangles: full model, near mesh, far mesh
+	var tris := [0, 0, 0, 0, 0]             # triangles: full model, then each of the meshes
 	var model: Model
 	var draw := true
 	var pos := PackedByteArray()
@@ -688,7 +697,7 @@ func _bake_start(mname: String) -> BakeJob:
 			job.parts.append(p)
 			if job.draw:
 				var a := p.arrays.duplicate()
-				a[Mesh.ARRAY_INDEX] = p.near
+				a[Mesh.ARRAY_INDEX] = p.meshes[NEAR]
 				var eight := (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() \
 						== 8 * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 				skin.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {},
@@ -708,19 +717,20 @@ func _bake_start(mname: String) -> BakeJob:
 	return job
 
 
-## One surface of a model with only the vertices that its two reduced levels of detail use.
+## One surface of a model with only the vertices that its reduced levels of detail use.
 func _reduce(src: ArrayMesh, s: int, tris: Array) -> Part:
 	var p := Part.new()
 	p.shading = CharShading.has_data(src, s)
 	var arr := src.surface_get_arrays(s)
 	var full: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
-	var lods := [_lod_indices(src, s, full, LOD_SHARE), _lod_indices(src, s, full, LOD_SHARE_FAR)]
 	var map := PackedInt32Array()
 	map.resize((arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
 	map.fill(-1)
 	var keep := PackedInt32Array()
-	for k in 2:
-		var from: PackedInt32Array = lods[k]
+	for k in SHARES.size():
+		var from := _lod_indices(src, s, full, SHARES[k])
+		if DRAWN_TOGETHER[k] > 0.0 and from.size() > full.size() * float(SHARES[k]) * 1.6:
+			from = _drawn_together(arr, from, DRAWN_TOGETHER[k], src.surface_get_name(s).begins_with("face"))
 		var to := PackedInt32Array()
 		to.resize(from.size())
 		for i in from.size():
@@ -729,10 +739,7 @@ func _reduce(src: ArrayMesh, s: int, tris: Array) -> Part:
 				map[v] = keep.size()
 				keep.append(v)
 			to[i] = map[v]
-		if k == 0:
-			p.near = to
-		else:
-			p.far = to
+		p.meshes.append(to)
 		tris[k + 1] += to.size() / 3
 	tris[0] += full.size() / 3
 	p.arrays.resize(Mesh.ARRAY_MAX)
@@ -845,28 +852,49 @@ func _bake_finish(job: BakeJob) -> Model:
 				mat.set_shader_parameter("emission_tex", sm.emission_texture)
 				mat.set_shader_parameter("emission_add", sm.emission_operator == BaseMaterial3D.EMISSION_OP_ADD)
 		mats.append(mat)
-	var mesh := _crowd_mesh(job.parts, mats, false)
-	m.shadow = _batch(mesh, true)
-	m.plain = _batch(mesh, false)
-	m.far = _batch(_crowd_mesh(job.parts, mats, true), false)
+	for k in SHARES.size():
+		var mesh := _crowd_mesh(job.parts, mats, k)
+		m.plain.append(_batch(mesh, false))
+		m.shadow.append(_batch(mesh, true) if k in [NEAR, MIDDLE] else null)
 	job.usec += Time.get_ticks_usec() - t0
-	print("Crowd: baked %s (%d frames, %d vertices, %d / %d of %d triangles) in %.1f ms" % [mname, job.rows,
-			job.width, job.tris[1], job.tris[2], job.tris[0], job.usec / 1000.0])
+	print("Crowd: baked %s (%d frames, %d vertices, %s of %d triangles) in %.1f ms" % [mname, job.rows,
+			job.width, " / ".join(job.tris.slice(1).map(str)), job.tris[0], job.usec / 1000.0])
 	return m
 
 
 ## The model's mesh for the crowd shader: rest-pose vertices (the shader replaces them), uvs, vertex colours
 ## (the characters' baked occlusion), places in the fold textures and the indices of a level of detail.
-func _crowd_mesh(parts: Array[Part], mats: Array[ShaderMaterial], far_off: bool) -> ArrayMesh:
+func _crowd_mesh(parts: Array[Part], mats: Array[ShaderMaterial], level: int) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for i in parts.size():
 		var out := parts[i].arrays.duplicate()
 		out[Mesh.ARRAY_BONES] = null
 		out[Mesh.ARRAY_WEIGHTS] = null
-		out[Mesh.ARRAY_INDEX] = parts[i].far if far_off else parts[i].near
+		out[Mesh.ARRAY_INDEX] = parts[i].meshes[level]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 		mesh.surface_set_material(i, mats[i])
 	return mesh
+
+
+## The triangles with their corners drawn together within cells of `cell` metres; those that shrink to a line are gone. Corners of
+## different colours (places in the palette) stay apart, but not in the painting of a face.
+static func _drawn_together(arr: Array, index: PackedInt32Array, cell: float, painted: bool) -> PackedInt32Array:
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var at := {}
+	var out := PackedInt32Array()
+	for i in range(0, index.size() - 2, 3):
+		var c := [0, 0, 0]
+		for k in 3:
+			var j := index[i + k]
+			var q := (v[j] / cell).round()
+			var key := Vector4(q.x, q.y, q.z, 0.0 if painted else roundf(uv[j].x * 256.0) * 1024.0 + roundf(uv[j].y * 512.0))
+			if not at.has(key):
+				at[key] = j
+			c[k] = at[key]
+		if c[0] != c[1] and c[1] != c[2] and c[0] != c[2]:
+			out.append_array(c)
+	return out if out.size() >= 3 else index
 
 
 ## The index buffer of the coarsest level of detail the importer generated for the surface that
@@ -906,6 +934,7 @@ func _batch(mesh: Mesh, shadows: bool) -> Batch:
 	b.node.layers = CharShading.LAYER   # the characters' layer: blood on the ground never paints them
 	b.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.node.visible = false            # (until somebody stands in it)
 	# instances move in the shader: cull the batch as a whole, never by the rest pose
 	var r := Rect2(-200.0, -200.0, 400.0, 400.0)
 	if Game.level != null and Game.level.get("bounds") is Rect2:

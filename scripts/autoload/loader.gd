@@ -19,7 +19,7 @@ const PULSE_SHARE := 0.2     # ... and spend at most about this part of the buil
 const LEAVE_MS := 20000      # leave() waits at most this long for work in the background
 
 var _card: LoadCard
-var _phase := ""             # "", "fetch", "build", "hold", "out"
+var _phase := ""             # "", "fetch", "build", "hold", "test", "out"
 var _stage := 0
 var _st: Dictionary = {}     # what is being loaded: a stage of Campaign.STAGES or Campaign.TRAINING
 var _path := ""
@@ -148,7 +148,10 @@ func _process(delta: float) -> void:
 			_hold_frames += 1
 			# a few frames for the renderer to settle (shaders, shadows), then until a frame comes quickly
 			if _hold_frames >= 4 and _hold_t >= 0.3 and (delta < 0.05 or _hold_t > 2.5):
-				_release()
+				if PictureTest.due(String(_st.get("id", "stage"))):
+					_test()
+				else:
+					_release()
 
 
 ## Called often while a stage is built (Level.place, Unit.setup_model): advances the fuse by the time
@@ -182,6 +185,52 @@ func stage_ready() -> void:
 	_hold_t = 0.0
 	_hold_frames = 0
 	get_tree().paused = true
+
+
+## The first time a stage is loaded on a device its picture is tried out, with the view the player will have of it (PictureTest).
+## If nothing but Low is left, the stage is built once more: its simpler surfaces and scenery belong to the building of it.
+func _test() -> void:
+	_phase = "test"
+	_card.set_status("TRYING OUT THE PICTURE", UiKit.GOLD)
+	var before := Settings.quality
+	var shown := get_viewport().get_camera_3d()
+	var eye := _eye()
+	var q: int = await PictureTest.run(String(_st.get("id", "stage")), before)
+	if _phase != "test":
+		return
+	if is_instance_valid(eye):
+		eye.queue_free()
+	if is_instance_valid(shown):
+		shown.make_current()
+	if q != before:
+		_card.set_status("PICTURE QUALITY FOR THIS DEVICE: %s" % String(Settings.QUALITY_NAMES[q]).to_upper(), UiKit.GOLD)
+		await get_tree().create_timer(1.2, true, false, true).timeout
+	if _phase != "test":
+		return
+	if q < 1 and before > 0:
+		_phase = "build"
+		_build_t0 = Time.get_ticks_msec()
+		_last_pulse = 0
+		get_tree().change_scene_to_file(String(_st.scene))
+	else:
+		_release()
+
+
+## A camera behind the player's shoulders, as in the battle (the intro's own is somewhere over the roofs).
+func _eye() -> Camera3D:
+	var b = Game.battle
+	if b == null or not is_instance_valid(b) or b.player == null:
+		return null
+	var p: Node3D = b.player
+	var ahead := Vector3(sin(p.rotation.y), 0.0, cos(p.rotation.y))
+	var c := Camera3D.new()
+	c.fov = CameraRig.BASE_FOV
+	c.far = 400.0
+	b.add_child(c)
+	c.global_position = p.global_position - ahead * 6.0 + Vector3(0.0, 3.0, 0.0)
+	c.look_at(p.global_position + ahead * 8.0 + Vector3(0.0, 1.0, 0.0))
+	c.make_current()
+	return c
 
 
 func _release() -> void:

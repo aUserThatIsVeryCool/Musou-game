@@ -14,6 +14,7 @@ const KERB := Vector3(1.0, 0.16, 0.26)    # one kerb stone: length, height, widt
 const GUTTER_W := 0.45
 const GAUGE := 1.0                        # tram rails: metre gauge
 const SHOWN := [0.35, 0.7, 1.0]           # share of the loose things shown at Low / Medium / High
+const SQUARE := 48.0                      # kerbs and rubble: only the squares in view are drawn, the far ones with simpler stones
 
 # atlas cells
 const LEAVES_A := 0
@@ -271,11 +272,8 @@ func _kerbs() -> void:
 	var km := SurfaceShading.plain("stone", Color(0.62, 0.62, 0.62))
 	var bm := BoxMesh.new()
 	bm.size = Vector3.ONE
-	var mm := _multimesh(bm, kerbs.size(), true, false)
-	for i in kerbs.size():
-		mm.set_instance_transform(i, kerbs[i][0])
-		mm.set_instance_color(i, kerbs[i][1])
-	_mmi(mm, km, true)
+	for square in _squares(kerbs):
+		_mmi(_filled(bm, square), km, true)
 	var gm := ShaderMaterial.new()
 	gm.shader = Shader.new()
 	gm.shader.code = GUTTER_SHADER
@@ -472,12 +470,30 @@ func _build_meshes() -> void:
 		if list.is_empty():
 			continue
 		var m := SurfaceShading.plain("concrete" if list == _rocks else "generic", Color(0.66, 0.66, 0.66))
-		var mm := _multimesh(group[1], list.size(), true, false)
-		for i in list.size():
-			mm.set_instance_transform(i, list[i][0])
-			mm.set_instance_color(i, list[i][1])
-		_mmi(mm, m, false)
-		_scaled.append([mm, list.size()])
+		for square in _squares(list):
+			var mm := _filled(group[1], square)
+			_mmi(mm, m, false)
+			_scaled.append([mm, square.size()])
+
+
+## The things of a list ([Transform3D, Color]) by the square of the map they lie in.
+static func _squares(list: Array) -> Array:
+	var by := {}
+	for e in list:
+		var o: Vector3 = e[0].origin
+		var k := Vector2i(floori(o.x / SQUARE), floori(o.z / SQUARE))
+		if not by.has(k):
+			by[k] = []
+		by[k].append(e)
+	return by.values()
+
+
+func _filled(mesh: Mesh, list: Array) -> MultiMesh:
+	var mm := _multimesh(mesh, list.size(), true, false)
+	for i in list.size():
+		mm.set_instance_transform(i, list[i][0])
+		mm.set_instance_color(i, list[i][1])
+	return mm
 
 
 func _multimesh(mesh: Mesh, count: int, colors: bool, custom: bool) -> MultiMesh:
@@ -499,7 +515,8 @@ func _mmi(mm: MultiMesh, mat: Material, shadow: bool) -> void:
 	add_child(mi)
 
 
-## A chipped lump of stone: a coarse sphere, squashed and dented, with flat faces.
+## A chipped lump of stone: a coarse sphere, squashed and dented, with flat faces. From afar (30 m on Low) it is a stub with
+## five sides.
 static func _rock_mesh() -> ArrayMesh:
 	var sm := SphereMesh.new()
 	sm.radial_segments = 7
@@ -519,7 +536,30 @@ static func _rock_mesh() -> ArrayMesh:
 	for i in (arr[Mesh.ARRAY_INDEX] as PackedInt32Array):
 		st.add_vertex(v[i])
 	st.generate_normals()
-	return st.commit()
+	st.index()
+	var near := st.commit_to_arrays()
+	var stub := SurfaceTool.new()
+	stub.begin(Mesh.PRIMITIVE_TRIANGLES)
+	stub.set_smooth_group(-1)
+	var ring := func(k: int, r: float, y: float) -> Vector3: return Vector3(cos(k * TAU / 5.0) * r, y, sin(k * TAU / 5.0) * r)
+	for k in 5:
+		var a: Vector3 = ring.call(k, 0.42, -0.2)
+		var b: Vector3 = ring.call(k + 1, 0.42, -0.2)
+		var c: Vector3 = ring.call(k, 0.45, 0.08)
+		var d: Vector3 = ring.call(k + 1, 0.45, 0.08)
+		for p in [a, d, c, a, b, d, c, d, Vector3(0.05, 0.27, -0.03)]:
+			stub.add_vertex(p)
+	stub.generate_normals()
+	stub.index()
+	var far := stub.commit_to_arrays()
+	var index: PackedInt32Array = far[Mesh.ARRAY_INDEX]
+	for i in index.size():
+		index[i] += (near[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	for part in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+		near[part] += far[part]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, near, [], {0.14: index})
+	return mesh
 
 
 static func _brick_mesh() -> Mesh:

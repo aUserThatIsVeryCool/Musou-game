@@ -62,6 +62,7 @@ static func create(who: Player, model: String) -> Hound:
 	d.damage_scale = d.sturdy
 	d.stay = 20.0
 	d.lean_scale = 0.6
+	d.think_every = 1    # quick as she is
 	return d
 
 
