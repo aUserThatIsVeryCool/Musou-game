@@ -161,8 +161,11 @@ static func lines(id: String, when: String) -> Array:
 
 # --- earning them -----------------------------------------------------------------------------------------------
 
+static var all_open := false      # automated tests: nobody has to be earned
+
+
 static func locked(id: String) -> bool:
-	if not LOCKS.has(id):
+	if all_open or not LOCKS.has(id):
 		return false
 	return not Campaign.won_over.has(id) and progress(id) < int(LOCKS[id].need)
 

@@ -70,6 +70,7 @@ All characters, places and organizations are fictional."""
 
 const DIFFS := [["Easy", 0.7], ["Normal", 1.0], ["Hard", 1.4]]
 const STAT_NAMES := ["Speed", "Power", "Reach", "Toughness"]
+const FIRST_HEAD := "CHOOSE YOUR FIGHTER"
 const LEFT := 96.0            # the column every page is set in: its left edge ...
 const COLUMN := 620.0         # ... its width ...
 const MARGIN := 72.0          # ... and how far it keeps from the top and the bottom of the screen
@@ -83,6 +84,7 @@ const PANEL_EDGE := 840.0
 const YAW := 12.0
 const WIDE := {"dist": 5.9, "fov": 32.0, "eye": 1.05, "at": 1.42}
 const CLOSE := {"dist": 4.5, "fov": 30.0, "eye": 1.3, "at": 1.02}
+const ROOM := 0.75            # metres it steps back for two of them
 const RUN_UP := 5.6           # m/s
 ## The fire, and where the others stand round it (from its middle). The side towards the camera stays open.
 const FIRE := Vector3(4.4, 0.0, -4.6)
@@ -127,6 +129,10 @@ var _sel_name: Label
 var _sel_title: Label
 var _sel_desc: Label
 var _sel_stats: Array = []
+var _sel_head: Label
+var _sel_alone: MenuEntry
+var _first := ""               # the first fighter is chosen: now it is about the second (or "")
+var _two := 0.0                # 0..1: the camera makes room for both of them
 var _sel_goal: Control         # what it takes to win over somebody who is not with us yet
 var _sel_goal_text: Label
 var _sel_goal_bar: ProgressBar
@@ -424,7 +430,7 @@ func _light_windows() -> void:
 
 func _update_cam() -> void:
 	var c := smoothstep(0.0, 1.0, _close)
-	var dist := lerpf(WIDE.dist, CLOSE.dist, c)
+	var dist := lerpf(WIDE.dist, CLOSE.dist + ROOM * smoothstep(0.0, 1.0, _two), c)
 	cam.fov = lerpf(WIDE.fov, CLOSE.fov, c)
 	var yaw := deg_to_rad(YAW)
 	var ahead := Vector3(sin(yaw), 0.0, -cos(yaw))
@@ -439,12 +445,18 @@ func _update_cam() -> void:
 	var pos := foot + Vector3(0, lerpf(WIDE.eye, CLOSE.eye, c), 0)
 	var look := foot + ahead * dist + Vector3(0, lerpf(WIDE.at, CLOSE.at, c), 0)
 	if _leave > 0.0 and _heroes.has(Game.character):
-		# leaving for a stage: the camera pushes in on the chosen fighter, to head and shoulders
+		# leaving for a stage: the camera pushes in on the chosen fighter, to head and shoulders (on both, if there are two)
 		var hero: Node3D = _heroes[Game.character]
 		var fwd := Vector3(sin(hero.rotation.y), 0.0, cos(hero.rotation.y))
+		var mid := hero.position
+		var near := 2.3
+		if _heroes.has(Game.second):
+			mid = (mid + (_heroes[Game.second] as Node3D).position) * 0.5
+			fwd = ((pos - mid) * Vector3(1, 0, 1)).normalized()
+			near = 3.7
 		var k := _leave * _leave * (3.0 - 2.0 * _leave)
-		pos = pos.lerp(hero.position + fwd * 2.3 + Vector3(0.3, 1.62, 0.0), k)
-		look = look.lerp(hero.position + Vector3(0.0, 1.45, 0.0), k)
+		pos = pos.lerp(mid + fwd * near + Vector3(0.3, 1.62, 0.0), k)
+		look = look.lerp(mid + Vector3(0.0, 1.45, 0.0), k)
 	cam.position = pos
 	cam.look_at(look, Vector3.UP)
 	_blur.dof_blur_far_enabled = Settings.quality >= 1
@@ -455,6 +467,7 @@ func _update_cam() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_close = move_toward(_close, 1.0 if _select.visible else 0.0, delta / 0.9)
+	_two = move_toward(_two, 1.0 if _first != "" else 0.0, delta / 0.6)
 	_dark_more.modulate.a = move_toward(_dark_more.modulate.a, 0.0 if _front.visible else 1.0 - _leave, delta * 4.0)
 	_lit = move_toward(_lit, 0.06 if _kept_away(_shown) else 1.0, delta * 2.5)
 	_spot.light_energy = (5.0 + 3.5 * _flare) * _lit
@@ -502,6 +515,15 @@ func _call_up(id: String) -> void:
 		ResourceLoader.load_threaded_request(_model_path("nine"))
 
 
+## Where somebody who has been chosen stands: in the light, or, once there are two, side by side in it.
+func _front_place(id: String) -> Vector3:
+	if _first == "":
+		return FRONT
+	var yaw := deg_to_rad(YAW)
+	var right := Vector3(cos(yaw), 0.0, sin(yaw))
+	return FRONT + (right * 0.62 + Vector3(sin(yaw), 0.0, -cos(yaw)) * 0.4 if id == _first else right * -0.5)
+
+
 ## Those whose models are loaded by now join, one per frame.
 func _fetch() -> void:
 	for id in _coming:
@@ -523,9 +545,9 @@ func _fetch() -> void:
 ## back to their places by the fire. Whoever is not with us (yet) goes back into the dark.
 func _move_hero(id: String, delta: float) -> void:
 	var h: Node3D = _heroes[id]
-	var chosen := id == _shown
+	var chosen := id == _shown or id == _first
 	var away := not chosen and Fighters.locked(id)
-	var goal: Vector3 = FRONT if chosen else (FIRE + FROM_THE_DARK if away else _homes[id][0])
+	var goal: Vector3 = _front_place(id) if chosen else (FIRE + FROM_THE_DARK if away else _homes[id][0])
 	var to := goal - h.position
 	var left := to.length()
 	h.visible = not away or left > 0.5
@@ -891,7 +913,7 @@ func _change_difficulty(by: int) -> void:
 func _build_select(root: Control) -> void:
 	var v := _page(root)
 	_select = v.get_parent()
-	_heading(v, "CHOOSE YOUR FIGHTER", UiKit.L)
+	_sel_head = _heading(v, FIRST_HEAD, UiKit.L)
 	_air(v, 18)
 	# everybody's portrait, in one row
 	var row := HBoxContainer.new()
@@ -931,16 +953,24 @@ func _build_select(root: Control) -> void:
 	_sel_go = _line(v, "Start", _go)
 	_sel_go.strong = true
 	_air(v, 10)
+	_sel_alone = _line(v, "Go Alone", _go_alone, SMALL)
 	_sel_outfit = MenuEntry.setting("Outfit", _next_outfit, SMALL)
 	v.add_child(_sel_outfit)
 	_line(v, "Move List", _open_moves, SMALL)
-	_line(v, "Back", _back_to_stages, SMALL)
-	# the row goes round, and down from it always leads to the start button
-	for i in Fighters.ORDER.size():
-		var c: FighterCard = _cards[Fighters.ORDER[i]]
-		c.focus_neighbor_left = c.get_path_to(_cards[Fighters.ORDER[i - 1]])
-		c.focus_neighbor_right = c.get_path_to(_cards[Fighters.ORDER[(i + 1) % Fighters.ORDER.size()]])
+	_line(v, "Back", _back_from_select, SMALL)
+
+
+## The row of portraits goes round, and down from it always leads to the start button. Whoever has been chosen already is
+## passed over.
+func _link_cards() -> void:
+	var row := Fighters.ORDER.filter(func(id): return id != _first)
+	for i in row.size():
+		var c: FighterCard = _cards[row[i]]
+		c.focus_neighbor_left = c.get_path_to(_cards[row[i - 1]])
+		c.focus_neighbor_right = c.get_path_to(_cards[row[(i + 1) % row.size()]])
 		c.focus_neighbor_bottom = c.get_path_to(_sel_go)
+	for id in _cards:
+		(_cards[id] as FighterCard).taken = id == _first
 
 
 ## In place of a start: what it takes to win over somebody who is not with us yet, and how far it is.
@@ -967,9 +997,38 @@ func _show_select() -> void:
 	var id := Game.character if not Fighters.locked(Game.character) else _free
 	for c in _cards.values():
 		(c as FighterCard).open_to_all = _training_pick
+	_ask_for("", id)
+
+
+## Turns the page to the first fighter (`first`: "") or to the one who goes along with `first`; `id` is in the light.
+func _ask_for(first: String, id: String) -> void:
+	_first = first
+	_sel_head.text = FIRST_HEAD if first == "" else "WHO GOES WITH %s?" % Fighters.short_name(first).to_upper()
+	_sel_alone.visible = first != ""
+	_link_cards()
 	_shown = ""
 	_turn_to(_select, _cards[id])
 	_pick(id)
+	if first != "" and Game.second == "":
+		_sel_alone.grab_focus()                # alone the last time: once more is only one press away
+
+
+## Who goes along: the one from the last battle, else whoever has come farthest of all the others.
+func _companion() -> String:
+	if Fighters.exists(Game.second) and Game.second != _free and not Fighters.locked(Game.second):
+		return Game.second
+	var best := ""
+	for id in Fighters.ready_to_play():
+		if id != Game.character and (best == "" or Campaign.fighter_xp(id) > Campaign.fighter_xp(best)):
+			best = id
+	return best
+
+
+func _back_from_select() -> void:
+	if _first != "":
+		_ask_for("", _first)
+	else:
+		_back_to_stages()
 
 
 func _back_to_stages() -> void:
@@ -990,9 +1049,10 @@ func _pick(id: String) -> void:
 	_shown = id
 	_shown_at = Time.get_ticks_msec()
 	_call_up(id)
-	Game.character = id
-	if not Fighters.locked(id):
-		_free = id
+	if _first == "":
+		Game.character = id
+		if not Fighters.locked(id):
+			_free = id
 	for c in _cards:
 		(_cards[c] as FighterCard).chosen = c == id
 	Campaign.seen(id)
@@ -1011,7 +1071,9 @@ func _pick(id: String) -> void:
 		_sel_goal_bar.value = float(Fighters.progress(id)) / float(need)
 		_sel_goal_done.text = Fighters.progress_short(id)
 	_sel_go.reach = 0.0 if away else 300.0
-	_sel_go.words = "Try in the Training Yard" if away else ("Start Training" if _training_pick else "Start")
+	_sel_go.words = "Choose" if _first == "" and not away else ("Start Training" if _training_pick else "Start")
+	if away:
+		_sel_go.words = "Try in the Training Yard"
 	_sel_go.focus_neighbor_top = _sel_go.get_path_to(_cards[id])
 	_outfit_text(id)
 	_wanted_level()
@@ -1049,14 +1111,29 @@ func _open_moves() -> void:
 		_turn_to(_select, back))
 
 
-## The start button. For somebody who is not with us yet it leads to the training yard, where anybody can be tried.
+## The start button: the first fighter is chosen, now the second; then they are off. For somebody who is not with us yet it
+## leads to the training yard, where anybody can be tried.
 func _go() -> void:
 	if _kept_away(_shown):
 		_training_pick = true
+		if _first == "":
+			Game.second = ""           # to have a look at them, alone
+			_start()
+			return
+	if _first == "":
+		Sfx.event("ui_open")
+		_ask_for(_shown, _companion())
+		return
+	Game.second = _shown
 	_start()
 
 
-## Enter, or a second tap, on a portrait: off to the stage, or it shakes its head (somebody not won over yet).
+func _go_alone() -> void:
+	Game.second = ""
+	_start()
+
+
+## Enter, or a second tap, on a portrait: that is the one, or it shakes its head (somebody not won over yet).
 func _try_start() -> void:
 	if _leaving:
 		return
@@ -1064,7 +1141,7 @@ func _try_start() -> void:
 		(_cards[_shown] as FighterCard).refuse()
 		return
 	Sfx.event("ui_confirm")
-	_start()
+	_go()
 
 
 # --- longer texts ---------------------------------------------------------------------------------------
@@ -1130,7 +1207,7 @@ func _show_how_to_play() -> void:
 		["Move", " ".join(["move_forward", "move_left", "move_back", "move_right"].map(func(a): return Bindings.label(a, "key"))), "Left stick"],
 		["Look around", "Mouse", "Right stick"]]
 	for a in [["Attack", "attack"], ["Charge attack", "charge"], ["Fury", "musou"], ["Dodge", "dodge"],
-			["Guard (hold)", "guard"], ["Lock on", "lock_on"], ["Throw item", "subweapon"], ["Next item", "sub_next"],
+			["Guard (hold)", "guard"], ["Swap fighters", "swap"], ["Lock on", "lock_on"], ["Throw item", "subweapon"], ["Next item", "sub_next"],
 			["Map", "map"], ["Photo mode", "photo_mode"], ["Pause", "pause"]]:
 		rows.append([a[0], _buttons_of(a[1], "kb"), _buttons_of(a[1], "pad")])
 	for i in rows.size():
@@ -1142,7 +1219,8 @@ func _show_how_to_play() -> void:
 	_air(box, 12)
 	for t in ["Attack a few times, then charge: every number of attacks has a finisher of its own.",
 			"A red flash means that the blow breaks through your guard. Dodge it.",
-			"Attack right after you have stopped a blow with your guard: a counter."]:
+			"Attack right after you have stopped a blow with your guard: a counter.",
+			"Two fighters go into battle. Swap at any time: the other one gets their breath back. Both Furies full: together."]:
 		box.add_child(UiKit.label(t, 24, UiKit.CREAM, 0, UiKit.body_font()))
 	_show_panel("HOW TO PLAY", box)
 
@@ -1165,7 +1243,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _panel.visible:
 			_hide_panel()
 		elif _select.visible:
-			_back_to_stages()
+			_back_from_select()
 		elif _stages.visible:
 			_leave_stages()
 		elif _extras.visible:
@@ -1182,9 +1260,14 @@ func _start() -> void:
 	if _leaving:
 		return
 	_leaving = true
+	var one := _first if _first != "" else _shown
+	var two := Game.second
 	Game.character = _free         # (somebody who is only tried in the yard is not remembered)
+	if two != "" and Fighters.locked(two):
+		Game.second = ""
 	Settings.save_settings()
-	Game.character = _shown
+	Game.character = one
+	Game.second = two
 	Sfx.stop_music(3.0)
 	Sfx.play("cinematic_boom", null, -9.0, 1.15, 0.0)
 	var v := _select.get_child(0) as Control

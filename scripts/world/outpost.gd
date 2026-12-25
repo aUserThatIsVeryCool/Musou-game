@@ -631,15 +631,15 @@ func _liberate() -> void:
 	if not is_instance_valid(_post_flag):
 		_post_flag = Game.level.place("flag_rebel", global_position + Vector3(-sx * 12.4, 0, 0), 90.0 * sx, false)
 		_post_flag.scale = Vector3(0.7, 0.7, 0.7)
-	var pl := Game.player as Player
-	if pl and not pl.dead:
-		pl.heal(pl.max_hp * 0.25)
-		pl.add_fury(35.0)
+	for h in Game.heroes():
+		if not h.dead and not h.fallen:
+			h.heal(h.max_hp * 0.25)
+			h.add_fury(35.0)
 	status_changed.emit(self)
 	captured.emit(self)
 
 
-## Weighs the troops around a liberated outpost. Officers count triple, the hero four times;
+## Weighs the troops around a liberated outpost. Officers count triple, a hero four times;
 ## dogs don't take ground. The more the Directorate outnumbers the defenders, the faster the
 ## hold drains (about 80 s for a one-soldier edge, 10 s for a big one); it recovers when they
 ## are driven off.
@@ -663,7 +663,7 @@ func _hold(delta: float) -> void:
 			foes += 3.0 if (e.kind == Enemy.Kind.OFFICER or e.named) else 1.0
 			n_foes += 1
 		elif u.team == Game.TEAM_REBEL:
-			friends += 4.0 if u == Game.player else (Militia.HOLD_WEIGHT if u is Militia else 1.0)
+			friends += 4.0 if u is Player else (Militia.HOLD_WEIGHT if u is Militia else 1.0)
 	attackers = n_foes
 	var can: bool = Game.battle == null or not Game.battle.has_method("can_retake") or Game.battle.can_retake(self)
 	var net := foes - friends

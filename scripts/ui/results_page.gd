@@ -28,9 +28,9 @@ var _backdrop: ColorRect
 static var _halftone: Shader
 
 
-## victory, the battle's results(), Campaign info {new_best, unlocked}, bonus experience {rank, first_clear, total},
-## experience from KOs, and the hero (or null).
-func build(victory: bool, res: Dictionary, info: Dictionary, bonus_xp: Dictionary, ko_xp: int, pl: Player) -> void:
+## victory, the battle's results(), Campaign info {new_best, unlocked}, and who fought: [fighter, experience from KOs, bonus
+## experience {rank, first_clear, total}] for one or both of them.
+func build(victory: bool, res: Dictionary, info: Dictionary, team: Array) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop = ColorRect.new()
@@ -98,7 +98,8 @@ func build(victory: bool, res: Dictionary, info: Dictionary, bonus_xp: Dictionar
 	v.add_child(cols)
 	cols.add_child(_tally(victory, res))
 	cols.add_child(_vrule())
-	cols.add_child(_fighter(pl, ko_xp, bonus_xp))
+	cols.add_child(_pair(team) if team.size() > 1 else (_fighter(team[0][0], team[0][1], team[0][2]) if team.size() == 1 \
+			else _fighter(null, 0, {})))
 	cols.add_child(_vrule())
 	cols.add_child(_other_news(victory, res, info))
 	v.add_child(_rule(1.5))
@@ -239,18 +240,7 @@ func _cell(t: String, font: Font = null) -> Label:
 
 func _fighter(pl: Player, ko_xp: int, bonus: Dictionary) -> VBoxContainer:
 	var c := _column("THE FIGHTER", 380)
-	var photo := TextureRect.new()
-	var who := Game.character
-	photo.texture = load("res://assets/portraits/%s.png" % who) if ResourceLoader.exists(
-			"res://assets/portraits/%s.png" % who) else UiKit.emblem(true)
-	photo.custom_minimum_size = Vector2(380, 230)
-	photo.texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED   # the paper round it repeats
-	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var sm := ShaderMaterial.new()
-	sm.shader = _halftone_shader()
-	photo.material = sm
-	c.add_child(photo)
+	c.add_child(_photograph(Game.character, Vector2(380, 230)))
 	if pl == null or not is_instance_valid(pl):
 		return c
 	c.add_child(_text("%s, %s. Photograph smuggled out of the district." % [Fighters.known_as(pl.char_id),
@@ -264,17 +254,8 @@ func _fighter(pl: Player, ko_xp: int, bonus: Dictionary) -> VBoxContainer:
 	if int(bonus.get("first_clear", 0)) > 0:
 		parts.append("first clear +%d" % int(bonus.first_clear))
 	c.add_child(_text(",  ".join(parts)))
-	var lv := "Level %d" % pl.level if pl.level == pl.start_level else "Level %d  >  Level %d" % [pl.start_level, pl.level]
-	c.add_child(_text(lv, UiKit.INK, UiKit.bold_font()))
-	var prog := Progression.progress(Campaign.fighter_xp(pl.char_id))
-	var bar := Control.new()
-	bar.custom_minimum_size = Vector2(360, 8)
-	var f := float(prog.x) / float(prog.y) if prog.y > 0 else 1.0
-	bar.draw.connect(func():
-		bar.draw_rect(Rect2(Vector2.ZERO, bar.size), Color(UiKit.INK, 0.2))
-		bar.draw_rect(Rect2(Vector2.ZERO, Vector2(bar.size.x * f, bar.size.y)), UiKit.INK)
-		bar.draw_rect(Rect2(Vector2.ZERO, bar.size), UiKit.INK, false, 1.0))
-	c.add_child(bar)
+	c.add_child(_text(_levels(pl), UiKit.INK, UiKit.bold_font()))
+	c.add_child(_xp_bar(pl, 360.0))
 	for u in Progression.unlocks_between(pl.char_id, pl.start_level, pl.level):
 		c.add_child(_text("New o%s" % u.substr(1) if u.begins_with("Outfit: ") else "New move: %s" % u, UiKit.RED_DEEP,
 				UiKit.bold_font()))
@@ -282,6 +263,66 @@ func _fighter(pl: Player, ko_xp: int, bonus: Dictionary) -> VBoxContainer:
 	if not nxt.is_empty():
 		c.add_child(_text("Next, at level %d: %s" % nxt, UiKit.INK, UiKit.italic_font(), 15))
 	return c
+
+
+## Both of them side by side: photograph, name, experience and level; and what they have learned under it.
+func _pair(team: Array) -> VBoxContainer:
+	const W := 184.0
+	var c := _column("THE FIGHTERS", 380)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	c.add_child(row)
+	for t in team:
+		var pl: Player = t[0]
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 3)
+		v.custom_minimum_size.x = W
+		row.add_child(v)
+		v.add_child(_photograph(pl.char_id, Vector2(W, 168), 46.0))
+		v.add_child(_text(Fighters.known_as(pl.char_id).to_upper(), UiKit.INK, UiKit.display_font(), UiKit.S + 4, W))
+		v.add_child(UiKit.label("+%d XP" % (int(t[1]) + int(t[2].get("total", 0))), UiKit.M, UiKit.RED, 0, UiKit.display_font()))
+		v.add_child(_text(_levels(pl), UiKit.INK, UiKit.bold_font(), UiKit.S, W))
+		v.add_child(_xp_bar(pl, W))
+	c.add_child(_text("Photographs smuggled out of the district.", UiKit.INK, UiKit.italic_font(), 15, 380.0))
+	for t in team:
+		var pl: Player = t[0]
+		var who := Fighters.short_name(pl.char_id)
+		for u in Progression.unlocks_between(pl.char_id, pl.start_level, pl.level).slice(0, 3):
+			c.add_child(_text("New for %s: %s" % [who, "o" + u.substr(1) if u.begins_with("Outfit: ") else u], UiKit.RED_DEEP,
+					UiKit.bold_font(), UiKit.S))
+	return c
+
+
+## A portrait as it is printed in the paper.
+func _photograph(who: String, px: Vector2, dots := 72.0) -> TextureRect:
+	var photo := TextureRect.new()
+	photo.texture = load("res://assets/portraits/%s.png" % who) if ResourceLoader.exists(
+			"res://assets/portraits/%s.png" % who) else UiKit.emblem(true)
+	photo.custom_minimum_size = px
+	photo.texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED   # the paper round it repeats
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var sm := ShaderMaterial.new()
+	sm.shader = _halftone_shader()
+	sm.set_shader_parameter("cells", dots)
+	photo.material = sm
+	return photo
+
+
+static func _levels(pl: Player) -> String:
+	return "Level %d" % pl.level if pl.level == pl.start_level else "Level %d  >  Level %d" % [pl.start_level, pl.level]
+
+
+func _xp_bar(pl: Player, w: float) -> Control:
+	var prog := Progression.progress(Campaign.fighter_xp(pl.char_id))
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(w, 8)
+	var f := float(prog.x) / float(prog.y) if prog.y > 0 else 1.0
+	bar.draw.connect(func():
+		bar.draw_rect(Rect2(Vector2.ZERO, bar.size), Color(UiKit.INK, 0.2))
+		bar.draw_rect(Rect2(Vector2.ZERO, Vector2(bar.size.x * f, bar.size.y)), UiKit.INK)
+		bar.draw_rect(Rect2(Vector2.ZERO, bar.size), UiKit.INK, false, 1.0))
+	return bar
 
 
 func _other_news(victory: bool, res: Dictionary, info: Dictionary) -> VBoxContainer:

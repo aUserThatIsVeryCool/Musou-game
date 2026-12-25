@@ -106,11 +106,12 @@ func results(_victory: bool) -> Dictionary:
 
 
 func _stage_tick(delta: float) -> void:
-	if not is_instance_valid(player) or player.dead:
+	if not is_instance_valid(player) or player.dead or player.fallen:
 		return
-	if endless_fury and player.fury < Player.FURY_MAX and not (player.attack_name == "musou"
-			and player.state == Unit.State.ATTACK):
-		player.add_fury(Player.FURY_MAX)
+	if endless_fury:
+		for h in Game.heroes():
+			if h.fury < Player.FURY_MAX and not (h.attack_name == "musou" and h.state == Unit.State.ATTACK):
+				h.add_fury(Player.FURY_MAX)
 	_patched -= delta
 	if player.hp < player.max_hp * PATCH_UP_BELOW and _patched <= 0.0:
 		_patched = 2.0
@@ -243,8 +244,7 @@ func set_all_moves(on: bool) -> void:
 
 ## Level 30 (every move unlocked) or the fighter's own level.
 func _apply_moves() -> void:
-	if not is_instance_valid(player):
-		return
-	player.level = Progression.MAX_LEVEL if all_moves else player.start_level
-	player._apply_level()
-	player.heal(player.max_hp)
+	for h in Game.heroes():
+		h.level = Progression.MAX_LEVEL if all_moves else h.start_level
+		h._apply_level()
+		h.heal(h.max_hp)

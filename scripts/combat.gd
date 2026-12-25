@@ -43,8 +43,9 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 	last_soaked = 0
 	last_hit_player = false
 	var is_player := attacker == Game.player
-	var crit_chance: float = float(attacker.get("crit_chance")) if is_player else 0.0
-	var mult := 1.0 if is_player else Game.morale_mult(attacker.team)
+	var is_hero := attacker is Player             # either of the two (Duo)
+	var crit_chance: float = float(attacker.get("crit_chance")) if is_hero else 0.0
+	var mult := 1.0 if is_hero else Game.morale_mult(attacker.team)
 	var targets := Game.units_near(center, r + 1.0, -1, attacker.team)
 	for u in targets:
 		if skip != null and skip.has(u.get_instance_id()):
@@ -74,7 +75,7 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 				and fwd.angle_to(to.normalized()) > launch_half:
 			kind = "heavy"
 		var dmg: float = float(p.get("damage", 20.0)) * randf_range(0.9, 1.1) * mult
-		var crit: bool = is_player and u.team != Game.TEAM_NEUTRAL and randf() < crit_chance
+		var crit: bool = is_hero and u.team != Game.TEAM_NEUTRAL and randf() < crit_chance
 		if crit:
 			dmg *= 1.8
 		var h := {
@@ -105,7 +106,7 @@ static func melee(attacker: Unit, p: Dictionary) -> int:
 				Fx.crit_burst(at)
 			elif not water:
 				Fx.hit_spark(at, spark, h.kind != "light", dir)
-			if is_player:
+			if is_player or is_hero and Duo.at_one():
 				Fx.damage_number(at, dmg, crit)
 		elif res < 0:
 			Fx.hit_spark(at, Color(0.8, 0.9, 1.0), false, -dir)

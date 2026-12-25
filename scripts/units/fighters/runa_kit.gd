@@ -29,6 +29,8 @@ const ROUNDS := 40                      # ... for so many shots
 const QUICK := 0.085                    # real seconds between two shots, however fast the button is pressed
 const HELD := 0.2                       # ... while it is held
 const ALONE := 0.30                     # ... and if nobody presses anything
+const VOLLEY := 0.06                    # Fury together with somebody (Duo): seconds between two shots ...
+const VOLLEY_TIME := 1.9                # ... and for how long
 
 const AMBER := Color(1.0, 0.66, 0.26)
 
@@ -353,27 +355,33 @@ func _fury_control(t: float, delta: float) -> void:
 	p.invuln = true
 	if _closing:
 		return
+	var both := Duo.at_one()                   # side by side with somebody else: time runs on, and she shoots by herself
 	var real := delta / maxf(Engine.time_scale, 0.02)
 	if _fury < 0.0:
 		if t < AIM:                            # she drops into place while time runs down
-			Game.hold_slow(lerpf(1.0, SLOW, smoothstep(0.24, AIM, t)))
+			if not both:
+				Game.hold_slow(lerpf(1.0, SLOW, smoothstep(0.24, AIM, t)))
 			return
 		_fury = 0.0
 		_gap = QUICK
-		if p.cam:
+		if p.cam and not both:
 			p.cam.set_zoom(7.6, 70.0)
 	_fury += real
 	_gap += real
 	_cycle += real
-	if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("charge") or Input.is_action_just_pressed("musou"):
+	if p.hands.tapped("attack") or p.hands.tapped("charge") or p.hands.tapped("musou"):
 		_asked = true
 	p.queued = ""
-	if _left > 0 and (_asked and _gap >= QUICK or Input.is_action_pressed("attack") and _gap >= HELD or _gap >= ALONE):
+	if both:
+		if _gap >= VOLLEY and _left > 0:
+			_fury_shot()
+	elif _left > 0 and (_asked and _gap >= QUICK or p.hands.held("attack") and _gap >= HELD or _gap >= ALONE):
 		_fury_shot()
-	if _left <= 0 and _gap > 0.16 or _fury > FURY_TIME:
+	if _left <= 0 and _gap > 0.16 or _fury > (VOLLEY_TIME if both else FURY_TIME):
 		_close()
 		return
-	Game.hold_slow(SLOW)
+	if not both:
+		Game.hold_slow(SLOW)
 	p.state_time = AIM + minf(_cycle * 1.6, CYCLE)       # her own time is not slow
 	if p.anim:
 		p.anim.speed_scale = 0.0

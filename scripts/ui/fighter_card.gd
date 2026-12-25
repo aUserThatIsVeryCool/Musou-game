@@ -13,6 +13,7 @@ const SHAPE := Color(0.045, 0.04, 0.045)   # the black shape of somebody not won
 var id := "mara"
 var chosen := false: set = _set_chosen
 var open_to_all := false: set = _set_open_to_all   # the training yard: everybody can be tried, locked or not
+var taken := false: set = _set_taken               # they are the first of the two already: only a mark, no choice
 var _photo: Texture2D
 var _over := 0.0               # 0..1: how far it has come out
 var _shake := 0.0              # a locked one shakes its head
@@ -59,6 +60,14 @@ func _set_open_to_all(on: bool) -> void:
 	queue_redraw()
 
 
+func _set_taken(on: bool) -> void:
+	taken = on
+	disabled = on
+	focus_mode = Control.FOCUS_NONE if on else Control.FOCUS_ALL
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	_over = move_toward(_over, 1.0 if chosen else 0.0, delta * 7.0)
 	_shake = maxf(0.0, _shake - delta * 2.6)
@@ -81,6 +90,9 @@ func _draw() -> void:
 	draw_texture_rect(_photo, r.grow(-3.0), false, SHAPE if dim else Color.WHITE.darkened(0.22 * (1.0 - light)))
 	if dim:
 		UiKit.padlock(self, r.end - Vector2(21, 21), 0.8)
-	if Campaign.unseen.has(id):
+	if taken:
+		draw_polyline(UiKit.slanted(r.grow(1.0), 2.0) + PackedVector2Array([UiKit.slanted(r.grow(1.0), 2.0)[0]]), UiKit.GOLD, 3.0)
+		UiKit.tag(self, r.position + Vector2(-2, 12), "1", 17)
+	elif Campaign.unseen.has(id):
 		UiKit.tag(self, r.position + off + Vector2(-2, 12), "NEW", 17)
 	draw_set_transform(Vector2.ZERO)

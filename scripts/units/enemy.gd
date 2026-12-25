@@ -67,6 +67,13 @@ var _barked := false           # dogs
 var duel: Node                 # duelists: the Duel they started
 var nest: MgNest               # machine gunners: the nest they man
 var story := false             # an officer with a part in the stage's story (BattleBase._spawn_named)
+# officers and duelists grow with the heroes (Progression.officer)
+var skill := 0.0               # 0: as they have always been .. 1: the best the regime has
+var steady_t := 0.0            # > 0: no blow throws him off his feet
+var _beaten := 0.0             # how long he has been knocked about without a chance to strike (see _pull_through)
+var _twice := false            # this blow follows straight on another
+const PULLS_THROUGH := Vector2(5.0, 1.9)  # seconds of that until he has had enough: a beginner, the best
+const STEADY := Vector2(1.0, 2.0)         # ... and seconds nothing staggers him then
 var _blind_t := 0.0            # caught in a smoke screen
 const SOAKED := 11.0           # seconds until a soaked soldier's powder is dry again
 const CLUBS := ["attack", "attack2"]     # what those who shoot do with a rifle that won't
@@ -245,7 +252,17 @@ func configure(k: int) -> Enemy:
 			drop_chance = 1.0
 			weapon = "saber"
 	damage *= Game.difficulty
+	if k == Kind.OFFICER or k == Kind.DUELIST:
+		var o := Progression.officer(Game.heroes().map(func(h): return h.level))
+		max_hp *= o.hp
+		damage *= o.damage
+		skill = o.skill
 	return self
+
+
+## The service stripes behind an officer's name (HUD): none, or one to three, the better he has become.
+func stripes() -> int:
+	return 0 if skill < 0.05 else (1 if skill < 0.4 else (2 if skill < 0.8 else 3))
 
 
 ## A new soldier of `kind`, configured (the mounted police are their own class).
@@ -387,6 +404,8 @@ func _tick(delta: float) -> void:
 	_gas_cd -= delta
 	_surge_t -= delta
 	_order_cd -= delta
+	if skill > 0.0:
+		_pull_through(delta)
 	if fear > 0.0:
 		fear = maxf(0.0, fear - delta * FEAR_DECAY * (2.0 if _officer != null else 1.0))
 	_think -= delta
@@ -516,7 +535,7 @@ func _choose_target() -> void:
 		best = p
 		bd = global_position.distance_to(p.global_position) * 0.85
 	for u in Game.units_near(global_position, 14.0, Game.TEAM_REBEL):
-		if u == p:
+		if u == p or u is Player and u.unseen() and not _knows(u):
 			continue
 		var d := global_position.distance_to(u.global_position)
 		if d < bd:
@@ -869,7 +888,7 @@ func _melee(d: float, to: Vector3, delta: float) -> void:
 			return
 		face(to, 10.0, delta)
 		if cooldown <= 0.0:
-			if target == Game.player and target.state in [State.DOWN, State.GETUP]:
+			if target is Player and target.state in [State.DOWN, State.GETUP]:
 				_surround(to, delta)   # nobody kicks a hero who is down: they wait for them to rise
 			else:
 				_start_melee(to)
@@ -945,7 +964,7 @@ func _start_melee(to: Vector3) -> void:
 			mark_unblockable(0.5)
 	match kind:
 		Kind.OFFICER, Kind.DUELIST:
-			cooldown = randf_range(0.6, 1.5)
+			cooldown = randf_range(0.6, 1.5) * (1.0 - 0.3 * skill)
 			if a == "attack2" and kind == Kind.DUELIST:
 				cooldown = randf_range(2.0, 3.2)   # the knockdown lunge: a breather after it
 		Kind.DOG:
@@ -1268,7 +1287,7 @@ func _on_attack_hit(n: String, _i: int) -> void:
 			# a bite: knocks rebels flat, only staggers the hero
 			p = {"radius": 1.9, "arc": 80, "offset": 0.9, "damage": damage, "kind": "light", "force": 3.0}
 			for u in Game.units_near(global_position + forward() * 0.9, 1.9, Game.TEAM_REBEL):
-				if u != Game.player and u is Unit and forward().dot(flat_to(u.global_position).normalized()) > 0.3:
+				if not u is Player and forward().dot(flat_to(u.global_position).normalized()) > 0.3:
 					p["kind"] = "knockdown"
 					break
 			Sfx.play("dog_bark", global_position + Vector3(0, 0.7, 0), -8.0, 1.2, 0.1, 0.3)
@@ -1410,11 +1429,44 @@ func split_shield(dir: Vector3) -> bool:
 	return true
 
 
-func _on_attack_end(_n: String) -> void:
+func _on_attack_end(n: String) -> void:
 	extra_vel = Vector3.ZERO
 	_stop_weapons()
 	_release()
 	_to_idle()
+	if skill > 0.0 and not _twice and n in attack_set and randf() < 0.5 * skill and target != null and is_instance_valid(target) \
+			and not target.dead and flat_to(target.global_position).length() < 3.4 and not hold:
+		_twice = true            # one blow straight after the other
+		face_now(flat_to(target.global_position))
+		start_attack("attack" if n == "attack2" or not has_anim("attack2") or kind == Kind.DUELIST else "attack2", 1.2)
+	else:
+		_twice = false
+
+
+## An officer who knows his trade does not let himself be knocked about for ever: when he has had enough he plants his feet,
+## shoves the pain aside and for a moment no blow staggers him (a red ring on the ground shows it). They still hurt him.
+func _pull_through(delta: float) -> void:
+	steady_t = maxf(steady_t - delta, 0.0)
+	if state in [State.HIT, State.AIR, State.DOWN, State.GETUP]:
+		_beaten += delta
+	elif state == State.ATTACK:
+		_beaten = maxf(0.0, _beaten - delta * 2.0)
+	if _beaten < lerpf(PULLS_THROUGH.x, PULLS_THROUGH.y, skill) or steady_t > 0.0 or not state in [State.HIT, State.DOWN] \
+			or state == State.DOWN and state_time < 0.35:
+		return
+	_beaten = 0.0
+	steady_t = lerpf(STEADY.x, STEADY.y, skill)
+	if state == State.DOWN:
+		state_time = down_duration          # up at once
+	else:
+		knock = Vector3.ZERO
+		_to_idle()
+	cooldown = minf(cooldown, 0.15)
+	Fx.shockwave(global_position + Vector3(0, 0.25, 0), 2.6, Color(1.0, 0.28, 0.2), 0.35, false)
+	Sfx.event("enemy_charge", global_position + Vector3(0, 1.6, 0), 1.0, 0.95)
+	FaceLife.shout(self, 0.8)
+	bark(["Enough!", "Is that all you have?", "You will have to do better!"].pick_random())
+	_count("pulled_through")
 
 
 func _interrupt() -> void:
@@ -1490,7 +1542,13 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 		else:
 			knock += dir * 0.3
 		return
+	if steady_t > 0.0:
+		knock += dir * 0.6 / weight
+		if life != null and is_processing():
+			life.jolt(dir, 0.8)      # he feels it, and stands
+		return
 	var parry := 0.45 if kind == Kind.DUELIST else (0.3 if kind == Kind.OFFICER else (0.2 if kind == Kind.RIOT else 0.0))
+	parry += 0.2 * skill
 	if parry > 0.0 and k == "light" and state in [State.IDLE, State.MOVE] and randf() < parry:
 		state = State.GUARD
 		_guard_t = randf_range(0.8, 1.4) if kind != Kind.RIOT else 0.6
@@ -1504,7 +1562,7 @@ func _react(k: String, dir: Vector3, h: Dictionary) -> void:
 	if k in ["launch", "blast", "knockdown"]:
 		var src = h.get("source")
 		if src is Unit and src.team == Game.TEAM_REBEL:
-			spread_fear(global_position, 6.0 if src == Game.player else 2.5)
+			spread_fear(global_position, 6.0 if src is Player else 2.5)
 
 
 func _on_damaged(h: Dictionary) -> void:
@@ -1585,12 +1643,12 @@ func _on_death(h: Dictionary) -> void:
 	officers.erase(self)
 	var src = h.get("source")
 	if src is Unit and src.team == Game.TEAM_REBEL and kind != Kind.BOSS:
-		spread_fear(global_position, (10.0 if src == Game.player else 4.0) * (2.0 if kind == Kind.OFFICER else 1.0))
+		spread_fear(global_position, (10.0 if src is Player else 4.0) * (2.0 if kind == Kind.OFFICER else 1.0))
 	if src == Game.player and kind == Kind.SNIPER:
 		Campaign.deed("snipers")
-	if src == Game.player and src is Player:
+	if src is Player:
 		(src as Player).kit.felled(self)
-	if src == Game.player or kind in [Kind.OFFICER, Kind.BOSS, Kind.DUELIST]:
+	if src is Player or kind in [Kind.OFFICER, Kind.BOSS, Kind.DUELIST]:
 		Game.add_ko(Progression.ko_xp(kind))
 	elif src is Unit and src.team == Game.TEAM_REBEL:
 		Game.add_ko(Progression.ko_xp(kind))

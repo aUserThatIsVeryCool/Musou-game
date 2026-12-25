@@ -148,10 +148,6 @@ func setup_model(mname: String) -> void:
 	CharShading.apply(model)
 	if self is Player:
 		CharShading.mark_hero(model)
-		# the hero never fades out, even with the camera pressed close against a wall behind them
-		for mi in model.find_children("*", "MeshInstance3D", true, false):
-			(mi as MeshInstance3D).set_instance_shader_parameter(&"near_fade", 0.0)
-			(mi as MeshInstance3D).material_overlay = CameraRig.xray_material()   # seen through a crowd
 	if vis == null:
 		vis = Node3D.new()
 		vis.name = "Vis"
@@ -164,6 +160,8 @@ func setup_model(mname: String) -> void:
 		var mi := m as MeshInstance3D
 		meshes.append(mi)
 		mi.visibility_range_end = 150.0
+	if self is Player:
+		(self as Player)._show_part()
 	apply_detail()
 	FaceLife.add(model, mname, self)
 	if life == null and skeleton != null:
@@ -926,7 +924,7 @@ func _launch(dir: Vector3, lift: float, force: float) -> void:
 	vy = lift
 	position.y = maxf(position.y, ground_y + 0.02)
 	knock = dir * force * 0.5
-	if self != Game.player and not _floored_clip():
+	if not self is Player and not _floored_clip():
 		face_now(-dir)           # he goes over backwards, away from the blow
 	_fly_up()
 
@@ -971,7 +969,7 @@ func _die(h: Dictionary, dir: Vector3) -> void:
 	elif state == State.AIR or position.y > ground_y + 0.05 or kind in ["launch", "blast"]:
 		vy = maxf(vy, float(h.get("lift", 7.0)) * (1.0 if kind == "blast" else 0.6))
 		position.y = maxf(position.y, ground_y + 0.02)
-		if self != Game.player and dir != Vector3.ZERO and state != State.AIR and not _floored_clip():
+		if not self is Player and dir != Vector3.ZERO and state != State.AIR and not _floored_clip():
 			face_now(-dir)
 		if not _tumbling() or state != State.AIR:
 			if has_anim("air"):
@@ -1121,11 +1119,16 @@ static func _glow_material() -> ShaderMaterial:
 
 
 func _set_overlay(mat: Material) -> void:
-	if mat == null and self is Player:
-		mat = CameraRig.xray_material()   # the hero's resting overlay: the silhouette through a crowd
+	if mat == null:
+		mat = _resting_overlay()
 	for m in meshes:
 		if is_instance_valid(m):
 			m.material_overlay = mat
+
+
+## What lies over the body when nothing glows on it (the hero's silhouette through a crowd). Override.
+func _resting_overlay() -> Material:
+	return null
 
 
 # --- navigation -------------------------------------------------------------------------------
@@ -1342,8 +1345,7 @@ func _notification(what: int) -> void:
 
 ## Whether this kind of unit may ever be simulated as part of the crowd. Override.
 func _crowd_allowed() -> bool:
-	return model != null and not named and not super_armor and not scripted and ground_y < 0.5 \
-			and self != Game.player
+	return model != null and not named and not super_armor and not scripted and ground_y < 0.5
 
 
 ## Whether the unit may leave the full simulation now (it is far enough away): on its feet and not

@@ -89,6 +89,11 @@ func died() -> void:
 	pass
 
 
+## They had been struck down and are on their feet again (Duo).
+func risen() -> void:
+	pass
+
+
 ## The battle is won and they show it.
 func celebrate() -> void:
 	pass
@@ -130,6 +135,14 @@ static func anim_hit(model: String, anim: String, i: int) -> float:
 ## One blow of the attack `n` that strikes each of these units once, wherever they stand (a shot, a volley, a jet of water,
 ## a trap). `hit` as in Combat.melee, its reach aside. Returns how many it hurt.
 func strike_all(n: String, units: Array, hit: Dictionary, dir := Vector3.ZERO) -> int:
+	var was := Game.aside
+	Game.aside = p.partner and not Duo.at_one()      # (a tripwire goes off on nobody's turn)
+	var landed := _strike_each(n, units, hit, dir)
+	Game.aside = was
+	return landed
+
+
+func _strike_each(n: String, units: Array, hit: Dictionary, dir: Vector3) -> int:
 	var skip := {}
 	var landed := 0
 	var crits := 0

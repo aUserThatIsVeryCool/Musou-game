@@ -123,6 +123,7 @@ func load_settings() -> void:
 	for k in (cf.get_section_keys("tested") if cf.has_section("tested") else PackedStringArray()):
 		tested[k] = String(cf.get_value("tested", k, ""))
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
+	Game.second = String(cf.get_value("gameplay", "second", Game.second))
 	Game.difficulty = float(cf.get_value("gameplay", "difficulty", Game.difficulty))
 
 
@@ -150,6 +151,7 @@ func save_settings() -> void:
 	for k in outfits:
 		cf.set_value("outfits", k, int(outfits[k]))
 	cf.set_value("gameplay", "character", Game.character)
+	cf.set_value("gameplay", "second", Game.second)
 	cf.set_value("gameplay", "difficulty", Game.difficulty)
 	var keep := tips
 	if not tips_persist:   # a test: keep the counts on disk as they are

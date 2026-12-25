@@ -112,7 +112,9 @@ func _ready() -> void:
 		_say("The yard is clear." if n > 0 else "Nobody to send away - the dummies' tallies are reset.")))
 	right.add_child(_heading("FIGHTER"))
 	var fname := Fighters.known_as(Game.character)
-	right.add_child(_button("Switch fighter  (now %s)" % fname, _switch_fighter))
+	right.add_child(_button("Fighter:  %s" % fname, _switch_fighter.bind(false)))
+	right.add_child(_button("Second fighter:  %s" % (Fighters.known_as(Game.second) if Fighters.exists(Game.second) else "nobody"),
+			_switch_fighter.bind(true)))
 	right.add_child(_button("Move List", _open_moves))
 	var note := UiKit.label("No experience is earned in the yard, and nobody stays down for long.", UiKit.S,
 			UiKit.CREAM_DIM, 3)
@@ -171,8 +173,8 @@ func _say(t: String) -> void:
 	_status.text = t
 
 
-## Everybody's portrait: here even those can be tried who have not been won over yet.
-func _switch_fighter() -> void:
+## Everybody's portrait: here even those can be tried who have not been won over yet. `second`: the one who goes along.
+func _switch_fighter(second := false) -> void:
 	if is_instance_valid(_choice):
 		return
 	var back := get_viewport().gui_get_focus_owner()
@@ -187,7 +189,7 @@ func _switch_fighter() -> void:
 	v.grow_vertical = Control.GROW_DIRECTION_BOTH
 	v.add_theme_constant_override("separation", 18)
 	_choice.add_child(v)
-	var h := _heading("SWITCH FIGHTER")
+	var h := _heading("SECOND FIGHTER" if second else "SWITCH FIGHTER")
 	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(h)
 	var row := HBoxContainer.new()
@@ -197,6 +199,7 @@ func _switch_fighter() -> void:
 	var who := UiKit.label("", UiKit.L, UiKit.CREAM, 0, UiKit.display_font())
 	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(who)
+	var now := Game.second if second else Game.character
 	for id in Fighters.ORDER:
 		var c := FighterCard.create(id, true)
 		c.mouse_entered.connect(c.grab_focus)
@@ -204,22 +207,38 @@ func _switch_fighter() -> void:
 			who.text = "%s, %s" % [Fighters.known_as(id), Fighters.title_of(id)]
 			for o in row.get_children():
 				(o as FighterCard).chosen = o == c)
-		c.pressed.connect(func():
-			Sfx.event("ui_confirm")
-			Game.character = id
-			Settings.save_settings()
-			closed.emit()
-			Campaign.restart())
+		c.pressed.connect(_take.bind(id, second))
 		row.add_child(c)
-		if id == Game.character:
+		if id == now or not Fighters.exists(now) and id == Fighters.ORDER[0]:
 			c.grab_focus.call_deferred()
 	_choice_back = func():
 		_choice.queue_free()
 		if is_instance_valid(back):
 			back.grab_focus()
+	if second:
+		var nobody := _button("Nobody", _take.bind("", true))
+		nobody.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(nobody)
 	var b := _button("Back", _choice_back)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)
+
+
+## This one, then. Whoever is taken for one place while they hold the other trades with the one who was there.
+func _take(id: String, second: bool) -> void:
+	Sfx.event("ui_confirm")
+	if second:
+		if id == Game.character:
+			Game.character = Game.second if Fighters.exists(Game.second) else Game.character
+			id = id if Fighters.exists(Game.second) else ""
+		Game.second = id
+	else:
+		if id == Game.second:
+			Game.second = Game.character
+		Game.character = id
+	Settings.save_settings()
+	closed.emit()
+	Campaign.restart()
 
 
 func _open_moves() -> void:

@@ -2,7 +2,8 @@ class_name TouchControls
 extends Control
 ## On-screen controls for phones and tablets (Settings.touch_controls).
 ## Left side: a floating stick (touch anywhere there and drag). Right side: drag to turn the
-## camera, plus buttons for Attack, Charge, Dodge, Fury and Lock-on; Pause and the Map sit at the top.
+## camera, plus buttons for Attack, Charge, Dodge, Fury and Lock-on; Pause and the Map sit at the top. With two fighters
+## (Duo) the other one's face is a button, too: it swaps them.
 ## Every button simply presses the matching input action, so the game code needs no changes.
 ## During cut-scenes the controls hide and a tap skips.
 
@@ -26,6 +27,8 @@ var _pulse := 0.0
 var _alpha := 0.0
 var _skip_alpha := 0.0
 var _skip: Label
+var _face: Texture2D            # of the other fighter ...
+var _face_of := ""              # ... and who it is
 
 
 func _ready() -> void:
@@ -39,6 +42,7 @@ func _ready() -> void:
 		{"id": "dodge", "action": "dodge", "label": "DODGE", "off": Vector2(-150, -400), "r": 62.0},
 		{"id": "guard", "action": "guard", "label": "GUARD", "off": Vector2(-55, -300), "r": 50.0},
 		{"id": "musou", "action": "musou", "label": "FURY", "off": Vector2(-350, -330), "r": 62.0},
+		{"id": "swap", "action": "swap", "label": "SWAP", "off": Vector2(-300, -478), "r": 50.0},
 		{"id": "lock", "action": "lock_on", "label": "LOCK", "off": Vector2(-530, -66), "r": 48.0},
 		{"id": "sub", "action": "subweapon", "label": "ITEM", "off": Vector2(-545, -235), "r": 52.0},
 		{"id": "subnext", "action": "sub_next", "label": ">", "off": Vector2(-520, -365), "r": 36.0},
@@ -112,6 +116,8 @@ func _touch_down(index: int, pos: Vector2) -> void:
 	if not _active():
 		return
 	for b in buttons:
+		if b.id == "swap" and Game.pal() == null:
+			continue
 		if pos.distance_to(b.pos) <= float(b.r) * 1.12:
 			b.finger = index
 			if b.id == "pause":
@@ -189,6 +195,27 @@ func _exit_tree() -> void:
 
 # --- drawing -------------------------------------------------------------------------------------------------------
 
+## Their face, and round it how much health they have (or how far they have come round).
+func _draw_swap(p: Vector2, r: float, down: bool, pal: Player) -> void:
+	draw_circle(p, r, C_PRESS if down else C_FILL)
+	if _face_of != pal.char_id:
+		_face_of = pal.char_id
+		var path := "res://assets/portraits/%s.png" % _face_of
+		_face = load(path) if ResourceLoader.exists(path) else UiKit.emblem(true)
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in 32:
+		var d := Vector2.from_angle(TAU * i / 32.0)
+		pts.append(p + d * (r - 9.0))
+		uvs.append(Vector2(0.5, 0.5) + d * 0.46)
+	draw_polygon(pts, PackedColorArray([Color(1, 1, 1, 0.92) if not pal.fallen else Color(0.45, 0.45, 0.45, 0.8)]), uvs, _face)
+	draw_arc(p, r - 4.0, 0.0, TAU, 40, Color(0, 0, 0, 0.5), 6.0, true)
+	var k := clampf(pal.hp / maxf(pal.max_hp, 1.0), 0.0, 1.0) if not pal.fallen else Duo.current.recovered() if Duo.current else 0.0
+	if k > 0.01:
+		draw_arc(p, r - 4.0, -PI * 0.5, -PI * 0.5 + TAU * k, 40, UiKit.RED_BRIGHT if not pal.fallen else C_EDGE, 6.0, true)
+	_text(p + Vector2(0, r + 14), "SWAP" if not pal.fallen else "DOWN", 17, Color(1, 1, 1, 0.8))
+
+
 func _draw() -> void:
 	if _alpha <= 0.01:
 		return
@@ -210,6 +237,10 @@ func _draw() -> void:
 		var p: Vector2 = b.pos
 		var r: float = b.r
 		var down: bool = b.finger >= 0
+		if b.id == "swap":
+			if Game.pal() != null:
+				_draw_swap(p, r, down, Game.pal())
+			continue
 		var fill := C_PRESS if down else C_FILL
 		var edge := C_EDGE
 		if b.id == "musou":

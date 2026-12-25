@@ -54,6 +54,7 @@ var _punch_hold := 0.0
 var _punch_fov := 0.0
 var _punch_dist := 0.0
 var _last_t := -1.0
+var _going_over := 0.0     # seconds of a softer pan: the player has the other fighter in their hands now
 
 
 func _ready() -> void:
@@ -115,7 +116,8 @@ func _process(delta: float) -> void:
 	# follow where the hero is drawn (between physics steps), not the body: else it shakes on screen
 	var at: Vector3 = target.visual_origin() if target.has_method("visual_origin") else target.global_position
 	var goal := at + Vector3(0, height, 0)
-	global_position = global_position.lerp(goal, 1.0 - exp(-14.0 * delta))
+	_going_over = maxf(_going_over - delta, 0.0)
+	global_position = global_position.lerp(goal, 1.0 - exp(-lerpf(14.0, 6.0, _going_over / GO_OVER) * delta))
 	rotation = Vector3(pitch, yaw, 0.0)
 	# zoom and fov ease in real time, so a slow-motion zoom-in still reads
 	var now := Game.clock()
@@ -214,6 +216,14 @@ func flat_forward() -> Vector3:
 
 func flat_right() -> Vector3:
 	return Vector3(cos(yaw), 0.0, -sin(yaw))
+
+
+const GO_OVER := 0.45
+
+## From one fighter to the other (Duo): the same view, in one quick sweep.
+func go_over_to(who: Node3D) -> void:
+	target = who
+	_going_over = GO_OVER
 
 
 ## Back to the normal framing (after the Fury pull-back).

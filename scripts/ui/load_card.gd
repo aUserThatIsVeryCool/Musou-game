@@ -22,15 +22,20 @@ const TIPS := [
 	"Open the full map to plan your route: the battle goes on while you look.",
 	"Some fighters have to be won over first. Their cards in the fighter select say what it takes and how far you are.",
 	"A fighter you have not won over yet can still be tried out in the Training Yard.",
+	"Whoever you swap in comes with a blow of their own. Whoever fights beside you gets their breath back meanwhile.",
+	"When both Fury fuses have burnt down, the Fury button lets both fighters loose at once, with one more blast at the end.",
+	"A fighter who is struck down is not lost: stay close and they are back on their feet much sooner.",
 ]
 
 var stage: Dictionary = {}
 var fighter := "mara"
+var second := ""             # who goes along ("": nobody)
 var tip := ""
 var progress := 0.0          # 0..1, shown by the fuse
 var status := "PREPARING THE STAGE"
 
 var _portrait: Texture2D
+var _portrait_2: Texture2D
 var _brief: Label
 var _status: Label
 var _lit: Line2D
@@ -40,12 +45,18 @@ var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(st: Dictionary, who: String, tip_i := -1) -> void:
+func setup(st: Dictionary, who: String, tip_i := -1, with := "") -> void:
 	stage = st
 	fighter = who if Fighters.exists(who) else "mara"
-	var path := "res://assets/portraits/%s.png" % fighter
-	_portrait = load(path) if ResourceLoader.exists(path) else null
+	second = with if Fighters.exists(with) else ""
+	_portrait = _picture(fighter)
+	_portrait_2 = _picture(second) if second != "" else null
 	tip = TIPS[tip_i if tip_i >= 0 else randi() % TIPS.size()]
+
+
+static func _picture(id: String) -> Texture2D:
+	var path := "res://assets/portraits/%s.png" % id
+	return load(path) if ResourceLoader.exists(path) else null
 
 
 func _ready() -> void:
@@ -126,18 +137,16 @@ func _draw() -> void:
 			Vector2(x0 + 620, h - 200), Vector2(x0 - 20, h - 200)]), UiKit.RED_DEEP, 0.4)
 	UiKit.draw_hatch(self, PackedVector2Array([Vector2(x0 + 600, 120), Vector2(x0 + 760, 120),
 			Vector2(x0 + 620, h - 200), Vector2(x0 + 460, h - 200)]), Color(UiKit.INK, 0.35))
-	# the fighter: a portrait pasted on as a paper print, tilted a little, the name below
-	draw_set_transform(Vector2(x0 + 400, 410), deg_to_rad(-3.0))
-	UiKit.draw_paper(self, UiKit.torn(Rect2(-205, -205, 410, 410), 7, 4.0), UiKit.PAPER, 0.5)
-	if _portrait:
-		draw_texture_rect(_portrait, Rect2(-185, -185, 370, 370), false)
-	draw_set_transform(Vector2.ZERO)
-	var card := Fighters.card(fighter)
-	var nm: Array = [card.name, card.title]
-	UiKit.text(self, Vector2(x0 + 200, 700), String(nm[0]), 50, UiKit.CREAM, 5)
-	UiKit.text(self, Vector2(x0 + 204, 744), String(nm[1]), UiKit.M + 2, UiKit.CREAM_DIM, 4, UiKit.italic_font())
-	var lv := Campaign.fighter_level(fighter)
-	UiKit.text(self, Vector2(x0 + 204, 786), "LEVEL %d" % lv, UiKit.S + 3, UiKit.GOLD, 4)
+	# the fighter: a portrait pasted on as a paper print, tilted a little, the name below. Two of them: side by side, the
+	# second one's print over the edge of the first
+	if second == "":
+		_print(_portrait, Vector2(x0 + 400, 410), 410.0, -3.0, 7)
+		_who(fighter, Vector2(x0 + 200, 700), 50)
+	else:
+		_print(_portrait, Vector2(x0 + 300, 356), 330.0, -4.0, 7)
+		_print(_portrait_2, Vector2(x0 + 556, 470), 330.0, 3.0, 11)
+		_who(fighter, Vector2(x0 + 130, 706), 38)
+		_who(second, Vector2(x0 + 440, 706), 38)
 	# the stage: chapter, title over a red underline, place, briefing, boss
 	var chapter := " ".join(String(stage.get("chapter", "")).split(""))
 	UiKit.text(self, Vector2(x0 + 862, 240), chapter, 30, UiKit.RED_BRIGHT, 0)
@@ -192,6 +201,22 @@ func _draw() -> void:
 		draw_rect(r, UiKit.RED)
 		draw_rect(r, UiKit.INK, false, 2.0)
 	draw_rect(Rect2(cx - 16, y - 3, 34, 6), UiKit.INK)
+
+
+func _print(pic: Texture2D, at: Vector2, px: float, tilt: float, tear: int) -> void:
+	draw_set_transform(at, deg_to_rad(tilt))
+	UiKit.draw_paper(self, UiKit.torn(Rect2(-px * 0.5, -px * 0.5, px, px), tear, 4.0), UiKit.PAPER, 0.5)
+	if pic:
+		draw_texture_rect(pic, Rect2(-px * 0.5, -px * 0.5, px, px).grow(-px * 0.05), false)
+	draw_set_transform(Vector2.ZERO)
+
+
+## Name, title and level.
+func _who(id: String, at: Vector2, px: int) -> void:
+	var card := Fighters.card(id)
+	UiKit.text(self, at, String(card.name), px, UiKit.CREAM, 5)
+	UiKit.text(self, at + Vector2(4, 14 + px * 0.6), String(card.title), UiKit.M + 2, UiKit.CREAM_DIM, 4, UiKit.italic_font())
+	UiKit.text(self, at + Vector2(4, 54 + px * 0.64), "LEVEL %d" % Campaign.fighter_level(id), UiKit.S + 3, UiKit.GOLD, 4)
 
 
 ## The fuse's spark: a glow, a hot core and short rays (rotated and scaled by the card).

@@ -1,0 +1,114 @@
+class_name HudPartner
+extends Control
+## The other one of the two fighters (Duo), in one small strip under the health banner: their face, how they are, how far
+## their Fury is, and the button that brings them in. It turns golden when both can let their Fury loose together, and grey
+## while they are down (the bar shows how far they have come round). Goes away with the rest of the HUD when nothing is
+## going on, unless they are in a bad way.
+
+const W := 268.0
+const H := 40.0
+const BAR := Rect2(50, 20, 146, 8)
+
+var who: Player
+var _photo: Texture2D
+var _name := ""
+var _hp := 1.0
+var _lag := 1.0
+var _fury := 0.0
+var _down := false
+var _round := 1.0            # how far they have come round
+var _gold := 0.0
+var _pop := 0.0              # just changed over
+var _t := 0.0
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	custom_minimum_size = Vector2(W, H)
+	size = custom_minimum_size
+
+
+## Shows this fighter (null: nobody goes along).
+func show_whom(p: Player) -> void:
+	who = p
+	visible = p != null
+	if p == null:
+		return
+	var path := "res://assets/portraits/%s.png" % p.char_id
+	_photo = load(path) if ResourceLoader.exists(path) else UiKit.emblem(true)
+	_name = Fighters.short_name(p.char_id).to_upper()
+	_hp = p.hp / maxf(p.max_hp, 1.0)
+	_lag = _hp
+	_pop = 1.0
+	queue_redraw()
+
+
+## Whether they need to be seen even while nothing else is going on.
+func matters() -> bool:
+	return _down or _hp < 0.35 or _pop > 0.0
+
+
+func _process(delta: float) -> void:
+	if who == null or not is_instance_valid(who) or not is_visible_in_tree():
+		return
+	var real := delta / maxf(Engine.time_scale, 0.05)
+	_t += real
+	var hp := clampf(who.hp / maxf(who.max_hp, 1.0), 0.0, 1.0)
+	var fury := clampf(who.fury / Player.FURY_MAX, 0.0, 1.0)
+	var busy := absf(hp - _hp) > 0.002 or absf(fury - _fury) > 0.002 or _down != who.fallen or _pop > 0.0 or _gold > 0.0
+	_hp = hp
+	_fury = fury
+	_down = who.fallen
+	_lag = maxf(_hp, move_toward(_lag, _hp, real * 0.4))
+	_round = Duo.current.recovered() if Duo.current else 1.0
+	_gold = move_toward(_gold, 1.0 if Duo.both_ready() else 0.0, real * 4.0)
+	_pop = maxf(0.0, _pop - real * 0.7)
+	if busy or _down or _lag > _hp + 0.002 or _hp < 0.3 or _fury >= 1.0:
+		queue_redraw()
+
+
+func _draw() -> void:
+	if who == null:
+		return
+	var pulse := 0.5 + 0.5 * sin(_t * 7.0)
+	var edge := UiKit.CREAM_DIM.lerp(UiKit.GOLD, maxf(_gold, minf(_pop * 2.0, 1.0)))
+	var block := UiKit.slanted(Rect2(0, 0, W, H), -9.0)
+	UiKit.draw_print(self, block, Color(UiKit.INK, 0.82), 0.3)
+	if _gold > 0.0 or _pop > 0.0:
+		draw_polyline(block + PackedVector2Array([block[0]]), Color(edge, maxf(_gold * (0.55 + 0.45 * pulse), minf(_pop * 2.0, 1.0))), 2.0)
+	# the face, in a frame that leans the same way
+	var f := UiKit.slanted(Rect2(7, 2, 36, H - 4.0), -8.0)
+	draw_colored_polygon(f, UiKit.PAPER if not _down else UiKit.PAPER_GREY.darkened(0.3))
+	if _photo:
+		var uv := PackedVector2Array()
+		for c in f:
+			uv.append(Vector2(clampf((c.x - 1.0) / 46.0, 0.0, 1.0), clampf((c.y + 1.0) / 42.0, 0.0, 1.0)))
+		draw_polygon(f, PackedColorArray([Color.WHITE if not _down else Color(0.5, 0.5, 0.5)]), uv, _photo)
+	UiKit.text(self, Vector2(BAR.position.x, 15), _name, 15, UiKit.CREAM if not _down else UiKit.CREAM_DIM, 3)
+	# health; or how far they have come round
+	draw_colored_polygon(UiKit.slanted(BAR, -2.5), Color(0, 0, 0, 0.55))
+	if _down:
+		_part(_round, Color(UiKit.CREAM_DIM, 0.6 + 0.3 * pulse))
+		var w := UiKit.text_width("DOWN", 13)
+		UiKit.text(self, Vector2(BAR.end.x - w, 15), "DOWN", 13, UiKit.RED_BRIGHT, 3)
+	else:
+		if _lag > _hp + 0.002:
+			_part(_lag, Color(UiKit.CREAM, 0.8))
+		_part(_hp, UiKit.RED if _hp > 0.3 else UiKit.RED.lerp(UiKit.RED_BRIGHT, pulse))
+		# the Fury, a thin glowing line
+		var y := BAR.end.y + 5.0
+		draw_line(Vector2(BAR.position.x, y), Vector2(BAR.end.x, y), Color(0, 0, 0, 0.55), 3.0)
+		if _fury > 0.01:
+			var col := Color(1.0, 0.55, 0.18) if _fury < 1.0 else Color(1.0, 0.6, 0.2).lerp(UiKit.GOLD, pulse)
+			draw_line(Vector2(BAR.position.x, y), Vector2(BAR.position.x + BAR.size.x * _fury, y), col, 3.0)
+	var key := UiKit.key_for("swap")
+	var kw := UiKit.text_width(key, 15) + 14.0
+	UiKit.key_cap(self, Vector2(BAR.end.x + 12.0 + maxf(0.0, (48.0 - kw) * 0.5), 26), key, 15,
+			UiKit.CREAM if not _down else Color(UiKit.CREAM_DIM, 0.5))
+
+
+func _part(k: float, col: Color) -> void:
+	if k > 0.01:
+		draw_colored_polygon(UiKit.slanted(Rect2(BAR.position, Vector2(BAR.size.x * k, BAR.size.y)), -2.5), col)

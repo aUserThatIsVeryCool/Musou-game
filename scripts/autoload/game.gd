@@ -23,7 +23,8 @@ const COL_GOOD := Color(0.55, 0.85, 1.0)
 const COL_BAD := Color(1.0, 0.35, 0.3)
 const COL_GOLD := Color(1.0, 0.8, 0.3)
 
-var player: Node3D
+var player: Node3D            # the fighter in the player's hands
+var partner: Node3D           # the other one of the two (Duo), or null
 var level: Node3D
 var battle: Node3D
 var units: Array = []
@@ -35,7 +36,11 @@ var in_battle := false
 var difficulty := 1.0
 var mouse_sensitivity := 1.0
 var invert_y := false
-var character := "mara"     # the fighter being played (Fighters.ORDER)
+var character := "mara"     # the fighter being played (Fighters.ORDER) ...
+var second := "?"           # ... and who goes along with them ("": nobody, "?": the player has not been asked yet)
+## True while the second fighter does something on their own (Player): it shakes no camera, stops no time, announces
+## nothing and counts for no combo. The picture and the pace belong to the one in the player's hands.
+var aside := false
 ## Battle morale, -100 (the Directorate dominates) .. +100 (the uprising is winning).
 ## Rebels hit harder and the regime's soldiers weaker the higher it is.
 var morale := 0.0
@@ -111,6 +116,8 @@ func reset() -> void:
 	max_combo = 0
 	battle_time = 0.0
 	player = null
+	partner = null
+	aside = false
 	level = null
 	battle = null
 	in_battle = false
@@ -318,6 +325,12 @@ func release_token_all(holder: Node) -> void:
 # --- feedback ------------------------------------------------------------------------
 
 func say(text: String, color: Color = COL_INFO) -> void:
+	if not aside:
+		message.emit(text, color)
+
+
+## The same, even if it was the second fighter who set it off.
+func say_anyway(text: String, color: Color = COL_INFO) -> void:
 	message.emit(text, color)
 
 
@@ -344,27 +357,29 @@ func set_cinematic(on: bool) -> void:
 
 ## Controller vibration (if enabled in the settings). weak / strong motor 0..1, duration in seconds.
 func rumble(weak: float, strong: float, duration: float) -> void:
-	if not Settings.vibration:
+	if aside or not Settings.vibration:
 		return
 	for d in Input.get_connected_joypads():
 		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), duration)
 
 
 func add_hit() -> void:
+	if aside:
+		return
 	combo += 1
 	_combo_timer = 2.2
 	max_combo = maxi(max_combo, combo)
 	combo_changed.emit(combo)
 
 
-## A regime soldier is down (by the hero or the rebels): counts for the stage and gives the hero
-## experience (more for officers, armoured cars and bosses, see Progression.ko_xp).
+## A regime soldier is down (by the heroes or the rebels): counts for the stage and gives the hero, or both of
+## them, experience (more for officers, armoured cars and bosses, see Progression.ko_xp).
 func add_ko(xp: int = 2) -> void:
 	ko_count += 1
 	Campaign.deed("kos")
 	ko_changed.emit(ko_count)
-	if player != null and is_instance_valid(player) and player.has_method("gain_xp"):
-		player.gain_xp(xp)
+	for h in heroes():
+		h.gain_xp(xp)
 	if ko_count % 100 == 0:
 		add_morale(3.0)   # the HUD makes a pop-up of the milestones (100, 250, 500, 1000...)
 
@@ -391,17 +406,34 @@ func morale_mult(team: int) -> float:
 	return 1.0
 
 
+## The fighter in the player's hands, or both, if there are two.
+func heroes() -> Array:
+	return [player, partner].filter(func(h): return h != null and is_instance_valid(h) and h is Player)
+
+
+## Whoever fights beside the one in the player's hands (Duo), or null.
+func pal() -> Player:
+	return partner as Player if partner != null and is_instance_valid(partner) else null
+
+
+## Who is being played right now (Fighters.ORDER): in a battle with two fighters it can be either.
+func in_hand() -> String:
+	return (player as Player).char_id if player != null and is_instance_valid(player) and player is Player else character
+
+
 func player_short_name() -> String:
-	return Fighters.short_name(character if Fighters.exists(character) else "mara")
+	var id := in_hand()
+	return Fighters.short_name(id if Fighters.exists(id) else "mara")
 
 
 func shake(amount: float) -> void:
-	shake_requested.emit(amount)
+	if not aside:
+		shake_requested.emit(amount)
 
 
 ## Slow motion for a moment (real seconds), easing back to full speed at the end.
 func slowmo(scale: float, duration: float) -> void:
-	if film:
+	if film or aside:
 		return
 	_hitstop_serial += 1
 	var serial := _hitstop_serial
@@ -422,6 +454,8 @@ func slowmo(scale: float, duration: float) -> void:
 ## Holds time at `scale` as long as this is called every frame. It runs on by itself a moment after the last call, whatever
 ## it was that ended it.
 func hold_slow(scale: float) -> void:
+	if aside:
+		return
 	if film:
 		_held_until = -1.0
 		return
@@ -435,8 +469,8 @@ func hold_slow(scale: float) -> void:
 
 ## Briefly slows time to sell heavy impacts.
 func hitstop(duration: float = 0.06, scale: float = 0.05) -> void:
-	if film or clock() < _slowmo_until:
-		return  # a slow-motion moment is already playing
+	if film or aside or clock() < _slowmo_until:
+		return  # a slow-motion moment is already playing (or it is none of the player's business)
 	_hitstop_serial += 1
 	var serial := _hitstop_serial
 	Engine.time_scale = scale
@@ -464,6 +498,7 @@ func _setup_input() -> void:
 	_action("map", [KEY_M], [], [JOY_BUTTON_DPAD_UP], [])
 	_action("guard", [KEY_CTRL, KEY_U], [MOUSE_BUTTON_XBUTTON1], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("subweapon", [KEY_E], [], [JOY_BUTTON_RIGHT_SHOULDER], [])
+	_action("swap", [KEY_T, KEY_G], [MOUSE_BUTTON_XBUTTON2], [JOY_BUTTON_DPAD_DOWN], [])
 	_action("sub_next", [KEY_C], [MOUSE_BUTTON_WHEEL_DOWN], [JOY_BUTTON_DPAD_RIGHT], [])
 	_action("sub_prev", [KEY_X], [MOUSE_BUTTON_WHEEL_UP], [JOY_BUTTON_DPAD_LEFT], [])
 	_action("sub_1", [KEY_1], [], [], [])

@@ -338,8 +338,7 @@ func _on_boss_died(_u: Unit) -> void:
 		if u is Enemy or u is ArmoredCar:
 			u.passive = 1
 	Game.say("The Directorate's soldiers throw down their weapons and flee!", Game.COL_GOOD)
-	if is_instance_valid(player) and not player.dead:
-		player.celebrate()
+	celebrate()
 	for u in Game.units:
 		if u is Ally:
 			u.cheer()
@@ -767,6 +766,6 @@ func _river_tick(delta: float) -> void:
 			# back up the nearest quay steps
 			var bank := r.position.y - 1.5 if p.z < r.get_center().y else r.end.y + 1.5
 			u.global_position = Vector3(p.x, 0, bank)
-			if u == player:
-				player.take_hit({"damage": 40.0, "kind": "knockdown", "dir": Vector3(0, 0, signf(bank - p.z)),
+			if u is Player:
+				u.take_hit({"damage": 40.0, "kind": "knockdown", "dir": Vector3(0, 0, signf(bank - p.z)),
 					"source": null})

@@ -14,6 +14,8 @@ const TAUNTS := ["Face me, rebel - steel to steel, if you have the nerve!",
 	"They say you are the best the rabble has. Show me.",
 	"A duel, then. The winner keeps the street."]
 
+static var current: Duel      # the one that is being fought (or was the last), or null
+
 var duelist: Enemy
 var ring: Array = []
 var time_left := TIME          # INF: no time limit (boss duels)
@@ -31,6 +33,7 @@ var _t := 0.0
 static func challenge(parent: Node, units_root: Node3D, d: Enemy, center: Vector3, time_limit := TIME,
 		radius := RING_R) -> Duel:
 	var duel := Duel.new()
+	current = duel
 	duel.duelist = d
 	duel.time_left = time_limit if time_limit > 0.0 else INF
 	duel.ring_r = radius
@@ -113,6 +116,11 @@ func _physics_process(delta: float) -> void:
 			duelist.position -= dd.normalized() * (dd.length() - (ring_r - 0.5))
 
 
+## Not one against one any more: a boss has called in his men.
+func is_brawl() -> bool:
+	return is_instance_valid(duelist) and duelist is Boss and duelist.boss_phase >= 1
+
+
 func event_line() -> String:
 	if done:
 		return ""
@@ -131,9 +139,9 @@ func _end(victory: bool, msg: String) -> void:
 	if victory:
 		Game.say("Duel won! The ring scatters in panic!", Game.COL_GOLD)
 		Game.add_morale(15.0, "Duel won")
-		var pl := Game.player as Player
-		if pl and not pl.dead:
-			pl.add_fury(50.0)
+		for h in Game.heroes():
+			if not h.dead:
+				h.add_fury(50.0)
 		Sfx.play("crowd_cheer", null, -6.0, 1.0, 0.0)
 		var b = Game.battle
 		if b != null and is_instance_valid(b) and b.get("audio") != null:

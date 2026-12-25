@@ -28,7 +28,7 @@ const STAGES := [
 	{"id": "kaldor", "scene": "res://scenes/battle.tscn", "chapter": "STAGE 5", "title": "THE BATTLE OF KALDOR",
 		"place": "Kaldor  -  dusk to dawn", "boss": "Grand Marshal Vorn", "par_time": 1500.0, "ko_target": 1000,
 		"short": "Cross the river, break the outposts, open the Ministry gate and bring down the Grand Marshal.",
-		"briefing": "The whole city heard the broadcast, and the harbour is shut: no help is coming for the Grand Marshal. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One fighter. One city. A thousand soldiers of the regime."},
+		"briefing": "The whole city heard the broadcast, and the harbour is shut: no help is coming for the Grand Marshal. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One city. A thousand soldiers of the regime."},
 ]
 
 ## The stages there were when a save did not name them yet.
@@ -121,9 +121,9 @@ func flush() -> void:
 		save_progress()
 
 
-## The bonus for clearing the current stage: {rank, first_clear, total}.
-func stage_bonus(rank: String) -> Dictionary:
-	var first := record(stage_id(), Game.character).is_empty()
+## A fighter's bonus for clearing the current stage: {rank, first_clear, total}.
+func stage_bonus(rank: String, fighter: String) -> Dictionary:
+	var first := record(stage_id(), fighter).is_empty()
 	var r := int(Progression.RANK_XP.get(rank, 0))
 	var f := Progression.FIRST_CLEAR_XP if first else 0
 	return {"rank": r, "first_clear": f, "total": r + f}
@@ -180,11 +180,25 @@ func best_rank(id: String) -> String:
 ## {"new_best": bool, "unlocked": String (title of a newly unlocked stage or "")}.
 func complete(result: Dictionary) -> Dictionary:
 	var out := {"new_best": false, "unlocked": ""}
-	var id := stage_id()
-	var key := "%s:%s" % [id, Game.character]
+	var fought := Game.heroes().map(func(h): return h.char_id)      # two of them, perhaps: it counts for both
+	for who in fought if not fought.is_empty() else [Game.character]:
+		if _keep(who, result):
+			out.new_best = true
+	if current + 1 < STAGES.size() and unlocked < current + 2:
+		unlocked = current + 2
+		out.unlocked = String(STAGES[current + 1].title)
+	check_fighters()
+	save_progress()
+	return out
+
+
+## Writes down how a fighter has done on the current stage. True if they have never done better, and had been there before.
+func _keep(fighter: String, result: Dictionary) -> bool:
+	var better := false
+	var key := "%s:%s" % [stage_id(), fighter]
 	var old: Dictionary = records.get(key, {})
 	if old.is_empty() or float(result.score) > float(old.get("score", -1.0)):
-		out.new_best = not old.is_empty()
+		better = not old.is_empty()
 		var rec := {"rank": result.rank, "score": result.score, "time": result.time, "ko": result.ko,
 			"combo": result.combo}
 		if not old.is_empty():  # keep the fastest time and the most KOs of all runs
@@ -195,12 +209,7 @@ func complete(result: Dictionary) -> Dictionary:
 		old["time"] = minf(float(old.get("time", 1e9)), float(result.time))
 		old["ko"] = maxi(int(old.get("ko", 0)), int(result.ko))
 		records[key] = old
-	if current + 1 < STAGES.size() and unlocked < current + 2:
-		unlocked = current + 2
-		out.unlocked = String(STAGES[current + 1].title)
-	check_fighters()
-	save_progress()
-	return out
+	return better
 
 
 ## Starts stage i behind the loading card (Loader).

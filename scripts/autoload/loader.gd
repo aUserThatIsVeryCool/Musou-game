@@ -104,7 +104,7 @@ func start_scene(st: Dictionary) -> void:
 		get_tree().paused = true   # a restart or the next stage: the old battle freezes under the card
 	_tip_i = (_tip_i + 1 + randi() % (LoadCard.TIPS.size() - 1)) % LoadCard.TIPS.size()
 	_card = LoadCard.new()
-	_card.setup(st, Game.character, _tip_i)
+	_card.setup(st, Game.character, _tip_i, Game.second if Game.second != Game.character else "")
 	_card.modulate.a = 0.0
 	add_child(_card)
 	_card.set_progress(0.0)

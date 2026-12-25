@@ -139,7 +139,7 @@ func _lamp(color: Color) -> OmniLight3D:
 
 ## Reads the clips while the loading card is still up, so that nothing halts when the first one breaks.
 func _prepare() -> void:
-	for n in [battle.player.model_name if is_instance_valid(battle.player) else "hero", "officer", "duelist", "riot_police"]:
+	for n in Game.heroes().map(func(h): return h.model_name) + ["officer", "duelist", "riot_police"]:
 		library(n)
 		Loader.pulse()
 	_plan_ways()
@@ -221,7 +221,7 @@ func _claim(u: Unit, h: Dictionary, dir: Vector3, killed: bool) -> bool:
 		return false
 	if not p.model_name in HEROES or library(p.model_name) == null or u.has_meta(&"no_finisher"):
 		return false
-	var mine: bool = src == p or (src is Hound and (src as Hound).master == p)
+	var mine: bool = src is Player or src is Hound        # (either of the two fighters, or the dog of one of them)
 	var gap := _gap(u)
 	if rank == 1 and (not mine or gap > 4.0 or Game.battle_time - _common_at < COMMON_GAP or not waiting.is_empty()):
 		return false
@@ -799,8 +799,7 @@ func _start(e: Dictionary) -> bool:
 		p.set_lock(null)
 	p._interrupt()
 	p.invuln = true
-	if is_instance_valid(p.marker):
-		p.marker.visible = false
+	_rings(false)
 	if what == "rider":
 		_saddle(u)
 	if _meta.has("dog"):
@@ -823,6 +822,13 @@ func _start(e: Dictionary) -> bool:
 	Sfx.event("slowmo", null, -3.0, 1.15)
 	_frame(0.0, 0.0)
 	return true
+
+
+## The rings under the heroes' feet are no part of a film.
+func _rings(on: bool) -> void:
+	for h in Game.heroes():
+		if is_instance_valid(h.marker):
+			h.marker.visible = on
 
 
 ## Makes a unit a puppet that stands where the stage is; its clip carries it from there.
@@ -1811,8 +1817,7 @@ func _release_hero() -> void:
 		p.skeleton.reset_bone_poses()          # the film also moved bones that the game's own clips leave alone (fingers, the grip)
 	p.play("idle", 0.0)
 	p.anim.advance(0.0)
-	if is_instance_valid(p.marker):
-		p.marker.visible = true
+	_rings(true)
 	if not p.dead:
 		p.invuln = false
 		p.safe_t = 1.2

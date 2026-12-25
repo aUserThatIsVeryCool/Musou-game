@@ -319,6 +319,15 @@ func sit_by(at: Vector3, dir: Vector3) -> void:
 	_flee_look = dir
 
 
+## Up again, and on with it: he is back on his feet (Duo).
+func come_along() -> void:
+	if order != Order.SIT:
+		return
+	order = Order.FREE
+	scripted = false
+	invuln = false
+
+
 var _flee_look := Vector3.FORWARD
 
 

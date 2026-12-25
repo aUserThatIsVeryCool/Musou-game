@@ -50,6 +50,14 @@ static func level() -> int:
 	return clampi(int(Settings.gore), 0, 2)
 
 
+## The two fighters of a pair trade places (Duo): each keeps the blood they have on them.
+static func trade(from: Player, to: Player) -> void:
+	from.set_meta(&"gore_blood", hero)
+	hero = to.get_meta(&"gore_blood", Vector4(0, 0, randf(), 0))
+	if _inst != null and is_instance_valid(_inst):
+		_inst._hero_sent = Vector4(-1, -1, -1, -1)
+
+
 ## The "who bleeds" rule.
 static func bleeds(u: Node) -> bool:
 	if u == null or not is_instance_valid(u) or not u is Unit:

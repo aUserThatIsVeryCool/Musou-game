@@ -186,7 +186,7 @@ func _fling() -> void:
 		if side == 0.0:
 			side = 1.0 if randf() < 0.5 else -1.0
 		var away := _world(side, dir * 0.6).normalized()
-		var dmg: float = 90.0 if u == Game.player else 260.0
+		var dmg: float = 90.0 if u is Player else 260.0
 		u.take_hit({"damage": dmg, "kind": "launch", "dir": away, "force": 9.0, "lift": 5.0, "source": null,
 			"guard_break": true})
 		Sfx.play("hit_heavy", p + Vector3(0, 1, 0), 0.0, 0.7)

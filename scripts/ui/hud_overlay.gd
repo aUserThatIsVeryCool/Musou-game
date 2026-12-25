@@ -274,6 +274,8 @@ func _draw_tag(u: Unit) -> void:
 	var n := u.display_name.to_upper()
 	var tw := UiKit.text_width(n, UiKit.S)
 	UiKit.text(self, s + Vector2(-tw * 0.5, 0), n, UiKit.S, Color(UiKit.CREAM, a), 4)
+	if u is Enemy:
+		UiKit.stripes(self, s + Vector2(tw * 0.5 + 7.0, -6.0), (u as Enemy).stripes(), Color(UiKit.GOLD, a))
 	var bw := 64.0
 	var br := Rect2(s + Vector2(-bw * 0.5, 6), Vector2(bw, 5))
 	draw_rect(br.grow(1.0), Color(UiKit.INK, 0.85 * a))

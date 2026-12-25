@@ -220,6 +220,14 @@ static func key_cap(ci: CanvasItem, pos: Vector2, key: String, size := S, col :=
 	return w
 
 
+## Service stripes: `n` small chevrons beside each other, `at` the middle of the left end. Returns how wide they are.
+static func stripes(ci: CanvasItem, at: Vector2, n: int, col := GOLD, h := 5.0) -> float:
+	for i in n:
+		var x := at.x + i * h * 1.5
+		ci.draw_polyline(PackedVector2Array([Vector2(x, at.y - h), Vector2(x + h * 0.9, at.y), Vector2(x, at.y + h)]), col, h * 0.48, true)
+	return n * h * 1.5
+
+
 ## A small gold tag, a little askew ("NEW"); `at` is the middle of its left end.
 static func tag(ci: CanvasItem, at: Vector2, words: String, size := 20) -> void:
 	ci.draw_set_transform(at, deg_to_rad(-3.0))
@@ -304,7 +312,7 @@ static func hide_item(c: CanvasItem, t := T_OUT, to := 0.0, to_offset := Vector2
 static func key_for(action: String) -> String:
 	if device == "touch":
 		return String(({"subweapon": "ITEM", "lock_on": "LOCK", "map": "MAP", "musou": "FURY", "dodge": "DODGE",
-			"guard": "GUARD", "attack": "ATK", "charge": "CHG", "pause": "II"} as Dictionary).get(action, action.to_upper()))
+			"guard": "GUARD", "attack": "ATK", "charge": "CHG", "swap": "SWAP", "pause": "II"} as Dictionary).get(action, action.to_upper()))
 	if InputMap.has_action(action):   # the button the player has it on now (see Bindings)
 		return Bindings.label(action, device)
 	return action.to_upper()

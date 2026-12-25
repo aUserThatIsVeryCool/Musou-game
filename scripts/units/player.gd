@@ -4,6 +4,8 @@ extends Unit
 ## the Fury (musou) super attack, dodge, guard and counter, a lock-on for officers and thrown sub-weapons
 ## (Molotov, smoke grenade, dynamite, signal flare). The fighter's level (Progression) sets health, attack
 ## and how much of the combo and charge list is unlocked.
+## What they do is up to their `hands`: the player's buttons (Hands), or the head of the second fighter while the player has
+## the other one (PartnerMind). Two of them make a pair: see Duo.
 ## The first four fighters (Mara, Tomas, Vesna, Ivo) have their tables here; the others bring a data file and
 ## a kit with what only they can do (see Fighters and FighterKit).
 
@@ -15,6 +17,7 @@ signal sub_changed(selected: String, counts: Dictionary)
 signal xp_changed(level: int, into: int, needed: int)
 signal leveled_up(level: int, unlocks: Array)
 signal floored                   # knocked off their feet (the HUD teaches the quick rise)
+signal fell(who: Player)         # out of the fight for a while: the other one of the two goes on (Duo)
 
 const FURY_MAX := 100.0
 const CALM_DELAY := 7.0      # seconds out of combat before wounds start to close
@@ -401,7 +404,11 @@ const ATK_IVO := {
 			"guard_break": true, "fx": "fury"}]},
 }
 
-var cam: CameraRig
+var cam: CameraRig           # null for the one who is not in the player's hands
+var hands: Hands             # what moves them: the player's buttons or a head of their own
+var partner := false         # fights beside the one in the player's hands (Duo) ...
+var might := 1.0             # ... and strikes less hard than in them
+var fallen := false          # knocked out, and will come round again
 var char_id := "mara"
 var kit: FighterKit          # what only this fighter can do
 var title := ""
@@ -450,9 +457,12 @@ var _air_lifts := 0
 var breakouts := 0           # times the hero broke free this stage (tests)
 
 
-func _init() -> void:
+func _init(who := "") -> void:
 	team = Game.TEAM_REBEL
-	char_id = Game.character if CHARS.has(Game.character) else "mara"
+	if who == "":
+		who = Game.character
+	char_id = who if CHARS.has(who) else "mara"
+	led_by(Hands.new())
 	_sheet = CHARS[char_id]
 	model_name = _sheet.model
 	display_name = Fighters.known_as(char_id)
@@ -468,6 +478,7 @@ func _init() -> void:
 	kit = FighterKit.make(char_id)
 	kit.p = self
 	getup_invuln = true
+	wakeful = true
 	subs = SUB_START.duplicate()
 	if not ResourceLoader.exists("res://assets/models/%s.glb" % model_name):
 		model_name = "hero"   # model not built yet: borrow Mara's
@@ -497,7 +508,7 @@ static func attacks(id: String) -> Dictionary:
 ## Health, attack and the moves the fighter's level allows (see Progression).
 func _apply_level() -> void:
 	max_hp = float(_sheet.hp) * Progression.hp_mult(level)
-	atk_mult = Progression.atk_mult(level)
+	atk_mult = Progression.atk_mult(level) * might
 	var has := func(n): return not Game.anim_meta(model_name, String(n)).is_empty()
 	var lights: Array = (_sheet.combo as Array).filter(has)
 	var charges: Array = (_sheet.charge_for as Array).filter(has)
@@ -530,16 +541,21 @@ func _level_up(from: int, to: int) -> void:
 	if is_inside_tree() and not dead:
 		Fx.crit_burst(global_position + Vector3(0, 1.2, 0))
 		Fx.shockwave(global_position, 3.5, Color(1.0, 0.8, 0.3), 0.5)
-		Sfx.play("capture", null, -4.0, 1.25, 0.0)
-	Game.say("LEVEL UP!  Lv %d   (Health and attack up)" % to, Game.COL_GOLD)
+		if not partner:
+			Sfx.play("capture", null, -4.0, 1.25, 0.0)
+	var whose := "%s:  " % Fighters.short_name(char_id).to_upper() if partner else ""
+	Game.say_anyway("%sLEVEL UP!  Lv %d   (Health and attack up)" % [whose, to], Game.COL_GOLD)
 	for u in unlocks:
-		Game.say("NEW MOVE:  %s" % u, Game.COL_GOLD)
+		Game.say_anyway("%sNEW MOVE:  %s" % [whose, u], Game.COL_GOLD)
 
 
 func _ready() -> void:
 	super._ready()
-	Game.player = self
-	_foley_near = true   # the hero's own footsteps always sound
+	if partner:
+		Game.partner = self
+	else:
+		Game.player = self
+		_foley_near = true   # the hero's own footsteps always sound
 	if model_name == _sheet.model:
 		Outfits.apply(model, char_id, Outfits.chosen(char_id))
 	_setup_trail()
@@ -551,6 +567,83 @@ func _ready() -> void:
 	var p := Progression.progress(Campaign.fighter_xp(char_id))
 	xp_changed.emit(level, p.x, p.y)
 	kit.ready()
+
+
+# --- in the player's hands, or beside them ----------------------------------------------------------------
+
+## Who moves them from now on.
+func led_by(h: Hands) -> void:
+	h.p = self
+	hands = h
+
+
+## The player takes them over: `rig` follows them, they strike as hard as they can and take what comes.
+func take_over(rig: CameraRig) -> void:
+	partner = false
+	led_by(Hands.new())
+	queued = ""                  # (that was not the player's idea ...
+	lock_target = null           # ... and whom they had an eye on is not the player's lock)
+	cam = rig
+	_part(1.0, 1.0)
+	_foley_near = true
+	set_smoothing(true)
+
+
+## The player has let go of them: they fight on by themselves, less hard, and not everything that hits them hurts.
+func stand_by(mind: Hands, share: float, hurt: float) -> void:
+	partner = true
+	led_by(mind)
+	cam = null
+	lock_target = null
+	_part(share, hurt)
+
+
+func _part(share: float, hurt: float) -> void:
+	might = share
+	damage_scale = hurt
+	move_speed = _sheet.speed
+	atk_mult = Progression.atk_mult(level) * might
+	_show_part()
+
+
+## Which of the two they are can be seen: the ring under the feet of the one in the player's hands is red, they never
+## fade out in front of the lens (even with the camera pressed close against a wall behind them), and through a crowd
+## their silhouette shows.
+func _show_part() -> void:
+	for m in meshes:
+		if is_instance_valid(m):
+			m.set_instance_shader_parameter(&"near_fade", 1.0 if partner else 0.0)
+			m.material_overlay = _resting_overlay()
+	if marker:
+		(marker.material_override as StandardMaterial3D).albedo_color = RING_ASIDE if partner else RING_OWN
+
+
+func _resting_overlay() -> Material:
+	return null if partner else CameraRig.xray_material()
+
+
+## Neither of the two is ever handed to the crowd's cheap simulation.
+func _crowd_allowed() -> bool:
+	return false
+
+
+## What the second one does on their own shakes no camera and stops no time (Game.aside).
+func _physics_process(delta: float) -> void:
+	Game.aside = partner and not Duo.at_one()
+	super._physics_process(delta)
+	Game.aside = false
+
+
+## Nobody pushes the hero about less than the friend beside them: that one gives way.
+func _separation() -> Vector3:
+	var pal := Game.pal()
+	if partner or pal == null:
+		return Game.pressing(self)
+	var w := pal.weight
+	pal.weight = 0.0
+	var push := Game.pressing(self)
+	pal.weight = w
+	return push
 
 
 func _update_lod() -> void:
@@ -621,7 +714,11 @@ func _lead(n: String, i: int) -> void:
 	trail.emitting = not edge
 
 
-## Faint red ring on the ground so the hero is easy to find in a crowd.
+const RING_OWN := Color(1.0, 0.25, 0.12, 0.55)
+const RING_ASIDE := Color(0.85, 0.62, 0.2, 0.4)
+
+
+## Faint red ring on the ground so the hero is easy to find in a crowd (golden for the one who fights beside them).
 func _setup_marker() -> void:
 	var ring := MeshInstance3D.new()
 	var t := TorusMesh.new()
@@ -634,7 +731,7 @@ func _setup_marker() -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = Color(1.0, 0.25, 0.12, 0.55)
+	m.albedo_color = RING_ASIDE if partner else RING_OWN
 	ring.material_override = m
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.scale = Vector3(1, 0.04, 1)
@@ -654,10 +751,8 @@ func _setup_aura() -> void:
 
 func _tick(delta: float) -> void:
 	extra_vel = Vector3.ZERO
-	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	_wish = Vector3.ZERO
-	if cam:
-		_wish = cam.flat_right() * iv.x + cam.flat_forward() * (-iv.y)
+	hands.think(delta)
+	_wish = hands.way()
 	if _wish.length() > 1.0:
 		_wish = _wish.normalized()
 	if Effects.in_gas(global_position):
@@ -673,38 +768,38 @@ func _tick(delta: float) -> void:
 		return
 
 	if state == State.GUARD:
-		if Input.is_action_just_pressed("musou") and fury >= FURY_MAX:
+		if hands.tapped("musou") and fury >= FURY_MAX:
 			_start_musou()
 			return
 		_guarding(delta)
 		return
 	var can_act := state in [State.IDLE, State.MOVE]
 	_sub_select()
-	if Input.is_action_just_pressed("subweapon") and (can_act or state == State.ATTACK and
+	if hands.tapped("subweapon") and (can_act or state == State.ATTACK and
 			attack_name != "musou" and attack_name != "throw" and attack_t() >= float(atk.get(attack_name, {}).get("cancel", 9.0))):
 		if _use_sub():
 			return
-	if Input.is_action_just_pressed("musou"):
+	if hands.tapped("musou"):
 		if fury >= FURY_MAX and state in [State.IDLE, State.MOVE, State.ATTACK, State.HIT] \
-				and attack_name != "musou":
+				and not (state == State.ATTACK and attack_name in ["musou", "enter"]):
 			_start_musou()
 			return
 	if can_act:
-		if Input.is_action_just_pressed("attack") and _counter_t > 0.0:
+		if hands.tapped("attack") and _counter_t > 0.0:
 			_guard_counter()
 			return
-		if Input.is_action_pressed("guard"):
+		if hands.held("guard"):
 			_start_guard()
 			return
-		if Input.is_action_just_pressed("attack"):
+		if hands.tapped("attack"):
 			combo_step = 0
 			_light()
 			return
-		if Input.is_action_just_pressed("charge"):
+		if hands.tapped("charge"):
 			combo_step = 0
 			_charge()
 			return
-		if Input.is_action_just_pressed("dodge"):
+		if hands.tapped("dodge"):
 			_dodge()
 			return
 		_locomotion(delta)
@@ -714,8 +809,10 @@ func _tick(delta: float) -> void:
 
 ## Somebody big lies beaten at the hero's feet: any attack is the last blow (Finisher), no Fury is wasted on it.
 func _last_blow() -> bool:
-	if not (Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("charge")
-			or Input.is_action_just_pressed("musou")):
+	if partner:
+		return false
+	if not (hands.tapped("attack") or hands.tapped("charge")
+			or hands.tapped("musou")):
 		return false
 	var f := Finisher.current()
 	if f == null or not f.at_hand():
@@ -741,22 +838,22 @@ func _start_guard() -> void:
 
 func _guarding(delta: float) -> void:
 	move_dir = Vector3.ZERO
-	if Input.is_action_just_pressed("dodge"):
+	if hands.tapped("dodge"):
 		state = State.IDLE
 		_dodge()
 		return
-	if Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("charge"):
+	if hands.tapped("attack") or hands.tapped("charge"):
 		state = State.IDLE
-		if _counter_t > 0.0 and Input.is_action_just_pressed("attack"):
+		if _counter_t > 0.0 and hands.tapped("attack"):
 			_guard_counter()
-		elif Input.is_action_just_pressed("attack"):
+		elif hands.tapped("attack"):
 			combo_step = 0
 			_light()
 		else:
 			combo_step = 0
 			_charge()
 		return
-	if not Input.is_action_pressed("guard"):
+	if not hands.held("guard"):
 		_to_idle()
 		return
 	if lock_target and is_instance_valid(lock_target) and not lock_target.dead and not kit.hidden() \
@@ -819,22 +916,27 @@ func guard_shock(dir: Vector3, heavy: bool) -> void:
 		_guard_hit_t = anim_length("guard_hit")
 	_counter_t = COUNTER_WINDOW
 	calm_t = 0.0
-	Game.blocks += 1
-	Campaign.deed("blocks")
+	if not Game.aside:
+		Game.blocks += 1
+		Campaign.deed("blocks")
 	Game.rumble(0.12, 0.35 if heavy else 0.15, 0.08)
 
 
 func unseen() -> bool:
-	return kit.hidden()
+	return kit.hidden() or hands is PartnerMind and (hands as PartnerMind).lying_low()
 
 
 ## Dodging through a blow that flashed red: time slows and the next Attack is a counter.
 func take_hit(h: Dictionary) -> int:
-	if safe_t > 0.0 or not dead and not kit.hurt(h):
+	if safe_t > 0.0 or fallen or not dead and not kit.hurt(h):
 		return 0
+	var was := Game.aside
+	Game.aside = was or partner
 	if invuln and not dead and h.get("unblockable", false) and state == State.ATTACK and attack_name == "dodge":
 		_evaded()
-	return super.take_hit(h)
+	var res := super.take_hit(h)
+	Game.aside = was
+	return res
 
 
 func _evaded() -> void:
@@ -842,9 +944,11 @@ func _evaded() -> void:
 		return
 	_evade_until = Game.clock() + 1.0
 	_counter_t = COUNTER_WINDOW + 0.6
-	Game.evades += 1
 	add_fury(12.0)
 	Fx.afterimage(self, Color(0.45, 0.75, 1.0))
+	if partner:
+		return
+	Game.evades += 1
 	Sfx.event("slowmo", null, -2.0, 1.2)
 	Game.say("Evaded! Strike back!", Game.COL_GOOD)
 	Game.slowmo(0.35, 0.5)
@@ -935,6 +1039,10 @@ func _attack_control(_delta: float) -> void:
 	move_dir = Vector3.ZERO
 	var data: Dictionary = atk.get(attack_name, THROW_DATA if attack_name == "throw" else {})
 	var t := attack_t()
+	if attack_name == "enter":
+		extra_vel = _dash
+		invuln = true
+		return
 	if attack_name == "dodge":
 		var k := clampf(1.0 - t / 0.36, 0.0, 1.0)
 		extra_vel = _dodge_dir * 17.0 * k
@@ -954,11 +1062,11 @@ func _attack_control(_delta: float) -> void:
 		else:
 			extra_vel = forward() * lunge
 	# input buffer
-	if Input.is_action_just_pressed("attack"):
+	if hands.tapped("attack"):
 		queued = "light"
-	elif Input.is_action_just_pressed("charge"):
+	elif hands.tapped("charge"):
 		queued = "charge"
-	elif Input.is_action_just_pressed("dodge"):
+	elif hands.tapped("dodge"):
 		queued = "dodge"
 	var cancel: float = data.get("cancel", attack_len)
 	if t >= cancel and queued != "":
@@ -1073,6 +1181,11 @@ func _dodge() -> void:
 
 
 func _start_musou() -> void:
+	if not Duo.join(self):       # (with two of them, and both ready: both at once)
+		begin_fury()
+
+
+func begin_fury(power := 1.0) -> void:
 	fury = 0.0
 	fury_changed.emit(fury, FURY_MAX)
 	combo_step = 0
@@ -1081,16 +1194,78 @@ func _start_musou() -> void:
 	position.y = 0.0
 	knock = Vector3.ZERO
 	_musou_dir = forward() + Vector3(0, -1, 0)   # y: index of the current dash
-	_begin("musou", 1.0)
+	_begin("musou", power)
 	invuln = true
 	Sfx.event("fury_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0, float(_fs.pitch), true)
 	FaceLife.shout(self, 1.5)
 	Fx.shockwave(global_position, 4.0, Color(1.0, 0.2, 0.1))
 	Fx.flash_light(global_position + Vector3(0, 2, 0), Color(1.0, 0.2, 0.1), 6.0, 12.0, 0.8)
+	if Duo.at_one():
+		return
 	if cam:
 		cam.set_zoom(10.5, 80.0)   # pull back so the whole Fury attack is in view
 	Game.rumble(0.5, 0.8, 0.45)
 	Game.say(String(_sheet.musou_name), Color(1.0, 0.3, 0.2))
+
+
+# --- coming in (Duo) ----------------------------------------------------------------------------------------
+
+var _dash := Vector3.ZERO
+var _dash_at: Unit
+var _dash_then: Array = []
+
+## Whatever they were doing is over: they stand on their feet, ready for something else.
+func call_off() -> void:
+	_interrupt()
+	knock = Vector3.ZERO
+	vy = 0.0
+	position.y = ground_y
+	invuln = false
+	_to_idle()
+
+
+## Runs to `goal` faster than anyone can look and strikes at `foe` from there. `then`: [the move, how hard], or nothing.
+func dash_in(goal: Vector3, foe: Unit, then: Array) -> void:
+	call_off()
+	combo_step = 0
+	var to := flat_to(goal)
+	_dash_at = foe
+	_dash_then = then
+	state = State.ATTACK
+	state_time = 0.0
+	attack_name = "enter"
+	attack_speed = 1.0
+	attack_hits = []
+	attack_len = clampf(to.length() / Duo.RUSH_SPEED, 0.05, 0.42)
+	_hit_i = 0
+	unblockable = false
+	_warn_at = -1.0
+	_dash = to / attack_len
+	invuln = true
+	safe_t = attack_len + 0.35
+	if to.length() > 0.4:
+		face_now(to)
+		Fx.afterimage(self)
+		Fx.dust(global_position, 0.7)
+	play("run", 0.05, 1.7, true)
+	Sfx.event("dodge", global_position + Vector3(0, 0.6, 0), 0.0, 1.0, true)
+
+
+## They are there: now the move.
+func _strike_in() -> void:
+	invuln = false
+	extra_vel = Vector3.ZERO
+	var foe := _dash_at
+	_dash_at = null
+	if _dash_then.is_empty() or not has_anim(String(_dash_then[0])):
+		_to_idle()
+		return
+	Fx.afterimage(self)
+	state = State.IDLE
+	if foe != null and is_instance_valid(foe) and not foe.dead:
+		face_now(flat_to(foe.global_position))
+	_wish = Vector3.ZERO         # at whoever stands there, wherever the stick points
+	_begin(String(_dash_then[0]), float(_dash_then[1]))
 
 
 func _on_attack_hit(n: String, i: int) -> void:
@@ -1133,6 +1308,14 @@ func _on_attack_hit(n: String, i: int) -> void:
 ## feedback. Returns how many it hurt. swing = false: something already flying strikes (a thrown shield), so
 ## there is no weapon to hear until it lands.
 func strike(n: String, hit: Dictionary, swing := true, is_final_musou := false) -> int:
+	var was := Game.aside
+	Game.aside = partner and not Duo.at_one()      # (a shield still in the air strikes on nobody's turn)
+	var landed := _strike(n, hit, swing, is_final_musou)
+	Game.aside = was
+	return landed
+
+
+func _strike(n: String, hit: Dictionary, swing: bool, is_final_musou: bool) -> int:
 	var p := hit.duplicate()
 	p["damage"] = float(p.get("damage", 20)) * _power * atk_mult
 	if _power > 1.0:
@@ -1157,10 +1340,13 @@ func strike(n: String, hit: Dictionary, swing := true, is_final_musou := false) 
 	if is_final_musou:
 		if not kit.finale():
 			Fx.explosion(global_position, 1.6)
-		Game.hitstop(0.12, 0.05)
-		Game.rumble(0.9, 1.0, 0.5)
-		if cam:
-			cam.reset_zoom()
+		if Duo.at_one():
+			Duo.current.last_of(self)      # there is more to come
+		else:
+			Game.hitstop(0.12, 0.05)
+			Game.rumble(0.9, 1.0, 0.5)
+			if cam:
+				cam.reset_zoom()
 	elif fx == "wave":
 		Fx.shockwave(global_position, float(p.get("radius", 4.0)), Color(1.0, 0.55, 0.2))
 		Game.shake(0.45)
@@ -1198,14 +1384,18 @@ func strike(n: String, hit: Dictionary, swing := true, is_final_musou := false) 
 ## Unit.take_hit, its damage already scaled by atk_mult. Returns what take_hit did.
 func hit_one(u: Unit, h: Dictionary, spark := Color(1.0, 0.75, 0.4)) -> int:
 	h["source"] = self
+	var was := Game.aside
+	Game.aside = partner
 	var at := u.global_position + Vector3(0, 1.1, 0)
 	var res := u.take_hit(h)
 	if res > 0:
 		Fx.hit_spark(at, spark, String(h.get("kind", "light")) != "light", h.get("dir", forward()))
-		Fx.damage_number(at, float(h.get("damage", 0.0)), false)
+		if not partner:
+			Fx.damage_number(at, float(h.get("damage", 0.0)), false)
 		Game.add_hit()
 		if attack_name != "musou" or state != State.ATTACK:
 			add_fury(0.6)
+	Game.aside = was
 	return res
 
 
@@ -1335,9 +1525,12 @@ func _strike_sfx(n: String, p: Dictionary, heavy: bool, landed: int, final_musou
 
 
 func _on_attack_end(n: String) -> void:
+	if n == "enter":
+		_strike_in()
+		return
 	if n == "musou":
 		invuln = false
-		if cam:
+		if cam and not Duo.at_one():
 			cam.reset_zoom()
 	if n == "dodge":
 		invuln = false
@@ -1373,7 +1566,7 @@ func _interrupt() -> void:
 	combo_step = 0
 	queued = ""
 	super_armor = false
-	if attack_name == "musou" or attack_name == "dodge" or data_dash(attack_name):
+	if attack_name in ["musou", "dodge", "enter"] or data_dash(attack_name):
 		invuln = false
 
 
@@ -1381,9 +1574,10 @@ func add_fury(v: float) -> void:
 	var was_full := fury >= FURY_MAX
 	fury = minf(FURY_MAX, fury + v)
 	fury_changed.emit(fury, FURY_MAX)
-	if fury >= FURY_MAX and not was_full:
+	if fury >= FURY_MAX and not was_full and not partner:
 		Sfx.event("fury_ready")
-		Game.say("Fury ready! Press Q / B", Color(1.0, 0.4, 0.25))
+		if not Duo.both_ready():             # (then there is more to say, see Duo)
+			Game.say("Fury ready! Press %s" % UiKit.key_for("musou"), Color(1.0, 0.4, 0.25))
 
 
 var _crit_t := 0.0
@@ -1403,7 +1597,9 @@ func _crit_feedback() -> void:
 # --- lock-on ------------------------------------------------------------------------------
 
 func _update_lock() -> void:
-	if Input.is_action_just_pressed("lock_on"):
+	if partner:
+		return      # (whom they have an eye on is their own business: PartnerMind)
+	if hands.tapped("lock_on"):
 		if lock_target:
 			set_lock(null)
 		else:
@@ -1488,13 +1684,13 @@ func _stun_guard(delta: float) -> bool:
 		_break_free()
 		return true
 	if state == State.HIT and state_time >= DODGE_OUT_AT and _dodge_out_cd <= 0.0 \
-			and Input.is_action_just_pressed("dodge"):
+			and hands.tapped("dodge"):
 		_dodge_out_cd = DODGE_OUT_CD
 		_to_idle()
 		_dodge()
 		return true
 	if state == State.DOWN and state_time >= QUICK_RISE_AT and state_time < down_duration - 0.1 \
-			and (Input.is_action_just_pressed("dodge") or Input.is_action_just_pressed("attack")):
+			and (hands.tapped("dodge") or hands.tapped("attack")):
 		state_time = down_duration   # _update_state stands the hero up (invulnerable) this frame
 		Sfx.event("cloth", global_position + Vector3(0, 0.5, 0), -4.0, 1.1, true)
 		return true
@@ -1546,6 +1742,9 @@ func _recover(delta: float) -> void:
 			if is_instance_valid(u) and not u.dead and u is Enemy and (u as Enemy).passive == 0:
 				calm_t = 0.0
 				break
+	if partner and hp < max_hp:
+		hp = minf(max_hp, hp + max_hp * Duo.MENDS * delta)      # whoever is not in the player's hands gets their breath back
+		hp_changed.emit(hp, max_hp)
 	var was := regenerating
 	regenerating = not dead and calm_t >= CALM_DELAY and hp < max_hp
 	if regenerating:
@@ -1558,7 +1757,8 @@ func _recover(delta: float) -> void:
 func _on_damaged(h: Dictionary) -> void:
 	calm_t = 0.0
 	var dmg: float = h.get("damage", 0.0)
-	Game.damage_taken += dmg
+	if not partner:
+		Game.damage_taken += dmg
 	add_fury(dmg * 0.06)
 	hp_changed.emit(hp, max_hp)
 	Sfx.event("hurt_" + String(_fs.voice), global_position + Vector3(0, 1.6, 0), 0.0, float(_fs.pitch), true)
@@ -1582,6 +1782,51 @@ func _on_death(_h: Dictionary) -> void:
 	aura.emitting = false
 	_aura_sparks.emitting = false
 	kit.died()
+
+
+## While the other one of the two is still on their feet, nobody dies: they are knocked out, lie there, and the fight goes
+## on without them until they come round (Duo).
+func _die(h: Dictionary, dir: Vector3) -> void:
+	if not Duo.goes_on_without(self):
+		super._die(h, dir)
+		return
+	fallen = true
+	broken = true                # nothing hurts them any more, nobody aims at them
+	invuln = false
+	_interrupt()
+	super_armor = false
+	Game.unregister(self)
+	if state == State.AIR or position.y > ground_y + 0.05 or String(h.get("kind", "")) in ["launch", "blast"]:
+		_launch(dir, maxf(4.0, float(h.get("lift", 7.0)) * 0.6), float(h.get("force", 4.0)) / weight)
+	else:
+		_knockdown(dir, float(h.get("force", 4.0)) / weight)
+	_on_death(h)
+	fell.emit(self)
+
+
+## Back on their feet, with `share` of their health.
+func come_round(share: float) -> void:
+	if not fallen:
+		return
+	fallen = false
+	broken = false
+	hp = max_hp * share
+	hp_changed.emit(hp, max_hp)
+	_stun_meter = 0.0
+	Game.register(self)
+	kit.risen()
+	if state == State.AIR:
+		return                   # (still in the air? Then they get up when they have landed)
+	state = State.DOWN
+	state_time = 1.0
+	down_duration = 0.0          # _update_state stands them up
+	Fx.heal_glow(self, share)
+
+
+## Whoever is knocked out stays on the ground.
+func _update_state(delta: float) -> void:
+	if not fallen:
+		super._update_state(delta)
 
 
 func _fade_out() -> void:
@@ -1627,12 +1872,12 @@ func celebrate() -> void:
 
 func _sub_select() -> void:
 	var old := sub_sel
-	if Input.is_action_just_pressed("sub_next"):
+	if hands.tapped("sub_next"):
 		sub_sel = (sub_sel + 1) % SUBS.size()
-	elif Input.is_action_just_pressed("sub_prev"):
+	elif hands.tapped("sub_prev"):
 		sub_sel = (sub_sel + SUBS.size() - 1) % SUBS.size()
 	for i in SUBS.size():
-		if Input.is_action_just_pressed("sub_%d" % (i + 1)):
+		if hands.tapped("sub_%d" % (i + 1)):
 			sub_sel = i
 	if sub_sel != old:
 		Sfx.play("ui_move", null, -8.0, 1.2, 0.0)

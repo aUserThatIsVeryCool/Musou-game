@@ -443,6 +443,12 @@ func died() -> void:
 		Sfx.event("nine_whine", dog.global_position + Vector3(0, 0.6, 0), 2.0, 0.95, true)
 
 
+func risen() -> void:
+	if _here():
+		dog.come_along()
+		Sfx.event("nine_bark", dog.global_position + Vector3(0, 0.7, 0), 0.0, 1.0, true)
+
+
 func badge() -> Dictionary:
 	if not _here():
 		return {}

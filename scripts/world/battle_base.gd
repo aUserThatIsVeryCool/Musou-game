@@ -23,7 +23,8 @@ const LAZY_SQUAD_DIST := 115.0
 ## Stage results shown on the results screen: [title, done] for every bonus objective.
 var bonus: Array = []
 var level: Level
-var player: Player
+var player: Player               # the fighter in the player's hands
+var duo: Duo                     # the two of them, if the player has taken a second one along
 var cam: CameraRig
 var hud: Hud
 var units_root: Node3D
@@ -129,6 +130,13 @@ func _ready() -> void:
 	add_child(cam)
 	player.cam = cam
 	player.died.connect(_on_player_died)
+	if Fighters.exists(Game.second) and Game.second != player.char_id \
+			and (Campaign.training or not Fighters.locked(Game.second)):
+		duo = Duo.new()
+		duo.name = "Duo"
+		add_child(duo)
+		duo.setup(self, Game.second)
+		duo.pal().died.connect(_on_player_died)
 	for i in _start_allies():
 		var a := Ally.new()
 		a.position = level.player_start + Vector3(randf_range(-6, 6), 0, randf_range(2, 7)).rotated(Vector3.UP,
@@ -399,11 +407,13 @@ func _first_words() -> void:
 
 ## The hero's words to the stage's boss: their own if the two have met before, or `common`.
 func _to_boss(common: String) -> void:
-	var own := Fighters.lines(player.char_id, stage_key() + "_boss")
-	for l in own:
-		Game.talk(l[0], l[1])
-	if own.is_empty():
-		Game.talk("player", common)
+	for h in Game.heroes():               # (whichever of the two has met the boss before)
+		var own := Fighters.lines(h.char_id, stage_key() + "_boss")
+		if not own.is_empty():
+			for l in own:
+				Game.talk(h.char_id, l[1])
+			return
+	Game.talk("player", common)
 
 
 func _radio(text: String) -> void:
@@ -1043,8 +1053,7 @@ func stage_won(headline: String, radio_line: String = "") -> void:
 		if u is Enemy or u is ArmoredCar:
 			u.passive = 1
 	Game.say("The Directorate's soldiers throw down their weapons and flee!", Game.COL_GOOD)
-	if is_instance_valid(player) and not player.dead:
-		player.celebrate()
+	celebrate()
 	for u in Game.units:
 		if u is Ally:
 			u.cheer()
@@ -1063,6 +1072,15 @@ func stage_won(headline: String, radio_line: String = "") -> void:
 	await get_tree().create_timer(2.5, false).timeout
 	hud.letterbox(false, 0.3)
 	hud.show_end(true)
+
+
+## The heroes show that it is won.
+func celebrate() -> void:
+	for h in Game.heroes():
+		if h.fallen:
+			duo.rise()
+		elif not h.dead:
+			h.celebrate()
 
 
 func _on_player_died(_u: Unit) -> void:

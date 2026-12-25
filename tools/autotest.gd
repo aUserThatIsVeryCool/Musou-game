@@ -4,6 +4,7 @@ extends Node
 ## every mission event. Run with:
 ##   godot --path . res://tools/autotest.tscn -- <out_dir> [<fighter>] [cine] [rain|clear] [stage=<id>]
 ## stage=foundry / prison / radio / harbour plays that campaign stage instead of the Battle of Kaldor.
+## second=<fighter> takes a second fighter along (Duo): every few seconds the two trade places for a moment.
 ## "cine" plays the cut-scenes (intro, entrances, ending) instead of skipping them;
 ## "quick" takes the camps without fighting them down first (Foundry, Radio, Harbour);
 ## "cineonly" shows only the cut-scenes and a liberated district, "introonly" only the intro.
@@ -67,6 +68,9 @@ func _ready() -> void:
 	for a in args:
 		if String(a).begins_with("stage="):
 			stage = String(a).substr(6)
+		elif String(a).begins_with("second="):
+			Game.second = String(a).substr(7)
+			Fighters.all_open = true         # whoever it is (nobody is won over for good by that)
 		elif String(a).begins_with("stress="):
 			stress = int(String(a).substr(7))
 		elif String(a).begins_with("secs="):
@@ -253,6 +257,23 @@ func _keep_alive() -> void:
 		await get_tree().create_timer(0.25, false).timeout
 
 
+## With a second fighter along: every few seconds the two trade places, in the middle of whatever is going on, and back
+## again a moment later (the steps of this test go on with the first one).
+func _swapper() -> void:
+	while is_inside_tree() and battle.duo:
+		await wait(8.0)
+		if battle.ended or Game.cinematic or not battle.duo.can_swap():
+			continue
+		var before := Game.player
+		await press("swap")
+		await wait(1.0)
+		for i in 40:
+			if Game.player == before or battle.ended:
+				break
+			await press("swap")
+			await wait(0.15)
+
+
 ## Samples frame rate, physics time and the number of soldiers once a second (after the first seconds).
 func _monitor() -> void:
 	await get_tree().create_timer(4.0, false).timeout
@@ -325,6 +346,9 @@ func log_perf() -> void:
 		battle.max_alive, _perf.max_units, Game.battle_time])
 	log_line("ai: %s" % JSON.stringify(Enemy.ai_stats))
 	log_line("corpses: %d seen, %d frozen in the falling pose" % [_corpses.seen, _corpses.stuck])
+	if battle.duo:
+		log_line("pair: %s and %s, traded places %d times, Fury together %d times" % [battle.player.char_id, battle.duo.pal().char_id,
+			battle.duo.swaps, battle.duo.unleashed])
 	log_line("walls: %.2f %% of the walking time spent hanging on one (longest: %d s, %s)" % [
 		100.0 * _walls.hang / maxf(1.0, _walls.walk), _walls.worst, _walls.who])
 	log_line("gore: %s" % JSON.stringify(Dismember.stats))
@@ -398,6 +422,7 @@ func _run() -> void:
 		Time.get_ticks_msec() - _t_load, Game.level.nav_w, Game.level.nav_h, Game.level.buildings.size(),
 		Game.units.size()])
 	_keep_alive()
+	_swapper()
 	_monitor()
 	await wait(0.5)
 	if cine:

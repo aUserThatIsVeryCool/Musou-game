@@ -3,9 +3,9 @@
 A Musou-style ("one against a thousand") action game for **Godot 4.8**.
 
 The city of Kaldor has lived for fourteen years under **the Directorate**, a fictional fascist regime with
-curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising as one of nine
-fighters through a four-stage campaign: free the ironworks, break open Blackwater Prison, seize Radio Kaldor
-and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
+curfews, informants, labor camps and Grand Marshal Vorn's Iron Guard. Lead the uprising with nine fighters, **two of
+them side by side in every battle**, through a campaign of five stages: free the ironworks, break open Blackwater
+Prison, seize Radio Kaldor, take the harbour and finally storm the Ministry of Order and bring down Grand Marshal Vorn.
 
 | Fighter | Weapon | Style |
 |---|---|---|
@@ -133,7 +133,8 @@ After each stage a results screen grades four things from S to C: clear time (ag
 time), KOs, damage taken and comrades saved. Each stage also has **three bonus objectives** (for example
 "Bring down the spotter balloon" or "Raise no more than one alarm"); together with a big combo they raise
 the overall rank **S, A, B or C** and the score. The screen shows your best result and what you unlocked, with
-buttons for the next stage, a retry, the stage select and the main menu. It is printed as a newspaper front
+buttons for the next stage, a retry, the stage select and the main menu. A pair shares the rank: it is written down for
+both. The screen is printed as a newspaper front
 page: after a victory the uprising's own paper, *The Red Banner*, with a headline for the stage ("KALDOR
 RISES", "BLACKWATER FALLS"), the grades and experience as its articles and the rank stamped on in red ink;
 after a defeat the Directorate's grey *Herald* gloats, with the rebels' answer stamped on it in red.
@@ -183,6 +184,36 @@ physics steps (`Unit.vis` holds the model), and the camera, the name tags and th
 drawn position, so the hero no longer shakes against the camera while walking. A jump of more than 1.5 m in
 one step (a teleport) is shown at once.
 
+### Two fighters in one battle
+
+You take **two fighters** into a battle. One is in your hands, the other one fights beside you. Pick the first in the
+fighter select, then who goes along; your last pair is suggested, and *Go Alone* is always there.
+
+- **Swap with one button** (T, or D-pad down, or the other one's face on a touchscreen), at any time, even in the middle of
+  a beating. The other one dashes in with a move of their own that hits everybody around (every 5 seconds; without the blow
+  you can swap after less than one), and the camera, the HUD, your lock-on and the whole mission follow. If they are far
+  away, they come in from behind the camera.
+- **Whoever is not in your hands** follows you, takes on the shooters and whoever stands behind your back, guards and
+  dodges, and leaves officers and bosses mostly to you. They strike half as hard as in your hands (in a crowd about a
+  quarter of the KOs are theirs), feel less than half of a blow, and slowly get their breath back: swap to let somebody
+  recover. In a duel they watch from the edge of the ring.
+- **Struck down is not lost.** If the fighter in your hands goes down, the other one takes over at once. Whoever is down
+  comes round after 40 seconds with 40 % of their health, or four times as fast with you beside them. The stage is lost only
+  when both are down.
+- **Fury together.** The other one has a Fury gauge of their own, but never uses it alone. When both are full, the Fury
+  button lets both loose at once, shoulder to shoulder, 20 % stronger, and they end it with one more blast that reaches 14 m.
+  With only yours full, it is the Fury you know.
+- **Shared:** the bag of throwables, rations, banners, the reward for a liberated outpost, and the experience: both get all
+  of it, and the rank counts for both.
+- The strip under your health banner shows the other one: health, Fury and the button. On the map they are the small gold
+  arrow, on the ground the gold ring (yours is red). In the training yard you can practise all of it (*Training Options*
+  changes either of the two).
+
+How it works: a fighter asks its `Hands` what to do (`scripts/units/hands.gd`): those are your buttons or, for the other
+one, a head of their own that presses the same buttons (`partner_mind.gd`). So both follow the very same rules, and all nine can
+stand in either place. `duo.gd` holds the pair together. What the second one does on their own shakes no camera, stops no
+time and is a little quieter (`Game.aside`).
+
 ### Fighter levels
 
 Every fighter grows stronger from stage to stage. **Every KO gives experience** (1 for a soldier, 3 for
@@ -190,7 +221,7 @@ shield and riot troopers, flamers and snipers, 20 for officers and duelists, 150
 for a boss; KOs by your rebels count too), and a cleared stage adds a **rank bonus** (S 2500, A 1800, B 1200,
 C 700) plus 1000 the first time a fighter clears it. Experience from a lost or abandoned stage is kept. A stage
 gives roughly 3,000 to 5,000 experience, so one run through the campaign takes a new fighter to about level 13;
-the last moves come with replays.
+the last moves come with replays. Two fighters in one battle both get the full experience.
 
 A level up happens on the spot, in the middle of the fight: a golden burst, a big "LEVEL UP" and a second wind
 (the extra health plus 20 %). **Each level adds 3.5 % health and 3 % attack** (up to level 30, about double
@@ -331,7 +362,7 @@ experience, no deaths, no timer, and the fighter's health refills. **Training Op
 calls up soldiers to spar with (any kind, one at a time or in squads, up to 16), a boss, mounted police or a
 gunner on the yard's machine-gun nest; switches *fight back* on or off (with it off they stand and take the
 blows), gives an endless Fury gauge, unlocks every move (level 30) to try the moves you haven't earned yet,
-and clears the yard. The pause menu's Move List works here too.
+clears the yard, and changes either of the two fighters. The pause menu's Move List works here too.
 
 ### Sub-weapons
 
@@ -779,6 +810,29 @@ New in the latest round:
   launcher, a blast, a knockdown or enough damage **unhorses** the rider: he is thrown from the saddle, lands
   on his back and fights on foot as a riot policeman, while the horse bolts.
 
+**Officers keep up with you.** The commanders of the camps, the leaders of counterattacks and roadblocks, the officers of the
+story and the duelists used to be the same from the first stage to the last, and a strong fighter ran them over. Now the regime
+sends better men the farther you get. Up to level 3 nothing changes; from then on they gain
+
+- **health:** three quarters of what your attack has gained since then,
+- **harder blows:** half of what your health has gained,
+- **skill:** they parry more, pause less, sometimes strike twice in a row, and don't let themselves be knocked about for
+  ever: after 2 to 5 seconds of a beating one plants his feet (a red ring on the ground, "Enough!") and for a moment no blow
+  staggers him. That still hurts him, but now it is time to dodge or guard.
+
+What you have *learned* (longer combos, more charges) stays your own advantage, so they get easier, only not trivial.
+With two fighters the average of both levels counts, and they stand up to a little more. Easy takes half of all this, Hard a
+little more. Gold **service stripes** behind the name (one to three) show how good he is. Soldiers and bosses don't change.
+The numbers are just above `Progression.officer`. Measured with a computer-played Mara against a commander and his three
+shield troopers (the middle of 16 fights each):
+
+| Mara's level | 1 | 6 | 13 | 30 |
+|---|---|---|---|---|
+| He used to last | 23 s | 18 s | 13 s | 10 s |
+| ... and strike | 10 times | 7 times | 5 times | 4 times |
+| Now he lasts | 23 s | 17 s | 17 s | 14 s |
+| ... and strikes | 9 times | 7 times | 7 times | 7 times |
+
 **Your rebels fight smart against shields:** they go for unshielded soldiers first, work their way round to a
 shield trooper's open side, and shoulder-charge through a raised shield when they get stuck in front of it.
 
@@ -830,6 +884,7 @@ shield trooper's open side, and shoulder-charge through a raised shield when the
 | Fury attack (Musou), when the fuse has burnt down to the dynamite | Q / middle mouse / L | B |
 | Dodge | Space / Shift | A / RT |
 | Guard (hold) | Ctrl / U / mouse side button | LT |
+| Swap the two fighters | T / G / second mouse side button | D-pad down |
 | Lock-on (officers first; press again to release) | Tab / F | LB |
 | Throw the sub-weapon | E | RB |
 | Choose the sub-weapon | 1-4, mouse wheel, C / X | D-pad left / right |
@@ -856,6 +911,7 @@ smoothly too (see *Settings*), and both can be raised in the settings.
 | Move | Put a finger down anywhere on the left side and drag (a floating stick) |
 | Camera | Drag anywhere on the right side |
 | Attack, Charge, Dodge, Guard, Fury, Lock-on | Buttons on the right (hold GUARD); the Fury button fills up with the gauge and glows when it is ready |
+| Swap the two fighters | The other one's face (the ring round it is their health) |
 | Sub-weapon | The ITEM button throws it (it shows the chosen item and how many are left); ">" picks the next |
 | Pause, map | The "II" and "MAP" buttons at the top |
 | Skip a cut-scene | Tap the screen |
@@ -930,6 +986,8 @@ numbers, Barlow Semi Condensed for text). It shows little until it matters:
   "OUTPOSTS 3 / 7", the KO counter (it grows on every KO), the objective leaflet and a short event log.
   Out of a fight they fade away, leaving only the health banner; they are back the moment the fighting
   starts.
+- **The other fighter** (when you have taken two): a small strip under your health with their face, health, Fury and the swap
+  button. It turns gold when both can let their Fury loose together, and grey while they are down.
 - **When it matters:** a clock for timed objectives (the closing gate, the furnace charges, the broadcast),
   the boss's or locked target's health, officers' names over their heads when they are near, morale when it
   moves, a toast with an arrow when an outpost is attacked or lost, a **LIBERATED** stamp when one falls, KO
@@ -986,8 +1044,9 @@ that grows with their level.
 In the **fighter select** all portraits stand in one row. The one you pick runs up from the fire into a warm light,
 raises their weapon and stands head to foot beside the menu, in the outfit you chose; the others go back to the
 fire. Beside them: name, title and level, how they fight in a sentence or two, and four numbers. The longer story is in the
-move list. Enter or (A) on a portrait starts at once; with the mouse or a finger the first tap shows the fighter and
-the second one starts.
+move list. Enter or (A) on a portrait chooses at once; with the mouse or a finger the first tap shows the fighter and
+the second one chooses. Then the same row asks who goes along (*Who goes with Mara?*): the second one runs up beside the first,
+and *Start* or *Go Alone* leads to the battle. The last pair is suggested, so the same two again are two presses.
 
 ### Settings
 
@@ -1022,7 +1081,9 @@ scripts/
   audio/          audio_buses.gd (the mixer: Combat / Voice / World / UI buses, reverbs, compressor,
                   limiter), sound_events.gd (the sound design as data: events, layers, voice limits,
                   weapons and voices per fighter, ground surfaces, stage acoustics)
-  units/          unit.gd (base), player.gd (the fighter you play: combos, charges, Fury, lock-on, sub-weapons),
+  units/          unit.gd (base), player.gd (a fighter: combos, charges, Fury, lock-on, sub-weapons), hands.gd (your
+                  buttons), partner_mind.gd (the head of the second fighter), duo.gd (the two of them: swapping,
+                  falling, Fury together),
                   fighters/ (kit.gd and one kit per newcomer: what only they can do), hound.gd (Nine and the
                   pack), helper.gd (comrades who stay for a while: shield wall, mutiny),
                   enemy.gd (grunt / rifle / shield / officer / flamethrower / sniper / dog / riot police /
@@ -1054,7 +1115,8 @@ scripts/
                   sea.gd (the harbour's water: waves, foam at the quays), cruiser.gd (the cruiser: salvos, hits,
                   sinking), landing_barge.gd, coast_gun.gd (the gun, its crew and loading), gulls.gd
   ui/             hud.gd (the battle HUD, pause menu, full map), ui_kit.gd (the poster look: colours, fonts,
-                  sizes, torn paper, slide / fade), hud_status.gd (health banner, Fury fuse),
+                  sizes, torn paper, slide / fade), hud_status.gd (health banner, Fury fuse), hud_partner.gd (the
+                  other fighter's strip),
                   hud_overlay.gd (objective diamond, officer names, danger arrows, lock-on),
                   objective_beacon.gd (the red smoke column), sub_bar.gd, minimap.gd, dialogue_box.gd,
                   load_card.gd (the stage's loading card),
@@ -1073,7 +1135,7 @@ scripts/
   data/           asset_meta.gd (generated: animation timings, collision boxes), fighters.gd (all nine fighters:
                   order, cards, colours, what unlocks them), fighters/ (one file per newcomer: health, blows,
                   moves, outfits, radio lines), progression.gd (fighter
-                  levels: experience curve, stat growth, move unlocks), move_list.gd (inputs, names and
+                  levels: experience curve, stat growth, move unlocks; how officers keep up), move_list.gd (inputs, names and
                   descriptions of every move), outfits.gd (the alternate outfits and the palette recolour),
                   finisher_meta.gd (generated: cameras, slow motion and moments of the finishers)
   combat.gd, camera_rig.gd
@@ -1279,7 +1341,7 @@ godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots tomas
 The arguments pick the fighter (`mara`, `tomas`, `vesna`, `ivo`, `august`, `halina`, `nobody`, `radek` or `runa`), the stage (`stage=foundry`, `stage=prison`,
 `stage=radio` or `stage=harbour`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes and the
 boss finishers instead of skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
-`rain` or `clear`. Three short modes test single features: `allytest` (the camp's rebels against waves of
+`rain` or `clear`. `second=<fighter>` takes a second fighter along: every few seconds the two trade places and back again. Three short modes test single features: `allytest` (the camp's rebels against waves of
 shield troopers), `towertest` (the hero brings down a watchtower), `touch` (simulated fingers on the touch
 controls), `phototest` (opens photo mode in a fight and saves five photos with different looks) and `uitest`
 (screenshots of the HUD: a fight, a KO milestone and toast, dialogue and radio subtitles, a danger arrow, the

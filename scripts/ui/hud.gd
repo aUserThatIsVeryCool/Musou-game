@@ -37,6 +37,12 @@ var pause_layer: Control
 var end_layer: Control
 var touch: TouchControls          # on-screen controls (phones / tablets)
 var status: HudStatus
+var pair: HudPartner              # the other one of the two fighters (Duo)
+var _pair_holder: Control
+var _mine: Player                 # whose health, Fury and so on are shown ...
+var _links: Array = []            # ... and what is connected to them: [signal, callable]
+var _sub_holder: Control
+var _badge_holder: Control
 var _badge: KitBadge
 var sub_bar: SubBar
 var minimap: Minimap
@@ -231,6 +237,7 @@ static func controls_text() -> String:
 		"Attack: %s      Charge Attack: %s" % [_both("attack"), _both("charge")],
 		"Charge after N attacks = a different finisher (C1 - C8): see the Move List",
 		"Fury (Musou) when the fuse has burnt down to the dynamite: %s" % _both("musou"),
+		"Swap fighters: %s      Both Furies ready: %s lets both of them loose" % [_both("swap"), _both("musou")],
 		"Dodge: %s      Lock-on (officers first): %s      Pause: %s" % [_both("dodge"), _both("lock_on"), _both("pause")],
 		"Guard (hold): %s - blocks blows from the front; Attack right after = Counter" % _both("guard"),
 		"A RED FLASH means the blow can't be guarded and breaks through armour: dodge it (a last-moment dodge slows time)",
@@ -326,14 +333,19 @@ func _ready() -> void:
 	var sh := _holder(_layer_min, Control.PRESET_TOP_LEFT, Vector2(UiKit.MARGIN, 24))
 	status = HudStatus.new()
 	sh.add_child(status)
-	var subh := _holder(_layer_min, Control.PRESET_TOP_LEFT, Vector2(UiKit.MARGIN + 4, 136))
+	_pair_holder = _holder(_layer_min, Control.PRESET_TOP_LEFT, Vector2(UiKit.MARGIN, 124))
+	pair = HudPartner.new()
+	pair.visible = false
+	_pair_holder.add_child(pair)
+	_sub_holder = _holder(_layer_min, Control.PRESET_TOP_LEFT, Vector2(UiKit.MARGIN + 4, 136))
 	sub_bar = SubBar.new()
-	subh.add_child(sub_bar)
+	_sub_holder.add_child(sub_bar)
 	sub_bar.picked_up.connect(_on_pickup)
-	_calm_items.append(subh)
+	_calm_items.append(_sub_holder)
 	_badge = KitBadge.new()
 	_badge.visible = false
-	_holder(_layer_min, Control.PRESET_TOP_LEFT, Vector2(UiKit.MARGIN + 2, 226)).add_child(_badge)
+	_badge_holder = _holder(_layer_min, Control.PRESET_TOP_LEFT, Vector2(UiKit.MARGIN + 2, 226))
+	_badge_holder.add_child(_badge)
 
 	# --- the top stack (centre)
 	_stack_holder = _holder(_layer_min, Control.PRESET_CENTER_TOP, Vector2(0, 22))
@@ -518,24 +530,8 @@ func _stack_add(c: Control, full_only: bool) -> void:
 
 func bind(b: Node) -> void:
 	battle = b
-	var p: Player = b.player
-	p.hp_changed.connect(_on_hp)
-	p.regen_changed.connect(func(on: bool): status.regen = on)
-	p.fury_changed.connect(_on_fury)
-	p.lock_changed.connect(func(u: Unit):
-		_lock = u
-		overlay.lock = u)
-	p.xp_changed.connect(_on_xp)
-	p.leveled_up.connect(_on_level_up)
+	follow(b.player)
 	Campaign.fighter_unlocked.connect(_on_fighter)
-	p.floored.connect(func(): _tip("rise", "dodge", "KNOCKED DOWN  -  DODGE TO GET UP AT ONCE", 3))
-	sub_bar.bind(p)
-	status.display_name = p.display_name
-	var prog := Progression.progress(Campaign.fighter_xp(p.char_id))
-	status.set_xp(p.level, float(prog.x) / float(prog.y) if prog.y > 0 else 1.0, false)
-	status.set_hp(p.hp, p.max_hp)
-	status.lag = status.hp_frac
-	status.fill = status.hp_frac
 	minimap.battle = b
 	_full_map.battle = b
 	overlay.battle = b
@@ -558,6 +554,34 @@ func bind(b: Node) -> void:
 		_needed = (arr as Array).size() if arr is Array else 0
 	_sync_outposts()
 	_update_objective()
+
+
+## Everything about the hero shows this fighter from now on: whoever is in the player's hands (Duo).
+func follow(p: Player) -> void:
+	if _mine != null and is_instance_valid(_mine):
+		for l in _links:
+			(l[0] as Signal).disconnect(l[1])
+	_mine = p
+	_links = [[p.hp_changed, _on_hp], [p.regen_changed, _on_regen], [p.fury_changed, _on_fury], [p.lock_changed, _on_lock],
+		[p.xp_changed, _on_xp], [p.leveled_up, _on_level_up], [p.floored, _on_floored]]
+	for l in _links:
+		(l[0] as Signal).connect(l[1])
+	sub_bar.bind(p)
+	status.display_name = p.display_name
+	status.regen = p.regenerating
+	var prog := Progression.progress(Campaign.fighter_xp(p.char_id))
+	status.set_xp(p.level, float(prog.x) / float(prog.y) if prog.y > 0 else 1.0, false)
+	status.set_hp(p.hp, p.max_hp)
+	status.set_fury(p.fury / Player.FURY_MAX)
+	status.lag = status.hp_frac
+	status.fill = status.hp_frac
+	_fury_full = p.fury >= Player.FURY_MAX
+	_on_lock(p.lock_target)
+	var pal := Game.pal()
+	pair.show_whom(pal)
+	var down := 46.0 if pal != null else 0.0     # what stands under the strip makes room for it
+	_place(_sub_holder, Vector2(UiKit.MARGIN + 4, 136 + down))
+	_place(_badge_holder, Vector2(UiKit.MARGIN + 2, 226 + down))
 
 
 ## A constant of a node's script (a stage's Phase enum, OUTPOSTS_NEEDED...), or `def`.
@@ -683,12 +707,49 @@ func _on_hp(v: float, m: float) -> void:
 	status.set_hp(v, m)
 
 
+func _on_regen(on: bool) -> void:
+	status.regen = on
+
+
+func _on_lock(u: Unit) -> void:
+	_lock = u
+	overlay.lock = u
+
+
+func _on_floored() -> void:
+	_tip("rise", "dodge", "KNOCKED DOWN  -  DODGE TO GET UP AT ONCE", 3)
+
+
+## Both Furies at once: the two of them on one ribbon.
+func pair_up(a: String, b: String) -> void:
+	if Settings.hud_mode >= 2:
+		return
+	var w := WoodcutBanner.create("TOGETHER!", PackedStringArray(["%s  AND  %s" % [Fighters.short_name(a).to_upper(),
+			Fighters.short_name(b).to_upper()]]))
+	w.picture = _portrait(a)
+	w.picture_right = _portrait(b)
+	_fx.add_child(w)
+	w.position = Vector2(-w.size.x * 0.5, -380)
+	w.play(1.1)
+	Sfx.event("ui_stamp")
+
+
+static func _portrait(id: String) -> Texture2D:
+	var p := "res://assets/portraits/%s.png" % id
+	return load(p) if ResourceLoader.exists(p) else UiKit.emblem(true)
+
+
 func _on_fury(v: float, m: float) -> void:
 	status.set_fury(v / m if m > 0.0 else 0.0)
 	var full := v >= m
-	if full and not _fury_full:
+	if full and not _fury_full and not Duo.both_ready():
 		_tip("fury", "musou", "FURY IS READY  -  UNLEASH IT", 2)
 	_fury_full = full
+
+
+## Both fighters' Furies are full (Duo).
+func both_ready() -> void:
+	_tip("together", "musou", "BOTH OF YOU ARE READY  -  FURY TOGETHER", 3)
 
 
 func _on_xp(level: int, into: int, needed: int) -> void:
@@ -969,6 +1030,7 @@ func _process(delta: float) -> void:
 	_map_fade = move_toward(_map_fade, 1.0 if _map_open else 0.0, real * 6.0)
 	for c in _calm_items:
 		c.modulate.a = 1.0 - _calm
+	pair.modulate.a = 1.0 if pair.matters() else 1.0 - _calm
 	_map_small.modulate.a *= 1.0 - _map_fade
 	if _map_open:
 		_legend.queue_redraw()
@@ -1063,6 +1125,9 @@ func _scan_tips() -> void:
 		return
 	if Game.battle_time > 12.0:
 		_tip("map", "map", "OPEN THE MAP", 2)
+	var pal := Game.pal()
+	if pal != null and Game.battle_time > 20.0 and _prompt_t <= 0.0:
+		_tip("swap", "swap", "PLAY AS %s" % Fighters.short_name(pal.char_id).to_upper(), 3)
 	var lvl = battle.get("level")
 	if lvl != null and "towers" in lvl:
 		for w in lvl.towers:
@@ -1331,10 +1396,12 @@ func _draw_focus() -> void:
 	var w := _focus.size.x
 	var name_s := (u.display_name if u.display_name != "" else "Officer").to_upper()
 	var nw := UiKit.text_width(name_s, UiKit.S) + 30.0
+	var stripes := (u as Enemy).stripes() if u is Enemy else 0
 	# the name on an ink tag
-	var tag := Rect2(Vector2(24, 0), Vector2(nw, 24))
+	var tag := Rect2(Vector2(24, 0), Vector2(nw + (stripes * 8.0 + 4.0 if stripes > 0 else 0.0), 24))
 	UiKit.draw_print(_focus, UiKit.slanted(tag, 6.0), UiKit.INK if not boss else UiKit.RED, 0.25)
 	UiKit.text(_focus, tag.position + Vector2(14, 19), name_s, UiKit.S, UiKit.CREAM)
+	UiKit.stripes(_focus, tag.position + Vector2(nw - 9.0, 12.5), stripes)
 	# the health strip
 	var bar := Rect2(Vector2(12, 26), Vector2(w - 24, 18))
 	var shape := UiKit.slanted(bar, 8.0)
@@ -1635,7 +1702,7 @@ func _open_settings() -> void:
 
 ## The move list of the fighter in play (MoveListPanel).
 func _open_moves() -> void:
-	_moves = MoveListPanel.open(_root, Game.character)
+	_moves = MoveListPanel.open(_root, Game.in_hand())
 	_moves.closed.connect(func():
 		_moves = null
 		_focus_pause("MoveList"))
@@ -1763,23 +1830,24 @@ func show_end(victory: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var res: Dictionary = battle.results(victory) if battle and battle.has_method("results") else {}
 	var info := {"new_best": false, "unlocked": ""}
-	var bonus_xp := {"rank": 0, "first_clear": 0, "total": 0}
+	# everybody who fought: [fighter, experience from KOs, their bonus for the stage]
+	var team: Array = []
+	for h: Player in Game.heroes():
+		var bonus := {"rank": 0, "first_clear": 0, "total": 0}
+		if victory and not res.is_empty():
+			bonus = Campaign.stage_bonus(String(res.get("rank", "C")), h.char_id)   # before the record is written
+		team.append([h, h.xp_gained, bonus])
+	team.sort_custom(func(x, y): return x[0].char_id == Game.character and y[0].char_id != Game.character)
 	if victory and not res.is_empty():
-		bonus_xp = Campaign.stage_bonus(String(res.get("rank", "C")))   # before the record is written
 		info = Campaign.complete(res)
-	var pl := Game.player as Player
-	var ko_xp := 0
-	if is_instance_valid(pl):
-		ko_xp = pl.xp_gained
-		pl.gain_xp(int(bonus_xp.total))
-	else:
-		pl = null
+	for t in team:
+		(t[0] as Player).gain_xp(int(t[2].total))
 	Campaign.flush()
 	res["end_text"] = battle.end_text(victory) if battle and battle.has_method("end_text") else ""
 	var page := ResultsPage.new()
 	end_layer = page
 	_root.add_child(page)
-	page.build(victory, res, info, bonus_xp, ko_xp, pl)
+	page.build(victory, res, info, team)
 	var first: Button
 	if victory and Campaign.has_next():
 		first = make_button("Next Stage", func(): Campaign.start_stage(Campaign.current + 1))

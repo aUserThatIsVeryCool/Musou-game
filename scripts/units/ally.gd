@@ -463,8 +463,10 @@ func _on_attack_hit(n: String, _i: int) -> void:
 
 ## Behind Halina's raised shield nothing from the front gets through to a comrade (see FighterKit.shelters).
 func _try_block(_h: Dictionary, dir: Vector3) -> bool:
-	var p := Game.player as Player
-	return p != null and is_instance_valid(p) and not p.dead and p.kit.shelters(self, dir)
+	for h in Game.heroes():
+		if not h.dead and not h.fallen and h.kit.shelters(self, dir):
+			return true
+	return false
 
 
 func _on_death(_h: Dictionary) -> void:

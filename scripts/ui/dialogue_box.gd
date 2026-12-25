@@ -146,7 +146,7 @@ func _speaker_info(key: String) -> Dictionary:
 		override_name = key.get_slice(":", 1)
 		key = key.get_slice(":", 0)
 	if key == "player":
-		key = Game.character
+		key = Game.in_hand()
 	var info: Dictionary = SPEAKERS.get(key, {"name": key.capitalize(), "portrait": key, "side": "people"}).duplicate()
 	if Fighters.exists(key):
 		info = {"name": Fighters.known_as(key), "portrait": key, "side": "rebel"}

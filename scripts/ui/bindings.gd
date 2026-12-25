@@ -12,6 +12,7 @@ const ACTIONS := [
 	["musou", "Fury", "Fight"],
 	["dodge", "Dodge", "Fight"],
 	["guard", "Guard", "Fight"],
+	["swap", "Swap fighters", "Fight"],
 	["lock_on", "Lock on", "Fight"],
 	["subweapon", "Throw sub-weapon", "Fight"],
 	["sub_next", "Next sub-weapon", "Fight"],

@@ -12,6 +12,7 @@ const GAP := 8.0
 const HOLD := 1.8
 
 var selected := "molotov"
+var _of: Player             # whose bag it is
 var counts: Dictionary = {}
 var _open := 0.0            # 0 only the chosen item .. 1 all four
 var _hold := 0.0
@@ -27,6 +28,9 @@ func _ready() -> void:
 
 
 func bind(p: Player) -> void:
+	if _of != null and is_instance_valid(_of) and _of.sub_changed.is_connected(_on_changed):
+		_of.sub_changed.disconnect(_on_changed)
+	_of = p
 	p.sub_changed.connect(_on_changed)
 	selected = Player.SUBS[p.sub_sel]
 	counts = p.subs.duplicate()

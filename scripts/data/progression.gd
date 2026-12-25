@@ -77,12 +77,43 @@ static func progress(xp: int) -> Vector2i:
 	return Vector2i(xp - xp_at(level), xp_to_next(level))
 
 
-static func hp_mult(level: int) -> float:
-	return 1.0 + HP_PER_LEVEL * (level - 1)
+static func hp_mult(level: float) -> float:
+	return 1.0 + HP_PER_LEVEL * (level - 1.0)
 
 
-static func atk_mult(level: int) -> float:
-	return 1.0 + ATK_PER_LEVEL * (level - 1)
+static func atk_mult(level: float) -> float:
+	return 1.0 + ATK_PER_LEVEL * (level - 1.0)
+
+
+# --- the regime's officers keep up ---------------------------------------------------------------------------------
+# The farther the uprising gets, the better the men the regime puts in charge. Officers and duelists (the commanders of the
+# camps, the leaders of counterattacks and roadblocks) grow a little with the heroes, or they would be over in a moment
+# later on: they stand up to stronger blows, strike a little harder themselves, and know more (Enemy.skill). It is less than
+# the heroes gain, and what those have LEARNED (longer combos, further charges) stays their own advantage. Soldiers and
+# bosses never change.
+
+const OFFICERS_FROM := 3.0       # up to this level they are as they have always been ...
+const OFFICERS_BEST := 20.0      # ... and from this one on as skilled as they get
+const OFFICER_HEALTH := 0.75     # their health gains this share of what the heroes' attack gains ...
+const OFFICER_BLOWS := 0.5       # ... and their blows this share of what the heroes' health gains
+const OFFICER_TWO := [1.2, 0.25] # against two fighters at once (Duo): times their health, and more skill
+
+
+## What the heroes' levels do to an officer: {"hp", "damage": what his are multiplied with, "skill": 0..1}. Easy takes half of
+## it, Hard a little more.
+static func officer(levels: Array) -> Dictionary:
+	var level := 1.0
+	if not levels.is_empty():
+		level = levels.reduce(func(sum, l): return sum + float(l), 0.0) / levels.size()
+	var share := 0.5 if Game.difficulty < 0.85 else (1.0 if Game.difficulty < 1.2 else 1.15)
+	var above := maxf(level, OFFICERS_FROM)
+	return {
+		"hp": (1.0 + (atk_mult(above) / atk_mult(OFFICERS_FROM) - 1.0) * OFFICER_HEALTH * share) \
+				* (float(OFFICER_TWO[0]) if levels.size() > 1 else 1.0),
+		"damage": 1.0 + (hp_mult(above) / hp_mult(OFFICERS_FROM) - 1.0) * OFFICER_BLOWS * share,
+		"skill": clampf((level - OFFICERS_FROM) / (OFFICERS_BEST - OFFICERS_FROM) \
+				+ (float(OFFICER_TWO[1]) if levels.size() > 1 else 0.0), 0.0, 1.0) * minf(share, 1.0),
+	}
 
 
 ## How many light attacks of the combo the fighter has at `level`.

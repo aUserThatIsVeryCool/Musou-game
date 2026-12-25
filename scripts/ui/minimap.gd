@@ -168,7 +168,8 @@ func _draw() -> void:
 				else:
 					draw_rect(Rect2(p - Vector2(1.5, 1.5) * s, Vector2(3, 3) * s), C_SOLDIER)
 		elif u.team == Game.TEAM_REBEL:
-			draw_rect(Rect2(p - Vector2(1.5, 1.5) * s, Vector2(3, 3) * s), C_REBEL)
+			if u != Game.partner:
+				draw_rect(Rect2(p - Vector2(1.5, 1.5) * s, Vector2(3, 3) * s), C_REBEL)
 	# outposts (pinned to the edge when they are off the frame)
 	for o in battle.outposts:
 		var c := _to_map(o.global_position)
@@ -208,6 +209,15 @@ func _draw() -> void:
 			draw_polyline(dm + PackedVector2Array([dm[0]]), C_REBEL, 2.5)
 		else:
 			_arrow(_pin(oc, 9.0), oc, C_REBEL, 1.4)
+	# whoever fights beside the hero: a smaller arrow in gold (hollow while they are down)
+	var pal := Game.pal()
+	if pal:
+		var c := _to_map(pal.global_position)
+		if _inside(c, 4.0):
+			var pts := _dart(c, Vector2(pal.forward().x, pal.forward().z), 0.95 * s)
+			if not pal.fallen:
+				draw_colored_polygon(pts, UiKit.GOLD)
+			draw_polyline(pts + PackedVector2Array([pts[0]]), C_SOLDIER if not pal.fallen else UiKit.GOLD.darkened(0.3), 1.5)
 	# the hero: a red arrow with an ink rim and the camera's view
 	var pl := Game.player as Unit
 	if pl and is_instance_valid(pl):
@@ -217,14 +227,16 @@ func _draw() -> void:
 			var cv := Vector2(cf.x, cf.z)
 			draw_colored_polygon(PackedVector2Array([c, c + cv.rotated(0.5) * 26.0 * s, c + cv.rotated(-0.5) * 26.0 * s]),
 					Color(C_REBEL, 0.12))
-		var f := Vector2(pl.forward().x, pl.forward().z)
-		var r := Vector2(-f.y, f.x)
-		var k := 1.25 * s
-		var pts := PackedVector2Array([c + f * 9.0 * k, c - f * 6.0 * k + r * 6.0 * k, c - f * 3.0 * k,
-			c - f * 6.0 * k - r * 6.0 * k])
+		var pts := _dart(c, Vector2(pl.forward().x, pl.forward().z), 1.25 * s)
 		draw_colored_polygon(pts, UiKit.RED_BRIGHT)
 		draw_polyline(pts + PackedVector2Array([pts[0]]), C_SOLDIER, 1.5)
 	UiKit.text(self, Vector2(size.x * 0.5 - 4, 16), "N", 14, Color(UiKit.INK, 0.8))
+
+
+## An arrowhead that points along `f`.
+static func _dart(c: Vector2, f: Vector2, k: float) -> PackedVector2Array:
+	var r := Vector2(-f.y, f.x)
+	return PackedVector2Array([c + f * 9.0 * k, c - f * 6.0 * k + r * 6.0 * k, c - f * 3.0 * k, c - f * 6.0 * k - r * 6.0 * k])
 
 
 func _outpost_icon(c: Vector2, o: Outpost, st: String, s: float) -> void:

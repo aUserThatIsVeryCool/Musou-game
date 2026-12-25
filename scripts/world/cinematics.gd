@@ -63,12 +63,12 @@ func _begin(n: String, lock: float) -> void:
 	Game.set_cinematic(true)
 	battle.hud.letterbox(true, 0.5)
 	cam.current = true
-	var p: Player = battle.player
-	if is_instance_valid(p):
+	for p: Player in Game.heroes():
 		p.invuln = true
 		p.move_dir = Vector3.ZERO
-		if p.lock_target != null:
-			p.set_lock(null)
+	var hero: Player = battle.player
+	if is_instance_valid(hero) and hero.lock_target != null:
+		hero.set_lock(null)
 
 
 func _end() -> void:
@@ -77,9 +77,11 @@ func _end() -> void:
 	battle.cam.cam.current = true
 	battle.hud.letterbox(false, 0.5)
 	Game.set_cinematic(false)
-	var p: Player = battle.player
-	if is_instance_valid(p) and not p.dead:
-		p.invuln = false
+	for p: Player in Game.heroes():
+		if not p.dead:
+			p.invuln = false
+	if battle.duo:
+		battle.duo.gather()
 
 
 func _look(pos: Vector3, at: Vector3) -> void:
@@ -506,7 +508,10 @@ func ending() -> void:
 		await _skip_ending(pivot)
 		return
 	# 3. the hero at sunrise, and what they have to say about it
-	var words := Fighters.lines(battle.player.char_id, "ending")
+	var words := Fighters.lines(battle.player.char_id, "ending").duplicate()
+	for h: Player in Game.heroes():
+		if h != battle.player:                  # and whoever stood by them
+			words.append_array(Fighters.lines(h.char_id, "ending").map(func(l): return [h.char_id, l[1]]))
 	var long := WORDS_AT + 0.6
 	for l in words:
 		long += DialogueBox.seconds(l[1])
@@ -691,15 +696,21 @@ func _build_crowd(level: Level) -> void:
 		var a := _actor(level, m, spots[i], Level.STATUE_POS, "cheer" if m.begins_with("rebel") else "idle",
 				randf_range(0.9, 1.1))
 		a.set_meta("onlooker", true)
-	# the hero, facing the sunrise camera
-	var hero: String = battle.player.model_name
+	# the hero, facing the sunrise camera, and at their side the other one of the two
 	var at := Vector3(-5.6, 0, -61.0)
-	var h := _actor(level, hero, at, Vector3(-11.0, 0, -58.3), "idle")
-	h.set_meta("hero", true)
-	Outfits.apply(h, battle.player.char_id, Outfits.chosen(battle.player.char_id))
-	FaceLife.stand_in = h
-	if battle.player.char_id == "radek":   # Nine at his left hand
-		_actor(level, "nine", h.transform * Vector3(0.66, 0, 0.12), at + (Vector3(-11.0, 0, -58.3) - at) * 3.0, "sit")
+	var cam_at := Vector3(-11.0, 0, -58.3)
+	FaceLife.stand_ins.clear()
+	var beside := Transform3D.IDENTITY
+	for p: Player in Game.heroes():
+		var one: bool = p == battle.player
+		var h := _actor(level, p.model_name, at if one else beside * Vector3(-1.05, 0, -0.35), cam_at, "idle")
+		if one:
+			beside = h.transform
+		h.set_meta("hero", true)
+		Outfits.apply(h, p.char_id, Outfits.chosen(p.char_id))
+		FaceLife.stand_ins[p.char_id] = h
+		if p.char_id == "radek":   # Nine at his left hand
+			_actor(level, "nine", h.transform * Vector3(0.66, 0, 0.12), h.position + (cam_at - h.position) * 3.0, "sit")
 
 
 func _crowd_heave() -> void:

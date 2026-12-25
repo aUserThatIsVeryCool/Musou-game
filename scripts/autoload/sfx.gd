@@ -19,6 +19,7 @@ const AREA_BUSES: Array[StringName] = [&"Combat", &"Voice", &"World"]
 const AREA_BIT0 := 14
 const MAX_ZONES := 5
 const OWN_BONUS := 60.0        # score bonus of the hero's own sounds: never stolen by anything else
+const ASIDE_DB := -4.0         # the second fighter, while they fight on their own (Game.aside)
 const AGE_FADE := 10.0         # a voice's score drops this much per second it has played
 const LOW_HP := 0.35           # the heartbeat starts below this share of health (as the HUD's vignette)
 const FOLEY_UNITS := 4         # footsteps of this many units nearest the hero (and the hero's own)
@@ -186,17 +187,22 @@ func event(ev_name: String, pos = null, vol_db: float = 0.0, pitch: float = 1.0,
 		push_warning("Sfx: no sound event '%s'" % ev_name)
 		return false
 	var now := Game.clock()
-	if now - float(_last.get(ev_name, -100.0)) < float(ev.get("cd", 0.0)):
+	var key := ev_name
+	if Game.aside:                 # the second fighter: a little quieter, and never in place of the hero's own sounds
+		own = false
+		vol_db += ASIDE_DB
+		key = "2 " + ev_name
+	if now - float(_last.get(key, -100.0)) < float(ev.get("cd", 0.0)):
 		return false
 	var cat: Dictionary = SoundEvents.CATS[ev.cat]
 	var dist := 0.0
 	if pos != null:
 		dist = _listener.distance_to(pos)
 		if ev.has("far") and dist > float(ev.far[1]):
-			return event(String(ev.far[0]), pos, vol_db, pitch, own)
+			return event(String(ev.far[0]), pos, vol_db - (ASIDE_DB if Game.aside else 0.0), pitch, own)
 		if dist > float(cat.far):
 			return false
-	_last[ev_name] = now
+	_last[key] = now
 	var any := false
 	for l in ev.layers:
 		if l.has("c") and randf() > float(l.c):

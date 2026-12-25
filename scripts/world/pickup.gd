@@ -161,7 +161,9 @@ func _process(delta: float) -> void:
 	if p == null or p.dead or p.global_position.distance_to(global_position) >= REACH:
 		return
 	if kind == "ration":
-		p.heal(p.max_hp * 0.3)
+		for h in Game.heroes():
+			if not h.dead and not h.fallen:
+				h.heal(h.max_hp * 0.3)       # they share it
 		Game.say("Ration: +30% health", Game.COL_GOOD)
 	elif kind == "supply":
 		var got := p.resupply()
@@ -169,7 +171,9 @@ func _process(delta: float) -> void:
 			return   # pouch full: leave the crate for later
 		Game.say("Supplies: " + got, Color(1.0, 0.85, 0.5))
 	else:
-		p.add_fury(50.0)
+		for h in Game.heroes():
+			if not h.dead and not h.fallen:
+				h.add_fury(50.0)
 		Game.say("Rebel banner: Fury +50", Color(1.0, 0.4, 0.3))
 	Sfx.play("pickup", null, -2.0)
 	Fx.pickup_burst(_body.global_position, COLORS.get(kind, COLORS.ration))

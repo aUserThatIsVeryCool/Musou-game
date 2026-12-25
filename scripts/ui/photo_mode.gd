@@ -288,15 +288,15 @@ func _env_set(key: String, v: float) -> void:
 
 ## The ring under the hero's feet is a gameplay aid: not in the photos.
 func _set_marker(on: bool) -> void:
-	var p := Game.player as Player
-	if p and is_instance_valid(p) and p.marker:
-		p.marker.visible = on
+	for h in Game.heroes():
+		if h.marker:
+			h.marker.visible = on
 
 
 func _set_hero_hidden(on: bool) -> void:
 	_hero_hidden = on
-	if Game.player and is_instance_valid(Game.player):
-		(Game.player as Node3D).visible = not on
+	for h in Game.heroes():
+		h.visible = not on
 
 
 # --- taking the photo -----------------------------------------------------------------------------

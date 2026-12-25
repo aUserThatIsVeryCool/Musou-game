@@ -242,6 +242,8 @@ const EVENTS := {
 	"musou_blast": {"cat": "blast", "max": 1, "cd": 0.6, "duck": [-8.0, 0.5, 1.2], "layers": [
 		{"g": "musou_blast", "v": 8.0, "p": [0.95, 1.02]}, {"g": "debris", "v": -3.0, "d": 0.25}]},
 	"fury_ready": {"cat": "ui", "max": 1, "cd": 1.0, "layers": [{"g": "whoosh_super", "v": -10.0, "p": [1.38, 1.42]}]},
+	"swap": {"cat": "ui", "max": 1, "cd": 0.1, "layers": [       # from one fighter to the other (Duo)
+		{"g": "whoosh_super", "v": -9.0, "p": [1.18, 1.24]}, {"g": "cloth", "v": -6.0, "p": [0.95, 1.05]}]},
 	"slowmo": {"cat": "ui", "max": 2, "cd": 0.2, "layers": [{"g": "slowmo_whoosh", "v": -4.0, "p": [0.98, 1.02]}]},
 	"counter": {"cat": "swing", "max": 1, "cd": 0.1, "layers": [{"g": "whoosh_super", "v": -6.0, "p": [1.35, 1.45]}]},
 	# --- the fighters' voices (wordless efforts) ---------------------------------------------------------------

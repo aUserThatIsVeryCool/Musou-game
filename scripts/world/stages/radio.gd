@@ -351,6 +351,8 @@ func _start_boss() -> void:
 	boss.alert()
 	if is_instance_valid(player) and player.global_position.distance_to(DUEL_AT) > 9.0:
 		player.global_position = DUEL_AT + Vector3(0, 0, 7)
+		if duo:
+			duo.gather()
 	_duel_state = 1
 	_duel = Duel.challenge(self, units_root, boss, DUEL_AT, 0.0, 11.0)
 	_duel.finished.connect(func(w: bool):
