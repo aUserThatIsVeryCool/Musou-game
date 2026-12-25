@@ -37,6 +37,10 @@ const BAKE_BUDGET := 2500      # microseconds per frame for baking a model first
 ## Baked animations (frames per cycle). The march is "run"; it and "walk" are paced to the ground like the full model.
 const ANIMS := {"idle": 16, "run": 12, "walk": 12, "cheer": 10, "attack": 14}
 
+const NUMBER := {"idle": 0, "run": 1, "walk": 2, "cheer": 3, "attack": 4}
+const PHASE := 0.99            # how the phase and the clock are handed to the shader (see VAT_VERTEX)
+const CLOCK := 8.0
+
 ## Switch for tests and benchmarks: off, everybody stays fully simulated (with the old far-off
 ## dormancy of Unit._update_lod).
 static var enabled := true
@@ -51,18 +55,22 @@ uniform sampler2D vat_pos : filter_nearest;
 uniform sampler2D vat_nrm : filter_nearest;
 uniform int vert_offset = 0;
 uniform float draw_range = 160.0;
+uniform vec2 clips[5];      // first row and frames of every flipbook (NUMBER)
+const float PHASE = 0.99;   // (as in the script)
+const float CLOCK = 8.0;
 """
 
 const VAT_VERTEX := """
 void vertex() {
-	// INSTANCE_CUSTOM: x = 64 * first frame row + frame count, plus the phase at the last update
-	// in the fraction; y = cycles per second; z = march speed along +Z; w = crowd_time of the update
+	// INSTANCE_CUSTOM: x = number of the flipbook, plus the phase at the last update in the fraction;
+	// y = cycles per second; z = march speed along +Z; w = crowd_time of the update, modulo CLOCK
+	// (small numbers all: the Compatibility renderer keeps only 16 bits of each)
 	float code = floor(INSTANCE_CUSTOM.x);
-	float ph0 = (INSTANCE_CUSTOM.x - code) / 0.998;
-	int icode = int(code + 0.5);
-	int row0 = icode / 64;
-	int frames = max(icode - row0 * 64, 1);
-	float dt = clamp(crowd_time - INSTANCE_CUSTOM.w, 0.0, 1.0);
+	float ph0 = (INSTANCE_CUSTOM.x - code) / PHASE;
+	vec2 clip = clips[int(code + 0.5)];
+	int row0 = int(clip.x + 0.5);
+	int frames = max(int(clip.y + 0.5), 1);
+	float dt = clamp(mod(crowd_time - INSTANCE_CUSTOM.w + 1.0, CLOCK) - 1.0, 0.0, 1.0);
 	float fp = fract(ph0 + dt * INSTANCE_CUSTOM.y) * float(frames);
 	int f0 = min(int(fp), frames - 1);
 	float w = fp - float(f0);
@@ -503,10 +511,9 @@ func _place(u: Unit, m: Model, p: Vector3) -> void:
 	if u.crowd_batch != b:
 		_unplace(u)
 		_add(b, u)
-	var a: Array = m.anims[u.crowd_anim]
 	var size := u.model.scale.x   # no two men are quite the same height
 	u.crowd_xf = Transform3D(Basis(Vector3.UP, u.rotation.y).scaled(Vector3.ONE * size), p + Vector3(0.0, u.model.position.y, 0.0))
-	u.crowd_data = Color(float(int(a[0]) * 64 + int(a[1])) + u.crowd_ph * 0.998, u.crowd_cps, u.crowd_speed / size, time)
+	u.crowd_data = Color(float(NUMBER[u.crowd_anim]) + u.crowd_ph * PHASE, u.crowd_cps, u.crowd_speed / size, fposmod(time, CLOCK))
 	b.mm.set_instance_transform(u.crowd_slot, u.crowd_xf)
 	b.mm.set_instance_custom_data(u.crowd_slot, u.crowd_data)
 
@@ -540,7 +547,7 @@ func _unplace(u: Unit) -> void:
 
 
 func _grow(b: Batch) -> void:
-	b.mm.instance_count = maxi(64, b.mm.instance_count * 2)   # clears the buffer: put everybody back
+	Settings.batch(b.mm, maxi(64, b.mm.instance_count * 2))   # clears the buffer: put everybody back
 	b.mm.visible_instance_count = b.units.size()
 	for i in b.units.size():
 		var o: Unit = b.units[i]
@@ -818,6 +825,10 @@ func _bake_finish(job: BakeJob) -> Model:
 		mat.set_shader_parameter("vat_pos", ptex)
 		mat.set_shader_parameter("vat_nrm", ntex)
 		mat.set_shader_parameter("vert_offset", p.offset)
+		var clips := PackedVector2Array()
+		for an in NUMBER:
+			clips.append(Vector2(m.anims[an][0], m.anims[an][1]) if m.anims.has(an) else Vector2(0, 1))
+		mat.set_shader_parameter("clips", clips)
 		mat.set_shader_parameter("draw_range", DRAW_RANGE)
 		if char_shading:
 			CharShading.set_source_params(mat, sm)
@@ -887,9 +898,8 @@ func _batch(mesh: Mesh, shadows: bool) -> Batch:
 	var b := Batch.new()
 	b.mm = MultiMesh.new()
 	b.mm.transform_format = MultiMesh.TRANSFORM_3D
-	b.mm.use_custom_data = true
 	b.mm.mesh = mesh
-	b.mm.instance_count = 64
+	Settings.batch(b.mm, 64)
 	b.mm.visible_instance_count = 0
 	b.node = MultiMeshInstance3D.new()
 	b.node.multimesh = b.mm

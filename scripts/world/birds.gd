@@ -83,9 +83,8 @@ func _flock(at: Vector3, area: Rect2) -> void:
 	var n := _rng.randi_range(7, 13)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
 	mm.mesh = mesh()
-	mm.instance_count = n
+	Settings.batch(mm, n)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = _mat

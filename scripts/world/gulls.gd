@@ -60,9 +60,8 @@ func build(areas: Array, n: int, seed_: int) -> void:
 	_areas = areas
 	n = [n / 2, n, n][clampi(Settings.quality, 0, 2)]
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
-	_mm.use_custom_data = true
 	_mm.mesh = mesh()
-	_mm.instance_count = n
+	Settings.batch(_mm, n)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = _mm
 	mi.material_override = _mat

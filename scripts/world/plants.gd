@@ -280,9 +280,8 @@ static func wood(parent: Node3D, trees: Array) -> MultiMeshInstance3D:
 		return null
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
 	mm.mesh = _card(0, 1.0)
-	mm.instance_count = trees.size()
+	Settings.batch(mm, trees.size())
 	var top := 0.0
 	for i in trees.size():
 		var t: Array = trees[i]
@@ -460,9 +459,8 @@ func _grow(mesh: Mesh, ivy: float) -> void:
 		var list: Array = _patches[k]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
 		mm.mesh = mesh
-		mm.instance_count = list.size()
+		Settings.batch(mm, list.size())
 		var c := Vector3((k.x + 0.5) * PATCH, 0.0, (k.y + 0.5) * PATCH)
 		for i in list.size():
 			var xf: Transform3D = list[i][0]

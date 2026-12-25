@@ -284,3 +284,15 @@ func apply_graphics() -> void:
 			sun.directional_shadow_pancake_size = 180.0
 	for p in get_tree().get_nodes_in_group("quality_particles"):
 		(p as CPUParticles3D).amount = maxi(8, int(p.get_meta("base_amount", p.amount) * [0.4, 0.7, 1.0][quality]))
+
+
+## Makes a batch of `count` things whose shader gets numbers of its own for each (INSTANCE_CUSTOM). The Compatibility renderer multiplies
+## the vertex colours of such a batch by a colour per thing, and that is black if there is none: there it gets white ones.
+func batch(mm: MultiMesh, count: int) -> void:
+	if mm.instance_count == 0:
+		mm.use_custom_data = true
+		mm.use_colors = RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	mm.instance_count = count
+	if mm.use_colors:
+		for i in count:
+			mm.set_instance_color(i, Color.WHITE)
