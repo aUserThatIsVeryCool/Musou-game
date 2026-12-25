@@ -437,7 +437,8 @@ var _aura_sparks: CPUParticles3D
 var _dodge_dir := Vector3.ZERO
 var level := 1
 var start_level := 1         # level at the start of the stage (results screen)
-var xp_gained := 0           # experience earned in this stage so far
+var xp_gained := 0           # experience earned in this stage so far ...
+var _xp_rest := 0.0          # ... and what does not make a whole point yet
 var atk_mult := 1.0
 var _counter_t := 0.0        # > 0: the next Attack is a guard counter
 var _guard_hit_t := 0.0
@@ -517,12 +518,17 @@ func _apply_level() -> void:
 
 
 ## Experience for a KO, a rescue or the stage bonus. Levels gained apply at once.
-func gain_xp(amount: int) -> void:
-	if amount <= 0 or Campaign.training:
+func gain_xp(amount: float) -> void:
+	if amount <= 0.0 or Campaign.training:
 		return   # nothing is earned in the training yard
-	xp_gained += amount
+	_xp_rest += amount
+	var whole := int(_xp_rest + 0.001)
+	if whole < 1:
+		return
+	_xp_rest -= whole
+	xp_gained += whole
 	var before := level
-	var now := Campaign.add_xp(char_id, amount)
+	var now := Campaign.add_xp(char_id, whole)
 	var p := Progression.progress(Campaign.fighter_xp(char_id))
 	if now > before:
 		_level_up(before, now)

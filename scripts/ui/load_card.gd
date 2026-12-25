@@ -25,6 +25,7 @@ const TIPS := [
 	"Whoever you swap in comes with a blow of their own. Whoever fights beside you gets their breath back meanwhile.",
 	"When both Fury fuses have burnt down, the Fury button lets both fighters loose at once, with one more blast at the end.",
 	"A fighter who is struck down is not lost: stay close and they are back on their feet much sooner.",
+	"Experience goes to the fighter you are playing. Whoever fights beside you gets only a tenth of it, so swap now and then.",
 ]
 
 var stage: Dictionary = {}

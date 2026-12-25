@@ -372,14 +372,15 @@ func add_hit() -> void:
 	combo_changed.emit(combo)
 
 
-## A regime soldier is down (by the heroes or the rebels): counts for the stage and gives the hero, or both of
-## them, experience (more for officers, armoured cars and bosses, see Progression.ko_xp).
+## A regime soldier is down (by the heroes or the rebels): counts for the stage and gives the fighter in the player's
+## hands experience (more for officers, armoured cars and bosses, see Progression.ko_xp), and the one beside them a
+## little of it (Duo.LEARNS).
 func add_ko(xp: int = 2) -> void:
 	ko_count += 1
 	Campaign.deed("kos")
 	ko_changed.emit(ko_count)
 	for h in heroes():
-		h.gain_xp(xp)
+		h.gain_xp(xp * Duo.LEARNS if h.partner else float(xp))
 	if ko_count % 100 == 0:
 		add_morale(3.0)   # the HUD makes a pop-up of the milestones (100, 250, 500, 1000...)
 

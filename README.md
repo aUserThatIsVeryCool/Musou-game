@@ -198,13 +198,15 @@ fighter select, then who goes along; your last pair is suggested, and *Go Alone*
   quarter of the KOs are theirs), feel less than half of a blow, and slowly get their breath back: swap to let somebody
   recover. In a duel they watch from the edge of the ring.
 - **Struck down is not lost.** If the fighter in your hands goes down, the other one takes over at once. Whoever is down
-  comes round after 40 seconds with 40 % of their health, or four times as fast with you beside them. The stage is lost only
+  comes round after 60 seconds with 40 % of their health, or four times as fast with you beside them. The stage is lost only
   when both are down.
 - **Fury together.** The other one has a Fury gauge of their own, but never uses it alone. When both are full, the Fury
   button lets both loose at once, shoulder to shoulder, 20 % stronger, and they end it with one more blast that reaches 14 m.
   With only yours full, it is the Fury you know.
-- **Shared:** the bag of throwables, rations, banners, the reward for a liberated outpost, and the experience: both get all
-  of it, and the rank counts for both.
+- **Experience goes to the one in your hands;** the other one gets a tenth of it. That holds for every KO and for the rank
+  bonus at the end (whoever you are playing when the stage is won gets all of it). The bonus for a first clear is not lost
+  on the one beside you: it waits until you win the stage with them in your hands.
+- **Shared:** the bag of throwables, rations, banners, the reward for a liberated outpost and the rank of the stage.
 - The strip under your health banner shows the other one: health, Fury and the button. On the map they are the small gold
   arrow, on the ground the gold ring (yours is red). In the training yard you can practise all of it (*Training Options*
   changes either of the two).
@@ -221,7 +223,8 @@ shield and riot troopers, flamers and snipers, 20 for officers and duelists, 150
 for a boss; KOs by your rebels count too), and a cleared stage adds a **rank bonus** (S 2500, A 1800, B 1200,
 C 700) plus 1000 the first time a fighter clears it. Experience from a lost or abandoned stage is kept. A stage
 gives roughly 3,000 to 5,000 experience, so one run through the campaign takes a new fighter to about level 13;
-the last moves come with replays. Two fighters in one battle both get the full experience.
+the last moves come with replays. With two fighters in a battle, all this goes to the one you are playing at that moment;
+the other one gets a tenth of it.
 
 A level up happens on the spot, in the middle of the fight: a golden burst, a big "LEVEL UP" and a second wind
 (the extra health plus 20 %). **Each level adds 3.5 % health and 3 % attack** (up to level 30, about double
@@ -821,17 +824,19 @@ sends better men the farther you get. Up to level 3 nothing changes; from then o
   staggers him. That still hurts him, but now it is time to dodge or guard.
 
 What you have *learned* (longer combos, more charges) stays your own advantage, so they get easier, only not trivial.
-With two fighters the average of both levels counts, and they stand up to a little more. Easy takes half of all this, Hard a
-little more. Gold **service stripes** behind the name (one to three) show how good he is. Soldiers and bosses don't change.
-The numbers are just above `Progression.officer`. Measured with a computer-played Mara against a commander and his three
-shield troopers (the middle of 16 fights each):
+With two fighters they go mostly by the stronger one (three quarters), and stand up to a little more. Easy takes half of
+all this, Hard a little more. Gold **service stripes** behind the name (one to three) show how good he is. Soldiers and
+bosses don't change. The numbers are just above `Progression.officer`. Measured with a computer-played Mara against a commander and his three
+shield troopers (the middle of 42 fights each):
 
 | Mara's level | 1 | 6 | 13 | 30 |
 |---|---|---|---|---|
-| He used to last | 23 s | 18 s | 13 s | 10 s |
-| ... and strike | 10 times | 7 times | 5 times | 4 times |
-| Now he lasts | 23 s | 17 s | 17 s | 14 s |
-| ... and strikes | 9 times | 7 times | 7 times | 7 times |
+| He used to last | 22 s | 16 s | 15 s | 9 s |
+| ... and strike | 9 times | 7 times | 6 times | 4 times |
+| Now he lasts | 22 s | 19 s | 16 s | 13 s |
+| ... and strikes | 9 times | 7 times | 7 times | 6 times |
+
+Against two of you, the other one far behind in experience, he lasts 15 s at levels 14 and 4, and 12 s at levels 30 and 8.
 
 **Your rebels fight smart against shields:** they go for unshielded soldiers first, work their way round to a
 shield trooper's open side, and shoulder-charge through a raised shield when they get stuck in front of it.

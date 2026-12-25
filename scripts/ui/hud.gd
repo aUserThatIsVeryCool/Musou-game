@@ -1835,13 +1835,13 @@ func show_end(victory: bool) -> void:
 	for h: Player in Game.heroes():
 		var bonus := {"rank": 0, "first_clear": 0, "total": 0}
 		if victory and not res.is_empty():
-			bonus = Campaign.stage_bonus(String(res.get("rank", "C")), h.char_id)   # before the record is written
+			bonus = Campaign.stage_bonus(String(res.get("rank", "C")), h.char_id, h.partner)   # before the record is written
 		team.append([h, h.xp_gained, bonus])
 	team.sort_custom(func(x, y): return x[0].char_id == Game.character and y[0].char_id != Game.character)
 	if victory and not res.is_empty():
 		info = Campaign.complete(res)
 	for t in team:
-		(t[0] as Player).gain_xp(int(t[2].total))
+		(t[0] as Player).gain_xp(float(t[2].total))
 	Campaign.flush()
 	res["end_text"] = battle.end_text(victory) if battle and battle.has_method("end_text") else ""
 	var page := ResultsPage.new()

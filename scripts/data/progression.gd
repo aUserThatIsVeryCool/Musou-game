@@ -97,6 +97,7 @@ const OFFICERS_BEST := 20.0      # ... and from this one on as skilled as they g
 const OFFICER_HEALTH := 0.75     # their health gains this share of what the heroes' attack gains ...
 const OFFICER_BLOWS := 0.5       # ... and their blows this share of what the heroes' health gains
 const OFFICER_TWO := [1.2, 0.25] # against two fighters at once (Duo): times their health, and more skill
+const OFFICER_EYES := 0.75       # how much the stronger of the two counts (the other one falls behind: Duo.LEARNS)
 
 
 ## What the heroes' levels do to an officer: {"hp", "damage": what his are multiplied with, "skill": 0..1}. Easy takes half of
@@ -104,7 +105,7 @@ const OFFICER_TWO := [1.2, 0.25] # against two fighters at once (Duo): times the
 static func officer(levels: Array) -> Dictionary:
 	var level := 1.0
 	if not levels.is_empty():
-		level = levels.reduce(func(sum, l): return sum + float(l), 0.0) / levels.size()
+		level = lerpf(float(levels.min()), float(levels.max()), OFFICER_EYES)
 	var share := 0.5 if Game.difficulty < 0.85 else (1.0 if Game.difficulty < 1.2 else 1.15)
 	var above := maxf(level, OFFICERS_FROM)
 	return {

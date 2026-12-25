@@ -11,12 +11,13 @@ extends Node
 const MIGHT := 0.5               # what a blow of the one beside the player is worth ...
 const HURT := 0.4                # ... and how much of a blow they feel
 const MENDS := 0.006             # the share of their health they get back every second
+const LEARNS := 0.1              # the experience they get, of what the one in the player's hands gets
 const PAUSE := 0.8               # seconds until the two can trade places again
 const RUSH_EVERY := 5.0          # seconds until somebody can come in with a blow again (without one: at any time)
 const RUSH_R := 7.5              # somebody has to stand this close, or there is nobody to strike
 const RUSH_SPEED := 27.0         # metres a second
 const FAR := 11.0                # farther away than this they don't run: they come in from behind the camera
-const OUT := 40.0                # seconds somebody who has been struck down lies there ...
+const OUT := 60.0                # seconds somebody who has been struck down lies there ...
 const HELPED := 4.0              # ... or so many times faster, with the other one beside them ...
 const HELP_R := 3.4              # ... this near
 const BACK_WITH := 0.4           # the share of their health they get up with

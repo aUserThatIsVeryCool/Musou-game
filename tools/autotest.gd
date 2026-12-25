@@ -347,8 +347,9 @@ func log_perf() -> void:
 	log_line("ai: %s" % JSON.stringify(Enemy.ai_stats))
 	log_line("corpses: %d seen, %d frozen in the falling pose" % [_corpses.seen, _corpses.stuck])
 	if battle.duo:
-		log_line("pair: %s and %s, traded places %d times, Fury together %d times" % [battle.player.char_id, battle.duo.pal().char_id,
-			battle.duo.swaps, battle.duo.unleashed])
+		var pal: Player = battle.duo.pal()
+		log_line("pair: %s and %s, traded places %d times, Fury together %d times, experience +%d and +%d" % [battle.player.char_id,
+			pal.char_id, battle.duo.swaps, battle.duo.unleashed, battle.player.xp_gained, pal.xp_gained])
 	log_line("walls: %.2f %% of the walking time spent hanging on one (longest: %d s, %s)" % [
 		100.0 * _walls.hang / maxf(1.0, _walls.walk), _walls.worst, _walls.who])
 	log_line("gore: %s" % JSON.stringify(Dismember.stats))

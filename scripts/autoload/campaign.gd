@@ -45,7 +45,7 @@ var open_select := false   # the main menu opens on the stage select (after "Sta
 var current := 0          # index of the stage being played
 var unlocked := 1         # stages 0 .. unlocked-1 can be played
 var fresh: Array = []     # stages (ids) that came with an update, open already and not looked at yet
-var records: Dictionary = {}   # "stage_id:fighter" -> {rank, score, time, ko, combo}
+var records: Dictionary = {}   # "stage_id:fighter" -> {rank, score, time, ko, combo, and "aside", see _keep}
 var xp: Dictionary = {}        # fighter -> total experience (see Progression)
 ## What has been done over all battles, by whoever was playing: blows stopped with the guard, soldiers knocked
 ## out, snipers brought down.
@@ -121,11 +121,17 @@ func flush() -> void:
 		save_progress()
 
 
-## A fighter's bonus for clearing the current stage: {rank, first_clear, total}.
-func stage_bonus(rank: String, fighter: String) -> Dictionary:
-	var first := record(stage_id(), fighter).is_empty()
+## A fighter's bonus for clearing the current stage: {rank, first_clear, total}. `aside`: at the end somebody else was in the
+## player's hands. Then it is only their share of the rank (Duo.LEARNS), and the bonus for a first clear waits until the
+## player wins the stage with them.
+func stage_bonus(rank: String, fighter: String, aside := false) -> Dictionary:
 	var r := int(Progression.RANK_XP.get(rank, 0))
-	var f := Progression.FIRST_CLEAR_XP if first else 0
+	var f := 0
+	if aside:
+		r = roundi(r * Duo.LEARNS)
+	else:
+		var rec := record(stage_id(), fighter)
+		f = Progression.FIRST_CLEAR_XP if rec.is_empty() or rec.has("aside") else 0
 	return {"rank": r, "first_clear": f, "total": r + f}
 
 
@@ -180,9 +186,11 @@ func best_rank(id: String) -> String:
 ## {"new_best": bool, "unlocked": String (title of a newly unlocked stage or "")}.
 func complete(result: Dictionary) -> Dictionary:
 	var out := {"new_best": false, "unlocked": ""}
-	var fought := Game.heroes().map(func(h): return h.char_id)      # two of them, perhaps: it counts for both
-	for who in fought if not fought.is_empty() else [Game.character]:
-		if _keep(who, result):
+	var fought := Game.heroes()             # two of them, perhaps: it counts for both
+	if fought.is_empty():
+		out.new_best = _keep(Game.character, result, false)
+	for h: Player in fought:
+		if _keep(h.char_id, result, h.partner):
 			out.new_best = true
 	if current + 1 < STAGES.size() and unlocked < current + 2:
 		unlocked = current + 2
@@ -193,15 +201,18 @@ func complete(result: Dictionary) -> Dictionary:
 
 
 ## Writes down how a fighter has done on the current stage. True if they have never done better, and had been there before.
-func _keep(fighter: String, result: Dictionary) -> bool:
+## `aside`: at the end somebody else was in the player's hands (as long as it has never been them: see stage_bonus).
+func _keep(fighter: String, result: Dictionary, aside: bool) -> bool:
 	var better := false
 	var key := "%s:%s" % [stage_id(), fighter]
 	var old: Dictionary = records.get(key, {})
-	if old.is_empty() or float(result.score) > float(old.get("score", -1.0)):
-		better = not old.is_empty()
+	var first := old.is_empty()
+	var only_aside := old.has("aside")
+	if first or float(result.score) > float(old.get("score", -1.0)):
+		better = not first
 		var rec := {"rank": result.rank, "score": result.score, "time": result.time, "ko": result.ko,
 			"combo": result.combo}
-		if not old.is_empty():  # keep the fastest time and the most KOs of all runs
+		if not first:           # keep the fastest time and the most KOs of all runs
 			rec.time = minf(float(old.get("time", 1e9)), float(result.time))
 			rec.ko = maxi(int(old.get("ko", 0)), int(result.ko))
 		records[key] = rec
@@ -209,6 +220,10 @@ func _keep(fighter: String, result: Dictionary) -> bool:
 		old["time"] = minf(float(old.get("time", 1e9)), float(result.time))
 		old["ko"] = maxi(int(old.get("ko", 0)), int(result.ko))
 		records[key] = old
+	if aside and (first or only_aside):
+		records[key]["aside"] = true
+	else:
+		records[key].erase("aside")
 	return better
 
 
