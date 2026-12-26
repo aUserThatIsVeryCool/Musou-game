@@ -695,8 +695,9 @@ func _bake_start(mname: String) -> BakeJob:
 		var mi := m as MeshInstance3D
 		var src := mi.mesh as ArrayMesh
 		var skin := ArrayMesh.new()
+		var head := _head(src, mi.skin, skel)
 		for s in src.get_surface_count():
-			var p := _reduce(src, s, job.tris)
+			var p := _reduce(src, s, job.tris, head[1] if head[0] == s else PackedInt32Array())
 			p.mat = mi.get_active_material(s)
 			p.offset = job.width
 			job.width += (p.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
@@ -723,8 +724,61 @@ func _bake_start(mname: String) -> BakeJob:
 	return job
 
 
-## One surface of a model with only the vertices that its reduced levels of detail use.
-func _reduce(src: ArrayMesh, s: int, tris: Array) -> Part:
+## A stand-in for the head: in the two coarsest meshes a helmet often floats over an empty collar. Eight triangles between the outermost
+## corners of what the model has there between brim and collar, all of one colour. Returns [surface, indices].
+func _head(src: ArrayMesh, skin: Skin, skel: Skeleton3D) -> Array:
+	var bone := skel.find_bone("head")
+	var bind := -1
+	for i in skin.get_bind_count():
+		if skin.get_bind_name(i) == &"head" or skin.get_bind_bone(i) == bone:
+			bind = i
+	var out := [-1, PackedInt32Array()]
+	if bone < 0 or bind < 0:
+		return out
+	var o := skel.get_bone_global_rest(bone).origin
+	var skull := AABB(o + Vector3(-0.11, -0.03, -0.10), Vector3(0.22, 0.21, 0.25))
+	var most := 40
+	for s in src.get_surface_count():
+		var arr := src.surface_get_arrays(s)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		var n := bones.size() / v.size()
+		var painted := src.surface_get_name(s).begins_with("face")      # a picture of a face, not one colour
+		var by := {}
+		for i in v.size():
+			if skull.has_point(v[i]) and bones[i * n] == bind and weights[i * n] > 0.6:
+				var c := Vector2i.ZERO if painted else Vector2i(uv[i] * 512.0)
+				if not by.has(c):
+					by[c] = PackedInt32Array()
+				by[c].append(i)
+		for c in by:
+			var mine: PackedInt32Array = by[c]
+			if mine.size() <= most:
+				continue
+			most = mine.size()
+			var far := []                 # the outermost: +x, -x, +y, -y, +z, -z
+			for d in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+				var best := mine[0]
+				for i in mine:
+					if d.dot(v[i]) > d.dot(v[best]):
+						best = i
+				far.append(best)
+			var idx := PackedInt32Array()
+			for x in 2:
+				for y in 2:
+					for z in 2:
+						var t := [far[x], far[2 + y], far[4 + z]]
+						if (x + y + z) % 2 == 0:
+							t.reverse()
+						idx.append_array(t)
+			out = [s, idx]
+	return out
+
+
+## One surface of a model with only the vertices that its reduced levels of detail use (`head`: _head's triangles, if they go here).
+func _reduce(src: ArrayMesh, s: int, tris: Array, head := PackedInt32Array()) -> Part:
 	var p := Part.new()
 	p.shading = CharShading.has_data(src, s)
 	var arr := src.surface_get_arrays(s)
@@ -737,6 +791,8 @@ func _reduce(src: ArrayMesh, s: int, tris: Array) -> Part:
 		var from := _lod_indices(src, s, full, SHARES[k])
 		if DRAWN_TOGETHER[k] > 0.0 and from.size() > full.size() * float(SHARES[k]) * 1.6:
 			from = _drawn_together(arr, from, DRAWN_TOGETHER[k], src.surface_get_name(s).begins_with("face"))
+		if k >= MIDDLE:
+			from = from + head
 		var to := PackedInt32Array()
 		to.resize(from.size())
 		for i in from.size():
