@@ -1034,7 +1034,8 @@ it is. What it needs is listed at the top of the script; its export settings and
 about 400 MB, for 64-bit phones and tablets with Android 7 or newer, asks for no permissions and runs in landscape. There the
 game uses Godot's *Mobile* renderer (Vulkan; OpenGL where a phone has none). Keep the signing key the script makes: a phone
 takes an update only if it is signed with the same one. For iOS, add an export preset in Godot (Project > Export) and turn on
-*Import ETC2 ASTC* (Project Settings > Rendering > Textures > VRAM Compression).
+*Import ETC2 ASTC* (Project Settings > Rendering > Textures > VRAM Compression). `tools/android/tighter.py` then packs the models and textures
+more tightly without changing a byte of what the game reads (the whole game with six stages: 388 MB instead of 477).
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
 Attack, Attack, Charge is a launcher (it strikes all round you, but only the soldiers in front of you go

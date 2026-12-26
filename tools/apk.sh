@@ -4,8 +4,8 @@
 #   tools/apk.sh out.apk [work folder]
 #
 # The copy goes into the work folder (default: build/apk). The first time Godot converts the textures for phones there, which takes
-# some minutes; with the same folder again it is quick. Needs Godot 4.8 with its export templates installed, a JDK, and apksigner
-# and adb (Debian, Ubuntu: apt install apksigner adb).
+# some minutes; with the same folder again it is quick. Needs Godot 4.8 with its export templates installed, Python 3, a JDK, and
+# apksigner and adb (Debian, Ubuntu: apt install apksigner adb).
 #   GODOT       the Godot program (default: godot)
 #   KEY         the signing key (default: <work folder>/key.jks, made if it is not there). A phone takes an update only if it is signed
 #   KEY_PASS    with the same key as before, so keep it - but not in the repository. (password; default: android)
@@ -59,6 +59,7 @@ EOF
 echo "3/4  converting what is new"
 export XDG_CONFIG_HOME="$work/config"
 "$godot" --headless --path "$work/project" --import > "$work/import.log" 2>&1
+python3 tools/android/tighter.py models "$work/project"
 
 echo "4/4  packing and signing"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$key" GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${KEY_PASS:-android}"
@@ -68,6 +69,9 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_USER
 rm -f "$out"
 "$godot" --headless --path "$work/project" --export-release Android "$out" > "$work/export.log" 2>&1 || true
 [ -f "$out" ] || { grep -A1 "^ERROR" "$work/export.log" | head; exit 1; }
-rm -f "$out.idsig"
+python3 tools/android/tighter.py apk "$out" "$work/tight.apk"
+apksigner sign --ks "$key" --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" --ks-pass "pass:${KEY_PASS:-android}" \
+	--min-sdk-version 24 --v4-signing-enabled false --out "$out" "$work/tight.apk"
+rm -f "$out.idsig" "$work/tight.apk"
 apksigner verify "$out" 2> /dev/null
 echo "done: $out  ($(du -m "$out" | cut -f1) MB)"
