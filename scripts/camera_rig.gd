@@ -130,6 +130,9 @@ func _process(delta: float) -> void:
 		_punch = move_toward(_punch, 0.0, rdt * 2.2)
 	var pe := _punch * _punch * (3.0 - 2.0 * _punch)
 	spring.spring_length = lerpf(spring.spring_length, distance - _punch_dist * pe, 1.0 - exp(-4.0 * rdt))
+	if _glide < 1.0:
+		_glide_on(rdt, _fov_target)
+		return
 	cam.fov = lerpf(cam.fov, _fov_target - _punch_fov * pe, 1.0 - exp(-5.0 * rdt))
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - delta * 2.2)
@@ -152,7 +155,7 @@ static func register_globals() -> void:
 	if _globals_done:
 		return
 	_globals_done = true
-	RenderingServer.global_shader_parameter_add(&"cam_near_fade", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	Settings.shared_parameter(&"cam_near_fade", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 
 
 static var _globals_done := false
@@ -224,6 +227,71 @@ const GO_OVER := 0.45
 func go_over_to(who: Node3D) -> void:
 	target = who
 	_going_over = GO_OVER
+
+
+## To the other fighter, who is somewhere else altogether: up over the roofs and down again behind them, looking along `ahead`.
+## Returns how long that takes.
+func fly_over_to(who: Node3D, ahead: Vector3) -> float:
+	var view := cam.global_transform
+	var far := who.global_position.distance_to(target.global_position) if is_instance_valid(target) else 0.0
+	var secs := clampf(0.42 + far / 95.0, 0.5, 1.25)
+	target = who
+	if Vector2(ahead.x, ahead.z).length() > 0.1:
+		yaw = atan2(-ahead.x, -ahead.z)
+	pitch = BASE_PITCH
+	glide_from(view, cam.fov, secs, clampf(far * 0.3, 3.0, 17.0))
+	return secs
+
+
+# Its own place is where `target` is. On the way there from another view it is somewhere in between, and the closer it gets the
+# more it moves with its own place: so there is no jump at either end.
+var _glide := 1.0            # 0..1, 1: it is there
+var _glide_secs := 1.0
+var _glide_over := 0.0       # metres above the straight way (over the roofs) ...
+var _glide_view := Transform3D.IDENTITY
+var _glide_speed := Vector3.ZERO     # ... and how fast the other view was moving and turning, which it takes along at first
+var _glide_turn := Vector2.ZERO
+var _glide_fov := BASE_FOV
+
+
+## Comes over from another view (a film's, or its own at another place) in one movement of `secs` seconds. `speed`, `turning`: how the
+## other view was moving (m/s) and turning (up, to the left; radians a second); `over`: how far above the straight way it leads.
+func glide_from(view: Transform3D, fov: float, secs: float, over := 0.0, speed := Vector3.ZERO, turning := Vector2.ZERO) -> void:
+	_glide = 0.0
+	_glide_secs = maxf(secs, 0.05)
+	_glide_over = over
+	_glide_view = view
+	_glide_speed = speed
+	_glide_turn = turning
+	_glide_fov = fov
+	_going_over = 0.0
+	_pitch_idle = 0.0
+	if is_instance_valid(target):        # its own place is there already
+		global_position = (target.visual_origin() if target.has_method("visual_origin") else target.global_position) + Vector3(0, height, 0)
+		rotation = Vector3(pitch, yaw, 0.0)
+	spring.spring_length = distance
+	cam.global_transform = view
+	cam.fov = fov
+
+
+func gliding() -> bool:
+	return _glide < 1.0
+
+
+func _glide_on(dt: float, fov: float) -> void:
+	_glide = minf(1.0, _glide + dt / _glide_secs)
+	if _glide >= 1.0:
+		cam.basis = Basis.IDENTITY
+		return
+	var s := _glide * _glide * _glide * (_glide * (_glide * 6.0 - 15.0) + 10.0)
+	var there := global_position + global_basis.z * spring.get_hit_length()
+	var on := _glide * _glide_secs * (1.0 - 0.5 * _glide)      # (its own way fades out)
+	var from := _glide_view.origin + _glide_speed * on
+	var turn := _glide_view.basis.get_euler() + Vector3(_glide_turn.x, _glide_turn.y, 0.0) * on
+	var up := sin(PI * s)
+	cam.global_position = from.lerp(there, s) + Vector3.UP * _glide_over * up
+	cam.global_rotation = Vector3(lerpf(turn.x, pitch, s) - 0.045 * _glide_over * up, lerp_angle(turn.y, yaw, s), 0.0)
+	cam.fov = lerpf(_glide_fov, fov, s)
 
 
 ## Back to the normal framing (after the Fury pull-back).

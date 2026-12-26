@@ -155,11 +155,10 @@ func intro_done() -> void:
 
 func intro_data() -> Dictionary:
 	return {"pts": [Vector3(-40, 44, -150), Vector3(10, 34, -128), Vector3(30, 28, -90), Vector3(96, 26, -84),
-			Vector3(100, 22, -10), Vector3(96, 18, 60), Vector3(40, 12, 76), Vector3(6, 7, 84)],
+			Vector3(100, 22, -10), Vector3(92, 20, 44), Vector3(44, 17, 58)], "side": 1.0,
 		"looks": [FoundryLevel.ORE + Vector3(0, 2, 0), FoundryLevel.FURNACE + Vector3(0, 12, 0),
 			FoundryLevel.FURNACE + Vector3(0, 8, 0), FoundryLevel.COKE + Vector3(10, 4, 0),
-			FoundryLevel.YARD + Vector3(0, 2, 0), FoundryLevel.QUARTER + Vector3(0, 2, 0), Vector3(0, 1.5, 50),
-			Vector3(0, 1.5, 64)],
+			FoundryLevel.YARD + Vector3(0, 2, 0), FoundryLevel.QUARTER + Vector3(0, 2, 0), Vector3(0, 1.5, 60)],
 		"title": "THE FOUNDRY", "subtitle": "Ironworks District  -  the morning before the uprising",
 		"lines": [["brask", "Shift three, to the furnace! Anyone who stops working answers to me!", "broadcast"],
 			["brask", "The Directorate needs steel. You will give it - or you will give your hands.", "broadcast"],

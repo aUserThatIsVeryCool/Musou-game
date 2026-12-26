@@ -147,7 +147,7 @@ func _physics_process(delta: float) -> void:
 		_check = 0.25
 		stalled = false
 		for u in Game.units_near(global_position + Vector3(0, 0, 4.0), CLEAR, Game.TEAM_REGIME):
-			if not u.dead and not u.puppet:
+			if not u.dead and not u.puppet and u.ground_y < 1.0:
 				stalled = true
 				break
 	var film := Game.cinematic

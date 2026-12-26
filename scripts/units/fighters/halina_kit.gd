@@ -28,6 +28,10 @@ func _init() -> void:
 	chip_scale = 0.5
 
 
+func brings() -> Array:
+	return ["rebel_shield_a", "rebel_shield_b"]
+
+
 func tick(delta: float) -> void:
 	_fire_t -= delta
 	if p.state == Unit.State.GUARD:

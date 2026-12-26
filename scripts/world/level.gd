@@ -809,6 +809,11 @@ func _free_cell(c: Vector2i) -> Vector2i:
 	return c
 
 
+## Whether a way leads from one free cell to another.
+func joined(a: Vector2i, b: Vector2i) -> bool:
+	return a == b or not _solid(a) and not _solid(b) and not astar.get_id_path(a, b).is_empty()
+
+
 func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var a := _free_cell(world_to_cell(from))

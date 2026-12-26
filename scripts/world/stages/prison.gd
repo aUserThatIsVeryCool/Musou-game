@@ -73,6 +73,7 @@ var _blocks_cleared := 0       # = the roadblock under attack
 var _block_left := 0           # its defenders still to beat before the officer comes forward
 var _block_ko := 0             # Game.ko_count when last counted
 var _feed_t := 0.0
+var _lonely_t := 0.0           # how long the hero has stood at a barricade with nobody behind it
 
 
 func stage_key() -> String:
@@ -180,9 +181,9 @@ func intro_done() -> void:
 
 func intro_data() -> Dictionary:
 	return {"pts": [Vector3(-30, 40, -200), Vector3(20, 32, -160), Vector3(-30, 34, -100), Vector3(-20, 24, -50),
-			Vector3(10, 18, -10), Vector3(26, 14, 26), Vector3(12, 9, 60), Vector3(4, 6, 86)],
+			Vector3(10, 18, -10), Vector3(24, 14, 26)], "side": 1.0,
 		"looks": [PrisonLevel.HALT + Vector3(0, 2, 0), Vector3(0, 2, -120), Vector3(0, 4, -60), Vector3(0, 4, -40),
-			Vector3(0, 2, 10), Vector3(0, 5, 40), Vector3(0, 3, 58), Vector3(0, 1.5, 70)],
+			Vector3(0, 2, 10), Vector3(0, 5, 46)],
 		"title": "BLACKWATER PRISON", "subtitle": "The night after the Foundry",
 		"lines": [["marr", "Lights out in Blackwater. Any prisoner seen at a window will be shot.", "broadcast"],
 			["marr", "And the rebel Ilya Sorn will hang at dawn. Let the city watch.", "broadcast"]],
@@ -223,6 +224,12 @@ func reinforce_interval() -> Vector2:
 
 func wave_interval() -> float:
 	return 55.0 if phase == Phase.BREAKOUT else 110.0
+
+
+func who_may_come() -> Array:
+	var who := super.who_may_come()
+	who[1] += ["prisoner_a", "prisoner_b"]
+	return who
 
 
 func reinforce_mix() -> Array:
@@ -350,6 +357,10 @@ func _free_ilya(at: Vector3) -> void:
 
 # --- the breakout ------------------------------------------------------------------------------------------------
 
+func wanted() -> Array:
+	return super.wanted() + roadblocks
+
+
 ## The cells are open: the prisoners break out to the north while the garrison of the town comes down on
 ## the prison. The work gate opens, the roadblocks on the quarry road are manned, the entrances switch to
 ## the lower town's, and the first wave is already marching.
@@ -412,6 +423,16 @@ func _breakout_tick(dt: float) -> void:
 		_set_objective()
 	_block_ko = ko
 	if _block_left <= 0:
+		return
+	# nobody at the barricade any more and nobody coming: the officer steps forward instead of keeping everybody waiting
+	var alone := player.global_position.distance_to(at) < ROADBLOCK_R * 0.7 \
+			and not Game.units_near(at, ROADBLOCK_R, Game.TEAM_REGIME).any(func(u): return not u.dead and u.ground_y < 1.0)
+	_lonely_t = _lonely_t + dt if alone else 0.0
+	if _lonely_t > 5.0:
+		_lonely_t = 0.0
+		_block_left = 0
+		_officer_forward(i)
+		_set_objective()
 		return
 	_feed_t -= dt
 	if _feed_t > 0.0:

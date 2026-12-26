@@ -164,12 +164,11 @@ func intro_done() -> void:
 
 func intro_data() -> Dictionary:
 	return {"pts": [Vector3(-20, 50, -150), Vector3(30, 40, -110), Vector3(20, 30, -70), Vector3(80, 26, -20),
-			Vector3(60, 20, 30), Vector3(-14, 20, -36), Vector3(-70, 18, 10), Vector3(-60, 12, 60),
-			Vector3(-8, 10, 40), Vector3(4, 6, 84)],
+			Vector3(60, 20, 30), Vector3(-14, 20, -36), Vector3(-70, 18, 10), Vector3(-55, 17, 56),
+			Vector3(-14, 10, 40)], "side": -1.0,
 		"looks": [RadioLevel.RADIO_HOUSE + Vector3(0, 14, 0), RadioLevel.MAST + Vector3(0, 20, 0),
 			RadioLevel.RADIO_HOUSE + Vector3(0, 8, 0), RadioLevel.DEPOT + Vector3(0, 2, 0), Vector3(0, 2, 7),
-			Vector3(0, 4, -40), RadioLevel.ARCADES + Vector3(0, 2, 0), Vector3(-20, 2, 54), Vector3(0, 2, 40),
-			Vector3(0, 1.5, 66)],
+			Vector3(0, 4, -40), RadioLevel.ARCADES + Vector3(0, 2, 0), Vector3(-20, 2, 54), Vector3(0, 2, 56)],
 		"title": "RADIO KALDOR", "subtitle": "Boulevard of Unity  -  dusk",
 		"lines": [["kreutz", "This is Radio Kaldor. The disturbances at the ironworks and Blackwater are over.", "broadcast"],
 			["kreutz", "Remain calm. Remain indoors. The Iron Guard has the city in hand.", "broadcast"]],
@@ -275,6 +274,11 @@ func _start_hold() -> void:
 	Game.say("Hold the plaza! The broadcast only runs while no soldier is near the transmitter.", Game.COL_GOLD)
 
 
+## Whoever is in the ring round the transmitter keeps the broadcast from running: somebody has to be able to get at him.
+func wanted() -> Array:
+	return super.wanted() + (Game.units_near(RadioLevel.TRANSMIT, HOLD_R, Game.TEAM_REGIME) if phase == Phase.HOLD and _blocked else [])
+
+
 ## While the broadcast runs the ring round the transmitter has to stay clear.
 func errands(_who: Player, _hero: Player) -> Array:
 	if phase != Phase.HOLD or _dana_state == 0:
@@ -289,7 +293,7 @@ func _hold_tick(delta: float) -> void:
 	# who is at the transmitter: no soldier may be close; without Dana the hero has to work it
 	var enemies := 0
 	for u in Game.units_near(RadioLevel.TRANSMIT, HOLD_R, Game.TEAM_REGIME):
-		if not u.dead:
+		if not u.dead and u.ground_y < 1.0:
 			enemies += 1
 	var operator := _dana_state == 1 or (is_instance_valid(player) and
 			player.global_position.distance_to(RadioLevel.TRANSMIT) < 6.0)

@@ -72,6 +72,8 @@ func _ready() -> void:
 	Game.battle = self
 	Game.in_battle = true
 	Sfx.warm()
+	for n in will_need():
+		Game.model_ready(n)      # on another core, while the stage is being built
 	var si := Campaign.index_of(stage_key())
 	if si >= 0:
 		Campaign.current = si
@@ -121,6 +123,9 @@ func _ready() -> void:
 	units_root = Node3D.new()
 	units_root.name = "Units"
 	add_child(units_root)
+	var muster := Muster.new()
+	muster.name = "Muster"
+	add_child(muster)
 
 	player = Player.new()
 	player.position = level.player_start
@@ -166,6 +171,11 @@ func _ready() -> void:
 	hud.bind(self)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_ambience()
+	for n in will_need():
+		Game.break_in(n)
+		Loader.pulse()
+	UiKit.tex("stamp_mask")
+	Loader.fetch(_later_files())
 	_set_objective()
 	Loader.stage_ready()   # the loading card holds the first frames, then dissolves into the intro
 	if Game.skip_cutscenes:
@@ -280,6 +290,56 @@ func wave_interval() -> float:
 ## Columns in a big wave.
 func wave_columns() -> int:
 	return 3
+
+
+## What a stage needs only later on: its boss, who speaks (besides Ilya and Dana, the officers and the two fighters) and what sounds.
+const LATER := {
+	"foundry": ["brask", ["worker"], []],
+	"prison": ["marr", ["prisoner"], ["prison_interior_loop"]],
+	"radio": ["kreutz", [], ["radio_hall_loop"]],
+	"harbour": ["skarn", ["bram"], ["crane_loop"]],
+	"dam": ["strahl", ["enna"], ["cable_car_loop", "trolley_loop"]],
+	"kaldor": ["vorn", ["prisoner"], []],
+}
+
+
+## The model of this stage's boss ("" if there is none).
+func boss_model() -> String:
+	return String(Boss.INFO[LATER[stage_key()][0]].model) if LATER.has(stage_key()) and Boss.INFO.has(LATER[stage_key()][0]) else ""
+
+
+## Models that will be needed in the middle of the battle: they are loaded and set up while the stage is being built.
+func will_need() -> Array:
+	var out := []
+	if LATER.has(stage_key()):
+		out = ["duelist", "horse", "mounted_police", boss_model()]
+	for id in [Game.character, Game.second]:
+		if Fighters.exists(id):
+			out.append_array(FighterKit.make(id).brings())
+	return out.filter(func(n): return n != "" and ResourceLoader.exists("res://assets/models/%s.glb" % n))
+
+
+## Music, sounds and faces that come up later: fetched in the background.
+func _later_files() -> Array:
+	var l: Array = LATER.get(stage_key(), ["", [], []])
+	var out := []
+	for who in ["ilya", "dana", "officer", l[0], Game.character, Game.second] + l[1]:
+		for f in [who, who + "_face"]:
+			out.append("res://assets/portraits/%s.png" % f)
+	return out + Sfx.rest(audio.tracks() + l[2])
+
+
+## Who may still come on this stage: [kinds of enemies, models of others]. They are made ready in the background (Muster).
+func who_may_come() -> Array:
+	var kinds := {Enemy.Kind.GRUNT: 1, Enemy.Kind.RIFLE: 1, Enemy.Kind.SHIELD: 1, Enemy.Kind.OFFICER: 1}
+	if not outposts.is_empty():
+		kinds[Enemy.Kind.FLAMER] = 1
+		kinds[Enemy.Kind.GRENADIER] = 1
+	for mix in [reinforce_mix(), wave_mix()]:
+		for i in mini(mix.size(), MIX.size()):
+			if float(mix[i]) > 0.0 and Enemy.can_field(MIX[i]):
+				kinds[MIX[i]] = 1
+	return [kinds.keys(), ["militia_a", "militia_b"] if not outposts.is_empty() else []]
 
 
 ## Mix of a big wave: mostly fodder.
@@ -504,10 +564,14 @@ func _setup_embers() -> void:
 
 # --- spawning ---------------------------------------------------------------------------------------
 
+## The kinds that the weights of a mix stand for.
+const MIX := [Enemy.Kind.GRUNT, Enemy.Kind.RIFLE, Enemy.Kind.SHIELD, Enemy.Kind.FLAMER, Enemy.Kind.RIOT, Enemy.Kind.DOG,
+		Enemy.Kind.GRENADIER, Enemy.Kind.MOUNTED]
+
+
 ## mix: weights for grunt, rifle, shield[, flamer[, riot[, dog[, grenadier[, mounted]]]]].
 func _mix_kind(mix: Array) -> int:
-	var kinds := [Enemy.Kind.GRUNT, Enemy.Kind.RIFLE, Enemy.Kind.SHIELD, Enemy.Kind.FLAMER, Enemy.Kind.RIOT,
-		Enemy.Kind.DOG, Enemy.Kind.GRENADIER, Enemy.Kind.MOUNTED]
+	var kinds := MIX
 	var total := 0.0
 	for i in mini(mix.size(), kinds.size()):
 		total += float(mix[i])
@@ -529,6 +593,7 @@ func _spawn_squad(center: Vector3, n: int, mix: Array, hunting: bool) -> Array:
 		var e := Enemy.create(_mix_kind(mix))
 		e.position = p
 		e.rotation.y = randf() * TAU
+		e.patient = true
 		units_root.add_child(e)
 		if hunting:
 			e.aggro = true
@@ -572,6 +637,7 @@ func _spawn_boss(id: String, pos: Vector3) -> Boss:
 	b.position = pos
 	b.rotation.y = 0.0
 	units_root.add_child(b)
+	Dismember.ask_for(b.model_name)
 	boss = b
 	b.phase_changed.connect(_on_boss_phase)
 	b.died.connect(_on_boss_died)
@@ -613,6 +679,7 @@ func _spawn_allies(at: Vector3, n: int, models: Array = []) -> Array:
 		if not models.is_empty():
 			a.model_name = models[i % models.size()]
 		a.position = at + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+		a.patient = true
 		units_root.add_child(a)
 		out.append(a)
 	return out
@@ -650,6 +717,89 @@ func _physics_process(delta: float) -> void:
 	_stage_tick(delta)
 	_counter_tick(delta)
 	_boss_aid_tick(delta)
+	_astray_t -= delta
+	if _astray_t <= 0.0:
+		_astray_t = 0.5
+		_look_for_the_lost(0.5)
+
+
+# --- nobody who has to be beaten is out of reach ---------------------------------------------------
+
+const ASTRAY := 3.0              # seconds somebody who has to be beaten may stand where nobody gets at him ...
+const ASTRAY_NEAR := 45.0        # ... with the hero this near
+var _astray := {}                # Enemy -> how long he has been standing there
+var _astray_t := 0.0
+var fetched := 0                 # (for tests)
+
+
+## Whom the stage waits for: the boss, the commanders and the last few soldiers of an outpost. A stage adds whoever stands in the
+## way of something else.
+func wanted() -> Array:
+	var out: Array = [boss]
+	for o in outposts:
+		out.append_array(o.wanted())
+	return out
+
+
+## A blow can send a man through a gap into a house or behind a wall, and there he would stand for good while everybody waits for
+## him. Whoever is wanted and cannot be got at comes out by himself after a moment.
+func _look_for_the_lost(dt: float) -> void:
+	var still := {}
+	for u in wanted():
+		if not is_instance_valid(u) or not u is Enemy or u.dead or u.broken or u.puppet or u.crowd or u.ground_y > 1.0 \
+				or u.state == Unit.State.AIR or player.flat_to(u.global_position).length() > ASTRAY_NEAR or in_reach(u):
+			continue
+		still[u] = float(_astray.get(u, 0.0)) + dt
+		if still[u] >= ASTRAY:
+			still.erase(u)
+			_fetch(u)
+	_astray = still
+
+
+## Whether the hero can get at `u`: a way leads to him, and there is no wall between its end and him.
+func in_reach(u: Unit) -> bool:
+	var from := level._free_cell(level.world_to_cell(player.global_position))
+	var c := level.world_to_cell(u.global_position)
+	if not level._solid(c):
+		return level.joined(from, c)
+	var space := get_world_3d().direct_space_state
+	for dx in [0, -1, 1]:
+		for dy in [0, -1, 1]:
+			var n := c + Vector2i(dx, dy)
+			if level._solid(n):
+				continue
+			var q := PhysicsRayQueryParameters3D.create(level.cell_to_world(n) + Vector3(0, 1.1, 0), u.global_position + Vector3(0, 1.1, 0), 1)
+			if space.intersect_ray(q).is_empty() and level.joined(from, n):
+				return true
+	return false
+
+
+## Brings `u` to the nearest place the hero can get to.
+func _fetch(u: Enemy) -> void:
+	var from := level._free_cell(level.world_to_cell(player.global_position))
+	var c := level.world_to_cell(u.global_position)
+	var near: Array = []
+	for dx in range(-9, 10):
+		for dy in range(-9, 10):
+			var n := c + Vector2i(dx, dy)
+			if not level._solid(n):
+				near.append(n)
+	near.sort_custom(func(a: Vector2i, b: Vector2i): return (a - c).length_squared() < (b - c).length_squared())
+	var goal := from
+	var k := 0
+	while k < near.size():
+		if level.joined(from, near[k]):
+			goal = near[k]
+			break
+		k += maxi(1, near.size() / 14)      # (a closed yard is full of places that will not do)
+	var at := level.cell_to_world(goal)
+	u.global_position = Vector3(at.x, u.ground_y, at.z)
+	u.vy = 0.0
+	u.knock = Vector3.ZERO
+	u.stand_here()
+	u.home = at
+	fetched += 1
+	Fx.dust(u.global_position, 0.8)
 
 
 # --- counterattacks on liberated outposts ---------------------------------------------------------
@@ -859,6 +1009,7 @@ func march(from: Vector3, n: int, mix: Array, goal: Vector3) -> Array:
 		var e := Enemy.create(_mix_kind(mix))
 		e.position = p
 		e.rotation.y = atan2(dir.x, dir.z)
+		e.patient = true
 		units_root.add_child(e)
 		e.wakeful = true
 		e.move_speed *= MARCH_PACE
@@ -1144,6 +1295,7 @@ func _on_player_died(_u: Unit) -> void:
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 	Game.in_battle = false
+	Dismember.forget()
 	Sfx.stop_ambience()
 	Sfx.stop_loops(1.0)
 	Sfx.clear_space()

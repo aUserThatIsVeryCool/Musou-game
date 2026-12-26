@@ -1,8 +1,9 @@
 class_name Dismember
 extends RefCounted
-## Dismemberment and gibs ("Blood and gore": Full). Only the Directorate's rank and file lose parts:
+## Dismemberment and gibs ("Blood and gore": Full). In a fight only the Directorate's rank and file lose parts:
 ## grunts, riflemen, shield troopers, officers, flamethrower troopers, snipers and riot police (never
-## dogs, duelists, bosses, the heroes or the rebels), and only near the camera.
+## dogs, duelists, bosses, the heroes or the rebels), and only near the camera. Bosses and duelists lose
+## theirs in the film of the last blow (Finisher.COSTS), and there a head can burst, too (burst_head).
 ##
 ## - Severing. A heavy blade blow that kills can take off the head or an arm (now and then a leg): about
 ##   a third of heavy kills, most finishers (the last blow of the combo or a charge attack, Fury, the
@@ -22,7 +23,7 @@ extends RefCounted
 ## by ray casts while it flies), not a physics body.
 
 const PATH := "res://assets/models/gore.glb"
-const PATH_OWN := "res://assets/models/gore_%s.glb"     # the troop this map has of its own (Uniforms)
+const PATH_OWN := "res://assets/models/gore_%s.glb"     # the troop this map has of its own (Uniforms), a boss, the duelist
 const NEAR := 40.0              # no gore further than this from the camera
 const MAX_PIECES := 40          # parts lying about (Low quality: half); the oldest go first
 const LIE := 30.0               # seconds a part lies before it sinks
@@ -51,6 +52,8 @@ static var _lib := {}           # model -> part -> {"mesh", "xf" (on its bone), 
 static var _state := 0          # 0 not asked for, 1 loading, 2 ready, -1 not there
 static var _own := ""            # whose parts have been asked for on top of these ...
 static var _own_state := 2      # ... and how far that is (as _state)
+static var _more := {}          # model -> how far the parts of somebody special are (ask_for): 0 loading, 1 there, -1 there are none
+static var _shards := {}        # model -> the pieces a head bursts into: [[mesh, direction], ...]; null while they are being made
 static var _sever := SEVER_BURST
 static var _gib := GIB_BURST
 static var _bucket_t := -1.0
@@ -166,6 +169,42 @@ static func warm() -> void:
 		_build_lib(load(PATH) as PackedScene)
 
 
+## Somebody whose parts are not among everybody's has come into the battle (a boss, the duelist): they are loaded in the background,
+## for the film of the last blow.
+static func ask_for(model: String) -> void:
+	if Gore.level() < 2 or _more.has(model) or _lib.has(model):
+		return
+	if not ResourceLoader.exists(PATH_OWN % model):
+		_more[model] = -1
+		return
+	ResourceLoader.load_threaded_request(PATH_OWN % model)
+	_more[model] = 0
+
+
+## Whether there are parts of `model`; waits for them if they are still on their way.
+static func has_parts(model: String) -> bool:
+	if not _lib.has(model):
+		ask_for(model)
+		if _more.get(model, -1) == 0:
+			var keep := _state
+			_build_lib(ResourceLoader.load_threaded_get(PATH_OWN % model) as PackedScene)
+			_state = keep                       # (everybody's own are another matter)
+			_more[model] = 1
+		elif not _loaded():
+			warm()
+	return _lib.has(model)
+
+
+## A new battle: the parts of the last one's bosses are not needed any more.
+static func forget() -> void:
+	for m in _more:
+		if _more[m] == 0:
+			ResourceLoader.load_threaded_get(PATH_OWN % m)
+		_lib.erase(m)
+	_more.clear()
+	_shards.clear()
+
+
 static func _build_lib(ps: PackedScene) -> void:
 	_state = -1
 	if ps == null:
@@ -227,8 +266,10 @@ static func _blast(u: Unit, m: Dictionary, at: Vector3, radius: float, dir: Vect
 # --- severing ------------------------------------------------------------------------------------------------
 
 ## Takes `part` ("head", "arm_L", "arm_R", "leg_L", "leg_R") off the body of `u` (dead or dying) and
-## throws it along `dir`.
-static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0) -> bool:
+## throws it along `dir`. `filmed`: in a finisher, close to the lens (it bleeds longer, and the weapon is the film's business).
+static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0, filmed := false) -> bool:
+	if filmed and not has_parts(u.model_name):
+		return false
 	var m: Dictionary = _lib.get(u.model_name, {})
 	var sk := u.skeleton
 	if not m.has(part) or not m.has("stump_" + part) or sk == null or u.has_meta("gore_" + part):
@@ -242,25 +283,18 @@ static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0) -> bo
 	var weapon_xf := Transform3D()
 	var wi := sk.find_bone("weapon")
 	var drop_weapon := part == "arm_R" and m.has("weapon") and wi >= 0
+	var held := true                     # (in a film it may be lying on the ground already: there it stays)
 	if drop_weapon:
 		weapon_xf = sk_xf * sk.get_bone_global_pose(wi) * m.weapon.xf
-	if part == "arm_L" and m.has("shield") and not u.has_meta("gore_shield"):   # so does the shield with the left one
+		var hand := sk.find_bone("hand_R")
+		held = not filmed or hand < 0 or sk.get_bone_global_pose(wi).origin.distance_to(sk.get_bone_global_pose(hand).origin) < 0.35
+	if part == "arm_L" and m.has("shield") and not filmed and not u.has_meta("gore_shield"):   # so does the shield with the left one
 		_loose(u, m.shield, "shield", u.knock * 0.4 + dir * 1.4 + Vector3(0, 1.6, 0) + _jitter(0.6), _jitter(1.0) * 4.0)
-	# the body: the part shrinks to nothing, a wound cap rides on the bone it hung from
-	sk.set_bone_pose_scale(bi, Vector3.ONE * 0.001)
-	var ba := BoneAttachment3D.new()
-	ba.bone_name = sk.get_bone_name(pi)
-	sk.add_child(ba)
-	ba.transform = sk.get_bone_global_pose(pi)   # placed now: the jet below starts from it
-	var cap := MeshInstance3D.new()
-	cap.mesh = m["stump_" + part].mesh
-	cap.transform = m["stump_" + part].xf
-	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ba.add_child(cap)
-	Uniforms.dress(cap, "gore")
-	CharShading.apply_mesh(cap)
-	u.set_meta("gore_" + part, cap)
-	Gore.spurt(cap, cap.global_basis.y.normalized(), randf_range(1.2, 2.0), 1.0)
+	var cap := _stump(u, part, bi, pi, m)
+	if filmed:
+		Gore.spurt(cap, cap.global_basis.y.normalized(), randf_range(3.2, 4.2), 1.7)
+	else:
+		Gore.spurt(cap, cap.global_basis.y.normalized(), randf_range(1.2, 2.0), 1.0)
 	# the part flies off with the blow: a head further than the body it came off, an arm with it, a leg
 	# drops more or less where the soldier stood
 	var k: Vector3 = FLING[part.left(3)]   # share of the body's knock-back, own speed along the blow, upwards
@@ -273,11 +307,209 @@ static func sever(u: Unit, part: String, dir: Vector3, power: float = 1.0) -> bo
 		if p.wound != null:
 			Gore.spurt(p.wound, p.wound.global_basis.y.normalized(), randf_range(0.8, 1.3), 0.55)
 	if drop_weapon:
-		var w := _spawn(m.weapon, weapon_xf, v * 0.4 + Vector3(0, 1.2, 0) + _jitter(0.6), _jitter(1.0) * 4.0, u)
+		var w := _spawn(m.weapon, weapon_xf, v * 0.4 + Vector3(0, 1.2, 0) + _jitter(0.6) if held else Vector3.ZERO, _jitter(1.0) * 4.0 if held else Vector3.ZERO, u)
 		w.clean = true
 	Sfx.event("sever", cap.global_position)
 	stats[part] = int(stats.get(part, 0)) + 1
 	return true
+
+
+## The body without `part`: that shrinks to nothing, and a wound cap rides on the bone it hung from.
+static func _stump(u: Unit, part: String, bi: int, pi: int, m: Dictionary) -> MeshInstance3D:
+	var sk := u.skeleton
+	sk.set_bone_pose_scale(bi, Vector3.ONE * 0.001)
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = sk.get_bone_name(pi)
+	sk.add_child(ba)
+	ba.transform = sk.get_bone_global_pose(pi)   # placed now: the jet starts from it
+	var cap := MeshInstance3D.new()
+	cap.mesh = m["stump_" + part].mesh
+	cap.transform = m["stump_" + part].xf
+	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ba.add_child(cap)
+	Uniforms.dress(cap, "gore")
+	CharShading.apply_mesh(cap)
+	u.set_meta("gore_" + part, cap)
+	return cap
+
+
+# --- a head bursts (Finisher) ---------------------------------------------------------------------------------
+
+const SHARDS := 7                # the pieces it bursts into
+
+## A hammer, or a shot from close up: nothing is left of the head of `u` but the pieces that fly. `dir`: where to, mostly.
+static func burst_head(u: Unit, dir: Vector3, power: float = 1.0) -> bool:
+	if not has_parts(u.model_name) or u.skeleton == null or u.has_meta("gore_head"):
+		return false
+	var m: Dictionary = _lib[u.model_name]
+	var list = shards(u.model_name, true)
+	if list == null or not m.has("stump_head"):
+		return sever(u, "head", dir, power, true)
+	var sk := u.skeleton
+	var bi := sk.find_bone(CUT.head)
+	var pi := sk.get_bone_parent(bi) if bi >= 0 else -1
+	if pi < 0:
+		return false
+	var xf: Transform3D = sk.global_transform * sk.get_bone_global_pose(bi) * m.head.xf
+	var cap := _stump(u, "head", bi, pi, m)
+	Gore.spurt(cap, cap.global_basis.y.normalized(), randf_range(2.6, 3.4), 1.5)
+	for s in list:
+		var out: Vector3 = (xf.basis * (s[1] as Vector3)).normalized()
+		var v := out * randf_range(1.6, 3.6) * power + dir * randf_range(1.4, 4.2) * power + Vector3(0, randf_range(1.0, 3.4), 0)
+		var p := _spawn({"mesh": s[0], "aabb": (s[0] as Mesh).get_aabb()}, xf, v, _jitter(1.0).normalized() * randf_range(8.0, 20.0), u)
+		if p != null:
+			Gore.stain(p.node, randf_range(0.5, 0.9))
+	Gore.burst(xf.origin, (dir + Vector3.UP * 0.5).normalized(), 2.4)
+	Gore.burst(xf.origin, Vector3.ZERO, 1.5)
+	Sfx.event("gib", xf.origin, 2.0)
+	Sfx.event("sever", xf.origin, 1.0)
+	stats["burst"] = int(stats.get("burst", 0)) + 1
+	return true
+
+
+## The pieces the head of `model` bursts into, or null as long as they are not there. They are made on another thread the first time
+## somebody asks. `now`: whoever asks needs them at once.
+static func shards(model: String, now := false):
+	if _shards.has(model):
+		var got = _shards[model]
+		if got is int:                           # the number of the task that makes them
+			if not now and not WorkerThreadPool.is_task_completed(got):
+				return null
+			WorkerThreadPool.wait_for_task_completion(got)
+			_shards[model] = _made.get(model)
+			_made.erase(model)
+		return _shards[model]
+	if not has_parts(model) or not _lib[model].has("head"):
+		return null
+	var mesh: Mesh = _lib[model].head.mesh
+	_shards[model] = WorkerThreadPool.add_task(func(): _shatter(model, mesh))
+	return shards(model, true) if now else null
+
+
+static var _made := {}
+
+
+## Breaks a head into SHARDS pieces, with whatever it wears, and gives each of them an inside.
+static func _shatter(model: String, mesh: Mesh) -> void:
+	var box := mesh.get_aabb()
+	var c := box.get_center()
+	var ways: Array[Vector3] = []
+	for i in SHARDS:                             # evenly spread all round
+		var y := 1.0 - 2.0 * (i + 0.5) / SHARDS
+		var a := i * 2.39996 + 0.6
+		ways.append(Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y)))
+	var out: Array = []
+	for w in ways:
+		out.append([ArrayMesh.new(), w])
+	for s in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(s)
+		var at: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(at.size()))
+		var mine: Array[PackedInt32Array] = []
+		for i in SHARDS:
+			mine.append(PackedInt32Array())
+		for t in range(0, idx.size() - 2, 3):
+			var k := _toward(ways, (at[idx[t]] + at[idx[t + 1]] + at[idx[t + 2]]) / 3.0 - c)
+			mine[k].append(idx[t])
+			mine[k].append(idx[t + 1])
+			mine[k].append(idx[t + 2])
+		var custom := 0
+		for n in 4:
+			var shift: int = Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT + n * Mesh.ARRAY_FORMAT_CUSTOM_BITS
+			custom |= int(mesh.surface_get_format(s)) & (Mesh.ARRAY_FORMAT_CUSTOM_MASK << shift)
+		for i in SHARDS:
+			if mine[i].is_empty():
+				continue
+			var am: ArrayMesh = out[i][0]
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _only(arr, mine[i], at.size()), [], {}, custom)
+			am.surface_set_material(am.get_surface_count() - 1, mesh.surface_get_material(s))
+	# what was in it: lumps of meat that line every piece
+	var half := box.size * 0.5
+	var r := Vector3(minf(half.x, 0.085), minf(half.y, 0.11), minf(half.z, 0.095)) * 0.86
+	var noise := FastNoiseLite.new()
+	noise.frequency = 9.0
+	var stuff := _meat_material()
+	var tools: Array[SurfaceTool] = []
+	for i in SHARDS:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tools.append(st)
+	const RINGS := 10
+	const SIDES := 16
+	for ring in RINGS:
+		for side in SIDES:
+			var q: Array[Vector3] = []
+			for o in [[0, 0], [1, 0], [1, 1], [0, 1]]:
+				var th: float = PI * (ring + o[0]) / RINGS
+				var ph: float = TAU * (side + o[1]) / SIDES
+				var d := Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
+				q.append(c + d * r * (1.0 + 0.28 * noise.get_noise_3dv(d)))
+			var k := _toward(ways, (q[0] + q[2]) * 0.5 - c)
+			var deep := c + (q[0] + q[2] - c * 2.0) * 0.27        # (it reaches some way in: a lump, not a skin)
+			for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]], [q[1], q[0], deep], [q[2], q[1], deep], [q[3], q[2], deep], [q[0], q[3], deep]]:
+				for v: Vector3 in tri:
+					tools[k].set_smooth_group(-1)
+					tools[k].add_vertex(v)
+	for i in SHARDS:
+		tools[i].generate_normals()
+		var am: ArrayMesh = out[i][0]
+		tools[i].commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, stuff)
+	_made[model] = out.filter(func(e): return (e[0] as ArrayMesh).get_surface_count() > 1)
+
+
+static func _toward(ways: Array[Vector3], d: Vector3) -> int:
+	var best := 0
+	var most := -INF
+	for i in ways.size():
+		var k := ways[i].dot(d)
+		if k > most:
+			most = k
+			best = i
+	return best
+
+
+## The arrays of a surface with only the triangles `idx` left in them. `n`: how many vertices it had.
+static func _only(arr: Array, idx: PackedInt32Array, n: int) -> Array:
+	var to := PackedInt32Array()
+	to.resize(n)
+	to.fill(-1)
+	var keep := PackedInt32Array()
+	var now := PackedInt32Array()
+	now.resize(idx.size())
+	for i in idx.size():
+		var v := idx[i]
+		if to[v] < 0:
+			to[v] = keep.size()
+			keep.append(v)
+		now[i] = to[v]
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	for a in Mesh.ARRAY_MAX:
+		if a == Mesh.ARRAY_INDEX:
+			out[a] = now
+		elif arr[a] != null and a != Mesh.ARRAY_BONES and a != Mesh.ARRAY_WEIGHTS:
+			var src = arr[a]
+			var step: int = src.size() / n
+			var dst = src.duplicate()
+			dst.resize(keep.size() * step)
+			for i in keep.size():
+				for k in step:
+					dst[i * step + k] = src[keep[i] * step + k]
+			out[a] = dst
+	return out
+
+
+static var _meat: StandardMaterial3D
+
+static func _meat_material() -> StandardMaterial3D:
+	if _meat == null:
+		_meat = StandardMaterial3D.new()
+		_meat.albedo_color = Color(0.36, 0.035, 0.035)
+		_meat.roughness = 0.28
+		_meat.metallic_specular = 0.6
+		_meat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _meat
 
 
 ## The shield of a shield trooper bursts under an axe: its halves spin away to both sides of the blow. (No blood in it:
@@ -353,6 +585,24 @@ static func gib(u: Unit, at: Vector3, dir: Vector3) -> void:
 	stats["gib"] = int(stats.get("gib", 0)) + 1
 
 
+## An armoured car goes up with its crew: what is left of `n` of them flies out of the hatch at `at`.
+static func crew_apart(at: Vector3, n: int) -> void:
+	warm()
+	var m: Dictionary = _lib.get("soldier", {})
+	for i in n:
+		for part in ["torso", "head", "arm_L", "arm_R", "leg_L", "leg_R"]:
+			if not m.has(part) or randf() < 0.15:
+				continue
+			var v := Vector3(randf_range(-4.0, 4.0), randf_range(6.0, 12.5), randf_range(-4.0, 4.0)) * (0.7 if part == "torso" else 1.0)
+			var p := _spawn(m[part], Transform3D(Basis.from_euler(_jitter(PI)), at + _jitter(0.25)), v, _jitter(1.0).normalized() * randf_range(5.0, 14.0), null)
+			if p != null:
+				Gore.stain(p.node, randf_range(0.5, 0.9))
+				if p.wound != null and randf() < 0.5:
+					Gore.spurt(p.wound, p.wound.global_basis.y.normalized(), randf_range(0.8, 1.4), 0.6)
+	Gore.burst(at, Vector3.UP, 2.4)
+	Sfx.event("gib", at, 2.0)
+
+
 static func _jitter(k: float) -> Vector3:
 	return Vector3(randf_range(-k, k), randf_range(-k, k), randf_range(-k, k))
 
@@ -365,7 +615,7 @@ static func _spawn(e: Dictionary, xf: Transform3D, v: Vector3, spin: Vector3, u:
 		_field.name = "GoreField"
 		var host: Node = Game.battle if Game.battle != null and is_instance_valid(Game.battle) else u.get_parent()
 		host.add_child(_field)
-	return _field.add(e, xf, v, spin, u.ground_y)
+	return _field.add(e, xf, v, spin, u.ground_y if u != null else 0.0)
 
 
 ## One severed part: a mesh and how it moves.

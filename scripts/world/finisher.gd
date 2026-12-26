@@ -28,6 +28,46 @@ const HATCH_R := 0.31
 const CAR_BOX := Vector3(1.6, 2.6, 3.2)       # half its width, its height, half its length
 ## Whose voice a boss's model has (SoundEvents: effort_, hurt_, ko_). Everybody else cries as the soldiers do.
 const VOICES := {"warden": "marr", "brask": "brask", "general": "vorn", "kreutz": "kreutz", "commodore": "skarn", "strahl": "strahl"}
+## What a film costs the beaten one with "Blood and gore" at Full, by fighter and kind of film: [the mark of the take it happens at,
+## seconds after it, what, which way it goes (on the stage: the fighter comes from -Z, X is to their left), how hard]. What: a part of
+## the body (Dismember.sever), "burst": the head, under a hammer or a shot (Dismember.burst_head), "throat": a jet of blood from there.
+const COSTS := {
+	"hero_boss": [["cut", 0.01, "head", Vector3(-0.75, 0.45, -0.75), 1.0]],
+	"hero_1": [["blow", 0.02, "arm_L", Vector3(-0.7, 0.8, 0.3), 1.0]],
+	"hero_2": [["blow", 0.05, "throat"], ["pull", 0.04, "head", Vector3(0.5, 0.5, 0.6), 0.55]],
+	"hero_rider": [["blow", 0.05, "throat"], ["blow", 0.46, "head", Vector3(0.5, 0.5, 0.6), 0.55]],
+	"tomas_boss": [["slam", 0.02, "burst", Vector3(0.1, 0.7, 0.4), 1.2]],
+	"tomas_1": [["blow", 0.02, "arm_R", Vector3(0.7, 0.5, 0.4), 1.2]],
+	"tomas_2": [["blow", 0.02, "burst", Vector3(0.1, 0.7, 0.4), 1.0]],
+	"tomas_rider": [["blow", 0.02, "burst", Vector3(0.1, 0.7, 0.4), 1.0]],
+	"vesna_boss": [["blow", 0.03, "head", Vector3(0.3, 0.7, -0.6), 0.9]],
+	"vesna_1": [["blow", 0.03, "head", Vector3(-0.3, 0.8, 0.5), 0.9]],
+	"vesna_2": [["blow", 0.05, "throat"], ["pull", 0.03, "arm_R", Vector3(0.9, 0.6, 0.1), 0.8], ["pull", 0.08, "arm_L", Vector3(-0.9, 0.6, 0.1), 0.8]],
+	"vesna_rider": [["blow", 0.05, "throat"], ["blow", 0.42, "head", Vector3(0.3, 0.6, 0.6), 0.6]],
+	"ivo_boss": [["shot2", 0.01, "burst", Vector3(0.0, 0.3, 1.0), 1.3]],
+	"ivo_1": [["blow", 0.02, "head", Vector3(-0.5, 0.3, -0.5), 0.6]],
+	"ivo_2": [["wrist", 0.02, "arm_R", Vector3(0.7, 0.6, 0.2), 0.8]],
+	"ivo_rider": [["blow", 0.05, "throat"], ["blow", 0.40, "head", Vector3(0.4, 0.5, 0.6), 0.5]],
+	"halina_boss": [["blow", 0.02, "head", Vector3(0.2, 0.6, 0.8), 0.8]],
+	"halina_1": [["blow", 0.02, "burst", Vector3(1.0, 0.3, 0.2), 1.1]],
+	"halina_2": [["blow", 0.02, "head", Vector3(0.2, 0.6, 0.8), 0.7]],
+	"halina_rider": [["blow", 0.02, "head", Vector3(0.2, 0.6, 0.8), 0.7]],
+	"nobody_boss": [["blow", 0.02, "arm_L", Vector3(-0.5, 0.5, 0.9), 1.3]],
+	"nobody_1": [["blow", 0.02, "arm_R", Vector3(0.6, 0.6, -0.6), 1.2]],
+	"nobody_2": [["blow", 0.04, "throat"]],
+	"nobody_rider": [["blow", 0.04, "throat"]],
+	"august_boss": [["blow", 0.03, "arm_L", Vector3(-0.8, 0.3, 0.3), 0.9]],
+	"august_1": [["blow", 0.03, "arm_R", Vector3(0.6, 0.3, 0.5), 0.9]],
+	"august_2": [["blow", 0.02, "head", Vector3(0.2, 0.7, 0.6), 0.7]],
+	"august_rider": [["blow", 0.02, "head", Vector3(0.2, 0.7, 0.6), 0.7]],
+	"runa_boss": [["blow", 0.01, "burst", Vector3(0.0, 0.25, 1.0), 1.4]],
+	"runa_1": [["blow", 0.01, "burst", Vector3(0.0, 0.25, 1.0), 1.4]],
+	"runa_2": [["blow", 0.01, "burst", Vector3(-0.2, 0.4, -0.5), 1.1]],
+	"runa_rider": [["blow", 0.01, "burst", Vector3(-0.6, 0.4, 0.8), 1.3]],
+	"radek_boss": [["blow", 0.03, "head", Vector3(0.2, 0.8, -0.8), 1.0]],
+	"radek_1": [["blow", 0.02, "burst", Vector3(0.2, 0.7, 0.4), 1.0]],
+	"radek_2": [["blow", 0.05, "arm_R", Vector3(0.6, 0.4, 0.6), 0.9], ["thud", 0.05, "throat"]],
+	"radek_rider": [["blow", 0.02, "head", Vector3(-0.3, 0.7, 0.5), 0.8]]}
 
 ## Ways round a blocked camera: the shot mirrored, turned about the point it looks at (degrees), nearer, higher, and
 ## how much we would rather not.
@@ -60,6 +100,7 @@ var _hold := 0.0                              # real seconds the picture still s
 var _real := 0.0                              # real seconds since the film began
 var _shake := 0.0
 var _trail_until := -1.0
+var _costs: Array = []                        # what is still to come: [when, what, which way, how hard] (COSTS)
 var _skip_asked := false
 var _common_at := -1000.0                     # Game.battle_time of the last ordinary finisher
 var _variant := {}
@@ -139,7 +180,7 @@ func _lamp(color: Color) -> OmniLight3D:
 
 ## Reads the clips while the loading card is still up, so that nothing halts when the first one breaks.
 func _prepare() -> void:
-	for n in Game.heroes().map(func(h): return h.model_name) + ["officer", "duelist", "riot_police"]:
+	for n in Game.heroes().map(func(h): return h.model_name) + ["officer", "duelist", "riot_police", battle.boss_model()]:
 		library(n)
 		Loader.pulse()
 	_plan_ways()
@@ -802,6 +843,7 @@ func _start(e: Dictionary) -> bool:
 	_rings(false)
 	if what == "rider":
 		_saddle(u)
+	_count_the_costs(hero, what, n)
 	if _meta.has("dog"):
 		_call_dog()
 	_clear_set()
@@ -822,6 +864,51 @@ func _start(e: Dictionary) -> bool:
 	Sfx.event("slowmo", null, -3.0, 1.15)
 	_frame(0.0, 0.0)
 	return true
+
+
+## What this film will cost the victim, in the order it happens: [when, what, which way, how hard].
+func _count_the_costs(hero: String, what: String, n: String) -> void:
+	_costs.clear()
+	var kind := n.trim_prefix("_") if n != "" else ("rider" if what == "rider" else "boss")
+	if _b == null or Gore.level() < 2 or not Dismember.has_parts(_b.model_name):
+		return
+	for c in COSTS.get("%s_%s" % [hero, kind], []):
+		_costs.append([float(_meta.marks.get(c[0], _meta.marks.blow)) + float(c[1]), c[2], c[3] if c.size() > 3 else Vector3.UP, c[4] if c.size() > 4 else 1.0])
+		if c[2] == "burst":
+			Dismember.shards(_b.model_name)
+	_costs.sort_custom(func(p, q): return p[0] < q[0])
+
+
+## ... and now it is due.
+func _pay(c: Array) -> void:
+	var dir: Vector3 = (_xf.basis * (c[2] as Vector3)).normalized()
+	var at := _head(_b)
+	match String(c[1]):
+		"burst":
+			Dismember.burst_head(_b, dir, c[3])
+			_jolt(0.7)
+		"throat":
+			var i := _b.skeleton.find_bone("neck") if _b.skeleton else -1
+			if i < 0:
+				return
+			var hole := BoneAttachment3D.new()
+			hole.bone_idx = i
+			_b.skeleton.add_child(hole)
+			hole.transform = _b.skeleton.get_bone_global_pose(i)
+			at = hole.global_position
+			Gore.spurt(hole, (Vector3.UP + _xf.basis * Vector3(0.25, 0.0, 0.1)).normalized(), 3.0, 1.7)
+			Gore.burst(at, Vector3.UP, 1.3)
+			hole.create_tween().tween_callback(hole.queue_free).set_delay(6.0)
+		_:
+			if not Dismember.sever(_b, c[1], dir, c[3], true):
+				return
+			at = (_b.get_meta("gore_" + String(c[1])) as Node3D).global_position
+			Gore.burst(at, dir, 2.0)
+			Gore.burst(at, Vector3.UP, 1.2)
+			_jolt(0.35)
+	Gore.stain(_a, 0.1)
+	Gore.stain(_b, 0.25)
+	Gore.pool(Vector3(at.x, _lift, at.z), 0.9, 5.0)
 
 
 ## The rings under the heroes' feet are no part of a film.
@@ -1027,6 +1114,8 @@ func _frame(step: float, real: float) -> void:
 	while _next_event < evs.size() and float(evs[_next_event][0]) <= clock:
 		_next_event += 1
 		_event(evs[_next_event - 1])
+	while not _costs.is_empty() and float(_costs[0][0]) <= clock:
+		_pay(_costs.pop_front())
 	_faces()
 	if _trail_until >= 0.0 and clock > _trail_until:
 		_trail_until = -1.0
@@ -1612,6 +1701,8 @@ func _boom() -> void:
 		_clear_items()
 	Fx.flash_light(_xf * Vector3(0, 2.6, -1.4), Color(1.0, 0.62, 0.28), 9.0, 20.0, 1.2)
 	Fx.explosion(_xf * Vector3(-0.5, 2.6, -1.4), 1.3)
+	if Gore.level() >= 2:
+		Dismember.crew_apart(_xf * Vector3(-0.5, 2.7, -1.4), 2)
 	_jolt(1.1)
 	Game.rumble(1.0, 1.0, 0.6)
 
@@ -1781,6 +1872,10 @@ func _end(skipped: bool) -> void:
 	if e.rank == 3:
 		last_boss = Game.clock()
 	# now they are dead
+	if is_instance_valid(_b):
+		for c in _costs:                           # (who does not watch to the end finds them in the same state)
+			_pay(c)
+	_costs.clear()
 	if is_instance_valid(_b):
 		if e.unit != _b and is_instance_valid(e.unit):   # the rider and the horse are two now
 			(e.unit as MountedPolice).unhorsed.emit()

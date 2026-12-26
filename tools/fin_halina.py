@@ -207,7 +207,7 @@ def boss(victim):
     a.key(tm + 0.14, "out", hips=(12, -26, 0), spine=(8, -6, 0), chest=(-2, -8, 0), **at(a, FACE, c + v3(0, 0.02, 0.30), (0.0, 0.82, zm + 0.22), 0, (0, -6, 0)))
     a.key(tm + 0.40, pel=(0.0, 0.88, zm + 0.20), hips=(6, -14, 0), spine=(6, 0, 0), chest=(0, 0, 0), **sh(0.20, 0.28, 0.36, yaw=6))
     # after him; the shield goes up, and the gate closes
-    heart = lambda t: b.pt("chest", (0.0, 0.0, 0.13), t)
+    heart = F.aim(b, "throat")
     zs, zn = heart(ts)[2] - BACK, zm + 0.20
     d = zs - zn
     a.step(tm + 0.34, tm + 0.56, "R", -0.24, zn + d * 0.36 + 0.10, -12, h=0.08)
@@ -337,7 +337,7 @@ def mini2(victim):
     a.key(t1 + 0.16, "smooth", pel=(0.0, 0.78, z1 + 0.04), hips=(4, 0, 0), spine=(2, 0, 0), chest=(-4, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), **sh(0.12, 0.70, 0.26, pitch=-74), LP=(1.0, -0.4, 0.3))
     a.key(t1 + 0.34, "smooth", pel=(0.0, 0.92, z1 - 0.02), hips=(-14, 0, 0), spine=(-12, 0, 0), chest=(-12, 0, 0), neck=(-8, 0, 0), head=(-14, 0, 0), **sh(0.14, 0.88, -0.02, pitch=-112))
     # round, and down on him
-    heart = lambda t: b.pt("chest", (0.0, 0.0, 0.13), t)
+    heart = F.aim(b, "throat")
     zs = heart(ti)[2] + BACK
     a.key(t1 + 0.38, yaw=0)
     a.key(tg + 0.12, "smooth", yaw=180)
@@ -482,7 +482,7 @@ def film_boss(f, k):
     f.ev(tu - 0.12, "swing_s", a.pt("shield_L", (0, 0.5, 0), tu - 0.1)).ev(tu, "ram", b.pt("head", (0, -0.03, 0.09), tu), (0, 1.0, 0.4), 0.9, 0.06)
     f.ev(tm - 0.16, "shout_a", f.eA(tm)).ev(tm, "ram", b.pt("chest", (0, 0.05, 0.13), tm), (0, 0.3, 1.0), 1.0, 0.08).ev(tm + 0.05, "ko_b", f.eB(tm)).ev(min(tu + 0.76, f.T), "clang", b.pt("weapon", (0, 0, 0.3), tu + 0.76))
     f.ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.3).ev(ts - 0.42, "effort_a", f.eA(ts - 0.4)).ev(ts - 0.14, "swing_s", a.pt("shield_L", (0, 0, 0), ts - 0.1), power=1.2)
-    f.ev(ts, "gate", b.pt("chest", (0, 0.0, 0.12), ts), (0, 1, 0), 1.0, 0.10)
+    f.ev(ts, "gate", b.pt("neck", (0, 0.035, 0.05), ts), (0, 1, 0), 1.0, 0.10)
     f.steps(ts + 0.9)
     f.face(0.0, "b", "pain", 0.35).face(0.35, "b", "shout", 0.6).face(tp, "b", "angry", tr - tp).face(tr, "b", "pain", 1.2).face(tm, "b", "pain", ts - tm + 0.12).face(ts + 0.12, "b", "dead", 60.0)
     f.face(0.0, "a", "angry", tm - 0.2).face(tm - 0.18, "a", "shout", 0.5).face(tm + 0.3, "a", "angry", ts - tm - 0.75).face(ts - 0.42, "a", "shout", 0.55).face(ts + 0.15, "a", "angry", 1.0)
@@ -514,7 +514,7 @@ def film_mini2(f, k):
     f.flow(1.14, (t1, 0.30, 0.08, 0.05, 0.14), (ti, 0.17, 0.12, 0.05, 0.20))
     f.ev(t1 - 0.2, "swing_b", b.wpt(0.6, t1 - 0.1)).ev(t1 - 0.06, "effort_a", f.eA(t1)).ev(t1, "ram", b.pt("hips", (0, 0.04, 0.12), t1), (0, 1, -0.3), 0.9, 0.06).ev(t1 + 0.05, "pain_b", f.eB(t1))
     f.ev(t1 + 0.10, "swing_s", a.pt("shield_L", (0, 0, 0), t1 + 0.1)).ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.2).ev(min(tg + 0.12, f.T), "clang", b.pt("weapon", (0, 0, 0.3), tg + 0.12))
-    f.ev(ti - 0.14, "swing_s", a.pt("shield_L", (0, 0, 0), ti - 0.1), power=1.2).ev(ti - 0.18, "shout_a", f.eA(ti)).ev(ti, "gate", b.pt("chest", (0, 0, 0.12), ti), (0, 1, 0), 0.8, 0.09).ev(ti + 0.03, "ko_b", f.eB(ti))
+    f.ev(ti - 0.14, "swing_s", a.pt("shield_L", (0, 0, 0), ti - 0.1), power=1.2).ev(ti - 0.18, "shout_a", f.eA(ti)).ev(ti, "gate", b.pt("neck", (0, 0.035, 0.05), ti), (0, 1, 0), 0.8, 0.09).ev(ti + 0.03, "ko_b", f.eB(ti))
     _faces(f, ti, ti + 0.15, 0.2)
 
 
@@ -529,7 +529,7 @@ def film_rider(f, k):
     f.flow(1.14, (th, 0.28, 0.08, 0.03, 0.12), (ti, 0.17, 0.12, 0.05, 0.20))
     f.ev(th - 0.14, "swing_a", a.wpt(0.7, th - 0.1)).ev(th - 0.12, "effort_a", f.eA(th)).ev(th, "bash", b.pt("neck", (0, 0.05, -0.05), th), (0, 0.3, -1), 0.8, 0.06).ev(th + 0.03, "pain_b", f.eB(th)).ev(m["bolt"], "bolt")
     f.ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.1).ev(ti - 0.14, "swing_s", a.pt("shield_L", (0, 0, 0), ti - 0.1), power=1.2).ev(ti - 0.18, "shout_a", f.eA(ti))
-    f.ev(ti, "gate", b.pt("chest", (0.02, 0.0, 0.12), ti), (0, 1, 0), 0.8, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
+    f.ev(ti, "gate", b.pt("neck", (0, 0.035, 0.05), ti), (0, 1, 0), 0.8, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
     _faces(f, ti, ti + 0.3, 0.0)
 
 

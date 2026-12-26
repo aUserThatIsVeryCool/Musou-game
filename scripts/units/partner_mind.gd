@@ -24,10 +24,10 @@ const CLOSE := 3.0               # metres from the hero at which they are conten
 const LOOSE := 5.2               # ... and from where on they come closer again (on a short leash)
 const FIGHT := 11.5              # they go for whoever is this near to the hero (on a short leash)
 const CATCH_UP := 16.0           # farther from them than this they only think of catching up
-const LOST := 30.0               # and from here on they turn up near them as soon as nobody can see it
+const SPRINT := 26.0             # and from here on they run as fast as they can (they never simply turn up somewhere)
 const FREE_FIGHT := 15.0         # the same for somebody who thinks for themselves
 const FREE_CATCH_UP := 24.0
-const FREE_LOST := 62.0
+const FREE_FAR := 62.0           # the hero has gone this far away: they drop what they are doing and run after them
 const HUNT_R := 42.0             # how far from the hero they go after somebody ...
 const HOLD_R := 120.0            # ... and how far for a strongpoint of ours
 const STORM_R := 46.0            # the hero is storming a strongpoint this near to them
@@ -91,7 +91,8 @@ var _judged := {}                # blows they have seen coming: attacker -> batt
 var _side := 1.0
 var _there := true               # has got to their place beside the hero
 var _shy := false
-var _away := 0.0                 # how long they have been too far off
+var _caught_t := 0.0             # how long they have wanted to get on and got nowhere ...
+var _caught_at := Vector3.ZERO   # ... from here
 var _quiet := 0.0                # seconds since they last struck
 var _circle := 1.0
 
@@ -108,7 +109,7 @@ func fresh() -> void:
 	_charge = false
 	_striking = false
 	_judged.clear()
-	_away = 0.0
+	_caught_t = 0.0
 	_quiet = 0.0
 	errand = BESIDE
 	quarry = null
@@ -207,6 +208,7 @@ func think(delta: float) -> void:
 		foe = _choose(hero)
 		p.lock_target = foe
 	_pace(hero)
+	_caught(delta)
 	if _stand_back(delta):
 		return
 	if foe != null and is_instance_valid(foe) and not foe.dead and not foe.broken:
@@ -232,6 +234,8 @@ func _ponder(hero: Player) -> void:
 	var best_w := 20.0 + minf(crowd, 10) * 2.6 + (STAY * 0.5 if errand == BESIDE else 0.0) - float(_tired.get(BESIDE, 0.0)) * 0.5
 	if _boss_fight(hero) != null:
 		best_w += 14.0
+	if Duo.both_ready():
+		best_w += 42.0                        # both Furies are full: to the hero's side, so that they can let loose together
 	var what := {}                            # the errand's place, span, quarry, post and words
 	var share := p.hp / p.max_hp
 	var temper: Dictionary = TEMPER.get(p.char_id, {})
@@ -480,10 +484,9 @@ func _to_scout(hero: Player) -> Dictionary:
 ## On an errand, and nobody to fight right now: there.
 func _on_the_way(hero: Player, delta: float) -> void:
 	var d := p.flat_to(hero.global_position).length()
-	_away = _away + delta if d > FREE_LOST and errand in [SCOUT, STORM, HUNT, MEND] else 0.0
-	if _away > 1.5 and _turn_up(hero, d > FREE_LOST * 1.5):
-		_away = 0.0
-		errand = BESIDE
+	if d > FREE_FAR and errand in [SCOUT, STORM, HUNT, MEND]:
+		errand = BESIDE                       # the hero has gone off: after them
+		_ponder_t = maxf(_ponder_t, 1.5)
 		return
 	var to := p.flat_to(spot)
 	match errand:
@@ -769,7 +772,20 @@ func _pace(hero: Player) -> void:
 		p.move_speed = maxf(own, float(hero._sheet.speed)) * 1.25       # to get ahead of the hero
 		return
 	var d := p.flat_to(hero.global_position).length()
-	p.move_speed = maxf(own, float(hero._sheet.speed)) * 1.18 if d > 7.0 else maxf(own, float(hero._sheet.speed))
+	p.move_speed = maxf(own, float(hero._sheet.speed)) * (1.42 if d > SPRINT else (1.18 if d > 7.0 else 1.0))
+
+
+## A blow has sent them into a wall or a house where nobody can stand, and they get nowhere by themselves: out of it (Duo).
+func _caught(delta: float) -> void:
+	var at := p.global_position
+	if p.move_dir.length() < 0.3 or at.distance_squared_to(_caught_at) > 0.4 or Duo._open(at):
+		_caught_t = 0.0
+		_caught_at = at
+		return
+	_caught_t += delta
+	if _caught_t > 2.5 and Duo.current:
+		_caught_t = 0.0
+		Duo.current.help_out(p)
 
 
 func _go(goal: Vector3, pace: float, delta: float) -> void:
@@ -780,11 +796,6 @@ func _go(goal: Vector3, pace: float, delta: float) -> void:
 func _beside(hero: Player, delta: float) -> void:
 	var to := p.flat_to(hero.global_position)
 	var d := to.length()
-	var lost := FREE_LOST if free else LOST
-	_away = _away + delta if d > lost or d > 12.0 and p._wedged > 0.3 else 0.0
-	if _away > 1.0 and _turn_up(hero, d > lost * 1.6):
-		_away = 0.0
-		return
 	var v := Vector3(hero.velocity.x, 0.0, hero.velocity.z)
 	var goal: Vector3
 	# their places go by the camera: to the hero's left or right in the picture and a little beyond them, never before them
@@ -843,23 +854,6 @@ func _in_the_way(hero: Player) -> bool:
 	off.y = 0.0
 	var k := off.dot(line) / maxf(line.length_squared(), 0.01)
 	return k > 0.0 and k < 0.97 and (off - line * k).length() < 0.95
-
-
-## Left far behind (a gate that has shut, a film in another place): they come round some corner near the hero, where the
-## player isn't looking. `anyway`: even if they are.
-func _turn_up(hero: Player, anyway: bool) -> bool:
-	var c := hero.global_position
-	var cam := hero.get_viewport().get_camera_3d()
-	var back := -hero.cam.flat_forward() if hero.cam else -hero.forward()
-	for i in 14:
-		var spot := c + back.rotated(Vector3.UP, randf_range(-1.2, 1.2)) * randf_range(6.5, 10.0)
-		if not Duo._open(spot) or not Duo._clear(c, spot) or Game.nearest_unit(spot, 3.0, Game.TEAM_REGIME) != null:
-			continue
-		if not anyway and cam != null and cam.is_position_in_frustum(spot + Vector3(0, 1.0, 0)):
-			continue
-		Duo.current.put(p, spot)
-		return true
-	return false
 
 
 ## While both Furies run they stay together: towards whoever is near, but never far from the hero.

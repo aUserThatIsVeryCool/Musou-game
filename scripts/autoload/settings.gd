@@ -68,6 +68,15 @@ var _bus_sfx := -1
 var _bus_voice := -1
 
 
+## Registers a parameter that all shaders share, or sets it if the project's settings list it already ([shader_globals] in project.godot:
+## without it there, Godot's Shader Baker could not translate the shaders that use it during the export).
+func shared_parameter(n: StringName, type: RenderingServer.GlobalShaderParameterType, value: Variant) -> void:
+	if ProjectSettings.has_setting("shader_globals/" + n):
+		RenderingServer.global_shader_parameter_set(n, value)
+	else:
+		RenderingServer.global_shader_parameter_add(n, type, value)
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_buses()

@@ -199,10 +199,10 @@ func intro_done() -> void:
 
 func intro_data() -> Dictionary:
 	return {"pts": [Vector3(-92, 12, -196), Vector3(-30, 9, -184), Vector3(34, 12, -176), Vector3(58, 15, -146),
-			Vector3(44, 17, -100), Vector3(4, 21, -66), Vector3(-46, 21, -26), Vector3(-54, 16, 22), Vector3(-20, 11, 62), Vector3(3, 6.5, 84)],
+			Vector3(44, 17, -100), Vector3(4, 21, -66), Vector3(-46, 22, -26), Vector3(-46, 25, 20), Vector3(-17, 14.5, 62)], "side": -1.0,
 		"looks": [ANCHORAGE + Vector3(-12, 9, 0), ANCHORAGE + Vector3(4, 10, 0), ANCHORAGE + Vector3(26, 9, 0), HarbourLevel.GUN + Vector3(0, 3, 0),
 			HarbourLevel.PIER + Vector3(0, 4, -30), HarbourLevel.SLIP + Vector3(20, 4, 20), HarbourLevel.YARD + Vector3(16, 2, 20),
-			HarbourLevel.CUSTOMS + Vector3(-22, 9, 0), HarbourLevel.CUSTOMS + Vector3(0, 3, 10), Vector3(0, 1.5, 66)],
+			HarbourLevel.CUSTOMS + Vector3(-22, 9, 0), HarbourLevel.CUSTOMS + Vector3(0, 3, 10)],
 		"title": "THE HARBOUR", "subtitle": "Docks of Kaldor  -  noon",
 		"lines": [["skarn", "This is Commodore Skarn of the cruiser Obedience. The harbour is under my guns.", "broadcast"],
 			["skarn", "Two thousand marines will be ashore by nightfall. After that there will be no more broadcasts.", "broadcast"],
@@ -511,6 +511,12 @@ func _shut_berth(berth: String, prey: LandingBarge = null) -> void:
 
 
 # --- the coastal gun ------------------------------------------------------------------------------------------------
+
+## Whoever keeps the dockers from loading: somebody has to be able to get at him.
+func wanted() -> Array:
+	return super.wanted() + (Game.units_near(HarbourLevel.GUN + Vector3(0, 0, 4.0), CoastGun.CLEAR, Game.TEAM_REGIME) \
+			if phase == Phase.GUN and coast.stalled else [])
+
 
 func _on_battery_captured(o: Outpost) -> void:
 	if ended:

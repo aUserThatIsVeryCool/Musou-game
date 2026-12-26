@@ -126,6 +126,18 @@ func _load(path: String) -> AudioStream:
 	return _streams[path]
 
 
+## The files of whatever else may sound in a battle (`warm` loads the events' sounds): a loudspeaker's chime, the alarm, the boots of a
+## column. `more`: groups that this stage needs besides, such as its music. The other long recordings are left out.
+func rest(more: Array) -> Array:
+	var out := []
+	for g in more + SoundEvents.LOOPS:
+		out.append_array(_group(String(g)))
+	for f in ResourceLoader.list_directory(DIR):
+		if f.get_extension() in ["wav", "ogg"] and not (f.begins_with("music_") or f.begins_with("ambience_") or "_loop." in f):
+			out.append(DIR + f)
+	return out.filter(func(p): return not _streams.has(p))
+
+
 ## How many recordings a group has (0 = none).
 func variants(g: String) -> int:
 	return _group(g).size()

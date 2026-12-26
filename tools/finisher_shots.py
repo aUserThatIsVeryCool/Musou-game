@@ -210,7 +210,7 @@ def _faces(f, blow, dead, breath=0.35):
 
 def mara_boss(f, k):
     a, b, m = f.a, f.b, f.m
-    tp, ts, t4, tv, tl, ti, tx = m["parry"], m["sweep"], m["down"], m["vault"], m["land"], m["blow"], m["pull"]
+    tp, ts, t4, tv, tl, ti, tx, tc = m["parry"], m["sweep"], m["down"], m["vault"], m["land"], m["blow"], m["pull"], m["cut"]
     wound = lambda t: b.pt("chest", (0.03, 0.09, -0.12), t)
     # over her shoulder: he gets up once more
     g = 4.0 * max(0.0, k - 1.2)                                       # (Vorn's mace needs room)
@@ -222,11 +222,15 @@ def mara_boss(f, k):
     # his face, and she behind it, coming down
     f.shot(tl + 0.06, tx - 0.20, ((1.70, 0.62, -0.45 * k - 1.45), (1.42, 0.72, -0.45 * k - 1.12)), f.mix(f.B("head"), f.A("head", r=0.3), 0.42), (46, 42), "b")
     # the blade comes out
-    f.shot(tx - 0.20, tx + 0.62, ((2.35, 1.05, 0.10), (2.55, 1.0, 0.55)), f.mix(f.A("chest", r=0.3), f.B("chest", r=0.3), 0.45), (40, 40), "a")
+    f.shot(tx - 0.20, tx + 0.26, ((2.35, 1.05, 0.10), (2.50, 1.02, 0.35)), f.mix(f.A("chest", r=0.3), f.B("chest", r=0.3), 0.45), (40, 40), "a")
+    # before him, low: she comes round behind him, and his head goes past the lens
+    n = b.pt("neck", (0, 0, 0), tc)
+    f.shot(tx + 0.26, tc + 0.46, (v3(1.50, 0.62, n[2] - 2.25), v3(1.22, 0.70, n[2] - 2.05)), f.mix(f.B("neck", r=0.3), f.A("chest", r=0.35), 0.40), (47, 44), "b", keep="ab")
     # she walks; he falls behind her
     e = a.pt("hips", (0, 0, 0), f.T)
-    f.shot(tx + 0.62, f.T, (v3(-0.62, 0.62, e[2] + 1.75), v3(-0.72, 0.72, e[2] + 2.35)), f.mix(f.A("chest", (0, 0.05, 0), 0.4), f.B("chest", r=0.4), 0.10), (34, 32), "a", blur=1.0)
-    f.flow(1.14, (tp, 0.22, 0.09, 0.03, 0.14), (ts, 0.45, 0.08, 0.03, 0.12), (tv + 0.24, 0.62, 0.10, 0.12, 0.10), (ti, 0.16, 0.14, 0.05, 0.22), (tx + 0.05, 0.75, 0.05, 0.10, 0.2))
+    f.shot(tc + 0.46, f.T, (v3(-0.62, 0.62, e[2] + 1.75), v3(-0.72, 0.72, e[2] + 2.35)), f.mix(f.A("chest", (0, 0.05, 0), 0.4), f.B("chest", r=0.4), 0.10), (34, 32), "a", blur=1.0)
+    f.flow(1.14, (tp, 0.22, 0.09, 0.03, 0.14), (ts, 0.45, 0.08, 0.03, 0.12), (tv + 0.24, 0.62, 0.10, 0.12, 0.10), (ti, 0.16, 0.14, 0.05, 0.22), (tx + 0.05, 0.85, 0.05, 0.05, 0.1), (tc, 0.13, 0.13, 0.06, 0.24))
+    f.ev(tc - 0.15, "swing_a", a.wpt(1.6, tc - 0.1), power=1.0).ev(tc - 0.18, "shout_a", f.eA(tc)).ev(tc, "cut", b.pt("neck", (0, 0.05, 0), tc), (-1.0, 0.25, -0.35), 1.0, 0.11)
     f.ev(0.10, "gasp_b", f.eB(0.1)).ev(tp - 0.24, "swing_b", b.wpt(0.6, tp - 0.24)).ev(tp - 0.12, "effort_a", f.eA(tp))
     f.ev(tp, "clash", b.wpt(0.5 * k, tp) * 0.3 + a.wpt(0.32, tp) * 0.7, (0.3, 0.6, -0.4), 1.0, 0.07)
     f.ev(ts - 0.22, "swing_a", a.wpt(1.0, ts - 0.2), power=0.8)
@@ -236,8 +240,8 @@ def mara_boss(f, k):
     f.ev(ti, "stab", wound(ti), (0, -0.55, -0.8), 1.0, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
     f.ev(m["drop"], "clang", b.pt("weapon", (0, 0, 0.3), m["drop"])).ev(tx + 0.04, "pull", wound(tx), (0, 0.5, 0.8), 0.9)
     f.ev(m["thud"], "thud", b.pt("chest", (0, 0, 0), m["thud"]) * v3(1, 0, 1))
-    f.steps(tx + 0.5)
-    _faces(f, ti, ti + 0.9)
+    f.steps(tc + 0.5)
+    _faces(f, ti, tc - 0.05)
 
 
 def mara_mini1(f, k):
@@ -264,8 +268,8 @@ def mara_mini2(f, k):
     f.flow(1.12, (ts, 0.32, 0.08, 0.03, 0.12), (ti, 0.17, 0.12, 0.05, 0.20))
     f.ev(ts - 0.2, "swing_a", a.wpt(1.0, ts - 0.2), power=0.8).ev(ts - 0.05, "swing_b", b.wpt(0.6, ts))
     f.ev(ts, "bash", b.pt("shin_L", (0, -0.2, 0), ts), (1, 0.1, 0), 0.9, 0.06).ev(ts + 0.05, "pain_b", f.eB(ts)).ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1))
-    f.ev(ti - 0.12, "swing_a", a.wpt(1.8, ti - 0.1)).ev(ti - 0.16, "shout_a", f.eA(ti)).ev(ti, "stab", b.pt("chest", (0, 0.05, 0.12), ti), (0, -0.9, 0.4), 1.0, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
-    f.ev(tx + 0.03, "pull", b.pt("chest", (0, 0.05, 0.12), tx), (0, 0.9, -0.3), 0.8)
+    f.ev(ti - 0.12, "swing_a", a.wpt(1.8, ti - 0.1)).ev(ti - 0.16, "shout_a", f.eA(ti)).ev(ti, "stab", b.pt("neck", (0, 0.035, 0.05), ti), (0, -0.9, 0.4), 1.0, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
+    f.ev(tx + 0.03, "pull", b.pt("neck", (0, 0.035, 0.05), tx), (0, 0.9, -0.3), 0.8)
     _faces(f, ti, ti + 0.6, 0.2)
 
 
@@ -302,7 +306,7 @@ def tomas_boss(f, k):
     f.ev(tu - 0.20, "swing_a", a.wpt(1.3, tu - 0.15), power=1.0).ev(tu - 0.14, "shout_a", f.eA(tu))
     f.ev(tu, "smash", b.pt("head", (0, -0.05, 0.08), tu), (0, 1.0, 0.35), 1.0, 0.09).ev(tu + 0.05, "ko_b", f.eB(tu)).ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.3)
     f.ev(ts - 0.48, "effort_a", f.eA(ts - 0.5)).ev(ts - 0.16, "swing_a", a.wpt(1.3, ts - 0.1), power=1.2)
-    f.ev(ts, "slam", b.pt("chest", (0, 0.03, 0.12), ts), (0, 1, 0), 1.0, 0.10).ev(min(ts + 0.06, f.T), "clang", b.wpt(0.4, tg + 0.12))
+    f.ev(ts, "slam", b.pt("head", (0, 0.07, 0.08), ts), (0, 1, 0), 1.0, 0.10).ev(min(ts + 0.06, f.T), "clang", b.wpt(0.4, tg + 0.12))
     f.steps(ts + 0.9)
     f.face(0.0, "b", "pain", 0.35).face(0.35, "b", "shout", 0.6).face(tc, "b", "angry", th - tc).face(th, "b", "pain", 0.7).face(tu, "b", "pain", ts - tu + 0.12).face(ts + 0.12, "b", "dead", 60.0)
     f.face(0.0, "a", "angry", tu - 0.2).face(tu - 0.18, "a", "shout", 0.5).face(tu + 0.3, "a", "angry", ts - tu - 0.75).face(ts - 0.42, "a", "shout", 0.55).face(ts + 0.15, "a", "angry", 1.0)
@@ -332,7 +336,7 @@ def tomas_mini2(f, k):
     f.flow(1.12, (tc, 0.35, 0.08, 0.02, 0.10), (ts - 0.14, 0.55, 0.10, 0.03, 0.05), (ts, 0.18, 0.05, 0.05, 0.20))
     f.ev(tc - 0.2, "swing_b", b.wpt(0.6, tc - 0.2)).ev(tc, "grab", b.pt("chest", (0, 0.1, 0.12), tc), (0, 0.3, -1), 1.0, 0.05).ev(tc + 0.18, "effort_a", f.eA(tc))
     f.ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.1).ev(tg + 0.03, "pain_b", f.eB(tg))
-    f.ev(ts - 0.16, "swing_a", a.wpt(1.0, ts - 0.1), power=1.1).ev(ts - 0.18, "shout_a", f.eA(ts)).ev(ts, "slam", b.pt("chest", (0, 0.03, 0.12), ts), (0, 1, 0), 0.8, 0.09).ev(ts + 0.03, "ko_b", f.eB(ts))
+    f.ev(ts - 0.16, "swing_a", a.wpt(1.0, ts - 0.1), power=1.1).ev(ts - 0.18, "shout_a", f.eA(ts)).ev(ts, "slam", b.pt("head", (0, 0.07, 0.08), ts), (0, 1, 0), 0.8, 0.09).ev(ts + 0.03, "ko_b", f.eB(ts))
     _faces(f, ts, ts + 0.12, 0.2)
 
 
@@ -482,9 +486,10 @@ def rider(f, k):
     spot = {"hero": b.pt("neck", (0, 0.05, -0.05), th), "tomas": b.pt("spine", (0.12, 0, 0.1), th)}.get(who, b.pt("chest", (0.13, 0.03, 0.05), th))
     f.ev(th, {"hero": "bash", "tomas": "grab", "vesna": "stab", "ivo": "shot"}[who], spot, (0, 0.3, 1 if who != "hero" else -1), 0.8, 0.06).ev(th + 0.03, "pain_b", f.eB(th)).ev(m["bolt"], "bolt")
     f.ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.1).ev(ti - 0.12, "swing_a", a.wpt(1.2 if who in ("hero", "tomas") else 0.4, ti - 0.08)).ev(ti - 0.14, "shout_a", f.eA(ti))
-    f.ev(ti, "slam" if who == "tomas" else "stab", b.pt("chest", (0.02, 0.05, 0.12), ti), (0, 1, 0) if who == "tomas" else (0, -1, 0.3), 0.7 if who == "tomas" else 1.0, 0.08).ev(ti + 0.04, "ko_b", f.eB(ti))
+    hit = lambda t: b.pt("head", (0, 0.07, 0.08), t) if who == "tomas" else b.pt("neck", (0, 0.035, 0.05), t)
+    f.ev(ti, "slam" if who == "tomas" else "stab", hit(ti), (0, 1, 0) if who == "tomas" else (0, -1, 0.3), 0.7 if who == "tomas" else 1.0, 0.08).ev(ti + 0.04, "ko_b", f.eB(ti))
     if who != "tomas":
-        f.ev(ti + 0.45, "pull", b.pt("chest", (0.02, 0.05, 0.12), ti + 0.4), (0, 1, 0), 0.7)
+        f.ev(ti + 0.45, "pull", hit(ti + 0.4), (0, 1, 0), 0.7)
     _faces(f, ti, ti + 0.3, 0.0)
 
 

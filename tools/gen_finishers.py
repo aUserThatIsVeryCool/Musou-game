@@ -271,6 +271,17 @@ def last_blow(b, t, x=0.0, z=0.0, turned=0.9, back=0.36, more=0.0, stay=0.40):
     return q["u"]
 
 
+# Where a last blow goes. A blade goes for the throat and a hammer or a bullet for the face: with "Blood and gore" at Full that costs
+# them their head (scripts/world/finisher.gd, COSTS).
+AIMS = {"throat": ("neck", (0.0, 0.035, 0.050)), "face": ("head", (0.0, 0.070, 0.105)), "chest": ("chest", (0.02, 0.05, 0.13))}
+
+
+def aim(b, where):
+    """The spot on the body of `b`, as a function of time."""
+    bone, off = AIMS[where]
+    return lambda t: b.pt(bone, off, t)
+
+
 def flat_hand(s, yaw):
     """The axes of a hand that lies on the ground, palm down, fingers along the heading."""
     f, u = fwd(yaw), v3(0, 1, 0)
@@ -381,7 +392,7 @@ def walk(a, t, z, yaw, s, x=0.0, stride=0.60, beat=0.50, sway=1.0, arms=True):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 def mara_boss(victim):
-    T = 6.0
+    T = 6.3
     a, b = Act(rig("hero"), T), Act(rig(victim), T, breath=2.2)
     k = b.rig.k
     q = BOSS[victim]
@@ -391,6 +402,7 @@ def mara_boss(victim):
     tl = fr(tv + 0.52)                              # she lands behind him
     tu, ti = tl + 0.30, fr(tl + 0.54)               # he is up on his knees, the blade arrives
     tx = fr(ti + 0.80)                              # and is pulled out
+    tc = fr(tx + 0.60)                              # and once more, from the side: his head
     last_blow(b, tp, turned=0.35, back=0.14, stay=0.75)
     # -- the boss ---------------------------------------------------------------------------------------------------------
     b.key(tp + 0.10, "out", W=(q["hit"][0], q["hit"][1] - 3, 0))
@@ -430,11 +442,14 @@ def mara_boss(victim):
         b.key(ti + b.lead, RH=(-0.26, -0.06, 0.47), W=(-70, 20, 0))
     b.key(tx, hips=(12, 0, 0), spine=(8, 0, 0), chest=(4, 0, 0), neck=(8, 0, 0), head=(12, 4, 0), LH=(0.28, -0.10, 0.24), RH=(-0.30, -0.14, 0.14), pel=(0, 0.50, -0.38 * k))
     b.key(tx + 0.12, "out", spine=(-6, 0, 0), chest=(-10, 0, 0), head=(-14, 0, 0), neck=(-6, 0, 0))
-    b.key(tx + 0.70, pel=(0.01, 0.47, -0.30 * k), hips=(8, 0, 4), spine=(20, 0, 4), chest=(16, 0, 3), neck=(22, 0, 2), head=(24, 0, 8), LH=(0.22, -0.24, 0.12), RH=(-0.24, -0.26, 0.08))
+    b.key(tx + 0.42, pel=(0.01, 0.49, -0.34 * k), hips=(8, 0, 2), spine=(10, 0, 2), chest=(8, 0, 2), neck=(12, 0, 0), head=(10, 0, 4), LH=(0.26, -0.18, 0.16), RH=(-0.28, -0.20, 0.10))
+    b.hold(tc + b.lead)
+    b.key(tc + 0.09, "out", hips=(6, 5, 7), spine=(8, 8, 7), chest=(4, 8, 6), neck=(4, 6, 6), head=(4, 10, 12), LH=(0.34, -0.10, 0.18), RH=(-0.34, -0.10, 0.08))
+    b.key(tc + 0.38, pel=(0.0, 0.47, -0.31 * k), hips=(9, 0, 4), spine=(16, 0, 4), chest=(12, 0, 3), neck=(12, 0, 2), head=(12, 0, 6), LH=(0.22, -0.24, 0.12), RH=(-0.24, -0.26, 0.08))
     b.key(0, breath=1.0)
     b.key(ti, breath=1.0)
     b.key(ti + 0.1, breath=0.0)
-    te = fall_prone(b, tx + 0.86, 0.02, -0.72 * k, 180, 0.62, turn=-52)
+    te = fall_prone(b, tc + 0.44, 0.02, -0.72 * k, 180, 0.62, turn=-52)
     b.other = a
     b.solve()                                       # where he really is decides where she stands
     wound = lambda t: b.pt("chest", (0.03, 0.09, -0.125) if victim != "strahl" else (0.0, 0.265, -0.065), t)       # (over the coils on his back, at the nape)
@@ -546,26 +561,40 @@ def mara_boss(victim):
     a.pin_weapon(ti, tx + 0.17, stuck, a=0.02, b=0.12)
     a.key(tx - 0.03, pel=(0.0, 0.80, gz + 0.12))
     a.key(tx + 0.15, "smooth", pel=(0.0, 0.93, gz + 0.24), hips=(4, 0, 0), spine=(2, 0, 0), chest=(0, 0, 0))
-    a.key(tx + 0.30, "smooth", pel=(0.02, 0.91, gz + 0.42), hips=(0, -18, 0), spine=(-2, -14, 0), chest=(0, -10, 0))
-    a.step(tx - 0.02, tx + 0.16, "R", 0.24, gz + 0.86, yl - 40, h=0.05)
-    # she turns away, the blade swings out low behind her and she walks
-    y3 = yl - 180
-    a.key(tx + 0.22, yaw=yl)
-    a.key(tx + 0.68, "smooth", yaw=y3)
-    a.key(tx + 0.36, choke=c2, armL=0)
-    a.key(tx + 0.04, shaft=(1, -0.42))              # (the left hand lets go while the blade comes out, before she turns ...
-    a.key(tx + 0.20, shaft=(0, -0.42))
-    for t, h in ((-0.02, (0.12, 0.80, 0.36)), (0.14, (0.34, 0.50, 0.42)), (0.32, (0.40, 0.12, 0.26))):
-        a.key(tx + t, LH=h)                         # ... and comes down in front of her)
-    a.key(tx + 0.80, choke=0.0)
-    a.key(tx + 0.32, W=(-60, 10, 0), RH=(-0.26, 0.20, 0.30))
-    a.key(tx + 0.72, W=(-171, 13, 0), RH=(-0.37, -0.05, 0.05), RP=(-0.7, -1.0, -0.4), LH=(0.26, -0.10, 0.10), hips=(0, 0, 0), spine=(4, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(2, 0, 0))
-    w0 = tx + 0.34
-    a.step(w0 - 0.14, w0 + 0.10, "L", 0.12, gz + 0.90, y3 + 6, h=0.06)
-    walk(a, w0 + 0.12, gz + 0.90, y3, "R", x=0.0, sway=1.0)
+    # a step back, the blade goes far out to her right, and round through his neck with all of her behind it
+    nape = lambda t: b.pt("neck", (0.0, 0.05, -0.01), t)
+    zn, gr, uc = nape(tc)[2], 0.42, 1.80            # gr: how far up the shaft she holds it, uc: the middle of the edge
+    zc = zn + (uc - gr) + 0.36
+    a.step(tx - 0.02, tx + 0.18, "R", 0.22, zc + 0.34, yl - 44, h=0.05)
+    a.step(tx + 0.16, tx + 0.36, "L", -0.15, zc - 0.30, yl + 4, h=0.05)
+    a.key(tx + 0.04, shaft=(1, -0.42))              # (the left hand lets go while the blade comes out, and takes hold further up)
+    a.key(tx + 0.16, shaft=(0, -0.42))
+    a.key(tx + 0.24, shaft=(0, 0.42))
+    a.key(tx + 0.38, shaft=(1, 0.42))
+    for t, h in ((-0.02, (0.12, 0.80, 0.36)), (0.12, (0.30, 0.50, 0.42))):
+        a.key(tx + t, LH=h)
+    a.key(tx + 0.19, choke=c2, armL=0)
+    a.key(tx + 0.42, choke=gr)
+    a.key(tx + 0.18, yaw=yl)
+    a.key(tx + 0.28, "smooth", W=(-74, 4, 0), RH=(-0.34, 0.24, 0.22), RP=(-1.0, -0.4, -0.3), pel=(0.03, 0.90, zc - 0.10), hips=(4, -22, 0), spine=(2, -12, 0), chest=(0, -10, 0))
+    a.key(tc - 0.14, "smooth", yaw=yl - 14, W=(-128, 3, 0), RH=(-0.36, 0.34, 0.02), pel=(0.05, 0.84, zc + 0.05), hips=(8, -44, 0), spine=(6, -18, 0), chest=(0, -14, 0), neck=(0, 30, 0), head=(0, 26, 0))
+    a.key(tc - 0.05, "in", W=(-58, 1, 0), RH=(-0.30, 0.36, 0.28), hips=(6, -10, 0), spine=(4, -4, 0), chest=(0, -4, 0))
+    a.key(tc, "lin", yaw=yl + 2, W=(-8, 0, 0), RH=(-0.08, 0.36, 0.44), pel=(0.02, 0.86, zc), hips=(4, 12, 0), spine=(4, 6, 0), chest=(0, 6, 0), neck=(0, 0, 0), head=(0, 0, 0))
+    a.touch(tc, uc, nape, before=0.08, after=0.07, name="his head", tol=0.05)
+    a.key(tc + 0.09, "lin", yaw=yl + 28, W=(62, -6, 0), RH=(0.10, 0.40, 0.34), hips=(2, 34, 0), spine=(2, 14, 0), chest=(0, 10, 0), pel=(0.0, 0.88, zc + 0.02))
+    # it carries her round: she is on her way already
+    y3 = yl + 180
+    a.key(tc + 0.26, "smooth", yaw=yl + 92, W=(74, 8, 0), RH=(0.02, 0.26, 0.38), hips=(2, 18, 0), spine=(2, 6, 0), chest=(0, 4, 0), pel=(-0.02, 0.91, zc + 0.16), shaft=(1, 0.42))
+    a.key(tc + 0.38, shaft=(0, 0.42), LH=(0.34, 0.16, 0.30))
+    a.key(tc + 0.54, "smooth", yaw=y3, W=(-60, 14, 0), RH=(-0.30, 0.12, 0.24), hips=(0, 0, 0), spine=(4, 0, 0), chest=(0, 0, 0), RP=(-0.8, -0.8, -0.4))
+    a.key(tc + 0.86, choke=0.0)
+    a.key(tc + 0.84, W=(-171, 13, 0), RH=(-0.37, -0.05, 0.05), RP=(-0.7, -1.0, -0.4), LH=(0.26, -0.10, 0.10), hips=(0, 0, 0), spine=(4, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(2, 0, 0))
+    a.step(tc + 0.08, tc + 0.28, "L", 0.08, zc + 0.20, yl + 128, h=0.06)
+    a.step(tc + 0.26, tc + 0.46, "R", -0.12, zc + 0.46, y3 - 8, h=0.06)
+    walk(a, tc + 0.48, zc + 0.46, y3, "L", x=0.0, sway=1.0)
     a.look_at(0.0, tv - 0.05, lambda t: b.pt("head", (0, 0.05, 0), t), b=0.15)
-    a.look_at(tl, tx, lambda t: b.pt("chest", (0, 0.1, 0), t), a=0.15, b=0.25)
-    return a, b, dict(parry=tp, sweep=ts, down=t4, vault=tv, land=tl, blow=ti, drop=tw + 0.34, pull=tx, thud=te)
+    a.look_at(tl, tc + 0.04, lambda t: b.pt("chest", (0, 0.1, 0), t), a=0.15, b=0.20)
+    return a, b, dict(parry=tp, sweep=ts, down=t4, vault=tv, land=tl, blow=ti, drop=tw + 0.34, pull=tx, cut=tc, thud=te)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -691,7 +720,8 @@ def tomas_boss(victim):
     a.key(tu + 0.40, W=(-6, -140, 0), RH=(-0.10, 0.66, 0.10), pel=(xh, 0.96, zt + 0.22), hips=(-4, 4, 0), spine=(-6, 0, 0), chest=(-6, 0, 0))
     zt += 0.14
     # after him: two steps, a leap, and the hammer comes down
-    chest = lambda t: b.pt("chest", (0.0, 0.03, 0.135), t) + v3(0, 0.105, 0)
+    brow = aim(b, "face")
+    chest = lambda t: brow(t) + v3(0, 0.105, 0)
     zs = chest(ts)[2] - 1.375 - 0.36
     t1 = ts - 0.50                                  # takes off
     z0 = zs - 1.05
@@ -1132,7 +1162,7 @@ def mara_mini2(victim):
     a.step(th - 0.24, th - 0.04, "L", xh + 0.12, zh + 0.36, -8, h=0.05)
     a.key(th + 0.12, "out", pel=(xh, 0.86, zh - 0.18), W=(30, -10, 0), RH=(-0.16, 0.24, 0.22), hips=(-6, 24, 0), spine=(-2, 10, 0))
     # once round over her head, and down
-    chest = lambda t: b.pt("chest", (0.02, 0.05, 0.13), t)
+    chest = aim(b, "throat")
     c = chest(ti)
     pit, ch = 62.0, 0.86
     d = normalize(v3(0, -math.sin(rad(pit)), math.cos(rad(pit))))
@@ -1268,9 +1298,10 @@ def tomas_mini2(victim):
     a.key(td, "in", pel=(xh, 0.66, z1 - 0.62), hips=(34, 14, 0), spine=(30, 8, 0), chest=(12, 6, 0), neck=(-14, 0, 0), head=(-14, 0, 0))
     a.step(tu - 0.02, td - 0.04, "L", xh + 0.22, z1 - 0.44, -6, h=0.05)
     a.step(tu + 0.06, td + 0.10, "R", xh - 0.20, z1 - 0.96, -36, h=0.04)
-    # the hammer comes round on one arm, held short, and falls
-    chest = lambda t: b.pt("chest", (0.0, 0.03, 0.135), t) + v3(0, 0.105, 0)
-    ch = 0.62
+    # the hammer comes round on one arm and falls on his face
+    face = aim(b, "face")
+    chest = lambda t: face(t) + v3(0, 0.105, 0)
+    ch = 0.24
     a.key(td - 0.10, choke=0.0, RH=(-0.32, 0.06, -0.04), W=low)
     a.key(ts - 0.22, choke=ch)
     a.key(td + 0.14, LH=(0.36, 0.10, 0.26), pel=(xh, 0.80, z1 - 0.62), hips=(10, -20, 0), spine=(12, -12, 0), chest=(2, -8, 0), W=(-180, 20, 0), RH=(-0.40, 0.10, -0.04))
@@ -1426,7 +1457,7 @@ def vesna_mini2(victim):
 
 
 def ivo_mini1(victim):
-    """Blade on blade, the revolver in the stomach, the sabre across the back."""
+    """Blade on blade, the revolver in the stomach, the sabre across the back of the neck."""
     T = 2.6
     tp = fr(0.47)
     a, b, k = _mini("ivo", victim, T, tp)
@@ -1459,12 +1490,12 @@ def ivo_mini1(victim):
     a.aim_left(t1 - 0.14, t1 + 0.16, lambda t: belly(min(t, t1)) + v3(0, kick(t, t1), 0), a=0.12, b=0.2)
     a.key(t1 + 0.08, "out", LH=(0.08, 0.20, 0.34))
     # up and across
-    back = lambda t: b.pt("chest", (-0.02, 0.04, -0.125), t)
+    back = lambda t: b.pt("neck", (0.0, 0.045, -0.045), t)
     zc = back(t2)[2] - 0.98
     a.key(t2 - 0.14, "smooth", W=(-30, -118, 0), RH=(-0.30, 0.72, 0.04), pel=(xh, 0.95, zc - 0.10), hips=(-4, -26, 0), spine=(-6, -10, 0), chest=(-4, -8, 0), RP=(-1.0, -0.3, -0.1), LH=(0.34, 0.02, 0.14), WL=(20, 60, 0))
     a.step(t1 + 0.08, t1 + 0.28, "L", xh + 0.10, zc + 0.12, -10, h=0.05)
     a.key(t2, "lin", W=(-4, 14, 0), RH=(-0.14, 0.24, 0.48), pel=(xh, 0.84, zc + 0.12), hips=(12, 4, 0), spine=(12, 2, 0), chest=(4, 2, 0))
-    a.touch(t2, 0.80, back, before=0.09, after=0.08, name="across the back", tol=0.05)
+    a.touch(t2, 0.80, back, before=0.09, after=0.08, name="across the neck", tol=0.05)
     a.key(t2 + 0.13, "out", W=(64, 44, 0), RH=(0.16, 0.0, 0.34), hips=(14, 22, 0), spine=(12, 10, 0), pel=(xh, 0.80, zc + 0.16))
     a.hold(t2 + 0.40)
     a.key(T, W=(-4, 34, 0), RH=(-0.50, 0.06, 0.12), pel=(xh, 0.93, zc + 0.06), hips=(0, -18, 0), spine=(2, -4, 0), chest=(-2, -4, 0), LH=(0.24, -0.08, 0.14), WL=(6, 60, 0), RP=(-0.6, -1.0, -0.4))
@@ -1548,9 +1579,9 @@ def ivo_mini2(victim):
 SEAT_Y, SEAT_Z = 1.785, 0.02        # the rider's hips in the saddle of tools/gen_cavalry.py
 
 
-def thrown(hero, zg=-1.42, T=3.0):
+def thrown(hero, zg=-1.42, T=3.0, at="throat"):
     """The rider's part: he is pulled off to the left of the horse and lies there on his back. Returns the acts, the marks
-    (hook, thud, blow: when he is caught, on the ground, finished) and where his chest is."""
+    (hook, thud, blow: when he is caught, on the ground, finished) and where the end of it goes (AIMS)."""
     a, b = Act(rig(hero), T), Act(rig("riot_police"), T, breath=1.6)
     b.other = a
     th = fr(0.60)                                   # got him
@@ -1579,13 +1610,13 @@ def thrown(hero, zg=-1.42, T=3.0):
     b.key(ti + 0.1, breath=0.0)
     b.solve()
     b.look_at(0.05, th, lambda t: a.pt("head", (0, 0.05, 0), t), a=0.15, b=0.08)
-    return a, b, dict(hook=th, bolt=th + 0.20, thud=tg, blow=ti), lambda t: b.pt("chest", (0.02, 0.05, 0.13), t)
+    return a, b, dict(hook=th, bolt=th + 0.20, thud=tg, blow=ti), aim(b, at)
 
 
 def rider(hero):
     """Pulled off to the left of the horse and finished on the ground."""
     zg = -1.08 if hero == "tomas" else -1.42        # (Tomas stands closer: he hauls him down by the belt)
-    a, b, ev, chest = thrown(hero, zg)
+    a, b, ev, chest = thrown(hero, zg, at="face" if hero == "tomas" else "throat")
     th, tg, ti, T = ev["hook"], ev["thud"], ev["blow"], a.length
     side = lambda t: b.pt("chest", (0.12, 0.02, 0.06), t)
     c = chest(ti)
@@ -1640,8 +1671,9 @@ def rider(hero):
         a.step(th + 0.02, th + 0.20, "R", x0 - 0.30, z0 - 0.70, -30, h=0.05)
         a.step(th + 0.16, th + 0.34, "L", x0 - 0.04, z0 - 0.52, -4, h=0.05)
         a.step(th + 0.32, th + 0.48, "R", x0 - 0.30, z0 - 1.24, -30, h=0.05)
-        top = lambda t: b.pt("chest", (0.0, 0.03, 0.135), t) + v3(0, 0.105, 0)
-        zb, ch = top(ti)[2] - 1.375 + 0.62 - 0.55, 0.62
+        top = lambda t: chest(t) + v3(0, 0.125, 0)
+        ch = 0.24
+        zb = top(ti)[2] - 1.375 + ch - 0.55
         a.step(tg - 0.12, tg + 0.12, "L", c[0] + 0.24, zb + 0.22, -4, h=0.05)
         a.step(tg + 0.10, tg + 0.32, "R", c[0] - 0.24, zb - 0.30, -30, h=0.05)
         a.key(tg - 0.06, choke=0.0, RH=(-0.34, 0.06, -0.06), W=low, pel=(x0 - 0.10, 0.90, z0 - 1.00), hips=(4, -14, 0), spine=(8, -8, 0), chest=(0, -6, 0), LH=(0.34, 0.10, 0.24))
@@ -1685,7 +1717,7 @@ def rider(hero):
               RP=(-1.0, 0.0, 0.0), LP=(1.0, 0.0, 0.0))
         a.step(tg + 0.10, tg + 0.32, "R", xb - 0.20, zb - 0.30, -24, h=0.05)
         a.step(tg + 0.28, ti - 0.10, "L", xb + 0.18, zb + 0.20, 6, h=0.06)
-        r1, r2 = (lambda t: b.pt("chest", (0.02, 0.11, 0.13), t)), (lambda t: b.pt("chest", (0.02, -0.05, 0.13), t))
+        r1, r2 = (lambda t: b.pt("neck", (-0.05, 0.035, 0.040), t)), (lambda t: b.pt("neck", (0.05, 0.035, 0.040), t))
         a.key(ti, "in", pel=(xb, 0.56, zb + 0.20), hips=(40, 0, 0), spine=(32, 0, 0), chest=(14, 0, 0), RH=(-0.12, 0.10, 0.52), W=(4, 68, 0), LH=(0.12, 0.10, 0.52), WL=(-4, 68, 0), RP=(-1.0, -0.4, 0.0), LP=(1.0, -0.4, 0.0))
         a.touch(ti, 0.58, r1, before=0.09, after=0.1, name="right blade down", tol=0.05)
         a.touch(ti, 0.58, r2, before=0.09, after=0.1, bone="weapon_L", name="left blade down", tol=0.05)

@@ -35,9 +35,12 @@ var _whistled := false
 var _done := false
 
 
+func brings() -> Array:
+	return ["nine", "pack_dog"]
+
+
 func ready() -> void:
 	chip_scale = 0.55            # the bite sleeve: thirty years of dogs have hung on it
-	Game.model("pack_dog")   # so that nothing has to be loaded when the first one comes over
 	_bring_her.call_deferred()
 
 

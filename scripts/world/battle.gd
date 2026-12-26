@@ -181,13 +181,13 @@ func radio_speaker() -> String:
 func intro_data() -> Dictionary:
 	# over the Ministry and the statue, out over the parade ground and the market, back across the
 	# centre to the river and the bridges, down to the rebels' camp on the south bank
-	return {"pts": [Vector3(-36, 58, -152), Vector3(-22, 36, -114), Vector3(12, 17, -84), Vector3(9, 13, -58),
+	return {"pts": [Vector3(-36, 58, -152), Vector3(-22, 36, -114), Vector3(12, 21, -86), Vector3(9, 14, -58),
 			Vector3(60, 34, -70), Vector3(118, 30, -40), Vector3(110, 26, 30), Vector3(40, 18, 70),
-			Vector3(-30, 16, 104), Vector3(-14, 12, 132), Vector3(8, 10, 152), Vector3(10, 9, 176)],
-		# one look-at point per camera point; the last ones circle the rebel camp and end behind the hero
+			Vector3(-30, 16, 104), Vector3(-15, 12, 130)], "side": -1.0,
+		# one look-at point per camera point (from the last one on it goes down to the hero, see Cinematics.TO_THE_HERO)
 		"looks": [Vector3(0, 6, -72), Vector3(0, 8, -76), Vector3(0, 7, -72), Vector3(0, 6, -44),
 			Vector3(138, 4, -90), Vector3(138, 2, -74), Vector3(144, 1, 10), Vector3(0, 2, 60),
-			Vector3(0, 1, 124), Vector3(0, 1, 140), Vector3(0, 1, 160), Vector3(0, 1.5, 159)],
+			Vector3(0, 1, 124), Vector3(0, 1, 146)],
 		"title": "KALDOR", "subtitle": "The 14th year of the Directorate", "broadcast": true,
 		"lines": Cinematics.INTRO_LINES.map(func(l): return ["vorn", l, "broadcast"]), "duration": 30.0}
 
@@ -713,6 +713,7 @@ func _parade_tick() -> void:
 				var e := Enemy.new().configure(Enemy.Kind.GRUNT if r > 0 else Enemy.Kind.SHIELD)
 				e.position = PARADE_AT + Vector3((c - (cols - 1) * 0.5) * 2.2, 0, r * 2.4)
 				e.rotation.y = PI   # facing the reviewing stand (north)
+				e.patient = true
 				units_root.add_child(e)
 				_parade.append(e)
 		var major := _spawn_named(Enemy.Kind.OFFICER, PARADE_AT + Vector3(0, 0, -6), "Major Lenk")

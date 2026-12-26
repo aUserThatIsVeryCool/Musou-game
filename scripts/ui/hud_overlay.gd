@@ -30,6 +30,7 @@ var _blow := 0.0               # how far the "FINISH" sign is in (0..1)
 var _blow_at := Vector2.INF    # ... and where
 var _blow_left := 0.0
 var _beaten: Unit              # the one who waits, further away
+var _drawn := false            # something is on the glass
 var _cam: Camera3D
 
 
@@ -47,7 +48,11 @@ func _process(delta: float) -> void:
 		_scan = 0.2
 		_rescan()
 	_find_blow(real)
-	queue_redraw()
+	var busy := is_instance_valid(lock) or not _tags.is_empty() or not _marks.is_empty() or not _threats.is_empty() \
+			or show_objective and objective != Vector3.INF and objective_alpha > 0.01 or _blow > 0.01 or is_instance_valid(_beaten)
+	if busy or _drawn:
+		_drawn = busy
+		queue_redraw()
 
 
 func _camera() -> Camera3D:

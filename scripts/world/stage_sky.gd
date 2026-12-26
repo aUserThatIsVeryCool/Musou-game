@@ -132,7 +132,7 @@ var _yaw := [0.0, 0.0, 0.0]
 
 func _init() -> void:
 	if _shader == null:
-		RenderingServer.global_shader_parameter_add(&"sky_drift", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+		Settings.shared_parameter(&"sky_drift", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 		_shader = Shader.new()
 		_shader.code = SHADER.replace("//SAMPLER//", SAMPLER)
 	shader = _shader

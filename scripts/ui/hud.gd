@@ -75,6 +75,7 @@ var _map_small: Control           # holder of the small map and the outposts' li
 var _outpost_line: Label
 var _ko_holder: Control
 var _ko: Control
+var _ko_swell: Node2D
 var _combo: Control
 var _log_holder: Control
 var _log_box: VBoxContainer
@@ -90,6 +91,10 @@ var _map_fade := 0.0              # the small map gives way to the full one
 var _pause_row: HBoxContainer
 var _back_down := false         # (B) went down on the pause menu itself, not on a sheet over it
 var _bars: Array[ColorRect] = []  # cinematic letterbox
+var _badge_t := 0.0
+const KO_GROWS := float(UiKit.L + 8) / (UiKit.M + 6)       # how large the KO counter gets at a blow
+var _ko_big := false
+var _softly := Vector2.ZERO        # the display takes its time to come back: [seconds before, seconds for it] (come_up_softly)
 var _title_box: VBoxContainer
 var _title: Label
 var _subtitle: Label
@@ -294,7 +299,7 @@ func _layer(parent: Control) -> Control:
 
 
 ## A Control drawn by `fn`, with texture repeat on (paper, grain).
-func _canvas(parent: Control, sz: Vector2, fn: Callable) -> Control:
+func _canvas(parent: Node, sz: Vector2, fn: Callable) -> Control:
 	var c := Control.new()
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -401,8 +406,11 @@ func _ready() -> void:
 
 	# --- KO counter (right)
 	_ko_holder = _holder(_layer_full, Control.PRESET_CENTER_RIGHT, Vector2(-UiKit.MARGIN, -30))
-	_ko = _canvas(_ko_holder, Vector2(260, 90), _draw_ko)
-	_ko.position = Vector2(-260, 0)
+	_ko_swell = Node2D.new()             # (a Control would be drawn again whenever its scale changes)
+	_ko_swell.position = Vector2(0, 30)
+	_ko_holder.add_child(_ko_swell)
+	_ko = _canvas(_ko_swell, Vector2(260, 90), _draw_ko)
+	_ko.position = Vector2(-260, -30)
 	_calm_items.append(_ko_holder)
 
 	# --- event log (bottom left)
@@ -649,15 +657,25 @@ func apply_hud_mode() -> void:
 	var off := Game.cinematic or end_layer != null or _ending
 	_show_layer(_layer_full, mode == 0 and not off)
 	_show_layer(_layer_min, mode <= 1 and not off)
+	_softly = Vector2.ZERO
 	if off and _map_open:
 		_set_map(false)
+
+
+## The next time the display comes back it takes its time: after `wait` seconds, within `secs` (the opening flight glides into play).
+func come_up_softly(wait: float, secs: float) -> void:
+	_softly = Vector2(wait, secs)
 
 
 func _show_layer(c: Control, on: bool) -> void:
 	if bool(c.get_meta("on", true)) == on:
 		return
 	c.set_meta("on", on)
-	if on:
+	if on and _softly != Vector2.ZERO:
+		var tw := UiKit._tween(c)
+		c.visible = true
+		tw.tween_property(c, "modulate:a", 1.0, _softly.y).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT).set_delay(_softly.x)
+	elif on:
 		UiKit.show_item(c, Vector2.ZERO, UiKit.T_IN)
 	else:
 		UiKit.hide_item(c, UiKit.T_OUT * 0.6)
@@ -674,7 +692,11 @@ func letterbox(on: bool, time: float = 0.6) -> void:
 	var h := 92.0 if on else 0.0
 	for i in _bars.size():
 		var bar := _bars[i]
-		var t := bar.create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		var t := bar.create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_QUAD if time < 0.8 else Tween.TRANS_SINE).set_ease(
+				Tween.EASE_OUT if time < 0.8 else Tween.EASE_IN_OUT)
+		if bar.has_meta("tween") and is_instance_valid(bar.get_meta("tween")):
+			(bar.get_meta("tween") as Tween).kill()       # (the last word counts)
+		bar.set_meta("tween", t)
 		if i == 0:
 			t.tween_property(bar, "offset_bottom", h, time)
 		else:
@@ -804,7 +826,7 @@ func _on_morale(v: float) -> void:
 func _on_ko(n: int) -> void:
 	_ko_n = n
 	_ko_pop = 1.0
-	_ko.queue_redraw()
+	_pop_ko()
 	var phrase := String(KO_MILESTONES.get(n, ""))
 	if phrase == "" and n > 1000 and n % 500 == 0:
 		phrase = "THE UPRISING ROARS"
@@ -1048,7 +1070,10 @@ func _process(delta: float) -> void:
 	_next_banner()
 	var pl := Game.player as Player
 	if is_instance_valid(pl):
-		_badge.put(pl.kit.badge() if not pl.dead else {})
+		_badge_t -= real
+		if _badge_t <= 0.0:
+			_badge_t = 0.1
+			_badge.put(pl.kit.badge() if not pl.dead else {})
 		_badge.modulate.a = 1.0 if _badge.on else 1.0 - _calm   # what works for the player stays to be seen
 	# timers
 	_morale_t = maxf(0.0, _morale_t - real)
@@ -1059,7 +1084,7 @@ func _process(delta: float) -> void:
 			UiKit.hide_item(_prompt, UiKit.T_OUT, 0.0, Vector2(0, 10))
 	if _ko_pop > 0.0:
 		_ko_pop = maxf(0.0, _ko_pop - real * 0.5)
-		_ko.queue_redraw()
+		_pop_ko()
 	if _combo_t > 0.0:
 		_combo_t -= real
 		if _combo_t <= 0.0:
@@ -1074,19 +1099,31 @@ func _process(delta: float) -> void:
 	_want[_morale] = _morale_t > 0.0
 	_want[_toast] = _toast_t > 0.0
 	_reflow(real)
-	if _clock.visible:
-		_clock.queue_redraw()
-	if _focus.visible:
-		_focus.queue_redraw()
+	# each of them is drawn again only when it looks different
+	if _clock.visible and not _clock_info.is_empty():
+		_redraw(_clock, [_clock_info[0], ceili(float(_clock_info[1])), _clock_info[2], floorf(_pulse * 30.0) if _clock_info[2] else 0.0])
+	if _focus.visible and is_instance_valid(_focus_unit):
+		var w := _focus.size.x * 2.0
+		_redraw(_focus, [_focus_unit.get_instance_id(), _focus_unit.display_name, roundi(clampf(_focus_unit.hp / _focus_unit.max_hp, 0.0, 1.0) * w),
+			roundi(_focus_lag * w), (_focus_unit as Enemy).stripes() if _focus_unit is Enemy else 0])
 	if _morale.visible:
-		_morale.queue_redraw()
+		_redraw(_morale, [roundi(_morale_shown * 3.0), _morale_v])
 	if _toast.visible:
-		_toast.queue_redraw()
+		var far := _toast_pos != Vector3.INF and is_instance_valid(pl)
+		_redraw(_toast, [_toast_title, _toast_text, _toast_col, roundi(rad_to_deg(overlay.edge_angle(_toast_pos))) if far else 0,
+			int(pl.global_position.distance_to(_toast_pos)) if far else 0])
 	overlay.objective = _objective_pos
 	overlay.objective_flare = _objective_unit != null
 	overlay.show_objective = not _map_open
 	minimap.objective = _objective_pos
 	_full_map.objective = _objective_pos
+
+
+## Draws a piece again if what it shows (`now`) is something else than the last time.
+func _redraw(c: Control, now: Array) -> void:
+	if c.get_meta("now", []) != now:
+		c.set_meta("now", now)
+		c.queue_redraw()
 
 
 ## Shows / hides the stack's pieces and slides them into place under each other.
@@ -1480,21 +1517,30 @@ func _draw_toast() -> void:
 	UiKit.text(_toast, Vector2(78, 48), sub, UiKit.S, Color(UiKit.CREAM, 0.85), 0, UiKit.bold_font())
 
 
-func _draw_ko() -> void:
+## The counter grows at every KO and settles again. It is drawn once at its largest and then only scaled, and at the end once more in the
+## size it keeps: writing it in another size in every frame costs far more than all the rest of the display.
+func _pop_ko() -> void:
 	var k := ease(_ko_pop, 0.4)
-	var fs := int(lerpf(UiKit.M + 6, UiKit.L + 8, k))
-	var a := lerpf(0.75, 1.0, k)
+	_ko_big = _ko_pop > 0.0
+	_ko_swell.scale = Vector2.ONE * (lerpf(1.0, KO_GROWS, k) / KO_GROWS if _ko_big else 1.0)
+	_ko.self_modulate.a = lerpf(0.75, 1.0, k)
+	_redraw(_ko, [_ko_n, _ko_big])
+
+
+func _draw_ko() -> void:
+	var u := KO_GROWS if _ko_big else 1.0
+	var fs := roundi((UiKit.M + 6) * u)
 	var num := str(_ko_n)
 	var w := _ko.size.x
 	var nw := UiKit.text_width(num, fs)
 	var base := 30.0 + fs * 0.95
-	UiKit.text(_ko, Vector2(w - nw, base), num, fs, Color(UiKit.CREAM, a), 5)
-	UiKit.text(_ko, Vector2(w - nw - UiKit.text_width("KO", UiKit.S) - 8, base), "KO", UiKit.S,
-			Color(1.0, 0.42, 0.34, a), 4)
+	UiKit.text(_ko, Vector2(w - nw, base), num, fs, UiKit.CREAM, roundi(5 * u))
+	var small := roundi(UiKit.S * u)
+	UiKit.text(_ko, Vector2(w - nw - UiKit.text_width("KO", small) - 8 * u, base), "KO", small, Color(1.0, 0.42, 0.34), roundi(4 * u))
 	# a red slash under the number
-	var y := base + 6.0
-	_ko.draw_colored_polygon(PackedVector2Array([Vector2(w - nw - 4, y + 5), Vector2(w - nw + 6, y), Vector2(w, y),
-		Vector2(w - 10, y + 5)]), Color(UiKit.RED, a))
+	var y := base + 6.0 * u
+	_ko.draw_colored_polygon(PackedVector2Array([Vector2(w - nw - 4 * u, y + 5 * u), Vector2(w - nw + 6 * u, y), Vector2(w, y),
+		Vector2(w - 10 * u, y + 5 * u)]), UiKit.RED)
 
 
 func _draw_combo() -> void:

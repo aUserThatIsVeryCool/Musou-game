@@ -60,7 +60,7 @@ static func register_globals() -> void:
 	if _done:
 		return
 	_done = true
-	RenderingServer.global_shader_parameter_add(&"snow_cover", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+	Settings.shared_parameter(&"snow_cover", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 
 
 ## How much snow lies on things (0..1).

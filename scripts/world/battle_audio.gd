@@ -62,6 +62,14 @@ func use_tracks(explore: String, combat: String, boss := "") -> void:
 		boss_db = -9.0
 
 
+## The music this stage may play.
+func tracks() -> Array:
+	var out := [explore_track, combat_track, boss_track]
+	if battle != null and battle.stage_key() == "kaldor":
+		out.append("music_dawn")         # (the ending)
+	return out
+
+
 func set_mode(m: String) -> void:
 	mode = m
 	_has_explore = Sfx.stream(explore_track) != null

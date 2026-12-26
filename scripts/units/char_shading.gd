@@ -766,9 +766,9 @@ static func _globals() -> void:
 	_globals_done = true
 	CameraRig.register_globals()
 	Snow.register_globals()
-	RenderingServer.global_shader_parameter_add(&"char_rim", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
+	Settings.shared_parameter(&"char_rim", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
 			Vector4(0.32, 0.1, 0.068, 0.0))
-	RenderingServer.global_shader_parameter_add(&"char_fill", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
+	Settings.shared_parameter(&"char_fill", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO)
 
 
 static func _on_settings() -> void:

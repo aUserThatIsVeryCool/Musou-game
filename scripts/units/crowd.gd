@@ -15,8 +15,9 @@ extends Node3D
 ##
 ## Drawing. For every soldier model an idle / march / walk / cheer / attack flipbook is baked when the
 ## battle loads (MeshInstance3D.bake_mesh_from_current_skeleton_pose) into vertex animation
-## textures; a model first seen in mid-battle is baked a little each frame (its units stay fully
-## simulated meanwhile). A crowd unit is one instance of the model's MultiMesh: its shader plays the flipbook
+## textures. Whoever is not on the map yet but may come later (prepare) is baked in the background, one model
+## after the other: the long loops on another thread, what has to talk to the renderer a little each frame. Until a
+## model is ready its units stay fully simulated. A crowd unit is one instance of the model's MultiMesh: its shader plays the flipbook
 ## (blending between frames, each instance at its own phase and tempo) and extrapolates the march,
 ## so an instance only changes when its unit is updated. Same palette textures, baked occlusion and
 ## material classes as the full model (CharShading, without the close-up detail), reduced-detail
@@ -39,7 +40,8 @@ const SHARES := [0.12, 0.05, 0.028, 0.012]
 const DRAWN_TOGETHER := [0.0, 0.0, 0.05, 0.09]
 ## Which mesh is drawn up to which distance from the camera, per Settings.quality.
 const STEPS := [[[NEAR, 40.0], [MIDDLE, 80.0], [TINY, INF]], [[NEAR, 55.0], [MIDDLE, 115.0], [TINY, INF]], [[NEAR, 70.0], [FAR_OFF, INF]]]
-const BAKE_BUDGET := 2500      # microseconds per frame for baking a model first seen in mid-battle
+const FIGURES := 2             # how many who came without a figure may get theirs in one step (whoever is close or struck: always)
+const BAKE_BUDGET := 1300      # microseconds per frame for baking a model in mid-battle
 ## Baked animations (frames per cycle). The march is "run"; it and "walk" are paced to the ground like the full model.
 const ANIMS := {"idle": 16, "run": 12, "walk": 12, "cheer": 10, "attack": 14}
 
@@ -146,12 +148,14 @@ var think_usec := 0              # time spent in the last physics frame
 var _rr := 0
 var _models := {}                # model name -> Model, or null if it can't be batched
 var _jobs := {}                  # model name -> BakeJob under way
+var _ahead: Array = []           # models to be baked when there is nothing else to bake (prepare)
 var _paths := {}                 # (from, to) in 8 m cells -> [time, path]
 var _paths_sweep := 0.0
 var _player_pos := Vector3.INF
 var _pal_pos := Vector3.INF
 var _cam_pos := Vector3.INF
 var _radius := 34.0
+var _figures := 0              # ... left in this step
 var _shadow_r := 60.0
 var _steps: Array = STEPS[2]
 var _char_mats: Array[ShaderMaterial] = []   # crowd materials with the character shading
@@ -161,8 +165,8 @@ func _ready() -> void:
 	process_physics_priority = 100   # after the units: they hand themselves over in their own frame
 	if not _globals:   # the rendering server keeps them for the whole run
 		_globals = true
-		RenderingServer.global_shader_parameter_add(&"crowd_time", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
-		RenderingServer.global_shader_parameter_add(&"crowd_eye", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
+		Settings.shared_parameter(&"crowd_time", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+		Settings.shared_parameter(&"crowd_eye", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
 	RenderingServer.global_shader_parameter_set(&"crowd_time", 0.0)
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
@@ -244,10 +248,23 @@ func _near(p: Vector3) -> bool:
 	return _flat_d2(p, _player_pos) < _radius * _radius or _flat_d2(p, _cam_pos) < _radius * _radius or _flat_d2(p, _pal_pos) < q * q
 
 
+## Whether p is further away than this share of the radius at which everybody is fully simulated.
+func _further(p: Vector3, share: float) -> bool:
+	var r := _radius * share
+	return _flat_d2(p, _player_pos) > r * r and _flat_d2(p, _cam_pos) > r * r and _flat_d2(p, _pal_pos) > r * r
+
+
 static func _flat_d2(a: Vector3, b: Vector3) -> float:
 	var dx := a.x - b.x
 	var dz := a.z - b.z
 	return dx * dx + dz * dz
+
+
+## A newcomer without a figure joins at once, if they may and are far enough away. Returns whether they did.
+func takes(u: Unit) -> bool:
+	if can_batch(u) and far(u.global_position) and u._crowd_ready():
+		demote(u)
+	return u.crowd
 
 
 ## The unit leaves the full simulation: model and its shadow hidden, animation and physics off,
@@ -271,9 +288,14 @@ func demote(u: Unit) -> void:
 	u.knock = Vector3.ZERO
 	u.move_dir = Vector3.ZERO
 	u._lean = Vector2.ZERO
-	u.model.rotation.x = 0.0
-	u.model.rotation.z = 0.0
-	u.model.visible = false
+	u.crowd_size = u.stature()
+	u.crowd_lift = 0.0
+	if u.model != null:
+		u.model.rotation.x = 0.0
+		u.model.rotation.z = 0.0
+		u.model.visible = false
+		u.crowd_size = u.model.scale.x
+		u.crowd_lift = u.model.position.y
 	var an := "idle"
 	var ph := randf()
 	if u.anim:
@@ -309,7 +331,9 @@ func promote(u: Unit) -> void:
 	u._tick_yaw = u.rotation.y
 	u._prev_hv = Vector3.ZERO
 	u._lod_t = randf_range(1.5, 2.5)   # stays a while before it may leave again
+	u.dress()                          # (if it came without a figure)
 	u.model.visible = true
+	u.model.position.y = u.crowd_lift
 	if u.anim:
 		u.anim.active = true
 		var an := u.crowd_anim
@@ -358,7 +382,7 @@ func _physics_process(delta: float) -> void:
 	_cam_pos = cam.global_position if cam != null else _player_pos
 	if cam != null:
 		RenderingServer.global_shader_parameter_set(&"crowd_eye", _cam_pos)
-	if not _jobs.is_empty():
+	if not _jobs.is_empty() or not _ahead.is_empty():
 		_bake_some(BAKE_BUDGET)
 	_paths_sweep -= delta
 	if _paths_sweep <= 0.0:
@@ -366,6 +390,7 @@ func _physics_process(delta: float) -> void:
 		for k in _paths.keys():
 			if time - float(_paths[k][0]) > 6.0:
 				_paths.erase(k)
+	_figures = FIGURES
 	# every member is visited about every THINK seconds, round robin
 	var n := members.size()
 	var budget := mini(n, int(ceil(n * delta / THINK)) + 1)
@@ -394,8 +419,10 @@ func _visit(u: Unit) -> void:
 		u.global_position = p
 	var pl := Game.player as Unit
 	if _near(p) or not u._crowd_allowed() or (pl != null and is_instance_valid(pl) and pl.get("lock_target") == u):
-		promote(u)
-		return
+		if not u.hollow or _figures > 0 or not _further(p, 0.75):
+			_figures -= int(u.hollow)
+			promote(u)
+			return
 	if Game.cinematic and not u.scripted:   # everyone holds still while a cut-scene plays
 		u.move_dir = Vector3.ZERO
 		u.crowd_fight = false
@@ -455,7 +482,7 @@ func _visit(u: Unit) -> void:
 			var rate := clampf(speed / 4.6, 0.5, 1.4)
 			var gs: float = m.ground_speed[an]
 			if gs > 0.0:
-				rate = clampf(speed / (gs * u.model.scale.x), 0.45, 1.6)
+				rate = clampf(speed / (gs * u.crowd_size), 0.45, 1.6)
 			cps = rate / length
 		"idle":
 			cps = u.anim_rate / length
@@ -471,7 +498,7 @@ func _visit(u: Unit) -> void:
 	u.crowd_t0 = time
 	u.crowd_next = time + interval
 	if u.ground_y < 0.5:   # the Ministry steps
-		u.model.position.y = Level.step_lift(p)
+		u.crowd_lift = Level.step_lift(p)
 	_place(u, m, p)
 
 
@@ -525,8 +552,8 @@ func _place(u: Unit, m: Model, p: Vector3) -> void:
 	if u.crowd_batch != b:
 		_unplace(u)
 		_add(b, u)
-	var size := u.model.scale.x   # no two men are quite the same height
-	u.crowd_xf = Transform3D(Basis(Vector3.UP, u.rotation.y).scaled(Vector3.ONE * size), p + Vector3(0.0, u.model.position.y, 0.0))
+	var size := u.crowd_size      # no two men are quite the same height
+	u.crowd_xf = Transform3D(Basis(Vector3.UP, u.rotation.y).scaled(Vector3.ONE * size), p + Vector3(0.0, u.crowd_lift, 0.0))
 	u.crowd_data = Color(float(NUMBER[u.crowd_anim]) + u.crowd_ph * PHASE, u.crowd_cps, u.crowd_speed / size, fposmod(time, CLOCK))
 	b.mm.set_instance_transform(u.crowd_slot, u.crowd_xf)
 	b.mm.set_instance_custom_data(u.crowd_slot, u.crowd_data)
@@ -592,37 +619,60 @@ func _model(mname: String) -> Model:
 	if _models.has(mname):
 		return _models[mname]
 	if not _jobs.has(mname):   # first seen in mid-battle: baked a little each frame, meanwhile null
-		var job := _bake_start(mname)
-		if job == null:
-			_models[mname] = null
-		else:
-			_jobs[mname] = job
+		_begin(mname)
 	return null
+
+
+## These may come later: they are baked in the background, one after the other.
+func prepare(names: Array) -> void:
+	for n in names:
+		if not _models.has(n) and not _jobs.has(n) and not _ahead.has(n):
+			_ahead.append(n)
+
+
+## Whether nothing is left to be baked.
+func ready_for_all() -> bool:
+	return _jobs.is_empty() and _ahead.is_empty()
+
+
+func _begin(mname: String) -> void:
+	_ahead.erase(mname)
+	var job := _bake_start(mname)
+	if job == null:
+		_models[mname] = null
+	else:
+		_jobs[mname] = job
 
 
 ## Bakes a model at once (while the stage loads).
 func _bake_now(mname: String) -> void:
 	if _models.has(mname):
 		return
+	if not _jobs.has(mname):
+		_begin(mname)
 	var job: BakeJob = _jobs.get(mname)
-	if job == null:
-		job = _bake_start(mname)
 	if job != null:
-		while not _bake_step(job, 1 << 30):
+		while not _bake_step(job, 1 << 30, true):
 			pass
-	_jobs.erase(mname)
-	_models[mname] = _bake_finish(job) if job != null else null
+		_jobs.erase(mname)
+		_models[mname] = job.model if not job.failed else null
 
 
-## Works on the model bakes under way for about `usec` microseconds (at least one frame).
+## Works on the model bakes under way for about `usec` microseconds.
 func _bake_some(usec: int) -> void:
 	var t0 := Time.get_ticks_usec()
+	if _jobs.is_empty():
+		var next: String = _ahead[0]
+		if _models.has(next):
+			_ahead.pop_front()
+		elif Game.model_ready(next):
+			_begin(next)
+		return                                   # (that was enough for one frame)
 	for mname in _jobs.keys():
 		var job: BakeJob = _jobs[mname]
-		var done := _bake_step(job, usec - (Time.get_ticks_usec() - t0))
-		if done:
+		if _bake_step(job, usec - (Time.get_ticks_usec() - t0)):
 			_jobs.erase(mname)
-			_models[mname] = _bake_finish(job)
+			_models[mname] = job.model if not job.failed else null
 		if Time.get_ticks_usec() - t0 >= usec:
 			return
 
@@ -636,12 +686,29 @@ class Part:
 	var offset := 0            # its first column in the vertex animation textures
 
 
+## A surface as it comes from the model.
+class Raw:
+	var arr := []
+	var lods: Array[PackedByteArray] = []      # the triangles of its levels of detail, as the renderer keeps them ...
+	var wide := false                          # ... in 32 or in 16 bits a corner
+	var mat: Material
+	var shading := false
+	var painted := false                       # a picture of a face, not one colour
+
+
+## What a bake does one after the other. THINK and PRESS run on another thread.
+enum {READ, THINK_IT_OUT, WAIT_FOR_PARTS, DRESS, POSE, PRESS, WAIT_FOR_PICTURES, TEXTURES, MESHES, DONE}
+
 ## A model being baked: a hidden instance posed frame by frame, the vertex data so far.
 class BakeJob:
 	var name := ""
+	var step := READ
+	var task := -1
 	var inst: Node3D
 	var ap: AnimationPlayer
 	var skel: Skeleton3D
+	var skin_of: Array[MeshInstance3D] = []  # the model's own meshes ...
+	var raw: Array = []                      # ... and their surfaces: [[Raw ...], number of the head's bind, the head bone's place]
 	var parts: Array[Part] = []
 	var skins: Array[MeshInstance3D] = []   # the reduced meshes on the model's skeleton, in the order of parts
 	var baked: Array[ArrayMesh] = []
@@ -651,14 +718,18 @@ class BakeJob:
 	var draw := true
 	var pos := PackedByteArray()
 	var nrm := PackedByteArray()
+	var pictures: Array = []                 # [positions, normals] as images
+	var mats: Array[ShaderMaterial] = []
+	var level := 0
 	var rows := 0
 	var todo: Array = []   # [animation, frames] still to bake
 	var frame := 0
 	var failed := false
-	var usec := 0
+	var usec := 0          # on the main thread
+	var most := 0          # ... at once
 
 
-## Bakes the model's idle / march / walk / cheer / attack cycles into vertex animation textures and builds
+## Reads what is needed to bake the model's idle / march / walk / cheer / attack cycles into vertex animation textures and to build
 ## its batched mesh (reduced detail, the crowd shader with the model's own material values).
 func _bake_start(mname: String) -> BakeJob:
 	var t0 := Time.get_ticks_usec()
@@ -691,17 +762,78 @@ func _bake_start(mname: String) -> BakeJob:
 			job.todo.append([an, ANIMS[an]])
 			job.model.anims[an] = [job.rows, ANIMS[an], ap.get_animation(an).length]
 			job.rows += ANIMS[an]
+	var bone := skel.find_bone("head")
 	for m in mis:
 		var mi := m as MeshInstance3D
+		var bind := -1
+		for i in mi.skin.get_bind_count():
+			if mi.skin.get_bind_name(i) == &"head" or mi.skin.get_bind_bone(i) == bone:
+				bind = i
+		var list: Array[Raw] = []
+		job.raw.append([list, bind if bone >= 0 else -1, skel.get_bone_global_rest(bone).origin if bone >= 0 else Vector3.ZERO])
+		job.skin_of.append(mi)
+	inst.visible = false
+	add_child(inst)
+	_count(job, t0)
+	return job
+
+
+## Fetches the next surface from the renderer (one a frame). True when that was the last one.
+func _read(job: BakeJob) -> bool:
+	for n in job.skin_of.size():
+		var mi := job.skin_of[n]
 		var src := mi.mesh as ArrayMesh
-		var skin := ArrayMesh.new()
-		var head := _head(src, mi.skin, skel)
-		for s in src.get_surface_count():
-			var p := _reduce(src, s, job.tris, head[1] if head[0] == s else PackedInt32Array())
-			p.mat = mi.get_active_material(s)
+		var list: Array[Raw] = job.raw[n][0]
+		var s := list.size()
+		if src == null:
+			continue
+		var r := Raw.new()
+		r.arr = src.surface_get_arrays(s)
+		var sd: Dictionary = RenderingServer.mesh_get_surface(src.get_rid(), s)
+		var corners: int = sd.get("index_count", 0)
+		if corners > 0:
+			r.wide = (sd.get("index_data", PackedByteArray()) as PackedByteArray).size() / corners == 4
+			for lod in sd.get("lods", []):
+				r.lods.append(lod.get("index_data", PackedByteArray()))
+		r.mat = mi.get_active_material(s)
+		r.shading = CharShading.has_data(src, s)
+		r.painted = src.surface_get_name(s).begins_with("face")
+		list.append(r)
+		if list.size() == src.get_surface_count():
+			mi.mesh = null
+			return n == job.skin_of.size() - 1
+		return false
+	return true
+
+
+static func _count(job: BakeJob, t0: int) -> void:
+	var us := Time.get_ticks_usec() - t0
+	job.usec += us
+	job.most = maxi(job.most, us)
+
+
+## The long part, on another thread: which triangles and corners are left of every surface.
+func _parts_of(job: BakeJob) -> void:
+	for r in job.raw:
+		var list: Array[Raw] = r[0]
+		var head := _head(list, r[1], r[2])
+		for s in list.size():
+			var p := _reduce(list[s], job.tris, head[1] if head[0] == s else PackedInt32Array())
+			p.mat = list[s].mat
 			p.offset = job.width
 			job.width += (p.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 			job.parts.append(p)
+
+
+## The reduced meshes on the skeleton, to be posed.
+func _dress(job: BakeJob) -> void:
+	var k := 0
+	for n in job.skin_of.size():
+		var mi := job.skin_of[n]
+		var skin := ArrayMesh.new()
+		for s in (job.raw[n][0] as Array).size():
+			var p := job.parts[k]
+			k += 1
 			if job.draw:
 				var a := p.arrays.duplicate()
 				a[Mesh.ARRAY_INDEX] = p.meshes[NEAR]
@@ -713,39 +845,29 @@ func _bake_start(mname: String) -> BakeJob:
 			var lite := MeshInstance3D.new()
 			lite.mesh = skin
 			lite.skin = mi.skin
-			skel.add_child(lite)
+			job.skel.add_child(lite)
 			lite.skeleton = NodePath("..")
 			job.skins.append(lite)
 			job.baked.append(null)
-		mi.mesh = null
-	inst.visible = false
-	add_child(inst)
-	job.usec = Time.get_ticks_usec() - t0
-	return job
+	job.raw.clear()
 
 
 ## A stand-in for the head: in the two coarsest meshes a helmet often floats over an empty collar. Eight triangles between the outermost
 ## corners of what the model has there between brim and collar, all of one colour. Returns [surface, indices].
-func _head(src: ArrayMesh, skin: Skin, skel: Skeleton3D) -> Array:
-	var bone := skel.find_bone("head")
-	var bind := -1
-	for i in skin.get_bind_count():
-		if skin.get_bind_name(i) == &"head" or skin.get_bind_bone(i) == bone:
-			bind = i
+static func _head(list: Array[Raw], bind: int, o: Vector3) -> Array:
 	var out := [-1, PackedInt32Array()]
-	if bone < 0 or bind < 0:
+	if bind < 0:
 		return out
-	var o := skel.get_bone_global_rest(bone).origin
 	var skull := AABB(o + Vector3(-0.11, -0.03, -0.10), Vector3(0.22, 0.21, 0.25))
 	var most := 40
-	for s in src.get_surface_count():
-		var arr := src.surface_get_arrays(s)
+	for s in list.size():
+		var arr := list[s].arr
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
 		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
 		var n := bones.size() / v.size()
-		var painted := src.surface_get_name(s).begins_with("face")      # a picture of a face, not one colour
+		var painted := list[s].painted
 		var by := {}
 		for i in v.size():
 			if skull.has_point(v[i]) and bones[i * n] == bind and weights[i * n] > 0.6:
@@ -778,19 +900,19 @@ func _head(src: ArrayMesh, skin: Skin, skel: Skeleton3D) -> Array:
 
 
 ## One surface of a model with only the vertices that its reduced levels of detail use (`head`: _head's triangles, if they go here).
-func _reduce(src: ArrayMesh, s: int, tris: Array, head := PackedInt32Array()) -> Part:
+static func _reduce(r: Raw, tris: Array, head := PackedInt32Array()) -> Part:
 	var p := Part.new()
-	p.shading = CharShading.has_data(src, s)
-	var arr := src.surface_get_arrays(s)
+	p.shading = r.shading
+	var arr := r.arr
 	var full: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 	var map := PackedInt32Array()
 	map.resize((arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
 	map.fill(-1)
 	var keep := PackedInt32Array()
 	for k in SHARES.size():
-		var from := _lod_indices(src, s, full, SHARES[k])
+		var from := _coarsest(r, full, SHARES[k])
 		if DRAWN_TOGETHER[k] > 0.0 and from.size() > full.size() * float(SHARES[k]) * 1.6:
-			from = _drawn_together(arr, from, DRAWN_TOGETHER[k], src.surface_get_name(s).begins_with("face"))
+			from = _drawn_together(arr, from, DRAWN_TOGETHER[k], r.painted)
 		if k >= MIDDLE:
 			from = from + head
 		var to := PackedInt32Array()
@@ -829,8 +951,71 @@ static func _pick(from: Variant, keep: PackedInt32Array, stride: int) -> Variant
 	return to
 
 
+## Goes on with the job for about `usec` microseconds. True when it is done. `now`: nothing is left to another thread.
+func _bake_step(job: BakeJob, usec: int, now := false) -> bool:
+	var t0 := Time.get_ticks_usec()
+	match job.step:
+		READ:
+			if _read(job):
+				job.step = THINK_IT_OUT
+		THINK_IT_OUT:
+			if now:
+				_parts_of(job)
+				job.step = DRESS
+			else:
+				job.task = WorkerThreadPool.add_task(_parts_of.bind(job), false, "Crowd: %s" % job.name)
+				job.step = WAIT_FOR_PARTS
+		WAIT_FOR_PARTS, WAIT_FOR_PICTURES:
+			if not now and not WorkerThreadPool.is_task_completed(job.task):
+				return false
+			WorkerThreadPool.wait_for_task_completion(job.task)
+			job.task = -1
+			job.step += 1
+		DRESS:
+			_dress(job)
+			job.step = POSE
+		POSE:
+			if _pose(job, usec):
+				var inst := job.inst
+				remove_child(inst)
+				inst.queue_free()
+				job.inst = null
+				job.skins.clear()
+				job.baked.clear()
+				if job.failed or job.rows == 0 or job.width > 16384:
+					push_warning("Crowd: cannot batch model '%s'" % job.name)
+					job.failed = true
+					return true
+				job.step = PRESS
+		PRESS:
+			if not job.draw:
+				job.step = TEXTURES
+			elif now:
+				_press(job)
+				job.step = TEXTURES
+			else:
+				job.task = WorkerThreadPool.add_task(_press.bind(job), false, "Crowd: %s" % job.name)
+				job.step = WAIT_FOR_PICTURES
+		TEXTURES:
+			_materials(job)
+			job.step = MESHES
+		MESHES:                                  # one a frame
+			var mesh := _crowd_mesh(job.parts, job.mats, job.level)
+			job.model.plain.append(_batch(mesh, false))
+			job.model.shadow.append(_batch(mesh, true) if job.level in [NEAR, MIDDLE] else null)
+			job.level += 1
+			if job.level >= SHARES.size():
+				job.step = DONE
+	_count(job, t0)
+	if job.step == DONE:
+		print("Crowd: baked %s (%d frames, %d vertices, %s of %d triangles) in %.1f ms, %.1f ms at once" % [job.name, job.rows,
+				job.width, " / ".join(job.tris.slice(1).map(str)), job.tris[0], job.usec / 1000.0, job.most / 1000.0])
+		return true
+	return false
+
+
 ## Bakes frames of the job for about `usec` microseconds (at least one). True when all are done.
-func _bake_step(job: BakeJob, usec: int) -> bool:
+func _pose(job: BakeJob, usec: int) -> bool:
 	var t0 := Time.get_ticks_usec()
 	while not job.todo.is_empty() and not job.failed:
 		if not job.draw:
@@ -860,29 +1045,27 @@ func _bake_step(job: BakeJob, usec: int) -> bool:
 			job.todo.pop_front()
 		if Time.get_ticks_usec() - t0 >= usec:
 			break
-	job.usec += Time.get_ticks_usec() - t0
 	return job.todo.is_empty() or job.failed
 
 
-func _bake_finish(job: BakeJob) -> Model:
-	var t0 := Time.get_ticks_usec()
-	var mname := job.name
-	remove_child(job.inst)
-	job.inst.free()
-	if job.failed or job.rows == 0 or job.width > 16384:
-		push_warning("Crowd: cannot batch model '%s'" % mname)
-		return null
+## The baked places and directions as pictures of half the size, on another thread.
+func _press(job: BakeJob) -> void:
+	for data in [job.pos, job.nrm]:
+		var img := Image.create_from_data(job.width, job.rows, false, Image.FORMAT_RGBF, data)
+		img.convert(Image.FORMAT_RGBAH)
+		job.pictures.append(img)
+	job.pos = PackedByteArray()
+	job.nrm = PackedByteArray()
+
+
+func _materials(job: BakeJob) -> void:
 	var m := job.model
 	var ptex: Texture2D = null
 	var ntex: Texture2D = null
 	if job.draw:
-		var pimg := Image.create_from_data(job.width, job.rows, false, Image.FORMAT_RGBF, job.pos)
-		pimg.convert(Image.FORMAT_RGBAH)
-		var nimg := Image.create_from_data(job.width, job.rows, false, Image.FORMAT_RGBF, job.nrm)
-		nimg.convert(Image.FORMAT_RGBAH)
-		ptex = ImageTexture.create_from_image(pimg)
-		ntex = ImageTexture.create_from_image(nimg)
-	var mats: Array[ShaderMaterial] = []
+		ptex = ImageTexture.create_from_image(job.pictures[0])
+		ntex = ImageTexture.create_from_image(job.pictures[1])
+		job.pictures.clear()
 	for p in job.parts:
 		var mat := ShaderMaterial.new()
 		var sm := CharShading.source(p.mat)
@@ -913,15 +1096,16 @@ func _bake_finish(job: BakeJob) -> Model:
 				mat.set_shader_parameter("emission_energy", sm.emission_energy_multiplier)
 				mat.set_shader_parameter("emission_tex", sm.emission_texture)
 				mat.set_shader_parameter("emission_add", sm.emission_operator == BaseMaterial3D.EMISSION_OP_ADD)
-		mats.append(mat)
-	for k in SHARES.size():
-		var mesh := _crowd_mesh(job.parts, mats, k)
-		m.plain.append(_batch(mesh, false))
-		m.shadow.append(_batch(mesh, true) if k in [NEAR, MIDDLE] else null)
-	job.usec += Time.get_ticks_usec() - t0
-	print("Crowd: baked %s (%d frames, %d vertices, %s of %d triangles) in %.1f ms" % [mname, job.rows,
-			job.width, " / ".join(job.tris.slice(1).map(str)), job.tris[0], job.usec / 1000.0])
-	return m
+		job.mats.append(mat)
+
+
+## A battle that ends in the middle of a bake waits for the other thread.
+func _exit_tree() -> void:
+	for n in _jobs:
+		if (_jobs[n] as BakeJob).task >= 0:
+			WorkerThreadPool.wait_for_task_completion((_jobs[n] as BakeJob).task)
+	_jobs.clear()
+	_ahead.clear()
 
 
 ## The model's mesh for the crowd shader: rest-pose vertices (the shader replaces them), uvs, vertex colours
@@ -959,23 +1143,17 @@ static func _drawn_together(arr: Array, index: PackedInt32Array, cell: float, pa
 	return out if out.size() >= 3 else index
 
 
-## The index buffer of the coarsest level of detail the importer generated for the surface that
-## still has `share` of its triangles (the full one if there is none).
-func _lod_indices(src: ArrayMesh, s: int, full: PackedInt32Array, share: float) -> PackedInt32Array:
-	var sd: Dictionary = RenderingServer.mesh_get_surface(src.get_rid(), s)
-	var ic: int = sd.get("index_count", 0)
-	var data: PackedByteArray = sd.get("index_data", PackedByteArray())
-	if ic <= 0 or data.is_empty():
-		return full
-	var stride := data.size() / ic
+## The triangles of the coarsest level of detail, among those that the importer generated, that still has `share` of all of them (all of
+## them if there is none).
+static func _coarsest(r: Raw, full: PackedInt32Array, share: float) -> PackedInt32Array:
+	var size := 4 if r.wide else 2
 	var pick := PackedByteArray()
-	for lod in sd.get("lods", []):
-		var d: PackedByteArray = lod.get("index_data", PackedByteArray())
-		if d.size() / stride >= int(full.size() * share) and (pick.is_empty() or d.size() < pick.size()):
+	for d in r.lods:
+		if d.size() / size >= int(full.size() * share) and (pick.is_empty() or d.size() < pick.size()):
 			pick = d
 	if pick.is_empty():
 		return full
-	if stride == 4:
+	if r.wide:
 		return pick.to_int32_array()
 	var out := PackedInt32Array()
 	out.resize(pick.size() / 2)

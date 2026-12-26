@@ -96,6 +96,10 @@ const TRIM := {"gunshot_3": 4.5, "gunshot_4": 3.5, "gunshot_5": 3.5,
 ## Groups made of some files of another group: [file names without extension].
 const SUBSETS := {"ui_type_key": ["ui_type_1", "ui_type_2"], "ui_type_bell": ["ui_type_3"]}
 
+## Loops that may start in the middle of a battle (Sfx.warm_rest).
+const LOOPS := ["march_loop", "army_run_loop", "radio_static_loop", "fire_loop", "heartbeat_loop", "ring_crowd_loop", "crowd_chant_loop",
+	"mg_loop", "flamethrower_loop", "horse_gallop_loop", "engine_loop", "barge_engine_loop", "train_loop", "tram_loop", "water_jet_loop", "arc_loop"]
+
 ## Named events. cat: category (above); max: instances of this event at once; cd: seconds before it
 ## may play again; layers: g group, v volume dB, p pitch range, d delay (s), c chance (0..1), fb / fbp /
 ## fbv: a fallback for this layer only (group, pitch, volume). far: [event, metres] played instead

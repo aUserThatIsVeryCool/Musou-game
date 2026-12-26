@@ -157,7 +157,7 @@ static func register_globals() -> void:
 	if _globals_done:
 		return
 	_globals_done = true
-	RenderingServer.global_shader_parameter_add(&"hero_at", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3(0, -1000, 0))
+	Settings.shared_parameter(&"hero_at", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3(0, -1000, 0))
 
 
 static func ready_to_use() -> bool:

@@ -47,6 +47,9 @@ var invuln := false
 var dead := false
 var broken := false             # out of health, on their knees, waiting for the last blow: nothing hurts them (Finisher)
 var puppet := false             # moved by a finisher's film alone: no AI, no physics
+var patient := false            # one of many who arrive together: the figure may come later (Muster) ...
+var hollow := false             # ... and has not come yet: in line for it, or far off in the crowd, which is drawn without figures
+var build := 0.0                # how tall, compared with the model (0: not decided yet)
 var rest_time := 3.0            # seconds the body lies there before it sinks
 var awe_t := 0.0                # > 0: steps back and stares at a broken boss (awe_at) instead of fighting
 var awe_at := Vector3.ZERO
@@ -122,13 +125,41 @@ func _ready() -> void:
 	add_child(_make_shape())
 	hp = max_hp
 	if model_name != "":
-		setup_model(model_name)
+		if patient and Muster.put_off(self):
+			hollow = true
+			visible = false
+			process_mode = Node.PROCESS_MODE_DISABLED
+		else:
+			setup_model(model_name)
 	Game.register(self)
 	_lod_t = randf() * 0.5
 	_beats += 1
 	_beat = _beats
 	_tick_from = global_position
 	_tick_yaw = rotation.y
+
+
+## It is their turn (Muster). Far off they join the crowd at once and need no figure yet; near by they get theirs.
+func fall_in() -> void:
+	visible = true
+	process_mode = Node.PROCESS_MODE_INHERIT
+	stand_here()
+	var c := Game.crowd_lod()
+	if c == null or not c.takes(self):
+		dress()
+
+
+## Gets the figure that was put off.
+func dress() -> void:
+	if hollow:
+		hollow = false
+		setup_model(model_name)
+
+
+func stature() -> float:
+	if build == 0.0:
+		build = randf_range(1.0 - size_spread, 1.0 + size_spread)
+	return build
 
 
 ## Collision shape of the unit. Override for non-human units (vehicles).
@@ -154,7 +185,7 @@ func setup_model(mname: String) -> void:
 		vis.name = "Vis"
 		add_child(vis)
 	vis.add_child(model)
-	model.scale = Vector3.ONE * randf_range(1.0 - size_spread, 1.0 + size_spread)
+	model.scale = Vector3.ONE * stature()
 	anim = model.find_child("AnimationPlayer", true, false)
 	skeleton = model.find_child("Skeleton3D", true, false)
 	for m in model.find_children("*", "MeshInstance3D", true, false):
@@ -864,6 +895,8 @@ func take_hit(h: Dictionary) -> int:
 	if dead or invuln or broken or puppet:
 		return 0
 	wake()
+	if hollow:                       # (still in line)
+		return 0
 	hurt_t = Game.battle_time
 	if not is_instance_valid(h.get("source")):
 		h["source"] = null   # whoever fired this has left the battle since
@@ -1358,6 +1391,8 @@ var crowd_fight := false         # set by crowd_think: trading blows with a crow
 var crowd_face := Vector3.ZERO   # set by crowd_think: where to look while standing
 var crowd_batch: Object = null   # Crowd bookkeeping: batch, slot and data of the instance
 var crowd_slot := -1
+var crowd_size := 1.0
+var crowd_lift := 0.0            # up on steps
 var crowd_xf := Transform3D()
 var crowd_data := Color()
 var _path_goal := Vector3.INF
@@ -1377,7 +1412,7 @@ func _notification(what: int) -> void:
 
 ## Whether this kind of unit may ever be simulated as part of the crowd. Override.
 func _crowd_allowed() -> bool:
-	return model != null and not named and not super_armor and not scripted and ground_y < 0.5
+	return (model != null or hollow) and not named and not super_armor and not scripted and ground_y < 0.5
 
 
 ## Whether the unit may leave the full simulation now (it is far enough away): on its feet and not

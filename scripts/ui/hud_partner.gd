@@ -22,6 +22,10 @@ var _pop := 0.0              # just changed over
 var _wait := 0.0             # seconds until the button works again
 var _back := 0.0             # it has just come back
 var _t := 0.0
+var _shown: Array = []       # what was drawn the last time ...
+var _next := 0.0             # ... and how soon it may be drawn again (what beats: 30 times a second)
+var _look := 0.0
+var _up_to := ""
 var _about := ""             # what they are up to on their own ...
 var _about_a := 0.0          # ... fading in and out beside the strip
 
@@ -61,7 +65,6 @@ func _process(delta: float) -> void:
 	_t += real
 	var hp := clampf(who.hp / maxf(who.max_hp, 1.0), 0.0, 1.0)
 	var fury := clampf(who.fury / Player.FURY_MAX, 0.0, 1.0)
-	var busy := absf(hp - _hp) > 0.002 or absf(fury - _fury) > 0.002 or _down != who.fallen or _pop > 0.0 or _gold > 0.0
 	_hp = hp
 	_fury = fury
 	_down = who.fallen
@@ -75,20 +78,22 @@ func _process(delta: float) -> void:
 		Sfx.event("swap_ready")
 	elif _back > 0.0:
 		_back = maxf(0.0, _back - real * 1.6)
-		busy = true
-	if ceili(wait) != ceili(_wait) or Duo.current and Duo.current.refused > 0.0:
-		busy = true
 	_wait = wait
-	var up_to := Duo.current.pals_errand() if Duo.current and not _down else ""
-	if up_to != "":
-		if up_to != _about:
-			busy = true
-		_about = up_to
-	var a := move_toward(_about_a, 1.0 if up_to != "" else 0.0, real * 4.0)
-	if a != _about_a:
-		_about_a = a
-		busy = true
-	if busy or _down or _lag > _hp + 0.002 or _hp < 0.3 or _fury >= 1.0:
+	_look -= real
+	if _look <= 0.0:
+		_look = 0.2
+		_up_to = Duo.current.pals_errand() if Duo.current and not _down else ""
+	if _up_to != "":
+		_about = _up_to
+	_about_a = move_toward(_about_a, 1.0 if _up_to != "" else 0.0, real * 4.0)
+	# drawn again only when it looks different: half a pixel of a bar, another second on the clock, something that beats
+	var beats := _down or _hp < 0.3 or _fury >= 1.0 or _gold > 0.0
+	var now := [roundi(_hp * BAR.size.x * 2.0), roundi(_lag * BAR.size.x * 2.0), roundi(_fury * BAR.size.x * 2.0), _down, roundi(_round * BAR.size.x * 2.0) if _down else 0,
+		_gold, _pop, ceili(_wait), _back, Duo.current.refused if Duo.current else 0.0, _about, _about_a, _t if beats else 0.0]
+	_next -= real
+	if now != _shown and _next <= 0.0:
+		_shown = now
+		_next = 1.0 / 30.0
 		queue_redraw()
 
 

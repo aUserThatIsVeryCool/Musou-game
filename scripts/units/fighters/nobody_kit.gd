@@ -30,6 +30,10 @@ var _rush: Dictionary = {}
 var _mutiny: Array = []
 
 
+func brings() -> Array:
+	return ["red_cloth"]
+
+
 func tick(delta: float) -> void:
 	if p.state == Unit.State.ATTACK or p.state == Unit.State.HIT or p.state == Unit.State.AIR or p.state == Unit.State.DOWN:
 		_still = 0.0

@@ -45,6 +45,7 @@ static func create(level: Level, units_root: Node3D, lane: Array, n: int, mix: A
 	for i in n:
 		var e := Enemy.create(Game.battle._mix_kind(mix))
 		var seat := Vector3(4.6 - 1.9 * float(i / 3), DECK, (i % 3 - 1) * 1.05 + randf_range(-0.12, 0.12))
+		e.patient = true
 		units_root.add_child(e)
 		e.puppet = true
 		e.wakeful = true

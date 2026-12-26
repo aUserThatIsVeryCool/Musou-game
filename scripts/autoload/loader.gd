@@ -134,7 +134,38 @@ func start_scene(st: Dictionary) -> void:
 	_start_air()
 
 
+# --- what will be needed later -----------------------------------------------------------------------
+
+var _to_fetch := {}          # paths, in this order
+var _fetching := ""
+var _kept := {}              # path -> Resource, until the next stage
+
+## Loads files in the background, one after the other. load() then finds them there, and the picture does not halt when something is
+## seen or heard for the first time in the middle of a battle.
+func fetch(paths: Array) -> void:
+	for p in paths:
+		if not _kept.has(p):
+			_to_fetch[p] = true
+
+
+func _fetch() -> void:
+	if _fetching != "":
+		if ResourceLoader.load_threaded_get_status(_fetching) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		_kept[_fetching] = ResourceLoader.load_threaded_get(_fetching)
+		_fetching = ""
+	for p in _to_fetch.keys():
+		if _leaving:
+			return
+		_to_fetch.erase(p)
+		if ResourceLoader.exists(p) and ResourceLoader.load_threaded_request(p) == OK:
+			_fetching = p
+			return
+
+
 func _process(delta: float) -> void:
+	if _fetching != "" or not _to_fetch.is_empty():
+		_fetch()
 	match _phase:
 		"fetch":
 			_t += delta

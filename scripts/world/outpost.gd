@@ -27,6 +27,10 @@ const GARRISON_IDLE := 12       # soldiers standing about a quiet Directorate ou
 const STRENGTH := 50            # soldiers to defeat before the commander steps out (x difficulty)
 const ALIVE_MAX := 26           # most of its soldiers on the field at once while it is under attack
 const SQUAD := Vector2i(4, 7)   # soldiers per squad that marches out of the barracks door
+const HOME_R := 28.0            # who has run off farther than this is no longer waited for: others come in his place
+const ALWAYS := 9               # so many of its soldiers may be there however crowded the rest of the map is
+const EMPTY := 1.6              # seconds the flag stands alone, with a hero beside it, before somebody comes at once
+const FEW := 3                  # for so few no squad comes any more: the commander steps out himself
 const THREAT_RADIUS := 16.0     # foes this close count as an attack (just outside the contest ring)
 const ALERT_RADIUS := 24.0      # Directorate troops this close: the sentries fall back into the ring
 const RING_R := 6.5             # radius of the ring the sentries hold round the flag when attacked
@@ -70,6 +74,9 @@ var alert := false          # a liberated outpost's sentries are holding the rin
 var relief: Array = []      # comrades sent from another outpost to help against a counterattack
 var _posts: Array = []
 var marked := false         # its last soldiers are marked on the HUD and the map
+var here := 0               # its soldiers on the ground round the flag (not the snipers up on the towers)
+var _here_t := 0.0
+var _empty_t := 0.0         # how long nobody has been there while a hero was
 var _marked_said := false
 var volunteers: Array = []  # fighters from the district who came running during an attack
 var militia: Array = []     # townspeople who took up arms (Militia) for the current attack
@@ -143,6 +150,7 @@ func _spawn_one(k: int, pos: Vector3, aggro: bool) -> Enemy:
 	e.outpost = self
 	e.position = pos
 	e.rotation.y = randf() * TAU
+	e.patient = aggro and k != Enemy.Kind.OFFICER       # (one of a squad)
 	units_root.add_child(e)
 	e.died.connect(_on_unit_died)
 	garrison.append(e)
@@ -159,19 +167,39 @@ func _physics_process(delta: float) -> void:
 		return
 	if team != Game.TEAM_REGIME or Game.player == null or not is_instance_valid(Game.player):
 		return
-	var d := global_position.distance_to(Game.player.global_position)
-	_update_marked(d)
-	if d > 55.0 or commander_spawned:
+	var d := INF                       # (the second fighter may be here alone)
+	for h in Game.heroes():
+		if not h.dead and not h.fallen:
+			d = minf(d, global_position.distance_to(h.global_position))
+	_here_t -= delta
+	if _here_t <= 0.0:
+		_here_t = 0.3
+		_count()
+		_update_marked(global_position.distance_to(Game.player.global_position))
+		if commander_spawned:
+			_mind_commander()
+	if commander_spawned:
 		return
+	if d > 55.0:
+		_empty_t = 0.0
+		return
+	# nobody left to fight, and not taken: that must never last
+	_empty_t = _empty_t + delta if here == 0 and d < HOME_R and not Game.cinematic else 0.0
+	if _empty_t > EMPTY:
+		if strength <= FEW:
+			strength = 0
+			_spawn_commander()
+			return
+		_spawn_t = 0.0
 	_spawn_t -= delta
 	if _spawn_t > 0.0:
 		return
 	_spawn_t = randf_range(2.6, 3.8)
-	var alive := garrison.size()
-	var budget := strength - alive
-	if alive >= ALIVE_MAX or budget <= 0:
+	var budget := strength - here
+	if here >= ALIVE_MAX or budget <= 0:
 		return
 	var room: int = Game.battle.enemy_room() if Game.battle and Game.battle.has_method("enemy_room") else 99
+	room = maxi(room, ALWAYS - here)
 	if room <= 0:
 		return
 	# a squad marches out of the barracks door, opposite side from the street (the door further from
@@ -185,6 +213,37 @@ func _physics_process(delta: float) -> void:
 	for i in mini(mini(budget, room), randi_range(SQUAD.x, SQUAD.y)):
 		var p := door + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 		_spawn_one(_pick_kind(), p if Game.level.is_open(p) else door, true)
+
+
+## Who of the garrison still counts: on his feet, on the ground and near the flag. Snipers up on the watchtowers and whoever has
+## chased somebody out of the district are not waited for (they count when they fall, all the same).
+func _count() -> void:
+	here = 0
+	for i in range(garrison.size() - 1, -1, -1):
+		var g = garrison[i]
+		if not is_instance_valid(g) or g.dead or g.is_queued_for_deletion():
+			garrison.remove_at(i)
+		elif g.ground_y < 1.0 and g.passive == 0 and global_position.distance_squared_to(g.global_position) < HOME_R * HOME_R:
+			here += 1
+
+
+## Whom everybody is waiting for here (BattleBase.wanted): the commander, or the last few soldiers.
+func wanted() -> Array:
+	if team != Game.TEAM_REGIME:
+		return []
+	return [commander] if commander_spawned else (garrison if marked else [])
+
+
+## The commander is out: if he is gone for any reason, the outpost is ours; if he has run off, he is called back to his flag.
+func _mind_commander() -> void:
+	if not is_instance_valid(commander) or commander.dead and not commander.broken:
+		if team == Game.TEAM_REGIME and not (Game.battle and Game.battle.ended):
+			_liberate()
+		return
+	if commander.global_position.distance_to(global_position) > HOME_R - 4.0 and not commander.broken \
+			and Game.player.global_position.distance_to(commander.global_position) > 14.0:
+		commander.home = global_position
+		commander.aggro = false
 
 
 ## The last few soldiers of a Directorate outpost are marked while the hero is near, so the clean-up

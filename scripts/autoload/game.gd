@@ -142,8 +142,40 @@ func reset() -> void:
 
 func model(model_name: String) -> PackedScene:
 	if not _models.has(model_name):
-		_models[model_name] = load("res://assets/models/%s.glb" % model_name)
+		var path := "res://assets/models/%s.glb" % model_name
+		if _coming.erase(model_name):
+			_models[model_name] = ResourceLoader.load_threaded_get(path)
+		else:
+			_models[model_name] = load(path)
 	return _models[model_name]
+
+
+var _coming := {}                # models that are being loaded in the background
+
+## Loads a model in the background, so that nothing halts when it is needed. Returns whether it is there.
+func model_ready(model_name: String) -> bool:
+	if _models.has(model_name):
+		return true
+	var path := "res://assets/models/%s.glb" % model_name
+	if not _coming.has(model_name):
+		if not ResourceLoader.exists(path) or ResourceLoader.load_threaded_request(path) != OK:
+			return true                 # (whoever asks for it finds out)
+		_coming[model_name] = true
+	return ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
+
+
+var _broken_in := {}
+
+## Takes a model out of its box once, while the stage is being built: its materials are made and its pictures are there, so that whoever
+## comes on in the middle of a battle only has to be placed.
+func break_in(model_name: String) -> void:
+	if _broken_in.has(model_name) or not ResourceLoader.exists("res://assets/models/%s.glb" % model_name):
+		return
+	_broken_in[model_name] = true
+	var m: Node = model(model_name).instantiate()
+	Uniforms.dress(m, model_name)
+	CharShading.apply(m)
+	m.free()
 
 
 func anim_meta(model_name: String, anim_name: String) -> Dictionary:

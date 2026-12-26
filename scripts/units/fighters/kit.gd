@@ -15,6 +15,11 @@ static func make(id: String) -> FighterKit:
 	return (load(path) as GDScript).new() if ResourceLoader.exists(path) else FighterKit.new()
 
 
+## The models this fighter may call into the battle (they are made ready while the stage loads).
+func brings() -> Array:
+	return []
+
+
 ## The model stands in the world.
 func ready() -> void:
 	pass

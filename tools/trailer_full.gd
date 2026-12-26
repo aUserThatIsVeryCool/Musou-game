@@ -653,10 +653,10 @@ func _strike_set() -> void:
 ## Along the stage's own flight over the map, from `s0` to `s1` of the way.
 func flight(n: String, dur: float, s0: float, s1: float, o: Dictionary = {}) -> void:
 	var d: Dictionary = battle.intro_data()
-	var ln := Cinematics._lengths(d.pts)
+	var way := Flight.new(d.pts, d.looks, [], 1.0, 1.0, 0.0, 0.001)
 	await film(n, dur, func(t: float) -> Array:
 		var s := lerpf(s0, s1, _ease(t) * 0.25 + t * 0.75)
-		return [Cinematics._spline(d.pts, ln, s), Cinematics._spline(d.looks, ln, s)], {}, o)
+		return way.at(s * way.secs), {}, o)
 
 
 ## A straight move seen from the hero: positions and look-at points as right, up, ahead.

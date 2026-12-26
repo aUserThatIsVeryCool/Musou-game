@@ -24,8 +24,8 @@ extends Node3D
 
 const FRESH := Color(0.42, 0.02, 0.03)       # a spray of fresh blood (sRGB)
 const DARK := Color(0.22, 0.01, 0.02)        # thick or drying blood
-const P_DROP := Color(0.16, 0.0025, 0.0035)  # the same for particles (their colours are linear)
-const P_MIST := Color(0.2, 0.004, 0.006)
+const P_DROP := Color(0.27, 0.0035, 0.005)   # the same for particles (their colours are linear)
+const P_MIST := Color(0.27, 0.005, 0.007)
 const NEAR := 40.0                           # beyond this from the camera: at most a small puff
 const PUFF_FAR := 65.0                       # ... and beyond this nothing at all
 const SPLATS := 150                          # ground splatters kept (Low quality: half)

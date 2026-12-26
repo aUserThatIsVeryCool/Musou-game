@@ -237,14 +237,14 @@ static func register_globals() -> void:
 	if _globals_done:
 		return
 	_globals_done = true
-	RenderingServer.global_shader_parameter_add(&"ground_detail", RenderingServer.GLOBAL_VAR_TYPE_FLOAT,
+	Settings.shared_parameter(&"ground_detail", RenderingServer.GLOBAL_VAR_TYPE_FLOAT,
 			float(Settings.quality))
 	var blank := Image.create(4, 4, true, Image.FORMAT_L8)
 	blank.fill(Color.BLACK)
 	blank.generate_mipmaps()
-	RenderingServer.global_shader_parameter_add(&"ground_grime", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D,
+	Settings.shared_parameter(&"ground_grime", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D,
 			ImageTexture.create_from_image(blank))
-	RenderingServer.global_shader_parameter_add(&"ground_grime_rect", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
+	Settings.shared_parameter(&"ground_grime_rect", RenderingServer.GLOBAL_VAR_TYPE_VEC4,
 			Vector4(0, 0, 1, 1))
 
 

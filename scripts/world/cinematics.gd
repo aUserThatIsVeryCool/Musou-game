@@ -18,6 +18,7 @@ var _slack := false             # the statue is down: the ropes lie on the groun
 var _crowd: Node3D
 var _statue_tween: Tween
 var elapsed := 0.0               # camera time of the running cut-scene (for tests)
+var _late := 0.0                 # how far past the end of its shot the last frame was (seconds)
 var _subject: Node3D             # entrance shots: the unit the camera frames
 var _subject_h := 1.6            # height of its chest / face above its origin
 var _hidden: Array = []          # units hidden because they stood between the camera and the subject
@@ -122,6 +123,7 @@ func _shot(dur: float, f: Callable, events: Dictionary = {}) -> bool:
 		var t := clampf(el / dur, 0.0, 1.0)
 		var pl: Array = f.call(t)
 		_look(pl[0], pl[1])
+		_late = maxf(el - dur, 0.0)
 		if _subject != null:
 			_clear_view()
 		for k in events:
@@ -139,34 +141,6 @@ func _shot(dur: float, f: Callable, events: Dictionary = {}) -> bool:
 
 static func _smooth(t: float) -> float:
 	return t * t * (3.0 - 2.0 * t)
-
-
-static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
-	var t2 := t * t
-	var t3 := t2 * t
-	return 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 \
-			+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
-
-
-## Point on a Catmull-Rom spline through `pts`, parameterised by distance (s = 0..1).
-static func _spline(pts: Array, lens: Array, s: float) -> Vector3:
-	var total: float = lens[lens.size() - 1]
-	var d := s * total
-	var i := 0
-	while i < lens.size() - 2 and d > lens[i + 1]:
-		i += 1
-	var seg: float = maxf(lens[i + 1] - lens[i], 0.001)
-	var t := clampf((d - lens[i]) / seg, 0.0, 1.0)
-	var p0: Vector3 = pts[maxi(i - 1, 0)]
-	var p3: Vector3 = pts[mini(i + 2, pts.size() - 1)]
-	return _catmull(p0, pts[i], pts[i + 1], p3, t)
-
-
-static func _lengths(pts: Array) -> Array:
-	var out := [0.0]
-	for i in range(1, pts.size()):
-		out.append(float(out[i - 1]) + (pts[i] as Vector3).distance_to(pts[i - 1]))
-	return out
 
 
 ## Entrance shots: light `who` softly from the camera side and keep other units out of the way.
@@ -230,6 +204,12 @@ const INTRO_LINES := [
 ]
 
 
+## How the opening flight ends, on every stage: down to the hero from the front, past their face and half round them, slower and
+## slower, until the play camera takes over behind their back. In metres from the hero: [ahead, to the side, up].
+const TO_THE_HERO := [[19.0, 9.0, 8.5], [6.8, 5.2, 2.5], [0.6, 5.5, 1.9], [-4.6, 4.8, 2.5]]
+const SETTLE := 1.7              # seconds the play camera takes to get into place from there. The player already has control.
+
+
 func intro() -> void:
 	_begin("intro", 0.4)
 	var hud: Hud = battle.hud
@@ -237,36 +217,95 @@ func intro() -> void:
 		hud.fade_to(1.0, 0.0)
 		hud.fade_to(0.0, 1.6)
 	battle.audio.set_mode("intro")
-	# the stage's camera path: one look-at point per camera point, ending behind the hero
+	# the stage's camera path: one look-at point per camera point; then on to the hero
 	var data: Dictionary = battle.intro_data()
+	var side := float(data.get("side", 1.0))         # which side of the hero it passes: 1 their right, -1 their left
 	var pts: Array = data.pts.duplicate()
 	var looks: Array = data.looks.duplicate()
-	var rv := _rig_view()
-	pts.append(rv[0])
-	looks.append(rv[1])
-	var lp := _lengths(pts)
+	var fwd: Vector3 = battle.player.forward()
+	var right := fwd.cross(Vector3.UP)
+	var feet: Vector3 = battle.player.global_position
+	for p in TO_THE_HERO:
+		pts.append(feet + fwd * p[0] + right * p[1] * side + Vector3(0, p[2], 0))
+		looks.append(feet + fwd * maxf(0.0, 0.6 - 0.45 * float(p[0])) * 0.8 + Vector3(0, 1.45, 0))
+	_make_way(side)
+	_rings(false)
+	var way := Flight.new(pts, looks, _rig_view(), data.get("duration", 14.0))
 	if data.get("broadcast", false):
 		_broadcast_voice()
 	for l in data.get("lines", []):
 		Game.talk(l[0], l[1], l[2] if l.size() > 2 else "")
-	var dur: float = data.get("duration", 14.0)
 	var title: String = data.get("title", "")
 	var subtitle: String = data.get("subtitle", "")
-	var skipped := await _shot(dur, func(t: float):
-		var s := _smooth(t) * 0.25 + t * 0.75
-		return [_spline(pts, lp, s), _spline(looks, lp, s)], {2.2: func():
+	var skipped := await _shot(way.secs, func(t: float): return way.at(t * way.secs), {2.2: func():
 			hud.title_card(title, subtitle, 3.2)
-			Sfx.play("cinematic_boom", null, -3.0, 1.0, 0.0)})
+			Sfx.play("cinematic_boom", null, -3.0, 1.0, 0.0),
+		maxf(way.secs - 4.2, 0.1): _get_ready})
 	_voice.stop()
 	if skipped:
 		hud.dialogue.clear()
-		await hud.fade_to(1.0, 0.25).finished
-		_end()
-		hud.fade_to(0.0, 0.5)
-	else:
-		_end()
+		await hud.fade_to(1.0, 0.22).finished
+	# how fast the camera moves and turns at the end of its way: the play camera goes on from there
+	var near := way.at(way.secs - 0.04)
+	var last := way.at(way.secs)
+	_look(near[0], near[1])
+	var a := cam.global_basis.get_euler()
+	_look(last[0], last[1])
+	var b := cam.global_basis.get_euler()
+	_hand_over(SETTLE, (last[0] - near[0]) / 0.04, Vector2(b.x - a.x, wrapf(b.y - a.y, -PI, PI)) / 0.04, 0.0 if skipped else _late)
+	if skipped:
+		hud.fade_to(0.0, 0.6)
 	battle.audio.set_mode("auto")
 	battle.intro_done()
+
+
+## Nobody stands between the hero and the camera that passes them on that side: whoever would (nobody sees them yet) stands on the
+## other one.
+func _make_way(side: float) -> void:
+	var hero: Player = battle.player
+	var fwd := hero.forward()
+	var right := fwd.cross(Vector3.UP) * side
+	for u in battle.units_root.get_children():
+		if not u is Unit or u == hero or u.team != Game.TEAM_REBEL:
+			continue
+		var off: Vector3 = u.global_position - hero.global_position
+		var s := off.dot(right)
+		var f := off.dot(fwd)
+		if off.length() < 12.0 and s > -1.4 and f > -10.5:
+			var at: Vector3 = hero.global_position + fwd * f - right * (maxf(absf(s), 1.6) + 0.4)
+			if Game.level.is_open(at):
+				u.global_position = at
+				u.stand_here()
+				if u is Ally:
+					u.home = at
+
+
+## The camera is on its way down to them: the two of them get ready.
+func _get_ready() -> void:
+	for h: Player in Game.heroes():
+		if h.has_anim("pose") and not h.dead:
+			h.play("pose", 0.5)
+
+
+## The film is over, and nothing jumps: the play camera takes over right where this one is, at the same speed, and glides to its place
+## behind the hero while the bars slide away and the display comes up. The player has control from the first moment. `speed`,
+## `turning`: as for CameraRig.glide_from; `late`: seconds of this frame that belong to the play camera already.
+func _hand_over(secs: float, speed: Vector3, turning: Vector2, late: float) -> void:
+	battle.hud.come_up_softly(0.3, 0.75)
+	battle.cam.glide_from(cam.global_transform, cam.fov, secs, 0.0, speed, turning)
+	battle.cam._glide_on(late, cam.fov)
+	_end()
+	_rings(true)
+	if battle.duo:
+		battle.duo.gather(4.0)           # (nobody runs off before the player has looked round)
+	battle.hud.letterbox(false, secs * 0.75)
+
+
+## The rings under the feet of the two are no part of a film.
+func _rings(on: bool) -> void:
+	for h: Player in Game.heroes():
+		if is_instance_valid(h.marker):
+			h.marker.visible = on
 
 
 func _broadcast_voice() -> void:

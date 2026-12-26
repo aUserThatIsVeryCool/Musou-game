@@ -730,7 +730,7 @@ def film_rider(f, k):
     f.flow(1.14, (th, 0.28, 0.08, 0.04, 0.12), (ti, 0.17, 0.12, 0.05, 0.20))
     f.ev(th - 0.14, "swing_a", end_of_chain(a), power=0.8).ev(th - 0.12, "effort_a", f.eA(th)).ev(th, "wrap", b.pt("chest", (0, 0.05, -0.12), th), (0, 0.4, -0.8), 1.0, 0.05).ev(th + 0.03, "gasp_b", f.eB(th)).ev(th + 0.10, "bark", mouth(th)).ev(m["bolt"], "bolt")
     f.ev(th + 0.16, "yank", a.pt("hand_R", (0, 0, 0), th + 0.1), power=1.0).ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.1).ev(tg + 0.04, "pain_b", f.eB(tg)).ev(tg + 0.06, "bark", mouth(tg)).ev(ti - 0.20, "swing_a", end_of_chain(a), power=1.0)
-    f.ev(ti - 0.24, "shout_a", f.eA(ti)).ev(ti, "lash", b.pt("chest", (0.02, 0.04, 0.13), ti), (-0.3, 0.9, 0.2), 0.9, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
+    f.ev(ti - 0.24, "shout_a", f.eA(ti)).ev(ti, "lash", b.pt("neck", (0, 0.035, 0.05), ti), (-0.3, 0.9, 0.2), 0.9, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
     del e
     _faces(f, ti, ti + 0.3, 0.0)
 

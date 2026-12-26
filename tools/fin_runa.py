@@ -190,7 +190,7 @@ def boss(victim):
     b.solve()
     # -- Runa -------------------------------------------------------------------------------------------------------------
     knee = lambda t: b.pt("shin_L", (0.0, 0.02, 0.05), t)
-    heart = lambda t: b.pt("chest", (0.0, 0.08, 0.12), t)
+    heart = F.aim(b, "face")
     x0, z0 = -0.16, max(-2.08, min(-1.86, b.wpt(REACH[victim] + q.get("choke", (0.0, 0.0))[1], tp)[2] + 0.05))
     F.stand(a, 0.0, x0, z0, 0, h=0.965, wide=0.10, front="L", gap=0.16, armL=0, armR=0, **EASY)
     # she is not there any more: once round on her heel, past him, low
@@ -302,7 +302,7 @@ def mini1(victim):
     b.solve()
     # -- Runa -------------------------------------------------------------------------------------------------------------
     chin = lambda t: b.pt("head", (0.0, 0.0, 0.10), t)
-    heart = lambda t: b.pt("chest", (0.0, 0.08, 0.12), t)
+    heart = F.aim(b, "face")
     C, wy, aim = chin(tb), 34.0, (134, 40, 0)
     p2 = spot(a, HEEL, C, wy, aim, (0.00, 0.20, 0.52))
     F.stand(a, 0.0, 0.0, p2[2] - 0.62, 0, h=0.965, wide=0.10, front="L", gap=0.16, armL=0, armR=0, **PORT)
@@ -424,7 +424,7 @@ def mini2(victim):
     # she turns in the air, the muzzle stays on him
     a.key(tv + 0.10, yaw=0)
     a.key(ti - 0.05, "smooth", yaw=180, hips=(8, -26, 0), spine=(8, -8, 0), chest=(2, -6, 0), RH=(-0.27, 0.42, 0.38), W=(0, 74, 0), RP=(-1.0, -0.4, 0.2), LP=(0.6, -0.8, 0.0))
-    sight(a, ti - 0.05, ti + 0.06, lambda t: back(min(t, ti)), ti, before=0.16, after=0.12)
+    sight(a, ti - 0.05, ti + 0.06, lambda t: b.pt("head", (0.0, 0.10, -0.07), min(t, ti)), ti, before=0.16, after=0.12)
     recoil(a, ti, 1.2)
     a.hold(ti + 0.06, "RH", "W")
     a.key(ti + 0.20, "smooth", RH=(-0.20, 0.24, 0.30), W=(14, 12, 0))
@@ -448,7 +448,7 @@ def mini2(victim):
 
 def rider():
     """In under the raised arm, all her weight on his belt; and from the ground, over her boots, the shot."""
-    a, b, ev, chest = F.thrown("runa", -0.80)
+    a, b, ev, chest = F.thrown("runa", -0.80, at="face")
     th, tg, ti, T = ev["hook"], ev["thud"], ev["blow"], a.length
     # he is not done: up on his elbow, the other hand looks for a weapon
     b.key(tg + 0.40, LH=(0.40, 0.10, 0.02), RH=(-0.44, 0.08, 0.06))
@@ -653,7 +653,7 @@ def film_boss(f, k):
     case(f, r1)
     f.ev(tb - 0.34, "effort_b", f.eB(tb - 0.3)).ev(tb - 0.12, "swing_s", a.pt("weapon", v3(HEEL) / a.rig.k, tb - 0.1), power=1.0).ev(tb - 0.08, "effort_a", f.eA(tb)).ev(tb, "clash", a.pt("weapon", v3(HEEL) / a.rig.k, tb), (0.8, 0.4, 0.1), 0.8, 0.05)
     f.ev(tb + 0.80, "clang", b.pt("weapon", (0, 0, 0.3), tb + 0.8))
-    f.ev(ts, "shot", b.pt("chest", (0, 0.08, 0.12), ts), (0, 0.1, 1), 1.0, 0.09).ev(ts + 0.04, "ko_b", f.eB(ts)).ev(tg, "thud", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.1)
+    f.ev(ts, "shot", b.pt("head", (0, 0.07, 0.10), ts), (0, 0.1, 1), 1.0, 0.09).ev(ts + 0.04, "ko_b", f.eB(ts)).ev(tg, "thud", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.1)
     case(f, r2)
     f.steps(0.0)
     f.face(0.0, "b", "pain", 0.35).face(0.35, "b", "shout", 0.5).face(tp + 0.05, "b", "angry", t1 - tp).face(t1, "b", "pain", tb - t1 - 0.5).face(tb - 0.45, "b", "shout", 0.55).face(tb + 0.12, "b", "pain", 0.5).face(ts - 0.38, "b", "angry", 0.4)
@@ -675,7 +675,7 @@ def film_mini1(f, k):
     f.flow(1.12, (tp - 0.02, 0.34, 0.10, 0.05, 0.10), (tb, 0.22, 0.08, 0.05, 0.14), (tc, 0.16, 0.12, 0.05, 0.20))
     f.ev(tp - 0.2, "swing_b", b.wpt(0.6, tp - 0.2)).ev(tp - 0.2, "shout_b", f.eB(tp - 0.2)).ev(tb - 0.10, "swing_s", a.pt("weapon", v3(HEEL) / a.rig.k, tb - 0.1)).ev(tb - 0.08, "effort_a", f.eA(tb))
     f.ev(tb, "butt", b.pt("head", (0, -0.03, 0.09), tb), (0, 1.0, 0.4), 0.8, 0.05).ev(tb + 0.03, "pain_b", f.eB(tb)).ev(tb + 0.20, "swing_a", a.wpt(0.8, tb + 0.2), power=0.6)
-    f.ev(tc, "shot", b.pt("chest", (0, 0.08, 0.12), tc), (0, 0.1, 1), 1.0, 0.09).ev(tc + 0.04, "ko_b", f.eB(tc)).ev(te, "thud", b.pt("chest", (0, 0, 0), te) * v3(1, 0, 1))
+    f.ev(tc, "shot", b.pt("head", (0, 0.07, 0.10), tc), (0, 0.1, 1), 1.0, 0.09).ev(tc + 0.04, "ko_b", f.eB(tc)).ev(te, "thud", b.pt("chest", (0, 0, 0), te) * v3(1, 0, 1))
     f.ev(min(tc + 0.62, f.T), "clang", b.pt("weapon", (0, 0, 0.3), tc + 0.62))
     case(f, tr)
     f.steps(0.0)
@@ -695,7 +695,7 @@ def film_mini2(f, k):
     f.flow(1.14, (t1, 0.24, 0.10, 0.05, 0.14), (tv - 0.02, 0.62, 0.14, 0.08, 0.10), (ti - 0.08, 0.20, 0.16, 0.14, 0.18))
     f.ev(t1 - 0.3, "shout_b", f.eB(t1 - 0.3)).ev(t1, "shot", b.pt("shin_L", (0, 0, 0.05), t1), b.pt("shin_L", (0, 0, 0.05), t1) - a.wpt(MUZZLE, t1), 0.7, 0.05).ev(t1 + 0.04, "pain_b", f.eB(t1))
     f.ev(th - 0.03, "kneel", b.pt("shin_R", (0, 0, 0), th) * v3(1, 0, 1)).ev(th + 0.17, "clang", b.pt("weapon", (0, 0, 0.3), th + 0.2)).ev(tv, "plant", a.pt("foot_L", (0, 0, 0), tv)).ev(tv + 0.02, "gasp_b", f.eB(tv)).ev(tv + 0.10, "effort_a", f.eA(tv + 0.1))
-    f.ev(ti, "shot", b.pt("chest", (0, 0.02, -0.12), ti), b.pt("chest", (0, 0.02, -0.12), ti) - a.wpt(MUZZLE, ti), 1.0, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti)).ev(tg, "thud", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1)).ev(tl, "land", a.pt("hips", (0, 0, 0), tl) * v3(1, 0, 1))
+    f.ev(ti, "shot", b.pt("head", (0, 0.10, -0.07), ti), b.pt("head", (0, 0.10, -0.07), ti) - a.wpt(MUZZLE, ti), 1.0, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti)).ev(tg, "thud", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1)).ev(tl, "land", a.pt("hips", (0, 0, 0), tl) * v3(1, 0, 1))
     case(f, tr)
     f.steps(0.0, tv - 0.1)
     f.face(0.0, "b", "pain", 0.2).face(0.2, "b", "shout", t1 - 0.2).face(t1, "b", "pain", tv + 0.2 - t1).face(tv + 0.2, "b", "angry", ti - tv - 0.2).face(ti, "b", "pain", 0.2).face(ti + 0.2, "b", "dead", 60.0)
@@ -718,7 +718,7 @@ def film_rider(f, k):
     f.flow(1.14, (th + 0.08, 0.34, 0.12, 0.16, 0.14), (ti - 0.22, 0.60, 0.14, 0.12, 0.06), (ti, 0.17, 0.08, 0.05, 0.20))
     f.ev(th - 0.02, "grab", a.pt("hand_L", (0, -0.08, 0), th)).ev(th + 0.10, "effort_a", f.eA(th + 0.1)).ev(th + 0.14, "gasp_b", f.eB(th + 0.1)).ev(m["bolt"], "bolt")
     f.ev(ts, "land", a.pt("hips", (0, 0, 0), ts) * v3(1, 0, 1), power=0.8).ev(tg, "fall", b.pt("chest", (0, 0, 0), tg) * v3(1, 0, 1), power=1.1).ev(tg + 0.04, "pain_b", f.eB(tg))
-    f.ev(ti, "shot", b.pt("chest", (0.02, 0.05, 0.13), ti), way, 1.0, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
+    f.ev(ti, "shot", b.pt("head", (0, 0.07, 0.10), ti), way, 1.0, 0.09).ev(ti + 0.04, "ko_b", f.eB(ti))
     case(f, tr)
     f.steps(0.0, th)
     f.face(0.0, "b", "angry", 0.3).face(0.3, "b", "shout", th - 0.3).face(th, "b", "pain", ti - th - 0.3).face(ti - 0.3, "b", "angry", 0.3).face(ti, "b", "pain", 0.25).face(ti + 0.25, "b", "dead", 60.0)

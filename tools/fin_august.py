@@ -466,7 +466,7 @@ def mini2(victim):
     b.key(ti + 0.1, breath=0.0)
     b.solve()
     # -- August -----------------------------------------------------------------------------------------------------------
-    heart = lambda t: b.pt("chest", (0.02, 0.05, 0.13), t)
+    heart = F.aim(b, "throat")
     c = heart(ti)
     x0, z0 = -0.12, -2.02
     begin(a, x0, z0, nozzle=True)

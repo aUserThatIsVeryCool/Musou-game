@@ -1,11 +1,13 @@
 class_name Duo
 extends Node
 ## Two fighters in one battle. The player takes two along: one is in their hands, the other one fights beside them with a
-## head of their own (PartnerMind) and gets their breath back meanwhile. One button (the action "swap") and the two trade
-## places: the other one dashes in with a move of theirs, the camera, the HUD and the whole stage follow, and the first
-## one fights on alone. Then it takes a while (AGAIN) until the button works again.
-## With both Furies full, the Fury button lets them loose together (unleash). Whoever is struck down lies there for a
-## while and comes round again; the stage is lost only when both of them are down.
+## head of their own (PartnerMind) and gets their breath back meanwhile. One button (the action "swap") and the player has the
+## other one in their hands, wherever that one is: close by, they dash in with a move of theirs; far away, the camera flies
+## over to them and they simply go on from where they stand. The HUD and the whole stage follow, and the first one fights on
+## alone. Then it takes a while (AGAIN) until the button works again.
+## With both Furies full, the Fury button lets them loose together (unleash), each where they stand. Whoever is struck down lies
+## there for a while and comes round again; the stage is lost only when both of them are down.
+## Nobody is ever moved from one place to another at once: what the two of them cover, they run.
 ## Whoever goes alone has no Duo: nothing here runs then.
 
 const MIGHT := 0.5               # what a blow of the one beside the player is worth ...
@@ -15,7 +17,7 @@ const LEARNS := 0.1              # the experience they get, of what the one in t
 const AGAIN := 30.0              # seconds until the player can swap the two again (whoever falls is always relieved)
 const RUSH_R := 7.5              # somebody has to stand this close, or there is nobody to strike
 const RUSH_SPEED := 27.0         # metres a second
-const FAR := 11.0                # farther away than this they don't run: they come in from behind the camera
+const FAR := 9.0                 # farther away than this they don't come running: the player goes over to them
 const OUT := 70.0                # seconds somebody who has been struck down lies there ...
 const OUT_NEAR := 30.0           # ... or only so many, if the other one stays beside them ...
 const HELP_R := 3.4              # ... this near
@@ -28,11 +30,11 @@ const RUSH := {"mara": ["charge3", 1.0], "tomas": ["charge3", 1.0], "vesna": ["c
 
 # both Furies at once
 const TOGETHER := 1.2            # what every blow is worth then
-const SIDE := 2.3                # metres between the two
 const LAST_R := 14.0             # the last word, from both of them: how far it reaches ...
 const LAST_DAMAGE := 300.0       # ... and what it does
 const LAST_AFTER := 0.16         # seconds after the later of their two own last blows
 const LAST_WALL := 6.5           # and the wall of fire that goes up behind them: how far away
+const APART := 12.0              # farther from each other than this, each of them has a last word of their own
 const AT_MOST := 9.0             # seconds, whatever happens
 
 static var current: Duo          # the pair of the running battle, or null
@@ -189,7 +191,7 @@ func can_swap() -> bool:
 			and not (h.state == Unit.State.ATTACK and h.attack_name in ["musou", "enter"])
 
 
-## The two trade places. `down`: the one who was in the player's hands has been struck down.
+## The player goes over to the other one.
 func swap() -> void:
 	var old := battle.player
 	var new := pal()
@@ -200,10 +202,8 @@ func swap() -> void:
 	swaps += 1
 	var lock := _standing(old.lock_target)
 	var at := old.global_position
-	var foe := _somebody_near(old)
 	var far := new.flat_to(at).length() > FAR or not _clear(new.global_position, at)
-	if far:
-		_from_behind(new, old)
+	var foe := _somebody_near(new if far else old)
 	# hand over
 	new.take_over(battle.cam)
 	old.stand_by(_mind(old), MIGHT, HURT)
@@ -211,14 +211,17 @@ func swap() -> void:
 	battle.player = new
 	Game.player = new
 	Game.partner = old
-	battle.cam.go_over_to(new)
+	if far:
+		new.safe_t = battle.cam.fly_over_to(new, new.flat_to(foe.global_position) if foe != null else new.forward()) + 0.35
+	else:
+		battle.cam.go_over_to(new)
 	Gore.trade(old, new)
 	battle.hud.follow(new)
 	if lock != null and new.flat_to(lock.global_position).length() < Player.LOCK_RANGE:
 		new.lock_target = lock
 		new.lock_changed.emit(lock)
-	# ... and in they come
-	if foe != null:
+	# ... and in they come; whoever is somewhere else simply goes on there
+	if foe != null and not far:
 		var to := old.flat_to(foe.global_position)
 		var dir := to.normalized() if to.length() > 0.2 else old.forward()
 		var side := Vector3.UP.cross(dir)
@@ -226,8 +229,6 @@ func swap() -> void:
 			side = -side
 		var goal := at + dir * clampf(to.length() - 2.6, -0.5, 3.5) + side * 1.5
 		new.dash_in(goal if _clear(at, goal) and _open(goal) else at, foe, RUSH[new.char_id])
-	elif far:
-		new.dash_in(at + (new.global_position - at).limit_length(1.8), null, [])
 	Fx.flash_light(new.global_position + Vector3(0, 1.4, 0), Color(1.0, 0.72, 0.35), 3.0, 6.0, 0.25)
 	Sfx.event("swap", null, 0.0, 1.0, true)
 	Game.rumble(0.15, 0.3, 0.1)
@@ -253,41 +254,20 @@ func _somebody_near(h: Player) -> Unit:
 	return best
 
 
-## Too far off to run over: they come in from behind the camera, or wherever there is room near the other one.
-func _from_behind(new: Player, old: Player) -> void:
-	var at := old.global_position
-	var back := -battle.cam.flat_forward()
-	for r in [5.5, 4.0, 2.6]:
-		for turn in [0.45, -0.45, 0.0, 0.95, -0.95, 1.6, -1.6, 2.4, -2.4, PI]:
-			var spot: Vector3 = at + back.rotated(Vector3.UP, turn) * r
-			if _open(spot) and _clear(at, spot):
-				put(new, spot)
-				return
-	put(new, at)
-
-
-## A film is over, or the hero has been taken somewhere else: the other one is with them again.
-func gather() -> void:
+## A film is over: whatever the other one was up to is, too. They stay where they are and look about them, for `calm` seconds.
+func gather(calm := 0.6) -> void:
 	var p := pal()
-	var h := battle.player
-	if p == null or p.dead or p.fallen:
-		return
-	_mind(p)                             # whatever they were up to is over
-	if p.flat_to(h.global_position).length() < 9.0:
-		return
-	var fwd := h.forward()
-	for way in [Vector3(2.4, 0, -0.8), Vector3(-2.4, 0, -0.8), Vector3(0, 0, -2.6), Vector3(1.4, 0, -0.4)]:
-		var spot: Vector3 = h.global_position + Vector3.UP.cross(fwd) * way.x + fwd * way.z
-		if _open(spot) and _clear(h.global_position, spot):
-			p.call_off()
-			put(p, spot)
-			p.face_now(fwd)
-			return
+	if p != null and not p.dead and not p.fallen:
+		_mind(p)._ponder_t = calm
 
 
-## Carries somebody to another place at once.
-func put(who: Player, spot: Vector3) -> void:
-	who.global_position = Vector3(spot.x, who.ground_y, spot.z)
+## A blow has sent the other one into a wall or a house where nobody can stand: a step or two, and they are out of it.
+func help_out(who: Player) -> void:
+	var lvl: Level = Game.level
+	if lvl == null:
+		return
+	var at := lvl.cell_to_world(lvl._free_cell(lvl.world_to_cell(who.global_position)))
+	who.global_position = Vector3(at.x, who.ground_y, at.z)
 	who.vy = 0.0
 	who.knock = Vector3.ZERO
 	who.stand_here()
@@ -354,7 +334,8 @@ func _on_fury(_v: float, _most: float) -> void:
 	_told = ready
 
 
-## Shoulder to shoulder, both of them at once; and when both are through, one more blow from the two of them.
+## Both of them at once, each where they stand (with both Furies full the other one comes to the hero's side of their own accord,
+## see PartnerMind); and when both are through, one more blow from the two of them.
 func unleash() -> void:
 	var a := battle.player
 	var b := pal()
@@ -364,33 +345,27 @@ func unleash() -> void:
 	_last_t = -1.0
 	_t = 0.0
 	_wanted = 0.0
-	# the other one is at their side with one leap
-	var fwd := a.forward()
-	var right := Vector3.UP.cross(fwd)
-	if right.dot(b.global_position - a.global_position) < 0.0:
-		right = -right
-	for way in [right, -right, -fwd, fwd]:
-		var spot: Vector3 = a.global_position + way * SIDE
-		if _open(spot) and _clear(a.global_position, spot):
-			if b.flat_to(spot).length() > 0.8:
-				Fx.afterimage(b)
-			b.call_off()
-			put(b, spot)
-			break
-	b.face_now(fwd)
+	var side_by_side := _together(a, b)
+	if side_by_side:
+		b.face_now(a.forward())
 	b._part(1.0, HURT)
 	for h in [a, b]:
 		h.call_off()
 		h.begin_fury(TOGETHER)
-	var mid := (a.global_position + b.global_position) * 0.5
-	Fx.shockwave(mid, 7.0, Color(1.0, 0.75, 0.25), 0.5)
-	Fx.flash_light(mid + Vector3(0, 2.2, 0), Color(1.0, 0.6, 0.25), 9.0, 18.0, 0.9)
+	for at in ([(a.global_position + b.global_position) * 0.5] if side_by_side else [a.global_position, b.global_position]):
+		Fx.shockwave(at, 7.0, Color(1.0, 0.75, 0.25), 0.5)
+		Fx.flash_light(at + Vector3(0, 2.2, 0), Color(1.0, 0.6, 0.25), 9.0, 18.0, 0.9)
 	Sfx.event("fury_ready", null, 2.0, 0.85)
 	Game.shake(0.6)
 	Game.rumble(0.8, 1.0, 0.5)
 	battle.cam.set_zoom(10.0, 69.0)      # both of them, and what they do
 	battle.hud.drop_prompt()
 	battle.hud.pair_up(a.char_id, b.char_id)
+
+
+## Whether the two are at one place.
+static func _together(a: Player, b: Player) -> bool:
+	return a.flat_to(b.global_position).length() < APART and _clear(a.global_position, b.global_position)
 
 
 ## One of the two has landed the last blow of their own Fury.
@@ -427,7 +402,18 @@ func _run_together(delta: float) -> void:
 func _last_word(a: Player, b: Player) -> void:
 	if a == null or b == null:
 		return
-	var mid := (a.global_position + b.global_position) * 0.5
+	if _together(a, b):
+		_say_it(a, (a.global_position + b.global_position) * 0.5, (a.atk_mult + b.atk_mult) * 0.5)
+	else:
+		_say_it(a, a.global_position, a.atk_mult)
+		_say_it(b, b.global_position, b.atk_mult)
+	Game.hitstop(0.16, 0.04)
+	Game.shake(1.0)
+	Game.rumble(1.0, 1.0, 0.6)
+	Game.add_morale(4.0)
+
+
+func _say_it(who: Player, mid: Vector3, strength: float) -> void:
 	var away := battle.cam.flat_forward() * LAST_WALL
 	Fx.explosion(mid + away, 1.35, 0.55)
 	create_tween().tween_callback(func():
@@ -437,10 +423,6 @@ func _last_word(a: Player, b: Player) -> void:
 	Fx.shockwave(mid, LAST_R * 0.62, Color(1.0, 0.8, 0.35), 0.5, false)
 	Sfx.event("musou_blast", mid + Vector3(0, 1.0, 0), 3.0, 0.82, true)
 	Sfx.event("ground_slam", mid, 2.0, 0.85, true)
-	var n := Combat.blast(a, mid, LAST_R, LAST_DAMAGE * (a.atk_mult + b.atk_mult) * 0.5, "blast", 13.0, 15.0, Game.TEAM_REGIME)
+	var n := Combat.blast(who, mid, LAST_R, LAST_DAMAGE * strength, "blast", 13.0, 15.0, Game.TEAM_REGIME)
 	for k in n:
 		Game.add_hit()
-	Game.hitstop(0.16, 0.04)
-	Game.shake(1.0)
-	Game.rumble(1.0, 1.0, 0.6)
-	Game.add_morale(4.0)

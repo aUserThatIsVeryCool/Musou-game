@@ -215,9 +215,9 @@ func intro_done() -> void:
 
 func intro_data() -> Dictionary:
 	return {"pts": [Vector3(-32, 17, -180), Vector3(-22, 14, -156), Vector3(-27, 10, -128), Vector3(-25, 7, -88), Vector3(-10, 5, -54),
-			Vector3(8, 6, -14), Vector3(9, 10, 14), Vector3(4, 11, 42), Vector3(0, 9, 74), Vector3(2, 5.5, 107)],
+			Vector3(8, 6, -14), Vector3(9, 10, 14), Vector3(6, 11, 46)], "side": 1.0,
 		"looks": [Vector3(2, 8, -118), Vector3(0, 9, -118), Vector3(2, 6, -112), Vector3(2, -20, -76), Vector3(0, -14, -90),
-			Vector3(-2, -6, -86), Vector3(-4, -2, -60), Vector3(-2, 2, -20), Vector3(0, 2, 40), Vector3(0, 1.5, 70)],
+			Vector3(-2, -6, -86), Vector3(-4, -2, -60), Vector3(-2, 2, 20)],
 		"title": "THE KESSEL DAM", "subtitle": "Kessel Valley  -  winter afternoon",
 		"lines": [["strahl", "This is Chief Engineer Strahl. Every stone of this dam was laid to my plans. Four hundred men lie under it.", "broadcast"],
 			["strahl", "The Grand Marshal has signed the order Nightfall. When Kaldor rises, the lake will come down on it.", "broadcast"],
@@ -259,6 +259,12 @@ func reinforce_active() -> bool:
 
 func reinforce_interval() -> Vector2:
 	return Vector2(24, 34)
+
+
+func who_may_come() -> Array:
+	var who := super.who_may_come()
+	who[1] += ["prisoner_a", "prisoner_b"]
+	return who
 
 
 func reinforce_mix() -> Array:
