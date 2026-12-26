@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://q6f4w0fmeau4"
 path.bptc="res://.godot/imported/duelist_face.png-78567a9c8e1d831c86ed581c1ade9fa1.bptc.ctex"
+path.astc="res://.godot/imported/duelist_face.png-78567a9c8e1d831c86ed581c1ade9fa1.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/duelist_face.png"
-dest_files=["res://.godot/imported/duelist_face.png-78567a9c8e1d831c86ed581c1ade9fa1.bptc.ctex"]
+dest_files=["res://.godot/imported/duelist_face.png-78567a9c8e1d831c86ed581c1ade9fa1.bptc.ctex", "res://.godot/imported/duelist_face.png-78567a9c8e1d831c86ed581c1ade9fa1.astc.ctex"]
 
 [params]
 

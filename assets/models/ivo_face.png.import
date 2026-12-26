@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dkrmpkbigbd1p"
 path.bptc="res://.godot/imported/ivo_face.png-37c10e64688a3a4466baf0be30d4631c.bptc.ctex"
+path.astc="res://.godot/imported/ivo_face.png-37c10e64688a3a4466baf0be30d4631c.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/ivo_face.png"
-dest_files=["res://.godot/imported/ivo_face.png-37c10e64688a3a4466baf0be30d4631c.bptc.ctex"]
+dest_files=["res://.godot/imported/ivo_face.png-37c10e64688a3a4466baf0be30d4631c.bptc.ctex", "res://.godot/imported/ivo_face.png-37c10e64688a3a4466baf0be30d4631c.astc.ctex"]
 
 [params]
 

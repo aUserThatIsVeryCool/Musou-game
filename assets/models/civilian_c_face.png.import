@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dc7lr8lmk1cfk"
 path.bptc="res://.godot/imported/civilian_c_face.png-ac0580c34eb5688bfc690c2808a7a34e.bptc.ctex"
+path.astc="res://.godot/imported/civilian_c_face.png-ac0580c34eb5688bfc690c2808a7a34e.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/civilian_c_face.png"
-dest_files=["res://.godot/imported/civilian_c_face.png-ac0580c34eb5688bfc690c2808a7a34e.bptc.ctex"]
+dest_files=["res://.godot/imported/civilian_c_face.png-ac0580c34eb5688bfc690c2808a7a34e.bptc.ctex", "res://.godot/imported/civilian_c_face.png-ac0580c34eb5688bfc690c2808a7a34e.astc.ctex"]
 
 [params]
 

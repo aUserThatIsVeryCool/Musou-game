@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c2ue6b412dyx0"
 path.bptc="res://.godot/imported/belfast.jpg-a3310244b5ab84bb7fa3666ccea59dc7.bptc.ctex"
+path.astc="res://.godot/imported/belfast.jpg-a3310244b5ab84bb7fa3666ccea59dc7.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/sky/belfast.jpg"
-dest_files=["res://.godot/imported/belfast.jpg-a3310244b5ab84bb7fa3666ccea59dc7.bptc.ctex"]
+dest_files=["res://.godot/imported/belfast.jpg-a3310244b5ab84bb7fa3666ccea59dc7.bptc.ctex", "res://.godot/imported/belfast.jpg-a3310244b5ab84bb7fa3666ccea59dc7.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://djxff107ejlrg"
 path.bptc="res://.godot/imported/earth.webp-48cdc77d09335182dd1841209774dbdf.bptc.ctex"
+path.astc="res://.godot/imported/earth.webp-48cdc77d09335182dd1841209774dbdf.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/earth.webp"
-dest_files=["res://.godot/imported/earth.webp-48cdc77d09335182dd1841209774dbdf.bptc.ctex"]
+dest_files=["res://.godot/imported/earth.webp-48cdc77d09335182dd1841209774dbdf.bptc.ctex", "res://.godot/imported/earth.webp-48cdc77d09335182dd1841209774dbdf.astc.ctex"]
 
 [params]
 

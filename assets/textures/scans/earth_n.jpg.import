@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bonly5m6le3vf"
 path.bptc="res://.godot/imported/earth_n.jpg-fa0485427e6900ffe7964d1428f6a28e.bptc.ctex"
+path.astc="res://.godot/imported/earth_n.jpg-fa0485427e6900ffe7964d1428f6a28e.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/earth_n.jpg"
-dest_files=["res://.godot/imported/earth_n.jpg-fa0485427e6900ffe7964d1428f6a28e.bptc.ctex"]
+dest_files=["res://.godot/imported/earth_n.jpg-fa0485427e6900ffe7964d1428f6a28e.bptc.ctex", "res://.godot/imported/earth_n.jpg-fa0485427e6900ffe7964d1428f6a28e.astc.ctex"]
 
 [params]
 

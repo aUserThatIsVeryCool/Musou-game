@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6oy8fhmakjfp"
 path.bptc="res://.godot/imported/vesna_face.png-dfeb2b685a4b44f32a0d935707353684.bptc.ctex"
+path.astc="res://.godot/imported/vesna_face.png-dfeb2b685a4b44f32a0d935707353684.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/vesna_face.png"
-dest_files=["res://.godot/imported/vesna_face.png-dfeb2b685a4b44f32a0d935707353684.bptc.ctex"]
+dest_files=["res://.godot/imported/vesna_face.png-dfeb2b685a4b44f32a0d935707353684.bptc.ctex", "res://.godot/imported/vesna_face.png-dfeb2b685a4b44f32a0d935707353684.astc.ctex"]
 
 [params]
 

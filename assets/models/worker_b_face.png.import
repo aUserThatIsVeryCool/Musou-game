@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://147tedtavouf"
 path.bptc="res://.godot/imported/worker_b_face.png-a6138d929ade06e0c590e557b5ac44ac.bptc.ctex"
+path.astc="res://.godot/imported/worker_b_face.png-a6138d929ade06e0c590e557b5ac44ac.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/worker_b_face.png"
-dest_files=["res://.godot/imported/worker_b_face.png-a6138d929ade06e0c590e557b5ac44ac.bptc.ctex"]
+dest_files=["res://.godot/imported/worker_b_face.png-a6138d929ade06e0c590e557b5ac44ac.bptc.ctex", "res://.godot/imported/worker_b_face.png-a6138d929ade06e0c590e557b5ac44ac.astc.ctex"]
 
 [params]
 

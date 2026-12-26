@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvth6wcoci1y6"
 path.bptc="res://.godot/imported/prisoner_a_face.png-e64dc8433d56ed1082395a13f8600b7c.bptc.ctex"
+path.astc="res://.godot/imported/prisoner_a_face.png-e64dc8433d56ed1082395a13f8600b7c.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/prisoner_a_face.png"
-dest_files=["res://.godot/imported/prisoner_a_face.png-e64dc8433d56ed1082395a13f8600b7c.bptc.ctex"]
+dest_files=["res://.godot/imported/prisoner_a_face.png-e64dc8433d56ed1082395a13f8600b7c.bptc.ctex", "res://.godot/imported/prisoner_a_face.png-e64dc8433d56ed1082395a13f8600b7c.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0q4lv2ua17kx"
 path.bptc="res://.godot/imported/setts_dark.webp-b71330738d326268b70c2061a6e3eb9a.bptc.ctex"
+path.astc="res://.godot/imported/setts_dark.webp-b71330738d326268b70c2061a6e3eb9a.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/setts_dark.webp"
-dest_files=["res://.godot/imported/setts_dark.webp-b71330738d326268b70c2061a6e3eb9a.bptc.ctex"]
+dest_files=["res://.godot/imported/setts_dark.webp-b71330738d326268b70c2061a6e3eb9a.bptc.ctex", "res://.godot/imported/setts_dark.webp-b71330738d326268b70c2061a6e3eb9a.astc.ctex"]
 
 [params]
 

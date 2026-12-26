@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://db30f68mxatm6"
 path.bptc="res://.godot/imported/morning.jpg-16e3d36fd2260df80200d52c29577168.bptc.ctex"
+path.astc="res://.godot/imported/morning.jpg-16e3d36fd2260df80200d52c29577168.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/sky/morning.jpg"
-dest_files=["res://.godot/imported/morning.jpg-16e3d36fd2260df80200d52c29577168.bptc.ctex"]
+dest_files=["res://.godot/imported/morning.jpg-16e3d36fd2260df80200d52c29577168.bptc.ctex", "res://.godot/imported/morning.jpg-16e3d36fd2260df80200d52c29577168.astc.ctex"]
 
 [params]
 

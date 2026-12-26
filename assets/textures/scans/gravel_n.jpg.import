@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://duhms8ofemrbc"
 path.bptc="res://.godot/imported/gravel_n.jpg-c2064041a8de20805cf481becca08fa3.bptc.ctex"
+path.astc="res://.godot/imported/gravel_n.jpg-c2064041a8de20805cf481becca08fa3.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/gravel_n.jpg"
-dest_files=["res://.godot/imported/gravel_n.jpg-c2064041a8de20805cf481becca08fa3.bptc.ctex"]
+dest_files=["res://.godot/imported/gravel_n.jpg-c2064041a8de20805cf481becca08fa3.bptc.ctex", "res://.godot/imported/gravel_n.jpg-c2064041a8de20805cf481becca08fa3.astc.ctex"]
 
 [params]
 

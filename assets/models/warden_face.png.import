@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://4vcojk8q8l7s"
 path.bptc="res://.godot/imported/warden_face.png-d47008161b019203722b80660982c1fa.bptc.ctex"
+path.astc="res://.godot/imported/warden_face.png-d47008161b019203722b80660982c1fa.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/warden_face.png"
-dest_files=["res://.godot/imported/warden_face.png-d47008161b019203722b80660982c1fa.bptc.ctex"]
+dest_files=["res://.godot/imported/warden_face.png-d47008161b019203722b80660982c1fa.bptc.ctex", "res://.godot/imported/warden_face.png-d47008161b019203722b80660982c1fa.astc.ctex"]
 
 [params]
 

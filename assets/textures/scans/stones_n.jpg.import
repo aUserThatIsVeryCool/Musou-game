@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dm704gmdy51d7"
 path.bptc="res://.godot/imported/stones_n.jpg-af14a529cb6b860cb4ad729e81fea7f9.bptc.ctex"
+path.astc="res://.godot/imported/stones_n.jpg-af14a529cb6b860cb4ad729e81fea7f9.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/stones_n.jpg"
-dest_files=["res://.godot/imported/stones_n.jpg-af14a529cb6b860cb4ad729e81fea7f9.bptc.ctex"]
+dest_files=["res://.godot/imported/stones_n.jpg-af14a529cb6b860cb4ad729e81fea7f9.bptc.ctex", "res://.godot/imported/stones_n.jpg-af14a529cb6b860cb4ad729e81fea7f9.astc.ctex"]
 
 [params]
 

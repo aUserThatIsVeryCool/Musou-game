@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://fstruhjeivrl"
 path.bptc="res://.godot/imported/grass.webp-828ce69029c2d792d5eca5c548379d2c.bptc.ctex"
+path.astc="res://.godot/imported/grass.webp-828ce69029c2d792d5eca5c548379d2c.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/grass.webp"
-dest_files=["res://.godot/imported/grass.webp-828ce69029c2d792d5eca5c548379d2c.bptc.ctex"]
+dest_files=["res://.godot/imported/grass.webp-828ce69029c2d792d5eca5c548379d2c.bptc.ctex", "res://.godot/imported/grass.webp-828ce69029c2d792d5eca5c548379d2c.astc.ctex"]
 
 [params]
 

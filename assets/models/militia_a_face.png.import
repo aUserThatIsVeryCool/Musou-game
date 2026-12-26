@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhnebumhkoljw"
 path.bptc="res://.godot/imported/militia_a_face.png-04c2caf69ecfe32fcbd0ad532e5132e6.bptc.ctex"
+path.astc="res://.godot/imported/militia_a_face.png-04c2caf69ecfe32fcbd0ad532e5132e6.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/militia_a_face.png"
-dest_files=["res://.godot/imported/militia_a_face.png-04c2caf69ecfe32fcbd0ad532e5132e6.bptc.ctex"]
+dest_files=["res://.godot/imported/militia_a_face.png-04c2caf69ecfe32fcbd0ad532e5132e6.bptc.ctex", "res://.godot/imported/militia_a_face.png-04c2caf69ecfe32fcbd0ad532e5132e6.astc.ctex"]
 
 [params]
 

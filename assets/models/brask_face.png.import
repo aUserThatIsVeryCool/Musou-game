@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bmb4ktfmhb2uy"
 path.bptc="res://.godot/imported/brask_face.png-8995c419467e1d67b08ec208b4f23d6d.bptc.ctex"
+path.astc="res://.godot/imported/brask_face.png-8995c419467e1d67b08ec208b4f23d6d.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/brask_face.png"
-dest_files=["res://.godot/imported/brask_face.png-8995c419467e1d67b08ec208b4f23d6d.bptc.ctex"]
+dest_files=["res://.godot/imported/brask_face.png-8995c419467e1d67b08ec208b4f23d6d.bptc.ctex", "res://.godot/imported/brask_face.png-8995c419467e1d67b08ec208b4f23d6d.astc.ctex"]
 
 [params]
 

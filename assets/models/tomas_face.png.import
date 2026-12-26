@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://chge7oxct5cvo"
 path.bptc="res://.godot/imported/tomas_face.png-b4fe38eefe0ec4b47dc9fc01c3cb1774.bptc.ctex"
+path.astc="res://.godot/imported/tomas_face.png-b4fe38eefe0ec4b47dc9fc01c3cb1774.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tomas_face.png"
-dest_files=["res://.godot/imported/tomas_face.png-b4fe38eefe0ec4b47dc9fc01c3cb1774.bptc.ctex"]
+dest_files=["res://.godot/imported/tomas_face.png-b4fe38eefe0ec4b47dc9fc01c3cb1774.bptc.ctex", "res://.godot/imported/tomas_face.png-b4fe38eefe0ec4b47dc9fc01c3cb1774.astc.ctex"]
 
 [params]
 

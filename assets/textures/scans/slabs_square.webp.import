@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmniknup0ou6p"
 path.bptc="res://.godot/imported/slabs_square.webp-5a0a3787266b0f85ed0809fdb1de5bee.bptc.ctex"
+path.astc="res://.godot/imported/slabs_square.webp-5a0a3787266b0f85ed0809fdb1de5bee.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/slabs_square.webp"
-dest_files=["res://.godot/imported/slabs_square.webp-5a0a3787266b0f85ed0809fdb1de5bee.bptc.ctex"]
+dest_files=["res://.godot/imported/slabs_square.webp-5a0a3787266b0f85ed0809fdb1de5bee.bptc.ctex", "res://.godot/imported/slabs_square.webp-5a0a3787266b0f85ed0809fdb1de5bee.astc.ctex"]
 
 [params]
 

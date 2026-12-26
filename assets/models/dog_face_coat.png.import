@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dhyfxaab8mgm5"
 path.bptc="res://.godot/imported/dog_face_coat.png-67994265a75d68219fa980fc6e2c5880.bptc.ctex"
+path.astc="res://.godot/imported/dog_face_coat.png-67994265a75d68219fa980fc6e2c5880.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/dog_face_coat.png"
-dest_files=["res://.godot/imported/dog_face_coat.png-67994265a75d68219fa980fc6e2c5880.bptc.ctex"]
+dest_files=["res://.godot/imported/dog_face_coat.png-67994265a75d68219fa980fc6e2c5880.bptc.ctex", "res://.godot/imported/dog_face_coat.png-67994265a75d68219fa980fc6e2c5880.astc.ctex"]
 
 [params]
 

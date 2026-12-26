@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cov3oqp4a2mf4"
 path.bptc="res://.godot/imported/hero_face.png-edf862de49c64bd945fcb7d7bd617b36.bptc.ctex"
+path.astc="res://.godot/imported/hero_face.png-edf862de49c64bd945fcb7d7bd617b36.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/hero_face.png"
-dest_files=["res://.godot/imported/hero_face.png-edf862de49c64bd945fcb7d7bd617b36.bptc.ctex"]
+dest_files=["res://.godot/imported/hero_face.png-edf862de49c64bd945fcb7d7bd617b36.bptc.ctex", "res://.godot/imported/hero_face.png-edf862de49c64bd945fcb7d7bd617b36.astc.ctex"]
 
 [params]
 

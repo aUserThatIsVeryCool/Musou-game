@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxn7hqkpfa2yj"
 path.bptc="res://.godot/imported/clods.webp-71cf85f1fabb87ff54c1e6a88bb18647.bptc.ctex"
+path.astc="res://.godot/imported/clods.webp-71cf85f1fabb87ff54c1e6a88bb18647.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/clods.webp"
-dest_files=["res://.godot/imported/clods.webp-71cf85f1fabb87ff54c1e6a88bb18647.bptc.ctex"]
+dest_files=["res://.godot/imported/clods.webp-71cf85f1fabb87ff54c1e6a88bb18647.bptc.ctex", "res://.godot/imported/clods.webp-71cf85f1fabb87ff54c1e6a88bb18647.astc.ctex"]
 
 [params]
 

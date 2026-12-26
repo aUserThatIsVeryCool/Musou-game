@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dav0tbdyqfh3f"
 path.bptc="res://.godot/imported/snow_mud_n.jpg-c7aca3dc3089ad59ca58cccee73c2bdb.bptc.ctex"
+path.astc="res://.godot/imported/snow_mud_n.jpg-c7aca3dc3089ad59ca58cccee73c2bdb.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/snow_mud_n.jpg"
-dest_files=["res://.godot/imported/snow_mud_n.jpg-c7aca3dc3089ad59ca58cccee73c2bdb.bptc.ctex"]
+dest_files=["res://.godot/imported/snow_mud_n.jpg-c7aca3dc3089ad59ca58cccee73c2bdb.bptc.ctex", "res://.godot/imported/snow_mud_n.jpg-c7aca3dc3089ad59ca58cccee73c2bdb.astc.ctex"]
 
 [params]
 

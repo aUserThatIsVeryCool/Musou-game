@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bey4pscu3rv3m"
 path.bptc="res://.godot/imported/officer_face.png-1ed659d6dfb62417bf5a9ac52cc320f6.bptc.ctex"
+path.astc="res://.godot/imported/officer_face.png-1ed659d6dfb62417bf5a9ac52cc320f6.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/officer_face.png"
-dest_files=["res://.godot/imported/officer_face.png-1ed659d6dfb62417bf5a9ac52cc320f6.bptc.ctex"]
+dest_files=["res://.godot/imported/officer_face.png-1ed659d6dfb62417bf5a9ac52cc320f6.bptc.ctex", "res://.godot/imported/officer_face.png-1ed659d6dfb62417bf5a9ac52cc320f6.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cu0u72bldbdjg"
 path.bptc="res://.godot/imported/rubble.webp-2cf2fde84918175b9e90afac7e31aa98.bptc.ctex"
+path.astc="res://.godot/imported/rubble.webp-2cf2fde84918175b9e90afac7e31aa98.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/rubble.webp"
-dest_files=["res://.godot/imported/rubble.webp-2cf2fde84918175b9e90afac7e31aa98.bptc.ctex"]
+dest_files=["res://.godot/imported/rubble.webp-2cf2fde84918175b9e90afac7e31aa98.bptc.ctex", "res://.godot/imported/rubble.webp-2cf2fde84918175b9e90afac7e31aa98.astc.ctex"]
 
 [params]
 

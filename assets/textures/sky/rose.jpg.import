@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://8wejgrf2spsa"
 path.bptc="res://.godot/imported/rose.jpg-8aecefd4e72008df2a9254c50cf10558.bptc.ctex"
+path.astc="res://.godot/imported/rose.jpg-8aecefd4e72008df2a9254c50cf10558.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/sky/rose.jpg"
-dest_files=["res://.godot/imported/rose.jpg-8aecefd4e72008df2a9254c50cf10558.bptc.ctex"]
+dest_files=["res://.godot/imported/rose.jpg-8aecefd4e72008df2a9254c50cf10558.bptc.ctex", "res://.godot/imported/rose.jpg-8aecefd4e72008df2a9254c50cf10558.astc.ctex"]
 
 [params]
 

@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1t6dluykjggv"
 path.bptc="res://.godot/imported/kreutz_face.png-c9bef4aa371be83939927093530ab559.bptc.ctex"
+path.astc="res://.godot/imported/kreutz_face.png-c9bef4aa371be83939927093530ab559.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/kreutz_face.png"
-dest_files=["res://.godot/imported/kreutz_face.png-c9bef4aa371be83939927093530ab559.bptc.ctex"]
+dest_files=["res://.godot/imported/kreutz_face.png-c9bef4aa371be83939927093530ab559.bptc.ctex", "res://.godot/imported/kreutz_face.png-c9bef4aa371be83939927093530ab559.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvvvibsrw8kiv"
 path.bptc="res://.godot/imported/stones.webp-582567fe09d5041fa6ce07ff27b78559.bptc.ctex"
+path.astc="res://.godot/imported/stones.webp-582567fe09d5041fa6ce07ff27b78559.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/stones.webp"
-dest_files=["res://.godot/imported/stones.webp-582567fe09d5041fa6ce07ff27b78559.bptc.ctex"]
+dest_files=["res://.godot/imported/stones.webp-582567fe09d5041fa6ce07ff27b78559.bptc.ctex", "res://.godot/imported/stones.webp-582567fe09d5041fa6ce07ff27b78559.astc.ctex"]
 
 [params]
 

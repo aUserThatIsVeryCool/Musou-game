@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqej14guhn1ih"
 path.bptc="res://.godot/imported/snow_trodden.webp-72c197680b0ae93f330470893812dad7.bptc.ctex"
+path.astc="res://.godot/imported/snow_trodden.webp-72c197680b0ae93f330470893812dad7.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/snow_trodden.webp"
-dest_files=["res://.godot/imported/snow_trodden.webp-72c197680b0ae93f330470893812dad7.bptc.ctex"]
+dest_files=["res://.godot/imported/snow_trodden.webp-72c197680b0ae93f330470893812dad7.bptc.ctex", "res://.godot/imported/snow_trodden.webp-72c197680b0ae93f330470893812dad7.astc.ctex"]
 
 [params]
 

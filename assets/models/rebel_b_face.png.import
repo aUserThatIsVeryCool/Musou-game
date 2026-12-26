@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://ces1kwcim2fak"
 path.bptc="res://.godot/imported/rebel_b_face.png-5e6363cde2a311bfe5e237a34a880b76.bptc.ctex"
+path.astc="res://.godot/imported/rebel_b_face.png-5e6363cde2a311bfe5e237a34a880b76.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/rebel_b_face.png"
-dest_files=["res://.godot/imported/rebel_b_face.png-5e6363cde2a311bfe5e237a34a880b76.bptc.ctex"]
+dest_files=["res://.godot/imported/rebel_b_face.png-5e6363cde2a311bfe5e237a34a880b76.bptc.ctex", "res://.godot/imported/rebel_b_face.png-5e6363cde2a311bfe5e237a34a880b76.astc.ctex"]
 
 [params]
 

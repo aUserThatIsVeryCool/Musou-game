@@ -4,15 +4,16 @@ importer="2d_array_texture"
 type="CompressedTexture2DArray"
 uid="uid://cjcxdwprtnuro"
 path.bptc="res://.godot/imported/walls.webp-f56320f994ed85e98c4b450c64b70ae1.bptc.ctexarray"
+path.astc="res://.godot/imported/walls.webp-f56320f994ed85e98c4b450c64b70ae1.astc.ctexarray"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/walls.webp"
-dest_files=["res://.godot/imported/walls.webp-f56320f994ed85e98c4b450c64b70ae1.bptc.ctexarray"]
+dest_files=["res://.godot/imported/walls.webp-f56320f994ed85e98c4b450c64b70ae1.bptc.ctexarray", "res://.godot/imported/walls.webp-f56320f994ed85e98c4b450c64b70ae1.astc.ctexarray"]
 
 [params]
 

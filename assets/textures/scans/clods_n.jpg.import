@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://vbfr6e5l06ba"
 path.bptc="res://.godot/imported/clods_n.jpg-d117dffe7199e703901373def204c696.bptc.ctex"
+path.astc="res://.godot/imported/clods_n.jpg-d117dffe7199e703901373def204c696.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/clods_n.jpg"
-dest_files=["res://.godot/imported/clods_n.jpg-d117dffe7199e703901373def204c696.bptc.ctex"]
+dest_files=["res://.godot/imported/clods_n.jpg-d117dffe7199e703901373def204c696.bptc.ctex", "res://.godot/imported/clods_n.jpg-d117dffe7199e703901373def204c696.astc.ctex"]
 
 [params]
 

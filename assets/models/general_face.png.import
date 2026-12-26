@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://xgmwynrfnkwt"
 path.bptc="res://.godot/imported/general_face.png-5a7332c4f6668ab59dae66e09a7ae1f8.bptc.ctex"
+path.astc="res://.godot/imported/general_face.png-5a7332c4f6668ab59dae66e09a7ae1f8.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/general_face.png"
-dest_files=["res://.godot/imported/general_face.png-5a7332c4f6668ab59dae66e09a7ae1f8.bptc.ctex"]
+dest_files=["res://.godot/imported/general_face.png-5a7332c4f6668ab59dae66e09a7ae1f8.bptc.ctex", "res://.godot/imported/general_face.png-5a7332c4f6668ab59dae66e09a7ae1f8.astc.ctex"]
 
 [params]
 

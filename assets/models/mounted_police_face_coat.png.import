@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvjyiwkehp4kj"
 path.bptc="res://.godot/imported/mounted_police_face_coat.png-b1f373c77b6c7c038ac55b6fb89363c7.bptc.ctex"
+path.astc="res://.godot/imported/mounted_police_face_coat.png-b1f373c77b6c7c038ac55b6fb89363c7.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/mounted_police_face_coat.png"
-dest_files=["res://.godot/imported/mounted_police_face_coat.png-b1f373c77b6c7c038ac55b6fb89363c7.bptc.ctex"]
+dest_files=["res://.godot/imported/mounted_police_face_coat.png-b1f373c77b6c7c038ac55b6fb89363c7.bptc.ctex", "res://.godot/imported/mounted_police_face_coat.png-b1f373c77b6c7c038ac55b6fb89363c7.astc.ctex"]
 
 [params]
 

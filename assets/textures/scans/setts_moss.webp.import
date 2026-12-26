@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6qhlgh4xyi72"
 path.bptc="res://.godot/imported/setts_moss.webp-4c4125b22e89b53f1710fc416921c855.bptc.ctex"
+path.astc="res://.godot/imported/setts_moss.webp-4c4125b22e89b53f1710fc416921c855.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/scans/setts_moss.webp"
-dest_files=["res://.godot/imported/setts_moss.webp-4c4125b22e89b53f1710fc416921c855.bptc.ctex"]
+dest_files=["res://.godot/imported/setts_moss.webp-4c4125b22e89b53f1710fc416921c855.bptc.ctex", "res://.godot/imported/setts_moss.webp-4c4125b22e89b53f1710fc416921c855.astc.ctex"]
 
 [params]
 

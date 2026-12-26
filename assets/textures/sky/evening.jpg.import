@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dm54mt7x2f5ys"
 path.bptc="res://.godot/imported/evening.jpg-ea7b7567bd90c207eab1b08e396a40fe.bptc.ctex"
+path.astc="res://.godot/imported/evening.jpg-ea7b7567bd90c207eab1b08e396a40fe.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/sky/evening.jpg"
-dest_files=["res://.godot/imported/evening.jpg-ea7b7567bd90c207eab1b08e396a40fe.bptc.ctex"]
+dest_files=["res://.godot/imported/evening.jpg-ea7b7567bd90c207eab1b08e396a40fe.bptc.ctex", "res://.godot/imported/evening.jpg-ea7b7567bd90c207eab1b08e396a40fe.astc.ctex"]
 
 [params]
 
