@@ -43,6 +43,8 @@ var _last := {}               # kind -> the model picked last (never the same tw
 var _coast := -1e6            # z of the shore: no land north of it
 var _trees := {}              # Vector2i square -> [[tree, position, size, how yellow]] (Plants.wood)
 var pieces := 0               # models placed (tests)
+var _lamps: ShaderMaterial    # the lamps of the city down in the plain (_city_lights)
+var _dark := 0.0              # how far the current has failed down there: 0 all burn .. 1.2 none
 
 
 ## style: "seed"; "n" / "s" / "w" / "e": the ring past each edge ("city", "houses", "industry", "woods", "quarry" or
@@ -65,6 +67,7 @@ func build(lv: Level, st: Dictionary) -> void:
 	_clear.append(Rect2(-2e6, -2e6, 4e6, 2e6 + _coast - 3.0))
 	if st.get("valley", false):
 		_horizon()
+		_city_lights()
 		return
 	_ways_out()
 	_far_ground()
@@ -82,6 +85,9 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam and _hills:
 		_hills.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)
+	if _lamps and _dark < 1.2 and level.has_meta("blackout"):         # the current is off, one quarter of the city after the other
+		_dark = minf(_dark + delta / 2.7, 1.2)
+		_lamps.set_shader_parameter("dark", _dark)
 	_tick -= delta
 	if _tick > 0.0:
 		return
@@ -97,14 +103,15 @@ func _process(delta: float) -> void:
 		if is_instance_valid(l):
 			k = l.light_energy
 			break
-	if level.has_meta("blackout"):         # the current is off, all over the city (Kessel Dam)
-		k = 0.0
+	k *= clampf(1.0 - _dark, 0.0, 1.0)
 	_night(k)
 	if _env and _hill_mat:
 		var hz := _env.fog_light_color.srgb_to_linear() * _env.fog_light_energy
 		_hill_mat.set_shader_parameter("haze", Vector3(hz.r, hz.g, hz.b))
 		_hill_mat.set_shader_parameter("density", _env.fog_density)
 		_hill_mat.set_shader_parameter("lights", clampf(k * 0.3 - 0.2, 0.0, 1.0))
+		if _lamps:
+			_lamps.set_shader_parameter("lights", clampf(_burning() * 0.3 - 0.2, 0.0, 1.0))
 		if _sky:
 			_sky.copy_to(_hill_mat)
 
@@ -716,6 +723,91 @@ func _horizon() -> void:
 	_hills.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hills.extra_cull_margin = 16384.0
 	add_child(_hills)
+
+
+const CITY_LIGHTS := """
+shader_type spatial;
+render_mode unshaded, blend_add, fog_disabled, depth_draw_never, cull_disabled, shadows_disabled;
+//SKY//
+uniform float lights = 0.0;          // 0 by day, 1 at night: they come on one after the other
+uniform float dark = 0.0;            // the current fails: those with a smaller number are out, the next ones flicker
+varying float on;
+void vertex() {
+	float gone = dark - INSTANCE_CUSTOM.x;
+	float ph = INSTANCE_CUSTOM.y;
+	on = gone <= 0.0 ? 1.0 : (gone < 0.1 ? step(0.5, fract(gone * 47.0 + ph)) : 0.0);
+	on *= smoothstep(ph * 0.6, ph * 0.6 + 0.25, lights) * (0.9 + 0.1 * sin(TIME * (2.0 + 3.0 * ph) + ph * 50.0));
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = dot(p, p);
+	ALBEDO = as_shown(COLOR.rgb * (exp(-r * 16.0) * 1.5 + 0.13 * exp(-r * 3.4)) * step(r, 1.0) * on);
+}
+"""
+
+## The quarters of the city, seen from the mountains in the north: where (degrees from the south, + = east; metres away), how wide, how many
+## lamps, and when the current fails there (0 first .. 1 last).
+const QUARTERS := [[4.0, 3400.0, 900.0, 250, 0.55], [-7.0, 2900.0, 620.0, 120, 0.3], [11.0, 2500.0, 480.0, 95, 0.75], [-16.0, 3700.0, 700.0, 110, 0.12],
+	[17.0, 3300.0, 640.0, 95, 0.95], [-2.0, 1900.0, 240.0, 40, 0.42], [8.0, 1650.0, 170.0, 26, 0.85], [-12.0, 2050.0, 210.0, 32, 0.2], [22.0, 2300.0, 240.0, 30, 1.0],
+	[-23.0, 2700.0, 300.0, 34, 0.0]]
+const PLAIN := 165.0          # metres it lies below the valley
+
+
+func _burning() -> float:
+	for l in level.lamp_lights:
+		if is_instance_valid(l):
+			return l.light_energy
+	return 0.0
+
+
+## Down in the plain lies the whole of Kaldor, and in the dusk one sees every lamp of it: streets, quarters, the road up to the valley.
+func _city_lights() -> void:
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 77
+	var spots := []                    # [place on the plain, order, brightness]
+	for q in QUARTERS:
+		var a := deg_to_rad(q[0])
+		var c := Vector2(sin(a), cos(a)) * float(q[1])
+		var turn := r2.randf() * PI
+		for i in int(q[3]):
+			var u := r2.randfn(0.0, 0.42) * float(q[2])
+			var v := r2.randfn(0.0, 0.42) * float(q[2])
+			if r2.randf() < 0.75:          # along the streets
+				if r2.randf() < 0.5:
+					u = snappedf(u, 130.0)
+				else:
+					v = snappedf(v, 170.0)
+			spots.append([c + Vector2(u, v).rotated(turn), clampf(float(q[4]) + r2.randf_range(-0.05, 0.05), 0.0, 1.0), r2.randf_range(0.45, 1.0)])
+	for i in 34:                       # the road that comes up from there
+		var k := i / 33.0
+		spots.append([Vector2(120.0 * sin(k * 5.0), lerpf(1250.0, 2700.0, k)), 0.45 - 0.35 * k, 0.55])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2.ONE
+	mm.mesh = qm
+	mm.instance_count = spots.size()
+	var far := HORIZON_R - 11.0
+	for i in spots.size():
+		var p: Vector2 = spots[i][0]
+		var d := Vector3(p.x, -PLAIN, p.y).normalized()
+		var bright: float = spots[i][2]
+		mm.set_instance_transform(i, Transform3D(Basis.looking_at(d, Vector3.UP).scaled(Vector3.ONE * (1.5 + 1.3 * bright)), d * far))
+		var hue := r2.randf()
+		mm.set_instance_color(i, (Color(1.0, 0.66, 0.3) if hue < 0.7 else (Color(1.0, 0.86, 0.62) if hue < 0.93 else Color(1.0, 0.3, 0.2))) * bright)
+		mm.set_instance_custom_data(i, Color(spots[i][1], r2.randf(), 0, 0))
+	var sh := Shader.new()
+	sh.code = CITY_LIGHTS.replace("//SKY//", StageSky.SAMPLER)
+	_lamps = ShaderMaterial.new()
+	_lamps.shader = sh
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _lamps
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0
+	_hills.add_child(mi)
 
 
 ## An outline round the horizon as a wall of triangles that reaches down below the ground. Where it goes straight up or

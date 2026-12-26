@@ -35,7 +35,7 @@ const INFO := {
 		"line": "You have sunk my ship. Good. Now there is nothing left for me to do but you.",
 		"phases": ["", "Skarn calls up the sea!", "DOWN WITH ALL HANDS - Skarn whirls his anchor!"]},
 	"strahl": {"model": "strahl", "fallback": "general", "name": "Chief Engineer Viktor Strahl",
-		"subtitle": "Builder of the Kessel Dam", "hp": 7200.0, "speed": 4.5, "damage": 54.0, "speaker": "strahl",
+		"subtitle": "Builder of the Kessel Dam", "hp": 7500.0, "speed": 4.5, "damage": 62.0, "speaker": "strahl",
 		"line": "You have stopped the charges. A pity. Then I shall have to do the arithmetic by hand.",
 		"phases": ["", "Strahl earths his lance - roll through the rings!", "OVERLOAD - Strahl takes the whole current!"]},
 }
@@ -1122,4 +1122,6 @@ func _on_death(h: Dictionary) -> void:
 	_aura.emitting = false
 	_show_swing()
 	visible = true
+	if _own:
+		_own.over()
 	super._on_death(h)

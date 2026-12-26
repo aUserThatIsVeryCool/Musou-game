@@ -136,14 +136,14 @@ def boss(victim):
     # -- the boss ---------------------------------------------------------------------------------------------------------
     # nobody stands there: the weapon takes him along, down to the ground
     low = lambda h, w=0.0: math.degrees(math.asin(min(0.9, max(0.0, (h * k - THICK[victim] - w) / REACH[victim]))))      # how far the weapon hangs from a fist at h
-    fist = (-0.04, 0.00, 0.52)
+    fist = (-0.04, 0.00, 0.52) if victim != "strahl" else (-0.34, 0.00, 0.46)       # (the long end behind his hand goes by his hip)
     w = -0.5 if q["two"] else 1.0                   # which shoulder goes ahead
     b.key(tp, "in", pel=(0.00, 0.76, -0.52 * k), hips=(28, 12 * w, 2), spine=(24, 8 * w, 2), chest=(14, 6 * w, 2), RH=fist, W=(4, low(0.76), 0), LH=(0.38, 0.20, -0.02) if not q["two"] else (0.1, 0.3, 0.5),
           neck=(-10, -4, 0), head=(-14, -4, 0))
     b.key(tp + 0.07, "out", pel=(0.00, 0.745, -0.53 * k), hips=(31, 12 * w, 2), spine=(26, 8 * w, 2))
     # he looks round for her and comes up again, the right foot forward
     b.step(tp + 0.10, t1 - 0.04, "R", 0.15 * k, -0.84 * k, 170, h=0.08)
-    b.key(t1, "smooth", pel=(0.02 * k, 0.82, -0.50 * k), hips=(16, 20, 0), spine=(16, 14, 0), chest=(8, 10, 0), RH=(-0.10, 0.02, 0.50), W=(-8, low(0.84), 0), LH=(0.40, 0.24, 0.16))
+    b.key(t1, "smooth", pel=(0.02 * k, 0.82, -0.50 * k), hips=(16, 20, 0), spine=(16, 14, 0), chest=(8, 10, 0), RH=(-0.10, 0.02, 0.50) if victim != "strahl" else (-0.31, 0.02, 0.44), W=(-8 if victim != "strahl" else 4, low(0.84), 0), LH=(0.40, 0.24, 0.16))
     if q["two"]:
         b.key(tp + 0.01, shaft=b.at("shaft", tp + 0.01))      # (the left hand is shaken off)
         b.key(tp + 0.08, shaft=(0, 0.3))
@@ -151,13 +151,13 @@ def boss(victim):
     # the leg is gone from under him
     zk = -0.60 * k
     kneel(b, tk, 0.0, zk + 0.16 * k, 180, "L", h=0.52, e="in", front=0.42, hips=(28, 8, 0), spine=(24, 4, 0), chest=(12, 4, 0), neck=(4, 0, 0), head=(16, 0, 0),
-          LH=(0.14, -0.26, 0.36), RH=(-0.32, 0.06, 0.40), W=(-10, low(0.58), 0), LP=(1.0, -0.4, -0.2))
+          LH=(0.14, -0.26, 0.36), RH=(-0.32, 0.06, 0.40), W=(-10 if victim != "strahl" else 6, low(0.58), 0), LP=(1.0, -0.4, -0.2))
     b.key(tk, fR=b.at("fR", t1))
     b.key(t1 + 0.14, liftL=(0.09, 50, 0))
     b.key(tk + 0.09, "out", pel=(0.0, 0.50, zk + 0.14 * k), hips=(32, 8, 0), spine=(26, 4, 0))
     b.key(tk + 0.42, pel=(0.0, 0.525, zk + 0.16 * k), hips=(18, 4, 0), spine=(18, 2, 0), chest=(8, 0, 0), neck=(0, 0, 0), head=(4, 0, 0))
     # he drags it back to his side ...
-    drag = -88 if q["two"] else -58
+    drag = -10 if victim == "strahl" else -88 if q["two"] else -58
     b.key(tk + 0.44, "smooth", RH=(-0.42, 0.12, 0.22), W=(drag, low(0.64), 0), LH=(0.16, -0.20, 0.36))
     # ... and heaves it up once more
     b.key(tb - 0.42, "smooth", RH=(-0.36, 0.34, 0.28), W=(drag + 12, -40, 0))
@@ -176,6 +176,14 @@ def boss(victim):
     b.key(0, breath=1.0)
     b.key(ts, breath=1.0)
     b.key(ts + 0.1, breath=0.0)
+    if victim == "strahl":                          # (the long end of the shaft passes by his right side)
+        b.key(tp - 0.08, RH=(-0.36, 0.46, 0.38), W=(0, -58, 0))
+        b.key(tp - 0.17, shaft=b.at("shaft", tp - 0.17))
+        for t in (tp - 0.07, tp + 0.01):
+            b.key(t, shaft=(0, 0.3), LH=(0.34, 0.34, 0.40))
+        b.key(tb - 0.10, "smooth", RH=(-0.36, 0.44, 0.30), W=(4, -62, 0))
+        b.key(tb, "lin", RH=(-0.35, 0.44, 0.32), W=(4, -58, 0))
+        b.key(tb + 0.01, RH=(-0.35, 0.44, 0.32), W=(4, -58, 0))
     grounded(b, tp, tk + 0.46, REACH[victim], THICK[victim], tilt=0.8 if "grip" in q else 0.0)
     throw_weapon(b, tb + 0.06, tb + 0.80, (1.75 * k, max(0.05, THICK[victim]), 0.10 * k), look_matrix((0.8, 0.0, 0.5)) @ rot_z(rad(90)), top=0.6, turns=1.0, axis=(0.12, 1.0, 0.1))
     b.other = a
@@ -183,7 +191,7 @@ def boss(victim):
     # -- Runa -------------------------------------------------------------------------------------------------------------
     knee = lambda t: b.pt("shin_L", (0.0, 0.02, 0.05), t)
     heart = lambda t: b.pt("chest", (0.0, 0.08, 0.12), t)
-    x0, z0 = -0.16, max(-2.08, min(-1.86, b.wpt(REACH[victim], tp)[2] + 0.05))
+    x0, z0 = -0.16, max(-2.08, min(-1.86, b.wpt(REACH[victim] + q.get("choke", (0.0, 0.0))[1], tp)[2] + 0.05))
     F.stand(a, 0.0, x0, z0, 0, h=0.965, wide=0.10, front="L", gap=0.16, armL=0, armR=0, **EASY)
     # she is not there any more: once round on her heel, past him, low
     K = knee(t1)
@@ -638,7 +646,7 @@ def film_boss(f, k):
     f.shot(r2 + 0.26, f.T, (v3(e[0] - 0.75, 0.62, e[2] - 1.80), v3(e[0] - 0.85, 0.70, e[2] - 2.35)), f.mix(f.A("chest", (0, 0.1, 0), 0.4), f.B("chest", r=0.4), 0.08), (38, 36), "a", blur=1.0)
     f.flow(1.14, (tp - 0.06, 0.32, 0.12, 0.05, 0.12), (t1, 0.20, 0.08, 0.05, 0.14), (tb, 0.24, 0.09, 0.05, 0.14), (ts - 0.30, 0.42, 0.15, 0.24, 0.05), (ts, 0.15, 0.05, 0.05, 0.20), (r2, 0.20, 0.10, 0.10, 0.14))
     f.ev(0.10, "gasp_b", f.eB(0.1)).ev(tp - 0.24, "swing_b", b.wpt(0.6, tp - 0.24)).ev(tp - 0.20, "shout_b", f.eB(tp - 0.2))
-    hit = b.wpt(REACH[b.rig.name], tp)
+    hit = b.wpt(REACH[b.rig.name] + F.BOSS[b.rig.name].get("choke", (0.0, 0.0))[1], tp)
     if hit[1] < 0.35:
         f.ev(tp, "clang", hit).ev(tp, "land", hit * v3(1, 0, 1), power=1.2)
     f.ev(t1, "shot", b.pt("shin_L", (0, 0.02, 0.05), t1), b.pt("shin_L", (0, 0.02, 0.05), t1) - a.wpt(MUZZLE, t1), 0.7, 0.05).ev(t1 + 0.04, "pain_b", f.eB(t1)).ev(tk, "kneel", b.pt("shin_L", (0, 0, 0), tk) * v3(1, 0, 1))

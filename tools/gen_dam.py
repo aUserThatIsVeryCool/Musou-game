@@ -1695,7 +1695,7 @@ def intake_tower():
         with frame(g, o, r, n):
             h = Y4 - Y3
             qbox(g, (w / 2, 0.24, -0.02), (w, 0.48, 0.1), SMOOTH, "stone", "ZY")
-            quad(g, [(0.0, 0.45, -0.03), (w, 0.45, -0.03), (w, h, -0.03), (0.0, h, -0.03)], "glow_yellow", "glow")
+            quad(g, [(0.0, 0.45, -0.03), (w, 0.45, -0.03), (w, h, -0.03), (0.0, h, -0.03)], "glow_orange", "glow")
             k = 5 if fi < 2 else 4
             for q in range(k + 1):
                 x = w * q / k
@@ -2096,6 +2096,13 @@ def mast(g, a0, a1, w0, w1, levels, col, leg=0.1, lace=0.06, cross=True):
     return at
 
 
+def red_lens(g, p, r, h, sides=10):
+    """The glass of a red lamp: a band of light between red glass (all of it alight looks white in the sun)."""
+    lathe(g, p, [(r * 0.9, 0.0), (r * 1.05, h * 0.36)], "red_bright", "cloth", sides=sides)
+    lathe(g, p, [(r * 1.05, h * 0.36), (r, h * 0.62)], "glow_red", "glow", sides=sides)
+    lathe(g, p, [(r, h * 0.62), (r * 0.72, h * 0.87), (0.0, h)], "red_bright", "cloth", sides=sides, crease=70)
+
+
 def danger_plate(g, p, n, w=0.42, h=0.5, up=UP):
     """An enamelled plate, yellow with a black edge and a black stroke of lightning."""
     n = normalize(v3(n))
@@ -2324,7 +2331,7 @@ def electric_fence():
     with polygonal():
         qbox(g, (0, 2.12, -0.15), (0.05, 0.03, 0.16), IRON, "cloth")
         lathe(g, (0, 2.135, -0.2), [(0.065, 0.0), (0.065, 0.04), (0.05, 0.05)], IRON, "cloth", sides=8, crease=30)
-        lathe(g, (0, 2.135, -0.2), [(0.05, 0.05), (0.055, 0.13), (0.03, 0.18), (0.0, 0.19)], "glow_red", "glow", sides=8, crease=60)
+        red_lens(g, (0, 2.185, -0.2), 0.052, 0.14, 8)
         snow_cap(g, (0, 2.31, -0.2), 0.045, 0.05, rng, 6)
     store("electric_fence", g, ((0, 1.35, 0.03), (8.0, 2.7, 0.25)), voxel=0.05, reach=0.6, floor=0.55, strength=0.7, mottle=0.0)
 
@@ -2487,7 +2494,7 @@ def charge_trolley():
     lp = b + v3(0.165, 0.07, 0.12)
     rod(g, lp, lp + v3(0, 0.38, 0), 0.016, IRON, "cloth", sides=6)
     lathe(g, lp + v3(0, 0.38, 0), [(0.0, 0.0), (0.05, 0.0), (0.055, 0.02), (0.045, 0.03)], IRON, "cloth", sides=10, crease=30)
-    lathe(g, lp + v3(0, 0.38, 0), [(0.042, 0.03), (0.05, 0.07), (0.035, 0.12), (0.0, 0.135)], "glow_red", "glow", sides=10, crease=70)
+    red_lens(g, lp + v3(0, 0.41, 0), 0.046, 0.105)
     for a in range(3):
         t = 2 * math.pi * a / 3
         curve_tube(g, [lp + v3(math.cos(t) * r, 0.38 + y, math.sin(t) * r) for r, y in ((0.052, 0.02), (0.062, 0.08), (0.042, 0.145), (0.0, 0.16))], 0.005, IRON, "cloth", sides=3, smooth=False, caps=False)

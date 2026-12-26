@@ -25,6 +25,7 @@ MUSIC
 "Victory Fanfare Short" by cynicmusic (CC0)  -  "Lose Game Short Music Clip" by Robin Lamb (CC0)
 "Determined Pursuit" by Emma_MA (CC0)  -  "Midnight Creeping" composed by Jonathan Shaw, www.jshaw.co.uk (CC-BY 3.0)
 "Blackmoor Tides" by Matthew Pablo, www.matthewpablo.com (CC-BY 3.0)  -  "Impending Boom" and "Crusade" by Kevin MacLeod, incompetech.com (CC-BY 4.0)
+'Anabasis I' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au  -  "When Snow Become Ashes" by Alexandr Zhelanov (CC-BY 4.0)  -  "Volatile Reaction" by Kevin MacLeod (CC-BY 4.0)
 
 SOUND (real recordings from opengameart.org, freesound.org, Wikimedia Commons and LibriVox)
 "Battlecry" and "Breaking Bottle" by spookymodem  -  "11 male human pain/death sounds" by Michel Baradari  (CC-BY 3.0)
@@ -53,7 +54,11 @@ Harbour and artillery recordings by YleArkisto  -  "Seagull Calls" by iamaviolin
 "K183" by doubletrigger  -  "steam train 02" by klankbeeld  -  "steam train horn 02" by eliasheuninck  -  "train_breaking_outside" by Anton  -  "boo 01" by Corsica_S  (CC-BY 3.0)
 "MedievalArmyMarchingAndChanting" by Yap_Audio_Production  -  "RunningPast" by edwar64896  -  "splashing footsteps" by soundmary  -  "old clock" by Sempoo  (CC-BY 3.0)
 "big-gate-close" by newagesoup  -  "steel_doors" by zaphodikus  -  "CHAIN_DOOR_SQUEAK" by JoelAudio  -  "Nikon FM Shutter" by joshuaempyre  -  "scream_group_women" by thanvannispen  (CC-BY 3.0)
-Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
+"snow_5 / 6 / 9 / 22 / 24" by iujhu  -  "Running, Snow, A" by InspectorJ (www.jshaw.co.uk)  -  "Montcel, France - Avalanche" by georgescastagne  -  "Falling logs 01" by Jagadamba  (CC-BY 3.0)
+"lightning_strike" by artifact  -  "Thunderstrikes very close" by jus  -  "JacobsLadderSingle2" by Halleck  -  "Arc Welding" by kev_durr  -  "Crack and Stress" by JustinBW  (CC-BY 3.0)
+"WWS Signalbell" and "WWS Crankwheel" by Konrad Gutkowski, "WWS Hydropowerplant" by the Technical Museum of Slovenia, "WWS Hoist" by Torsten Nilsson, all Work With Sounds  (CC-BY 4.0)
+The falls, wires, ice and cableway of the Kessel Dam: radio aporee (abyssence, Justin Bennett, Lucien Geissler, Maciej Janasik, Matt Todd, mike, Peter Cusack, Pierrot Desperes, ymurayama)
+Mountain wind, ravens and crows: U.S. National Park Service (David Restivo, Jacob Job)  -  Loudspeaker voice: LibriVox reading of the Aeneid by Malone (public domain)
 CC0 sounds by qubodup, Independent.nu, rubberduck, Still North Media, the Free Firearm Sound Library team, Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth,
 untamedpixels, lentikula, artisticdude, Eldritch Grim, aquinn, Fantozzi, Kenney, StarNinjas, HaelDB, Kresiek The Furry, WuxiaScrub, Tsorthan Grove, Sheyvan, unfa, Seidolon,
 Iamgiorgio, strongbot, magnuswaker, CleytonKauffman, BMacZero, kyles, SamsterBirdies, OwlishMedia, frosty ham, decadylan, TheLittleCrow, xkeril, dersinnsspace, PKCubed, v23,
@@ -68,7 +73,8 @@ birdswkaren, breiti, j1987, jdr3productions, jedg, ldezem, mael46, oscaraudiogee
 13FPanska_Mokrolusky_Tomas, 1urker, Canardo55, NIkhill Kumar, Nic3_one, Pfannkuchn, RealSquink, Rmutt, RutgerMuller, Urkki69, achats57, actioncircus, belanhud,
 deleted_user_229898, genel, genghisattenborough, gokalp_gonen, hinchinbrook, klakmart, morosopher, schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73, yurkobb,
 Adam_N, akennedybrewer, ani_music, BaggoNotes, benjaminharveydesign, bertiehs, celadon_noise, cognito perceptu, gpag1, Halgrimm, Heigh-hoo, JohnsonBrandEditing,
-Reitanna, Rhulk, ShadowFlayer, SnowFightStudios, Sojan, tcrocker68, Volvion, WelvynZPorterSamples and Yin_Yang_Jake007 (Freesound, FSD50K, OGA).
+Reitanna, Rhulk, ShadowFlayer, SnowFightStudios, Sojan, tcrocker68, Volvion, WelvynZPorterSamples, Yin_Yang_Jake007,
+AslakHostaker, Aurelon, dADDoiT, obhas, timbreknight, Nicholas A. Judy (Designer's Choice) and the USC Cinema / Sunset Editorial Collection, digitised by Craig Smith (Freesound, FSD50K, OGA, archive.org).
 Sounds were trimmed, filtered, layered, looped and normalized. Full list: assets/sfx/CREDITS.md
 CC-BY licenses: creativecommons.org/licenses/by/3.0  and  /by/4.0
 

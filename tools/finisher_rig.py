@@ -25,6 +25,9 @@ victim round the origin looking along -Z, both scenes put at the same spot by th
     RP LP    which way the elbows point, in the chest's frame
     openL openR fingers 0 closed .. 1 flat (rigs with real fingers)
 
+Whoever carries something big on his back (skel.hump: a bone and the corners of the thing in its frame, for a figure of 1.85 m) comes to
+lie on that when he goes over backwards: his trunk hangs over it, hands and feet stay where the take has them.
+
 An anchor (Commodore Skarn's) is the weapon in the right hand, its chain hangs from it by itself (anchor_anim; `slack`, `out`, `way`
 .. as there); let go, it lies on the ground as anchors do. A long chain in the right hand (skel.chain) hangs and swings by itself (chain_anim: whip, led, coil as there) or lies along a
 line that the take gives (`lay`): round a wrist, taut to a hatch. A third one without hands, a dog, has a path and the names
@@ -36,6 +39,7 @@ import numpy as np
 
 import clearance
 import cloth_anim
+import footwork
 import rope_anim
 from glb import (FLOAT, GLTF, Anim, Track, _hand_on, _rot, _set_hand, align, euler_deg, evaluate_pose, mat_to_quat, normalize, quat_to_mat, rot_x, rot_y,
                  rot_z, slerp, v3)
@@ -151,6 +155,7 @@ class Act:
         self.extra = []             # (channel, fn(t) -> 3 values) added to the keys
         self.turn = None            # fn(t): degrees the weapon is turned round its shaft on top of all that (hold() does not take it over)
         self.breath = breath
+        self.upright = None         # (t0, t1, {channel: (pitch, turn)}): keys in that time bow and turn him no further than this (a long shaft before his chest)
         self.auto_edge = True
         self.no_edge = []           # (t0, t1): the roll as keyed
         self.log = []
@@ -169,6 +174,8 @@ class Act:
             if not isinstance(v, (tuple, list, np.ndarray)):
                 v = (v, 0.0, 0.0)
             v = tuple(float(x) for x in v) + (0.0,) * (3 - len(v))
+            if self.upright and c in self.upright[2] and self.upright[0] <= t <= self.upright[1]:
+                v = tuple(min(x, y) for x, y in zip(v, self.upright[2][c])) + v[2:]
             self.keys.setdefault(c, [])
             k = [q for q in self.keys[c] if abs(q[0] - t) > 1e-5]
             k.append((float(t), v, e))
@@ -526,6 +533,27 @@ class Act:
             L[b] = L2[b] if w > 0.999 else quat_to_mat(slerp(mat_to_quat(L[b]), mat_to_quat(L2[b]), w))
         return max(0.0, far - (l1 + l2) * 0.997), normalize(S - W)
 
+    def _over_hump(self, L, off):
+        """Keeps what he carries on his back out of the ground: he is lifted, the pelvis hangs lower than the chest, the head falls back,
+        the feet stay where they are. Changes L; returns the new offset."""
+        sk, k = self.rig.sk, self.rig.k
+        bone, pts = sk.hump
+        low = lambda G, P: min(float((P[bone] + G[bone] @ (v3(p) * k))[1]) for p in pts) - self.floor
+        G0, P0 = self._globals(L, off)
+        y = low(G0, P0)
+        if y >= 0.0:
+            return off
+        w = sstep((float(G0["hips"][1, 2]) - 0.30) / 0.45) * min(1.0, -y / (0.16 * k))
+        for b, a in (("hips", 30.0), ("spine", -16.0), ("chest", -14.0), ("neck", -15.0), ("head", -12.0)):
+            L[b] = L[b] @ rot_x(rad(a * w))
+        off = off - v3(0, low(*self._globals(L, off)), 0)
+        G, P = self._globals(L, off)
+        for s in "LR":
+            th, sh, fo = f"thigh_{s}", f"shin_{s}", f"foot_{s}"
+            knee = P0[sh] - 0.5 * (P0[th] + P0[fo])
+            footwork.bend(sk, L, G, P, s, P0[fo], G0[fo], normalize(knee + G0["hips"][:, 2] * 0.10), 1.0)
+        return off
+
     def _base_weapon(self, t, P0, H, bone="weapon"):
         k = self.rig.k
         c, o = ("W", "RH") if bone == "weapon" else ("WL", "LH")
@@ -622,6 +650,9 @@ class Act:
         drop = 0.0
         for s in "LR":
             drop = max(drop, self._leg(L, G, P, s, t, yaw))
+        if getattr(sk, "hump", None):
+            off = self._over_hump(L, off)
+            G, P = self._globals(L, off)
         # the right arm carries the weapon
         trans = {}
         free = {c["bone"]: c for c in self.frees if c["t0"] - 1e-6 <= t <= c["t1"] + 1e-6}
@@ -835,6 +866,7 @@ class Act:
                                  for n in a}, off) if w > 0 else (b, off))
                 fr = mix
         fr = cloth_anim.apply(sk, fr, an, None)
+        an.act = self                                   # (a cable that is tied to a weapon asks where that is, see cable_anim)
         fr = rope_anim.apply(sk, fr, an, shown)
         own = getattr(getattr(sk, "chain", None), "apply", None)        # (an anchor on its chain: below, when it is known where it lies)
         if getattr(sk, "chain", None) and not own:

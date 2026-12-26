@@ -42,14 +42,22 @@ void fragment() {
 	n.y = sqrt(max(1.0 - dot(n.xz, n.xz), 0.02));
 	vec4 na = texture(noise, at.xz / 61.0);
 	// down the fall line the rock is streaked, across it lies in ledges that hold snow
-	vec2 lean = n.xz / max(length(n.xz), 0.05);
-	vec4 nb = texture(noise, vec2(dot(at.xz, vec2(-lean.y, lean.x)) / 9.0, at.y / 41.0));
-	vec4 nd = texture(noise, vec2((at.x + at.z) / 90.0, at.y / 7.5));
+	float facing = smoothstep(0.35, 0.65, n.x * n.x / max(dot(n.xz, n.xz), 0.01));         // which way the slope looks: east or west, north or south
+	vec4 nb = mix(texture(noise, vec2(at.x / 13.0, at.y / 37.0)), texture(noise, vec2(at.z / 13.0 + 0.4, at.y / 37.0)), facing);
+	vec4 nd = mix(texture(noise, vec2(at.x / 47.0 + 0.2, at.y / 23.0 + at.x / 90.0)), texture(noise, vec2(at.z / 47.0, at.y / 23.0 - at.z / 90.0)), facing);
 	vec4 nc = texture(noise, at.xz / 13.0);
 	float close = 1.0 - smoothstep(120.0, 520.0, dist);      // small things are small out there: no zebra stripes
-	float steep = n.y + ((nb.b - 0.5) * 0.12 + (nd.b - 0.5) * 0.12) * (0.25 + 0.75 * close) + (na.b - 0.5) * 0.09;
-	float rock = 1.0 - smoothstep(0.62, 0.62 + mix(0.24, 0.10, close), steep);
+	float steep = n.y + ((nb.b - 0.5) * 0.12 + (nd.b - 0.5) * 0.12) * (0.45 + 0.55 * close) + (na.b - 0.5) * mix(0.26, 0.09, close);
+	float rock = 1.0 - smoothstep(mix(0.66, 0.62, close), mix(0.79, 0.72, close), steep);
 	rock *= 0.72 + 0.28 * close;
+	// a cliff the mesh itself makes (the walls of the gorge on its way out)
+	vec3 face = normalize(cross(dFdx(at), dFdy(at)));
+	float wall = (1.0 - smoothstep(0.30, 0.55, abs(face.y))) * step(dist, 520.0);
+	if (wall > 0.0) {
+		vec4 nw = texture(noise, vec2((at.x - at.z) / 23.0, at.y / 9.0));
+		rock = max(rock, wall * smoothstep(0.12, 0.3, nw.b + 0.12));
+		n = normalize(mix(n, vec3(face.x, 0.25, face.z) * sign(dot(face, CAMERA_POSITION_WORLD - at)), wall * 0.8));
+	}
 	vec3 stone = mix(vec3(0.105, 0.11, 0.125), vec3(0.215, 0.215, 0.225), nb.r * 0.6 + nd.r * 0.4);
 	stone = mix(stone, vec3(0.6, 0.65, 0.71), 0.16 * (1.0 - close));      // snow in every crack
 	vec3 white = vec3(0.6, 0.65, 0.71) * (0.9 + 0.16 * na.r);
@@ -165,10 +173,13 @@ void fragment() {
 }
 """
 
-const RIVER_WAY := [Vector2(2, -63), Vector2(-4, -48), Vector2(-7, -30), Vector2(-2, -10), Vector2(6, 8), Vector2(22, 21),
+const RIVER_WAY := [Vector2(0, -58), Vector2(-2, -46), Vector2(-7, -30), Vector2(-2, -10), Vector2(6, 8), Vector2(22, 21),
 	Vector2(48, 27), Vector2(88, 28), Vector2(132, 33), Vector2(190, 48), Vector2(290, 82), Vector2(420, 126)]
 const RIVER_WIDE := 15.0
-const SPILLS := [-12.0, 0.0, 12.0]          # x of the three spillways
+const SPILLS := [-10.0, 0.0, 10.0]          # x of the three spillways
+## The water's way down a chute (tools/gen_dam.py): height and how far out from the middle of the crest.
+const CHUTE := [Vector2(-8.6, 13.7), Vector2(-9.1, 15.0), Vector2(-11.2, 18.4), Vector2(-20.2, 23.4), Vector2(-29.2, 28.3), Vector2(-38.2, 33.2), Vector2(-47.1, 38.1),
+	Vector2(-49.5, 41.6), Vector2(-49.7, 45.6), Vector2(-51.6, 49.0), Vector2(-55.9, 52.0)]
 const DAM := Vector3(0, 0, -101)            # the middle of the crest
 
 var level: ShoreLevel
@@ -393,7 +404,7 @@ func _bed() -> void:
 	mat.set_shader_parameter("speed", 4.6)
 	mat.set_shader_parameter("wide", RIVER_WIDE)
 	_mats.append(mat)
-	_mesh(_strip(way, func(i): return RIVER_WIDE * (1.5 if i < 2 else 1.0), Vector3.UP,
+	_mesh(_strip(way, func(i): return RIVER_WIDE * (2.2 if i < 1 else (1.6 if i < 2 else 1.0)), Vector3.UP,
 			func(i): return Color(clampf(0.95 - i * 0.07, 0.34, 0.95), 0, 0, 1)), mat).name = "River"
 
 
@@ -401,18 +412,16 @@ func _bed() -> void:
 func _falls() -> void:
 	for x in SPILLS:
 		var way := []
-		for i in 15:
-			var y := lerpf(-8.7, BED + 0.5, i / 14.0)
-			var z := 15.55 + maxf(-y - 12.0, 0.0) * 0.55 + 0.35 * sin(i * 1.3)      # the slope of the dam (tools/gen_dam.py)
-			way.append(DAM + Vector3(x, y, z))
+		for c: Vector2 in CHUTE:
+			way.append(DAM + Vector3(x, c.x, c.y))
 		var mat := _shader(TORRENT)
 		mat.set_shader_parameter("speed", 13.0)
 		mat.set_shader_parameter("wide", 5.6)
 		_mats.append(mat)
-		_mesh(_strip(way, func(i): return 5.6 + 0.12 * i, Vector3.BACK, func(i): return Color(lerpf(0.66, 1.05, i / 14.0), 0, 0, 1)), mat).name = "Fall"
+		_mesh(_strip(way, func(i): return 5.7 + (0.5 * (i - 7) if i > 7 else 0.0), Vector3.BACK, func(i): return Color(lerpf(0.66, 1.05, i / 10.0), 0, 0, 1)), mat).name = "Fall"
 	var spray := Water.emitter(self, "mist", 9.0, 9.0, 22, 5.0)
 	_spray = spray
-	spray.position = DAM + Vector3(0, BED + 3.0, 42.0)
+	spray.position = DAM + Vector3(0, BED + 3.0, 51.0)
 	spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	spray.emission_box_extents = Vector3(18, 1.5, 3)
 	spray.gravity = Vector3(0, 0.5, 0.25)

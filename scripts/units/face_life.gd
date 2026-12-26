@@ -21,7 +21,7 @@ const FALL := [0.0, 20.0, 18.0, 8.0, 3.0, 5.0, 3.0]
 const LIDS := Vector3(0.06, 0.04, 0.12)     # seconds a blink takes: closing, closed, opening
 ## The models behind the speakers of the dialogue box (DialogueBox.SPEAKERS); the fighters speak for themselves.
 const WHO := {
-	"vorn": ["general"], "brask": ["brask"], "marr": ["warden"], "kreutz": ["kreutz"], "skarn": ["commodore"],
+	"vorn": ["general"], "brask": ["brask"], "marr": ["warden"], "kreutz": ["kreutz"], "skarn": ["commodore"], "strahl": ["strahl"],
 	"ilya": ["rebel_a"], "dana": ["rebel_b"], "rebel": ["rebel_a", "rebel_b"],
 	"officer": ["officer", "duelist"], "prisoner": ["prisoner_a", "prisoner_b"],
 	"worker": ["worker_a", "worker_b", "militia_a", "militia_b"],

@@ -1,6 +1,7 @@
 """Severed parts and wound caps of the Directorate's soldiers (scripts/units/dismember.gd).
 
     assets/models/gore.glb
+    assets/models/gore_<model>.glb     the same for the troop a map has of its own (TROOPS)
 
 For every soldier model (MODELS) the file holds, as separate static meshes in the rest pose:
 
@@ -39,6 +40,8 @@ OUT = os.path.join(ROOT, "assets", "models", "gore.glb")
 # officer, flamethrower trooper, sniper, riot police, grenadier, machine gunner)
 MODELS = ("soldier", "soldier_b", "soldier_c", "soldier_d", "shield_trooper", "officer", "flamer", "sniper",
           "riot_police", "grenadier", "mg_gunner")
+# every map's own troop (tools/gen_companies.py): a file each, so that a map loads only the one it needs
+TROOPS = ("soldier_works", "soldier_warder", "soldier_herald", "soldier_marine", "soldier_snow", "soldier_guard")
 
 # part: (the bone it is placed on, cut: the joint it is cut off at, or None). A part takes that bone and
 # everything that hangs from it (part_bones); the trunk is what is left, coat tails and cape included.
@@ -648,5 +651,6 @@ if __name__ == "__main__":
     import build_assets as B
     chars = B.characters()
     t = time.time()
-    built = {m: chars[m][0]() for m in MODELS}
-    print(write(built), "%.1fs" % (time.time() - t))
+    for m in sys.argv[1:] or (None,) + TROOPS:       # gen_gore.py [soldier_snow ...]: only these files
+        names = MODELS if m is None else (m,)
+        print(write({n: chars[n][0]() for n in names}, OUT if m is None else OUT.replace(".glb", "_%s.glb" % m)), "%.1fs" % (time.time() - t), flush=True)

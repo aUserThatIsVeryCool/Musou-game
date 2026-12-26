@@ -77,6 +77,7 @@ var slide: Avalanche
 var swept := 0                   # soldiers who went over an edge
 var blown := 0                   # shafts that have gone up
 var trolleys: Array = []
+var _waters: Array = []          # the loops of the falls and turbines, silent once the dam is shut
 var _wave := -1
 var _next_t := 0.0
 var _paid := {}
@@ -113,7 +114,10 @@ func _day_keys() -> Array:
 	b[4] = 1.5
 	var c := [1.0, -19.0, -26.0, Color(1.0, 0.62, 0.4), 0.95, Color(0.16, 0.24, 0.5), Color(0.8, 0.62, 0.6), Color(0.5, 0.5, 0.6),
 		Color(0.2, 0.2, 0.26), 0.62, Color(0.6, 0.58, 0.72), 0.0014, 2.6, 0.92, 20.0, 0.5, Color(0.55, 0.64, 1.0), 0.62]
-	return [a, b, c]
+	# nightfall, only for the last film (_lights_out)
+	var d := [1.5, -16.0, -26.0, Color(0.55, 0.66, 1.0), 0.24, Color(0.03, 0.04, 0.1), Color(0.2, 0.17, 0.27), Color(0.13, 0.13, 0.19),
+		Color(0.03, 0.03, 0.05), 0.5, Color(0.15, 0.15, 0.24), 0.0013, 4.0, 1.05, 6.0, 0.1, Color(0.42, 0.5, 0.86), 0.5]
+	return [a, b, c, d]
 
 
 func _mood() -> Dictionary:
@@ -138,10 +142,15 @@ func _ambience() -> void:
 	Sfx.play_ambience("ambience_battle", -20.0)
 	var open := {"mountain_wind_loop": -15.0, "wind_wires_loop": -25.0, "battle_distant_loop": -29.0}
 	Sfx.set_space("plaza", "stone_room", [{"rect": Rect2(-128, 42, 256, 68), "send": 0.1, "loops": {"mountain_wind_loop": -19.0, "wind_city_loop": -27.0, "battle_distant_loop": -26.0}}], open)
-	var falls := Node3D.new()
-	add_child(falls)
-	falls.position = Vector3(0, -14, -78)
-	Sfx.loop3d(falls, "spillway_loop", 3.0, 230.0, 34.0)
+	# the roar out of the gorge, the water going over the edge right under the crest, the turbines behind their windows
+	for w in [["spillway_loop", Vector3(0, -14, -78), 3.0, 230.0, 34.0], ["spillway_near_loop", DamLevel.DAM + Vector3(0, -9.0, 15.0), 0.0, 70.0, 12.0],
+			["turbine_loop", Vector3(35.5, Valley.BED + 6.0, -55.0), 0.0, 90.0, 14.0]]:
+		var n := Node3D.new()
+		add_child(n)
+		n.position = w[1]
+		var s := Sfx.loop3d(n, w[0], w[2], w[3], w[4])
+		if s:
+			_waters.append(s)
 
 
 func _setup_stage() -> void:
@@ -154,13 +163,17 @@ func _setup_stage() -> void:
 	fence = ElectricFence.new()
 	level.add_child(fence)
 	fence.setup(map.fences)
+	var yard := Node3D.new()
+	add_child(yard)
+	yard.position = DamLevel.SWITCHYARD + Vector3(0, 3, 0)
+	fence.hum(yard, -3.0, 45.0, 7.0)
 	cable = Cableway.new()
 	level.add_child(cable)
 	cable.setup(level, DamLevel.CABLE_HOUSE, DamLevel.CABLE_TOWERS, DamLevel.ROPE_END)
 	cable.arrived.connect(_on_cabin)
 	slide = Avalanche.new()
 	level.add_child(slide)
-	slide.setup(level, PASS_BURIED, Vector3(204, 40, 4))
+	slide.setup(level, PASS_BURIED)
 	for l in LOGS:
 		LogStack.create(level, l[0], l[1])
 	# machine guns: at the eastern end of the arch bridge, and at the northern end of the stone bridge
@@ -373,20 +386,26 @@ func _on_cabin(_at: Vector3) -> void:
 ## The quarrymen's last charge: the slope above the pass comes down.
 func _blast_the_pass() -> void:
 	_radio("The quarrymen have kept one charge back for years. It hangs under the slope above the pass road. Cover your ears!")
+	_close_road(Vector3(124, 0, 0))
+	_spawn_squad(Vector3(121, 0, 0), 9, [1.0, 0.3, 0.2], true)      # one more column is on its way
 	await get_tree().create_timer(2.0, false).timeout
 	if ended:
 		return
-	var top := Vector3(204, 40, 4)
-	Fx.explosion(top, 2.2)
-	Sfx.play("explosion", top, 6.0, 0.7, 0.0)
-	Sfx.event("arc_big", top)
-	_later(0.5, slide.go)
-	_close_road(Vector3(124, 0, 0))
-	await _film("avalanche", 7.4, func(t: float):
+	var blast := func(v: float, u: float, big: float):
+		var p := slide.at(v, u)
+		Fx.explosion(p, big)
+		Sfx.play("explosion", p, 6.0, 0.7, 0.0)
+	_later(0.35, blast.bind(0.05, -0.5, 1.6))
+	_later(0.6, blast.bind(0.03, 0.55, 2.2))
+	_later(0.9, slide.go)
+	await _film("avalanche", 8.4, func(t: float):
+		var s := t * 8.4
 		var e := smoothstep(0.0, 1.0, t)
-		return [Vector3(lerpf(86, 82, e), lerpf(5.0, 7.0, e), lerpf(16, 13, e)), Vector3(lerpf(170, 112, smoothstep(0.1, 0.75, t)), lerpf(26, 2, smoothstep(0.1, 0.75, t)), 1)],
-		{0.6: func(): Game.shake(0.5), 3.4: func(): Game.shake(0.8), 4.6: func():
-			Game.shake(0.9)
+		var eye := Vector3(lerpf(91, 87, e), lerpf(3.2, 4.6, e), lerpf(2.6, 3.4, e))
+		var aim := slide.at(0.1).lerp(slide.at(0.8), smoothstep(1.4, 5.6, s))      # down the slope with it
+		return [eye, aim.lerp(Vector3(112, 3.0, 0), smoothstep(4.4, 7.0, s))],
+		{0.4: func(): Game.shake(0.4), 2.6: func(): Game.shake(0.5), 4.6: func(): Game.shake(0.8), 5.8: func():
+			Game.shake(1.0)
 			Game.rumble(0.8, 1.0, 0.8)})
 	if ended:
 		return
@@ -539,13 +558,13 @@ func _start_boss() -> void:
 	await get_tree().create_timer(3.4, false).timeout
 	if ended:
 		return
-	var at := Vector3(-3.6, 0, -112.6)
+	var at := map.wheel.global_position * Vector3(1, 0, 1) + Vector3(1.04, 0, 0.165)     # his left hand lies on the wheel (tools/moves_strahl.py, WHEEL)
 	_spawn_boss("strahl" if Boss.INFO.has("strahl") else "vorn", at)
 	_spawn_squad(Vector3(-14, 0, -106), 5, [0.6, 0.2, 1.0], false)
 	_spawn_squad(Vector3(14, 0, -106), 5, [1.0, 0.3, 0.5], false)
 	if not Game.skip_cutscenes:
 		if cine.has_method("wheel_entrance"):
-			await cine.call("wheel_entrance", boss, map.wheel)
+			await cine.call("wheel_entrance", boss, map.wheel, Vector3.BACK)
 		else:
 			await cine.boss_entrance(boss)
 		if ended or not is_instance_valid(boss):
@@ -583,21 +602,30 @@ func _on_boss_died(_u: Unit) -> void:
 	stage_won("Chief Engineer Strahl has fallen!", "Did you see it? Not one lamp left in the whole of Kaldor. Tonight they won't see us coming.")
 
 
-## The turbines run down. From the terrace one sees the lights of the city, far down in the plain, go out.
+## The turbines run down. From the terrace one sees the lamps of the city, far down in the plain, go out quarter by quarter.
 func _lights_out() -> void:
 	day.set_now(1.0)
 	Sfx.event("power_down", DamLevel.DAM)
-	map.valley.dry_up(5.0)
-	var dark := func(): map.set_meta("blackout", true)
-	await _film("lights_out", 8.6, func(t: float):
-		var s := t * 8.6
-		if s < 3.4:
-			var e := smoothstep(0.0, 3.4, s)
+	map.valley.dry_up(4.0)
+	for s: AudioStreamPlayer3D in _waters:
+		create_tween().tween_property(s, "volume_db", -60.0, 6.0).set_ease(Tween.EASE_IN)
+	var dark := func():
+		map.set_meta("blackout", true)              # (Backdrop: the quarters of the city, one after the other)
+		for l: OmniLight3D in map.lamp_lights:
+			if is_instance_valid(l):
+				l.visible = false
+	await _film("lights_out", 9.8, func(t: float):
+		var s := t * 9.8
+		if s < 3.2:
+			var e := smoothstep(0.0, 3.2, s)
 			return [Vector3(lerpf(20, 16, e), lerpf(4, 2, e), -38), Vector3(0, lerpf(-12, -16, e), -86)]
-		var e := smoothstep(3.4, 8.6, s)
-		return [Vector3(4, lerpf(15.0, 17.0, e), 62), Vector3(lerpf(-6, 0, e), lerpf(11.0, 13.5, e), 180)],
-		{0.2: func(): Sfx.event("sluice_open", DamLevel.DAM), 5.4: dark, 5.5: func(): Sfx.event("arc_big", null, -10.0)})
-	map.set_meta("blackout", true)
+		var e := smoothstep(3.2, 9.8, s)
+		return [Vector3(lerpf(9, 4, e), lerpf(13.0, 15.5, e), lerpf(66, 72, e)), Vector3(lerpf(11, 8, e), lerpf(8.0, 9.6, e), 180)],
+		{0.2: func(): Sfx.event("sluice_open", DamLevel.DAM), 3.2: func(): day.set_now(1.45), 5.0: dark, 5.1: func(): Sfx.event("arc_big", null, -12.0),
+		7.4: func(): Sfx.event("arc_big", null, -18.0)})
+	day.set_now(1.1)
+	if not map.has_meta("blackout"):
+		dark.call()
 
 
 func _on_player_died(u: Unit) -> void:

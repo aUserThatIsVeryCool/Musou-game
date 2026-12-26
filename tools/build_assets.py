@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_cavalry as H  # noqa: E402
 import gen_characters as C  # noqa: E402
 import gen_characters_extra as X  # noqa: E402
+import gen_companies as G  # noqa: E402
 import gen_recruits as N  # noqa: E402
 import gen_halina as W  # noqa: E402
 import gen_nobody as Y  # noqa: E402
@@ -39,6 +40,7 @@ import gen_runa as U  # noqa: E402
 import gen_radek as K  # noqa: E402
 import gen_roster as V  # noqa: E402
 import gen_skarn as Z  # noqa: E402
+import gen_strahl as L  # noqa: E402
 import footwork  # noqa: E402
 import gen_textures as T  # noqa: E402
 import glb  # noqa: E402
@@ -59,6 +61,9 @@ def characters():
         "soldier_b": (lambda: C.build_soldier(1), lambda: C.soldier_anims("rifle")),
         "soldier_c": (lambda: C.build_soldier(2), lambda: C.soldier_anims("rifle")),
         "soldier_d": (lambda: C.build_soldier(3), lambda: C.soldier_anims("rifle")),
+        # and the troop every map has of its own: works guards, warders, propaganda company, marines, mountain guard, Iron Guard
+        # (tools/gen_companies.py, scripts/data/uniforms.gd)
+        **{n: (build, lambda: C.soldier_anims("rifle")) for n, build in G.TROOPS.items()},
         "shield_trooper": (C.build_shield_trooper, lambda: C.soldier_anims("shield")),
         "officer": (C.build_officer, lambda: C.soldier_anims("saber")),
         "general": (C.build_general, C.boss_anims),
@@ -87,6 +92,8 @@ def characters():
         "kreutz": (V.build_kreutz, V.kreutz_anims),
         # Commodore Jorund Skarn with his ship's anchor (tools/gen_skarn.py)
         "commodore": (Z.build_skarn, Z.skarn_anims),
+        # Chief Engineer Viktor Strahl of the Kessel Dam with his lance and the coils on his back (tools/gen_strahl.py, moves_strahl.py)
+        "strahl": (L.build_strahl, L.strahl_anims),
         # Ivo the Deserter, the grenadier and the machine gunner (tools/gen_recruits.py)
         "ivo": (N.build_ivo, N.ivo_anims),
         "grenadier": (N.build_grenadier, N.grenadier_anims),
@@ -121,10 +128,13 @@ def build_character(name):
     return name, m, sum(len(a[0]) for a in geo.arrays().values()) // 3
 
 
-def build_gore(_):
-    """The severed parts of every soldier model, in one file: (None, None, triangles per model)."""
+def build_gore(troop):
+    """The severed parts of every soldier model, in one file, or those of one map's own troop: (None, None, triangles per model)."""
     import gen_gore as GG
-    tris = GG.write({n: characters()[n][0]() for n in GG.MODELS})
+    if troop:
+        tris = GG.write({troop: characters()[troop][0]()}, GG.OUT.replace(".glb", "_%s.glb" % troop))
+    else:
+        tris = GG.write({n: characters()[n][0]() for n in GG.MODELS})
     return None, None, {n: sum(t.values()) for n, t in tris.items()}
 
 
@@ -153,6 +163,7 @@ def main():
         jobs = [pool.submit(build_character, n) for n in names]
         if only == "gore" or any(n in GG.MODELS for n in names):
             jobs.insert(0, pool.submit(build_gore, None))
+        jobs += [pool.submit(build_gore, n) for n in GG.TROOPS if only == "gore" or n in names]
         for job in jobs:
             name, m, tri = job.result()
             if name is None:

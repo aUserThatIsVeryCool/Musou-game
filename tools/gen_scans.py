@@ -49,7 +49,7 @@ GROUND = {
     "rubble": ("rubble", 0.2, 0.7),
     "snow": ("snow_02", 0.6, 0.6),                           # powder, untouched
     "snow_trodden": ("snow_01", 0.52, 0.6),                  # full of tracks
-    "snow_mud": ("snow_03", 0.36, 0.7),                      # trampled down to the earth
+    "snow_mud": ("snow_03", 0.40, 0.75, 0.55),               # trampled down to the earth (calmed: the clods are nearly black)
 }
 
 # layer order of the wall atlas: (Poly Haven id, kind)
@@ -131,9 +131,14 @@ def save(name, a, quality):
 
 def ground_one(job):
     name, folder = job
-    pid, bright, sat = GROUND[name]
+    pid, bright, sat = GROUND[name][:3]
+    calm = (GROUND[name] + (0.0,))[3]              # how much less light and dark, high and low there is than in the scan
     c, n, ao, rough, h = load(folder, pid)
     c = c * (0.35 + 0.65 * ao[..., None])          # the shadow in the joints
+    if calm:
+        m = lum(c).mean()
+        c = c * (np.maximum(lum(c), 1e-3) / m) ** -calm
+        n = 0.5 + (n - 0.5) * (1.0 - 0.9 * calm)
     g = lum(c)
     c = np.maximum(g + (c - g) * sat, 0.0)
     c *= bright / float(lum(c).mean())

@@ -212,7 +212,7 @@ class _Hands:
         return getattr(self.style, "tool", None)
 
     _slip = None
-    stuck = ()
+    stuck, slides = (), (-0.24, 0.62)       # (slides: how far along the haft the right hand goes to keep the head on its spot)
 
     def solve(self, sk, times):
         k = float(sk.gpos["head"][1]) / 1.57
@@ -277,7 +277,7 @@ class _Hands:
                 a = turned((math.degrees(math.atan2(d[0], d[2])) - turn, math.degrees(math.asin(max(-1.0, min(1.0, -d[1])))), 0.0), (y, p, 0.0))
                 b = turned((math.degrees(math.atan2(now[0], now[2])) - turn, math.degrees(math.asin(max(-1.0, min(1.0, -now[1])))), 0.0), (y, p, 0.0))
                 dy[i], dp[i] = (a[0] - b[0]) * w, (a[1] - b[1]) * w
-                slip[i] = (max(-0.24, min(0.62, head - n / k)) - self._grip(T[i])) * w
+                slip[i] = (max(self.slides[0], min(self.slides[1], head - n / k)) - self._grip(T[i])) * w
         return dy, dp, slip
 
 
@@ -361,9 +361,13 @@ def _shoved(v, by, most=0.8):
 
 class HaftFall(Fall):
     """A fall with a tool like this in the fist. The iron falls by itself: it swings round the hand that holds it, strikes the ground, jumps
-    a little and lies there; let go (`drop`), it falls beside him."""
+    a little and lies there; let go (`drop`), it falls beside him.
 
-    clear = staticmethod(_clear)
+    For a long shaft (moves_strahl.py): `slip(t)` says how far along it the hand has slid from its usual place by then (+ to the head),
+    and with `long` the end behind his hand keeps out of him too."""
+
+    clear, bulk = staticmethod(_clear), staticmethod(_bulk)
+    slip, long = None, False
 
     def __init__(self, name, clip, st, g=9.81, way=None, **kw):
         super().__init__(name, clip, st.stance, **kw)
@@ -385,6 +389,8 @@ class HaftFall(Fall):
                 _close(sk, L, G, P, mix(Q, S, x - i))
                 G, P = moves._pose(sk, L, off)
                 L["at:weapon"] = np.array(sk.local("weapon"))
+                if self.slip:
+                    L["at:weapon"] = L["at:weapon"] - (G["hand_R"].T @ mix(A, B, x - i))[:, 2] * (self.slip(float(t)) * k)
             else:
                 L["at:weapon"] = G["hand_R"].T @ (a * (1 - x + i) + b * (x - i) - P["hand_R"])
             L["weapon"] = G["hand_R"].T @ mix(A, B, x - i)
@@ -417,6 +423,7 @@ class HaftFall(Fall):
     def _iron(self, palm, gp, first, times, k, sk):
         """[(axes of the tool, place of its grip, in the hand?)] for the frames."""
         T, D, E = self.tool, self.tool.head * k, -self.tool.end * k
+        g = 0.0
         sub = 8
         dt = float(times[1] - times[0])
         h = dt / sub
@@ -429,7 +436,7 @@ class HaftFall(Fall):
         v = (palm[1] - palm[0]) / dt
         b, vb = palm[0] - d * E, v.copy()
         M = first.copy()
-        bulk = [_bulk(sk, G, P, k) for G, P in gp]
+        bulk = [self.bulk(sk, G, P, k) for G, P in gp]
         held, out = True, [(M.copy(), palm[0].copy(), True)]
         for i in range(1, len(times)):
             for q in range(sub):
@@ -437,6 +444,9 @@ class HaftFall(Fall):
                 t = float(times[i - 1]) + dt * u
                 p = palm[i - 1] * (1 - u) + palm[i] * u
                 C, R = bulk[i - 1][0] * (1 - u) + bulk[i][0] * u, bulk[i][1]
+                if held and self.slip:
+                    g = self.slip(t) * k
+                    D, E = T.head * k - g, g - T.end * k
                 if held and self.drop is not None and t > self.drop:
                     held = False
                     b, vb = p - d * E, (palm[i] - palm[i - 1]) / dt
@@ -476,6 +486,15 @@ class HaftFall(Fall):
                             if not held:
                                 q = push * (1.0 - s)
                                 b, pb = b + q, pb + q
+                    for s in np.linspace(0.25, 1.0, 7) if held and self.long else ():      # nor the end behind his hand: it turns about the fist
+                        w = p - d * E * s - C
+                        n = np.linalg.norm(w, axis=1)
+                        deep = R + T.thick * k - n
+                        j = int(deep.argmax())
+                        if deep[j] > 0:
+                            q = w[j] / max(n[j], 1e-6) * deep[j] * 0.6
+                            q = (d * float(q @ d) - q) * min(D / (E * s), 2.5)
+                            x, px = x + q, px + q
                     if x[1] < low(d):
                         x[1], on = low(d), True
                 v, was = _shoved((x - x0 - px) / h, px / h), v
@@ -493,7 +512,7 @@ class HaftFall(Fall):
                 a = math.atan2(float(M[1, 1]), float(M[1, 0]))
                 a = (a + math.pi / 2) % math.pi - math.pi / 2
                 M = M @ glb.rot_z(a * (1.0 - math.exp(-h * (16.0 if on else 3.0))) * (1.0 - d[1] * d[1]))
-            o = palm[i] if held else b + d * E
+            o = palm[i] - d * g if held else b + d * (E - g)
             out.append((M.copy(), np.array(o, float), held))
         return out
 
@@ -502,7 +521,8 @@ class HaftRise(Rise):
     """Getting up with the tool for a crutch: its head stays where it lies until he is on his feet, then he takes it up. fell: what else is
     said about the fall he gets up from (of a HaftFall): the tool has to lie where it left it."""
 
-    clear = staticmethod(_clear)
+    clear, slide = staticmethod(_clear), (-0.20, 0.55)      # (slide: how far along the haft the hand may go,
+    slid = 0.0                                              #  slid: how far it had gone when he lay there, see HaftFall.slip)
 
     def __init__(self, name, clip, st, rows, length, lift=(0.52, 0.94), mirror=False, fell=None):
         super().__init__(name, clip, st.stance, rows, length, mirror)
@@ -524,7 +544,7 @@ class HaftRise(Rise):
         k, T = float(sk.gpos["head"][1]) / 1.57, self.tool
         G, P = moves._pose(sk, *frames[0])
         M0 = G["weapon"]
-        lies = P["weapon"] + M0[:, 2] * T.head * k                  # here is its head
+        lies = P["weapon"] + M0[:, 2] * (T.head - self.slid) * k    # here is its head
         a, b = (q * self.length for q in self.lift)
         fist = _Fist(step=9.0 * 60.0 * self.length / max(1, len(frames) - 1))
         fist.R = G["hand_R"]
@@ -541,7 +561,7 @@ class HaftRise(Rise):
                 head = lies + v3(0, (abs(d[1]) * T.size[2] + math.sqrt(1.0 - d[1] * d[1]) * T.size[0]) * k - lies[1], 0) * smooth(float(t), 0.0, 0.12)
                 d = normalize(head - palm)
                 grip = T.head * k - float(np.linalg.norm(head - palm))       # the hand slides along the haft
-                grip = max(-0.20 * k, min(0.55 * k, grip)) * (1.0 - w)
+                grip = max(self.slide[0] * k, min(self.slide[1] * k, grip)) * (1.0 - w)
                 M = align(M0[:, 2], d) @ M0
                 if w > 0.0:                                         # over the front, not through him
                     up = normalize(v3(d[0] * 0.5, 1.2, d[2] * 0.5 + 0.35))

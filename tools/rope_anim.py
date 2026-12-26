@@ -70,9 +70,10 @@ def fit(x, a, b, L, rounds=40):
     return x
 
 
-def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, carry=None):
+def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, carry=None, loose=None):
     """Positions (frames, points, 3). A: its start, A1: its second point (or None), B, B1: its end and last but one. carry:
-    [(rotation, place)] of the bone it hangs from: it is damped against that one's motion, not against the still air."""
+    [(rotation, place)] of the bone it hangs from: it is damped against that one's motion, not against the still air. loose: the
+    frame from which on its end is tied to nothing any more."""
     F, n = len(A), len(L)
     h = dt / SUB
     g = np.array([0.0, -9.81 * k, 0.0]) * h * h
@@ -96,7 +97,7 @@ def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, car
         y[0] = mix(A)
         if A1 is not None:
             y[1] = mix(A1)
-        if B is not None:
+        if B is not None and not free[n]:
             y[n] = mix(B)
             if B1 is not None:
                 y[n - 1] = mix(B1)
@@ -164,6 +165,8 @@ def _simulate(rope, x0, L, A, A1, B, B1, C0, C1, R0, R1, dt, loop, floor, k, car
     last = F - 1
     for p in range(3 if loop else 1):
         for i in range(1, F):
+            if i == loose:
+                free[n - 1:], inv[n - 1:] = True, 1.0
             if not np.isscalar(floor):
                 ground = float(floor[i])
             for s in range(SUB):

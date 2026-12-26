@@ -24,7 +24,7 @@ from glb import normalize, v3  # noqa: E402
 RATE = 10               # camera keys a second (the game draws a curve through them)
 PICTURE = 0.83          # how much of the picture's height the black bars leave (Hud.letterbox)
 # how far above the head bone the picture has to go (else 0.225): helmets, hoods and high hair in full, a cap's crown may be cut
-CROWN = {"brask": 0.24, "warden": 0.25, "kreutz": 0.25, "general": 0.26, "commodore": 0.25, "officer": 0.25, "duelist": 0.23, "riot_police": 0.25,
+CROWN = {"brask": 0.24, "warden": 0.25, "kreutz": 0.25, "general": 0.26, "commodore": 0.25, "strahl": 0.24, "officer": 0.25, "duelist": 0.23, "riot_police": 0.25,
          "august": 0.40, "nobody": 0.32, "runa": 0.31, "radek": 0.31, "halina": 0.285}
 
 
@@ -411,7 +411,7 @@ def ivo_boss(f, k):
     # the weapon goes round, and away
     f.shot(tp + 0.20, t1 - 0.12, ((-2.35, 1.05, -1.95), (-2.15, 0.85, -1.75)), f.mix(f.mix(f.A("chest", r=0.3), f.B("chest", r=0.3)), f.B("weapon", r=0.3), 0.22), (46, 48), "")
     # past the knee into the muzzle
-    x = -0.42 * k if b.rig.name in ("warden", "general", "commodore") else 0.0   # (round the skirts of a long coat)
+    x = -0.42 * k if b.rig.name in ("warden", "general", "commodore", "strahl") else 0.0   # (round the skirts of a long coat)
     f.shot(t1 - 0.12, tst - 0.06, ((-0.90 + x, 0.42, 0.55), (-0.84 + x, 0.40, 0.45)), f.mix(f.A("chest", (0, -0.1, 0)), f.B("shin_L"), 0.25), (40, 38), "a")
     # it sticks where he cannot reach it
     f.shot(tst - 0.06, ts - 0.42, (v3(wp[0] + 0.75, 0.20, wp[2] + 1.05), v3(wp[0] + 0.62, 0.18, wp[2] + 0.85)), f.mix(f.B("chest", r=0.3), f.A("chest", r=0.3), 0.25), (38, 35), "b", blur=0.7)

@@ -143,13 +143,17 @@ def boss(victim):
     b.key(0, breath=1.0)
     b.key(ts, breath=1.0)
     b.key(ts + 0.1, breath=0.0)
+    if victim == "strahl":                          # (the long end of the shaft goes round before him, not through him)
+        b.key(tr + 0.13, "snap", RH=(-0.52, 0.00, 0.24), W=(-117, 12, 0))
+        b.key(tu + b.lead * 0.5, RH=(-0.52, 0.00, 0.24), W=(-117, 12, 0))
+        b.key(tu + 0.12, "snap", RH=(-0.50, 0.40, 0.18), W=(-126, -20, 0))
     throw_weapon(b, tu + 0.06, tu + 0.74, (1.15 * k, 0.05 * k, 0.55 * k) if not iron else (1.75 * k, 0.0, 0.10 * k), look_matrix((0.8, 0.0, 0.5)), top=0.7, turns=1.0,
-                 axis=(0.3, 0.2, 0.9))
+                 axis=(0.3, 0.2, 0.9) if victim != "strahl" else (0.15, 1.0, 0.2))
     b.other = a
     b.solve()
     # -- Halina -----------------------------------------------------------------------------------------------------------
     xh, zh, yaw = block(a, b, tp, u, hold=0.30)
-    back = 0.80 if victim == "general" else 0.0     # (his first swing reaches that far; she walks into the second)
+    back = 0.80 if victim in F.LONG else 0.0     # (his first swing reaches that far; she walks into the second)
     a.pose(0.0, {}, at=(xh - 0.12 * back, zh - 0.05 - back), yaw=yaw)
     a.key(0.0, **UP_ARM)
     feet = planted(xh, zh, ka, yaw)

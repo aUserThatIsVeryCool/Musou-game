@@ -22,6 +22,7 @@ extends RefCounted
 ## by ray casts while it flies), not a physics body.
 
 const PATH := "res://assets/models/gore.glb"
+const PATH_OWN := "res://assets/models/gore_%s.glb"     # the troop this map has of its own (Uniforms)
 const NEAR := 40.0              # no gore further than this from the camera
 const MAX_PIECES := 40          # parts lying about (Low quality: half); the oldest go first
 const LIE := 30.0               # seconds a part lies before it sinks
@@ -48,6 +49,8 @@ const BLUNT := {"shot": 0.0, "teeth": 0.0, "boot": 0.0, "sleeve": 0.0, "butt": 0
 
 static var _lib := {}           # model -> part -> {"mesh", "xf" (on its bone), "wound" (on the part), "aabb"}
 static var _state := 0          # 0 not asked for, 1 loading, 2 ready, -1 not there
+static var _own := ""            # whose parts have been asked for on top of these ...
+static var _own_state := 2      # ... and how far that is (as _state)
 static var _sever := SEVER_BURST
 static var _gib := GIB_BURST
 static var _bucket_t := -1.0
@@ -118,6 +121,8 @@ static func eligible(u: Unit) -> bool:
 ## The library of parts, loaded in the background the first time it is asked for.
 static func _loaded() -> bool:
 	if _state == 2:
+		if _own_state < 2 and _own_state >= 0 or _own != Uniforms.own_model():
+			_ask_for_own()
 		return true
 	if _state == 0:
 		if not ResourceLoader.exists(PATH):
@@ -131,7 +136,28 @@ static func _loaded() -> bool:
 			_build_lib(ResourceLoader.load_threaded_get(PATH) as PackedScene)
 		elif st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			_state = -1
+	if _state == 2:
+		_ask_for_own()
 	return _state == 2
+
+
+## The parts of the troop only this map has: one more file, and the last map's go.
+static func _ask_for_own() -> void:
+	var want := Uniforms.own_model()
+	if want != _own:
+		_lib.erase(_own)
+		_own = want
+		_own_state = 0 if want != "" and ResourceLoader.exists(PATH_OWN % want) else -1
+	if _own_state == 0:
+		ResourceLoader.load_threaded_request(PATH_OWN % _own)
+		_own_state = 1
+	elif _own_state == 1:
+		var st := ResourceLoader.load_threaded_get_status(PATH_OWN % _own)
+		if st == ResourceLoader.THREAD_LOAD_LOADED:
+			_build_lib(ResourceLoader.load_threaded_get(PATH_OWN % _own) as PackedScene)
+			_own_state = 2
+		elif st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_own_state = -1
 
 
 ## Loads the parts now (tools and tests).

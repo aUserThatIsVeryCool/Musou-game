@@ -33,6 +33,7 @@ func setup(lv: Level, dc: DayCycle) -> void:
 		_:
 			raining = randf() < 0.5
 	if level.winter:
+		Snow.lie(1.0)
 		_snow = Snow.new()
 		add_child(_snow)
 		_target = 1.0 if raining else 0.0

@@ -6,6 +6,7 @@ extends Node3D
 
 signal arrived(at: Vector3)
 
+const LOUD := -3.0             # dB of the winch at full pace
 const RIDE := 34.0             # seconds from end to end
 const WAIT := 9.0              # ... and at the station
 const SAG := 0.035             # of the length between two supports
@@ -19,6 +20,7 @@ var _k := 0.62                 # where the first cabin is (0 at the station .. 1
 var _down := false             # ... and where it is going
 var _wait := 0.0
 var _pace := 0.0
+var _vol := 0.0                # the player's own master volume (Sfx.loop3d)
 var _snd: AudioStreamPlayer3D
 var _t := 0.0
 
@@ -80,9 +82,10 @@ func start() -> void:
 	running = true
 	_down = false
 	_k = 0.62
-	_snd = Sfx.loop3d(self, "cable_car_loop", -3.0, 70.0, 10.0)
+	_snd = Sfx.loop3d(self, "cable_car_loop", LOUD, 70.0, 10.0)
 	if _snd:
 		_snd.position = (_ways[0] as PackedVector3Array)[0]
+		_vol = _snd.volume_db - LOUD
 
 
 func _at(i: int, k: float) -> Array:
@@ -101,7 +104,7 @@ func _place_cabins() -> void:
 		var a := _at(i, _k if i == 0 else 1.0 - _k)
 		var c: Node3D = _cabins[i]
 		c.position = a[0]
-		c.rotation = Vector3(0.03 * sin(_t * 0.9 + i * 2.0) + _pace * 0.05, 0, 0.022 * sin(_t * 0.63 + i))
+		c.rotation = Vector3(0.03 * sin(_t * 0.9 + i * 2.0) + _pace * 0.05, PI if i == 0 else 0.0, 0.022 * sin(_t * 0.63 + i))
 
 
 func _process(delta: float) -> void:
@@ -121,6 +124,10 @@ func _process(delta: float) -> void:
 				_k = clampf(_k, 0.0, 1.0)
 				_wait = WAIT
 				rides += 1
+				Sfx.event("cable_car_stop", (_ways[0] as PackedVector3Array)[0] + global_position)
 				arrived.emit((_ways[0 if _k < 0.5 else 1] as PackedVector3Array)[0])
+	if _snd:                          # the winch is quiet while the cabins stand
+		_snd.volume_db = _vol + LOUD + linear_to_db(maxf(_pace, 0.02))
+		_snd.pitch_scale = 0.8 + 0.2 * _pace
 	if running or Engine.get_process_frames() % 2 == 0:
 		_place_cabins()

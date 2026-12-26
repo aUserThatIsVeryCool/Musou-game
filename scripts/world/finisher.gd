@@ -27,7 +27,7 @@ const HATCH := Vector3(-0.5, 2.39, -1.4)      # the armoured car's rear hatch, i
 const HATCH_R := 0.31
 const CAR_BOX := Vector3(1.6, 2.6, 3.2)       # half its width, its height, half its length
 ## Whose voice a boss's model has (SoundEvents: effort_, hurt_, ko_). Everybody else cries as the soldiers do.
-const VOICES := {"warden": "marr", "brask": "brask", "general": "vorn", "kreutz": "kreutz", "commodore": "skarn"}
+const VOICES := {"warden": "marr", "brask": "brask", "general": "vorn", "kreutz": "kreutz", "commodore": "skarn", "strahl": "strahl"}
 
 ## Ways round a blocked camera: the shot mirrored, turned about the point it looks at (degrees), nearer, higher, and
 ## how much we would rather not.

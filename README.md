@@ -884,6 +884,18 @@ they aim. A wall, a building, a billboard or a coal heap in between stops the la
 glinting); step out of sight for a third of a second and the sniper lowers the rifle without firing, then
 waits for you to show yourself again.
 
+**Every map has a troop of its own.** The kinds of enemies are the same everywhere and are told apart by the same things (shields,
+masks, helmets, the officers' sashes), but the uniforms, the vehicles and the most common soldier change from map to map:
+
+| Map | Troop | Colours | Their own soldier (about four in ten) |
+|---|---|---|---|
+| The Foundry | Works Guard | drab brown, rusty shields | leather apron and gauntlets, welding goggles, a scarf over the mouth, a lantern at the belt |
+| Blackwater Prison | Warders | slate blue with silver | peaked cap, shoulder cape, dark glasses over a steel half mask, a ring of keys |
+| Radio Kaldor | Propaganda Company | light grey, white leather | white helmet and a smooth white mask, a loudspeaker horn on the back, a quiver of posters |
+| The Harbour | Marines | navy blue and white, gold for the officers | sailor's cap, breathing mask, cork life vest, white gaiters |
+| The Kessel Dam | Mountain Guard | pale grey, whitewashed vehicles | white hooded smock with a fur edge, snow goggles, a coil of rope |
+| Kaldor | Iron Guard | black, with dark red trousers | long coat with red lapels, steel shoulder plates, a closed visor with one glowing slit |
+
 New in the latest round:
 
 - **Grenadiers** stay back behind the line and lob a grenade at you. It bounces, its fuse sputters and a
@@ -1498,6 +1510,9 @@ fonts in `assets/fonts/`):
 - "Midnight Creeping" (RPG Orchestral Essentials), composed by Jonathan Shaw (www.jshaw.co.uk), CC-BY 3.0, https://opengameart.org/content/midnight-creeping-rpg-orchestral-essentials-stealth-music (Blackwater Prison)
 - "Blackmoor Tides (Epic Pirate Battle Theme)" by Matthew Pablo, CC-BY 3.0, https://opengameart.org/content/blackmoor-tides-epic-pirate-battle-theme (www.matthewpablo.com) (The Harbour, battle)
 - "Impending Boom" and "Crusade" by Kevin MacLeod (incompetech.com), CC-BY 4.0, https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100198 and https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100884 (The Harbour, exploring; Commodore Skarn)
+- "The Weight of Air – Anabasis I" by Scott Buckley, CC-BY 4.0, https://www.scottbuckley.com.au/library/anabasis-i/ (The Kessel Dam, calm): 'Anabasis I' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+- "When Snow Become Ashes" by Alexandr Zhelanov, CC-BY 4.0, https://opengameart.org/content/when-snow-become-ashes and https://www.youtube.com/c/AlexandrZhelanovsMusic (The Kessel Dam, battle)
+- "Volatile Reaction" by Kevin MacLeod (incompetech.com), CC-BY 4.0, https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400039 (Chief Engineer Strahl)
 
 **Sound effects that need attribution (CC-BY 3.0 / 4.0)**
 
@@ -1594,6 +1609,23 @@ fonts in `assets/fonts/`):
 - "crowdbooing_01.wav" and "rowdy crowd.wav" by xtrgamr (CC-BY 3.0), https://freesound.org/people/xtrgamr/sounds/239595/ ; https://freesound.org/people/xtrgamr/sounds/243798/ (the ring round a duel)
 - "MedievalArmyMarchingAndChanting.mp3" by Yap_Audio_Production (CC-BY 3.0), https://freesound.org/people/Yap_Audio_Production/sounds/218999/ (marching columns)
 - "steel_doors.mp3" by zaphodikus (CC-BY 3.0), https://freesound.org/people/zaphodikus/sounds/342989/ (the big gate)
+- "lightning_strike.wav" by artifact (CC-BY 3.0), https://freesound.org/people/artifact/sounds/29675/ (arc_big 1)
+- "MXHX+JM Montcel, France - Avalanche" by georgescastagne (CC-BY 3.0), https://archive.org/details/aporee_57832_66202 (avalanche, snow_slide 1/2)
+- "JacobsLadderSingle2.flac" by Halleck (CC-BY 3.0), https://freesound.org/people/Halleck/sounds/19487/ (arc 2/4/6)
+- "Running, Snow, A.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org (CC-BY 3.0), https://freesound.org/people/InspectorJ/sounds/421022/ (step_snow_run 1/2/3/4/5)
+- "snow_5.wav" by iujhu (CC-BY 3.0), https://freesound.org/people/iujhu/sounds/269847/ (step_snow 1)
+- "snow_6.wav" by iujhu (CC-BY 3.0), https://freesound.org/people/iujhu/sounds/269855/ (step_snow 2)
+- "snow_9.wav" by iujhu (CC-BY 3.0), https://freesound.org/people/iujhu/sounds/269856/ (step_snow 3)
+- "snow_24.wav" by iujhu (CC-BY 3.0), https://freesound.org/people/iujhu/sounds/269860/ (step_snow 4)
+- "snow_22.wav" by iujhu (CC-BY 3.0), https://freesound.org/people/iujhu/sounds/269864/ (step_snow 5)
+- "Falling logs 01" by Jagadamba (CC-BY 3.0), https://freesound.org/people/Jagadamba/sounds/258042/ (logs_roll 1)
+- "Thunderstrikes very close.wav" by jus (CC-BY 3.0), https://freesound.org/people/jus/sounds/75721/ (arc_big 3)
+- "Crack and Stress.wav" by JustinBW (CC-BY 3.0), https://freesound.org/people/JustinBW/sounds/70112/ (ice_break 2)
+- "Arc Welding.wav" by kev_durr (CC-BY 3.0), https://freesound.org/people/kev_durr/sounds/396511/ (arc_loop)
+- "WWS Signalbell.ogg" by Work With Sounds / Konrad Gutkowski (CC-BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_Signalbell.ogg (station_bell)
+- "WWS Crankwheel.ogg" by Work With Sounds / Konrad Gutkowski (CC-BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_Crankwheel.ogg (sluice_open)
+- "WWS Hydropowerplant.ogg" by Work With Sounds / Technical Museum of Slovenia (CC-BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_Hydropowerplant.ogg (turbine_loop)
+- "WWS Hoist.ogg" by Work With Sounds / Torsten Nilsson (CC-BY 4.0), https://commons.wikimedia.org/wiki/File:WWS_Hoist.ogg (cable_car_loop, cable_car_stop)
 
 **CC0 sound effects** by qubodup, Independent.nu, rubberduck, Still North Media (Ben Jaszczak & Brian
 Nelson), Jan Schupke, EmoPreben, thebardofblasphemy, wolfwoot, Joth, untamedpixels, lentikula, artisticdude,
@@ -1619,11 +1651,16 @@ belanhud, deleted_user_229898, genel, genghisattenborough, gokalp_gonen, hinchin
 schneidi67, soundskeep, tbsounddesigns, tierrafilm, tosha73, yurkobb, Adam_N, akennedybrewer, ani_music,
 BaggoNotes, benjaminharveydesign, bertiehs, celadon_noise, cognito perceptu, gpag1, Halgrimm, Heigh-hoo,
 JohnsonBrandEditing, Reitanna, Rhulk, ShadowFlayer, SnowFightStudios, Sojan, tcrocker68, Volvion,
-WelvynZPorterSamples and Yin_Yang_Jake007 from https://freesound.org and https://opengameart.org (many of the
+WelvynZPorterSamples, Yin_Yang_Jake007, AslakHostaker, Aurelon, dADDoiT, obhas and timbreknight from https://freesound.org and https://opengameart.org (many of the
 last ones by way of the FSD50K collection, https://zenodo.org/records/4060432), plus drum and timpani hits from Versilian Studios' VSCO 2 Community Edition. The pigeons are
-from the USC Cinema / Sunset Editorial Collection, https://archive.org/details/Red_Library_Animals_Birds.
+from the USC Cinema / Sunset Editorial Collection, https://archive.org/details/Red_Library_Animals_Birds, and so are Chief
+Engineer Strahl's voice and many effects of the Kessel Dam (arcs, logs, ice, the sluice; digitised by Craig Smith). More of its
+sounds come from the Designer's Choice collection by Nicholas A. Judy.
 
-**Public domain:** the loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by
+**Public domain:** the falls, wires, transformers, lake ice and the cableway station of the Kessel Dam are field recordings of the
+radio aporee collection (https://archive.org/details/radio-aporee-maps) by abyssence, Justin Bennett, Lucien Geissler, Maciej Janasik,
+Matt Todd, mike, Peter Cusack, Pierrot Desperes and ymurayama; its wind, ravens and crows were recorded by David Restivo and Jacob Job
+for the U.S. National Park Service. The loudspeaker broadcasts use the LibriVox reading of Virgil's *Aeneid* (in Latin) by
 Malone, https://archive.org/details/aeneidis_libri_xii_dm_librivox, played through a loudspeaker filter.
 
 Every sound is a real recording or a piece by a human composer; nothing is AI-generated or synthesized.

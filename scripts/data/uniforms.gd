@@ -69,6 +69,11 @@ static func wear(stage: String) -> void:
 	worn = stage if LOOKS.has(stage) else ""
 
 
+## The model of the body this map's troop has of its own ("" if there is none).
+static func own_model() -> String:
+	return "" if worn == "" else String(LOOKS[worn].get("own", [""])[0])
+
+
 ## The body this stage's troop has of its own, with its share; "" for the others (or if the model is missing).
 static func own_body() -> String:
 	if worn == "":

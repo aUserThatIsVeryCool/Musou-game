@@ -384,15 +384,14 @@ func boss_entrance(boss: Enemy) -> void:
 	_end()
 
 
-## Chief Engineer Strahl at the big wheel of the sluices: he turns it to the end, the water below roars louder; then he takes up
-## his lance and turns round. `wheel`: the pedestal, `boss` stands beside it.
-func wheel_entrance(boss: Enemy, wheel: Node3D) -> void:
+## Chief Engineer Strahl at the big wheel of the sluices: under his palm it comes to a stop, the water below roars louder; then he
+## looks round, lets go and strikes his lance on the ground. `boss` stands beside the `wheel`, `f` is where he looks in the end.
+func wheel_entrance(boss: Enemy, wheel: Node3D, f: Vector3) -> void:
 	if not is_instance_valid(boss) or not boss.has_anim("entrance") or wheel == null:
 		await boss_entrance(boss)
 		return
 	_begin("strahl", 1.0)
 	var at: Vector3 = boss.global_position
-	var f := (wheel.global_basis.z * Vector3(1, 0, 1)).normalized()
 	boss.face_now(f)
 	var r := f.cross(Vector3.UP)
 	var info: Dictionary = boss.entrance_info() if boss.has_method("entrance_info") else {}
@@ -404,13 +403,13 @@ func wheel_entrance(boss: Enemy, wheel: Node3D) -> void:
 	var rim := wheel.find_child("wheel", true, false) as Node3D
 	if rim:
 		var t := rim.create_tween()
-		t.tween_property(rim, "rotation:z", rim.rotation.z - 2.6, 1.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		t.tween_property(rim, "rotation:z", rim.rotation.z - 1.1, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	Sfx.event("big_wheel", wheel.global_position + Vector3(0, 1.2, 0))
-	# 1. his hand at the wheel, from behind it
+	# 1. his hand on the wheel, across it
 	if not await _shot(1.75, func(t: float):
 			var e := _smooth(t)
-			return [at - r * lerpf(3.1, 2.7, e) + f * lerpf(1.7, 2.1, e) + Vector3(0, lerpf(1.25, 1.45, e), 0),
-				at - r * lerpf(0.5, 0.2, e) + Vector3(0, lerpf(1.25, 1.55, e), 0)], {0.9: func(): Sfx.event("sluice_open", at)}):
+			return [at + r * lerpf(2.7, 2.5, e) + f * lerpf(0.9, 1.5, e) + Vector3(0, lerpf(1.35, 1.5, e), 0),
+				at + r * lerpf(0.45, 0.1, e) + Vector3(0, lerpf(1.25, 1.6, e), 0)], {0.9: func(): Sfx.event("sluice_open", at)}):
 		# 2. the lance comes down
 		await _shot(3.0, func(t: float):
 			var e := _smooth(t)

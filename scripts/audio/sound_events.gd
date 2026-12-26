@@ -80,6 +80,10 @@ const FALLBACK := {
 	"fem_hurt": ["player_hurt", 1.2, 0.0], "fem_cry": ["battle_cry", 1.22, 0.0], "fem_ko": ["player_hurt", 1.12, 0.0],
 	"male_ko": ["player_hurt", 0.86, 0.0], "fury_start": ["whoosh_super", 1.0, 0.0],
 	"musou_blast": ["explosion", 0.78, -2.0], "gun_distant": ["gunshot", 0.72, -6.0],
+	"step_snow": ["step_dirt", 1.15, -1.0], "step_snow_run": ["step_snow", 1.04, 1.5], "ice_break": ["glass_break", 0.7, -6.0],
+	"ice_crack": ["ship_groan", 1.5, -4.0], "avalanche": ["statue_crash", 0.55, 3.0], "snow_slide": ["wave_surge", 0.8, -4.0],
+	"arc": ["wire_snap", 1.3, -2.0], "arc_big": ["explosion", 1.35, -3.0], "logs_roll": ["wood_crash", 0.7, 3.0],
+	"log_hit": ["bodyfall", 0.85, 0.0], "power_down": ["statue_creak", 0.5, 0.0], "crow": ["gull", 0.6, -4.0],
 	"ui_paper": ["ui_move", 1.0, 2.0], "ui_stamp": ["ui_confirm", 1.0, 4.0], "ui_type": ["hit", 1.3, -2.0],
 }
 
@@ -314,6 +318,11 @@ const EVENTS := {
 	"effort_vorn": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "vorn_attack", "v": -3.0, "p": [0.96, 1.03]}]},
 	"hurt_vorn": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "vorn_hurt", "v": -3.0, "p": [0.96, 1.03]}]},
 	"ko_vorn": {"cat": "boss", "max": 1, "cd": 1.0, "layers": [{"g": "vorn_death", "v": -3.0}]},
+	"roar_strahl": {"cat": "boss", "max": 1, "cd": 1.5, "layers": [{"g": "strahl_roar", "v": -3.0, "p": [0.98, 1.02]}]},
+	"effort_strahl": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "strahl_attack", "v": -4.0, "p": [0.97, 1.02]}]},
+	"hurt_strahl": {"cat": "boss", "max": 1, "cd": 0.2, "layers": [{"g": "strahl_hurt", "v": -4.0, "p": [0.97, 1.02]}]},
+	"ko_strahl": {"cat": "boss", "max": 1, "cd": 1.0, "layers": [{"g": "strahl_death", "v": -2.5}]},
+	"laugh_strahl": {"cat": "boss", "max": 1, "cd": 6.0, "layers": [{"g": "strahl_laugh", "v": -1.0, "p": [0.98, 1.02]}]},
 	# --- soldiers' voices -------------------------------------------------------------------------------------
 	"pain": {"cat": "pain", "max": 3, "cd": 0.1, "layers": [{"g": "pain", "v": -6.0, "p": [0.92, 1.08]}]},
 	"death": {"cat": "death", "max": 3, "cd": 0.1, "layers": [{"g": "death", "v": -7.0, "p": [0.92, 1.08]}]},
@@ -424,6 +433,36 @@ const EVENTS := {
 	"gate_slam": {"cat": "naval", "max": 1, "cd": 1.0, "duck": [-4.0, 0.3, 0.8], "layers": [{"g": "gate_slam", "v": -0.5, "p": [0.92, 0.98]}]},
 	"banner_fall": {"cat": "world", "max": 3, "cd": 0.12, "layers": [{"g": "banner_fall", "v": 1.0, "p": [0.9, 1.08]}]},
 	"paper_rip": {"cat": "world", "max": 2, "cd": 0.15, "layers": [{"g": "paper_rip", "v": -3.0, "p": [0.92, 1.1]}]},
+	# --- the Kessel Dam: snow, ice, current, the works -----------------------------------------------------------
+	"step_snow": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_snow", "v": -13.0, "p": [0.93, 1.07]}]},
+	"step_snow_run": {"cat": "step", "max": 6, "cd": 0.0, "layers": [{"g": "step_snow_run", "v": -11.5, "p": [0.93, 1.07]}]},
+	"ice_crack": {"cat": "naval", "max": 2, "cd": 0.5, "layers": [{"g": "ice_crack", "v": 3.0, "p": [0.92, 1.04]}]},
+	"ice_break": {"cat": "impact", "max": 3, "cd": 0.08, "layers": [
+		{"g": "ice_break", "v": 1.0, "p": [0.94, 1.06]}, {"g": "splash_body", "v": -4.0, "p": [0.92, 1.04], "d": 0.14}]},
+	"avalanche": {"cat": "naval", "max": 1, "cd": 8.0, "duck": [-6.0, 3.0, 4.0], "layers": [{"g": "avalanche", "v": 3.0}]},   # 13.7 s, full weight from 3 s to 10 s
+	"snow_slide": {"cat": "world", "max": 2, "cd": 0.4, "layers": [{"g": "snow_slide", "v": 0.0, "p": [0.94, 1.05]}]},
+	"fall_far": {"cat": "naval", "max": 2, "cd": 0.25, "layers": [
+		{"g": "body_fall_far", "v": -6.0, "p": [0.95, 1.05], "fb": "bodyfall", "fbp": 0.72, "fbv": -8.0}]},
+	"logs_roll": {"cat": "blast", "max": 2, "cd": 0.5, "duck": [-3.0, 0.4, 0.9], "layers": [{"g": "logs_roll", "v": 3.0, "p": [0.95, 1.04]}]},
+	"log_hit": {"cat": "impact", "max": 4, "cd": 0.05, "layers": [{"g": "log_hit", "v": 1.0, "p": [0.9, 1.1]}]},
+	# current
+	"arc": {"cat": "blast", "max": 3, "cd": 0.04, "layers": [{"g": "arc", "v": -4.0, "p": [0.93, 1.07]}]},
+	"arc_small": {"cat": "foley", "max": 3, "cd": 0.06, "layers": [{"g": "arc", "v": -13.0, "p": [1.15, 1.35]}]},   # sparks on the fence
+	"arc_big": {"cat": "blast", "max": 2, "cd": 0.15, "duck": [-4.0, 0.25, 0.9], "layers": [
+		{"g": "arc_big", "v": 1.0, "p": [0.95, 1.05]}, {"g": "arc", "v": -8.0, "p": [0.8, 0.9], "d": 0.05, "c": 0.7}]},
+	"arc_ring": {"cat": "blast", "max": 2, "cd": 0.3, "duck": [-3.0, 0.2, 0.7], "layers": [
+		{"g": "arc_big", "v": -4.0, "p": [1.1, 1.2]}, {"g": "arc", "v": -6.0, "p": [0.78, 0.88], "d": 0.08}]},
+	"coil_charge": {"cat": "blast", "max": 1, "cd": 0.8, "layers": [{"g": "coil_charge", "v": -5.0, "p": [0.97, 1.05]}]},
+	"power_down": {"cat": "naval", "max": 1, "cd": 4.0, "duck": [-4.0, 1.0, 2.5], "layers": [{"g": "power_down", "v": 2.0, "p": [0.98, 1.01]}]},
+	# the works
+	"cable_car_stop": {"cat": "misc", "max": 1, "cd": 2.0, "layers": [{"g": "cable_car_stop", "v": -5.0}]},   # when cable_car_loop is taken away
+	"big_wheel": {"cat": "misc", "max": 1, "cd": 1.0, "layers": [{"g": "big_wheel", "v": -1.0, "p": [0.98, 1.02]}]},   # two turns, 2.7 s
+	"sluice_open": {"cat": "naval", "max": 1, "cd": 3.0, "layers": [
+		{"g": "sluice_open", "v": -6.0, "p": [0.98, 1.01]}, {"g": "water_burst", "v": -7.0, "p": [0.72, 0.8], "d": 7.4}]},   # 9.5 s; as loud as gate_open, water behind it
+	# valley
+	"crow": {"cat": "world", "max": 2, "cd": 0.8, "layers": [{"g": "crow", "v": -5.0, "p": [0.94, 1.05]}]},
+	"station_bell": {"cat": "naval", "max": 1, "cd": 3.0, "layers": [{"g": "station_bell", "v": -5.0, "p": [0.98, 1.01]}]},
+	"church_bell_far": {"cat": "naval", "max": 1, "cd": 20.0, "layers": [{"g": "church_bell_far", "v": -9.0}]},   # four strokes
 	# --- UI -------------------------------------------------------------------------------------------------------
 	"ui_move": {"cat": "ui", "max": 2, "cd": 0.03, "layers": [{"g": "ui_paper", "v": -16.0, "p": [0.95, 1.08]}]},
 	"ui_open": {"cat": "ui", "max": 2, "cd": 0.08, "layers": [{"g": "ui_paper", "v": -12.0, "p": [0.9, 1.0]}]},

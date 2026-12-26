@@ -2283,13 +2283,17 @@ def steady_arms(skel, frames, loop, most=70.0):
         return frames
     for f in range(n):
         local, G = out[f][0], Gs[f]
+        was = {h: _globals(skel, local)[h] for h in ("hand_L", "hand_R") if h in skel.parent} if any(c.startswith("at:") for c in local) else {}
         for s in "LR":
             for b in (f"upperarm_{s}", f"forearm_{s}", f"hand_{s}"):
                 if b in local:
                     local[b] = G[skel.parent[b]].T @ G[b]
         for c in skel.names:
             if c.startswith(("weapon", "shield")) and skel.parent[c] in ("hand_L", "hand_R"):
-                local[c] = G[skel.parent[c]].T @ G[c]
+                h = skel.parent[c]
+                local[c] = G[h].T @ G[c]
+                if "at:" + c in local:                          # (a grip that has slid along a haft: seen from the hand as it is turned now)
+                    local["at:" + c] = G[h].T @ (was[h] @ np.asarray(local["at:" + c], float))
     if loop:
         out[-1] = (dict(out[0][0]), frames[-1][1])
     return out

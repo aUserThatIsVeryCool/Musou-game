@@ -168,14 +168,14 @@ func _d_shore() -> void:
 
 func _d_dam() -> void:
 	place("dam_wall", DAM, 0.0, false)
-	place("power_house", Vector3(-28, Valley.BED - 0.1, -50), 0.0, false)
-	for x in [-44.0, -38.0, -32.0, -26.0]:
-		place("penstock", DAM + Vector3(x, 0, 9.0), 0.0, false)
+	place("power_house", Vector3(35.5, Valley.BED + 0.2, -58.0), 0.0, false)
+	for x in [44.5, 51.5]:
+		place("penstock", DAM + Vector3(x, 0, 16.9), 0.0, false)
 	place("intake_tower", TOWER, 0.0)
 	for p in HOUSES_SHUT:
 		place("valve_house", p + Vector3(0, 0, -5.0), 0.0)
-	wheel = place("sluice_wheel", Vector3(-6.6, 0, -113.6), 20.0)
-	place("sluice_wheel", Vector3(6.6, 0, -113.6), -20.0)
+	wheel = place("sluice_wheel", Vector3(-6.6, -0.35, -113.6), 72.0)       # (its top as high as his palm, see the chief engineer's entrance)
+	place("sluice_wheel", Vector3(6.6, -0.35, -113.6), -72.0)
 	for p in HOUSES_SHUT:
 		place("sluice_wheel", p + Vector3(3.2, 0, 0.4), 0.0)
 	# railings along both sides, open where the platform juts out and the valve houses stand
@@ -245,7 +245,7 @@ func open_crest(time := 2.6) -> void:
 			var leaf := g[i] as Node3D
 			if leaf == null:
 				continue
-			var to := deg_to_rad(-112.0 if i == 0 else 112.0)
+			var to := deg_to_rad(86.0 if i == 0 else -86.0)
 			if time > 0.0:
 				create_tween().tween_property(leaf, "rotation:y", to, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 			else:
@@ -378,12 +378,12 @@ func _d_switchyard() -> void:
 # --- the east bank --------------------------------------------------------------------------------------------
 
 func _d_gravel() -> void:
-	add_building("gravel_tower", Vector3(118, 0, -44), 90.0)
-	place("conveyor", Vector3(114, 0, -14), 180.0)
+	add_building("gravel_tower", Vector3(118, 0, -41.6), 90.0)
+	place("conveyor", Vector3(118, 0, -24), 90.0)          # up into the hood of the tower
 	for c in [["gravel_heap", Vector3(102, 0, -49), 0.0], ["gravel_heap", Vector3(123, 0, -25), 60.0], ["mine_cart", Vector3(109, 0, -45), 0.0],
 			["mine_cart", Vector3(108.4, 0, -41.6), 60.0], ["lorry_open", Vector3(124, 0, -35), 0.0]]:
 		place(c[0], c[1], c[2])
-	_decor(GRAVEL, [["sandbags", -11, 5, 90.0], ["sandbags", -11, -5, 90.0], ["sandbags", 2, 10, 0.0], ["booth", -12, 17.5, 90.0], ["crate_stack", 9, 6, 0.0], ["hedgehog", -13, 0, 10.0], ["crate", -6, -9, 0.0]])
+	_decor(GRAVEL, [["sandbags", -11, 5, 90.0], ["sandbags", -11, -5, 90.0], ["sandbags", 2, 10, 0.0], ["booth", -12, 17.5, 90.0], ["crate_stack", -4, 9.4, 0.0], ["hedgehog", -13, 0, 10.0], ["crate", -6, -9, 0.0]])
 	add_tower(Vector3(99, 0, -40))
 	add_tower(Vector3(102, 0, -20.5))
 	barrel_spots.append_array([Vector3(104, 0, -36), Vector3(114, 0, -22)])

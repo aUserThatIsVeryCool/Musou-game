@@ -26,9 +26,14 @@ func setup(segments: Array) -> void:
 		var n := Node3D.new()
 		add_child(n)
 		n.position = ((_segs[i][0] as Vector3) + _segs[i][1]) * 0.5 + Vector3(0, 1.4, 0)
-		var s := Sfx.loop3d(n, "transformer_hum_loop", -13.0, 22.0, 4.0)
-		if s:
-			_hums.append(s)
+		hum(n, -13.0, 22.0, 4.0)
+
+
+## Something hums as long as there is current (the wires, the transformers of the switchyard).
+func hum(at: Node3D, volume: float, reach: float, near: float) -> void:
+	var s := Sfx.loop3d(at, "transformer_hum_loop", volume, reach, near)
+	if s:
+		_hums.append(s)
 
 
 func _physics_process(delta: float) -> void:
@@ -66,7 +71,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _bite(u: Unit, p: Vector3) -> void:
-	_last[u.get_instance_id()] = Game.clock
+	_last[u.get_instance_id()] = Game.clock()
 	var chest := u.global_position + Vector3(0, 1.1, 0)
 	Arcs.strike(p + Vector3(0, 1.9, 0), chest, 1.0)
 	Arcs.crawl(u, 0.7)

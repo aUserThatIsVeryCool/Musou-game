@@ -85,7 +85,7 @@ def bolt(a, t):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 # u: where on their weapon the rifle stops it (m), gap: how far apart the middles of the two lie then
-STOP = {"brask": (0.46, 0.100), "warden": (0.50, 0.075), "kreutz": (0.55, 0.065), "general": (0.66, 0.105), "commodore": (0.22, 0.080)}
+STOP = {"brask": (0.46, 0.100), "warden": (0.50, 0.075), "kreutz": (0.55, 0.065), "general": (0.66, 0.105), "commodore": (0.22, 0.080), "strahl": (0.52, 0.066)}
 
 
 def boss(victim):
@@ -102,9 +102,14 @@ def boss(victim):
     # -- the boss ---------------------------------------------------------------------------------------------------------
     last_blow(b, tp, turned=0)                      # (over his head an anchor lies better flat)
     u, gap = STOP[victim]
+    far = F.BOSS[victim].get("choke", (0.0, 0.0))[1]      # (from the place of his usual hold to where his hand is on the shaft)
     # straight down from above: caught on the rifle over the other's brow
     over = lambda dy, dz: v3(0.10, 1.70 + gap + dy, -0.90 * k - u * 0.95 + dz)
-    hit = lambda y, z, dy, dz, w=(-6, -18, 0): dict(pel=(0.02 * k, y, z * k), **b.put(u, over(dy, dz), (0.02 * k, y, z * k), 180, w))
+    slant = lambda w: w
+    if victim == "strahl":                          # (slanting across, with the long end of the shaft before his chest)
+        over = lambda dy, dz: v3(0.40, 1.70 + gap + dy, -1.80 + dz)
+        slant = lambda w: (-40, w[1] + 11, 0)
+    hit = lambda y, z, dy, dz, w=(-6, -18, 0): dict(pel=(0.02 * k, y, z * k), **b.put(u - far, over(dy, dz), (0.02 * k, y, z * k), 180, slant(w)))
     b.key(tp, "in", hips=(12, 8, 2), spine=(14, 6, 2), chest=(8, 8, 2), **hit(0.83, -0.40, 0, 0))
     b.key(tp + 0.05, "out", **hit(0.83, -0.42, 0.01, 0.0, (-6, -22, 0)))
     b.key(tp + 0.17, hips=(15, 6, 2), spine=(15, 5, 2), **hit(0.82, -0.44, -0.07, -0.02))      # he leans on it
@@ -150,7 +155,11 @@ def boss(victim):
     b.key(0, breath=1.0)
     b.key(tf, breath=1.0)
     b.key(tf + 0.1, breath=0.0)
-    throw_weapon(b, tu + 0.06, tu + 0.70, (1.45 * k, 0.05 * k, 0.45 * k), look_matrix((0.8, 0.0, 0.5)), top=0.6, turns=1.0, axis=(0.3, 0.2, 0.9))
+    if victim == "strahl":                          # (out before him, not through him)
+        b.key(th + 0.17, "out", RH=(-0.52, 0.30, 0.28), W=(-128, 4, 0))
+        b.key(tu + b.lead * 0.5, RH=(-0.52, 0.30, 0.28), W=(-128, 4, 0))
+        b.key(tu + 0.12, "snap", W=(-126, -20, 0))
+    throw_weapon(b, tu + 0.06, tu + 0.70, (1.45 * k, 0.05 * k, 0.45 * k), look_matrix((0.8, 0.0, 0.5)), top=0.6, turns=1.0, axis=(0.3, 0.2, 0.9) if victim != "strahl" else (0.15, 1.0, 0.2))
     b.other = a
     limp(b, tf + b.lead * 0.5, "arm", "R")
     limp(b, fr(tf + 0.13), "leg")

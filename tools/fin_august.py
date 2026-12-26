@@ -17,7 +17,7 @@ BUTT = -0.445
 SHOULDERED = dict(RH=(-0.396, 0.473, 0.213), W=(-28, -148, 90), RP=(-0.55, -1.0, -0.45))        # the axe on his right shoulder, as he stands and waits
 LOW = dict(LH=(0.38, 0.02, 0.14), WL=(18, 46, 0), LP=(0.8, -1.0, -0.5))                          # the nozzle at his side
 HANGING = dict(LH=(0.31, -0.06, 0.09), LP=(0.45, -1.0, -0.6))                                   # the empty hand
-BELLY = {"brask": 0.185, "general": 0.185, "commodore": 0.20}                                                     # how far the belly stands out
+BELLY = {"brask": 0.185, "general": 0.185, "commodore": 0.20, "strahl": 0.155}                                                     # how far the belly stands out
 SHOULDER = {"brask": 0.195, "general": 0.205, "commodore": 0.20}                                                  # ... and how far from the neck he can be hit
 
 
@@ -192,7 +192,7 @@ def boss(victim):
     # blind as he is he lifts the weapon again and comes on ...
     b.key(tb - 0.22, pel=(0.02 * k, 0.88, -0.06 * k), hips=(2, -4, 0), spine=(2, -4, 0), chest=(-4, -6, 0), neck=(4, 0, 0), head=(6, -24, 0), RH=(-0.44, 0.56, 0.06), W=(-66, -56, 0), RP=(-1.0, -0.4, -0.3),
           LH=(0.46, 0.10, 0.12), LP=(1.0, -0.8, -0.3))
-    on = 0.10 if victim == "general" else 0.0
+    on = 0.10 if victim in F.LONG else 0.0
     b.step(tb - 0.34, tb - 0.06, "L", -0.16 * k, -0.54 * k - on, 184, h=0.08)
     b.key(tb - 0.05, head=(4, 8, 0))
     b.key(tb, pel=(0.02 * k, 0.87, -0.22 * k - on))
@@ -203,6 +203,12 @@ def boss(victim):
     b.step(tb + 0.01, tb + 0.17, "R", 0.20 * k, 0.62 * k, 160, h=0.05)
     b.step(tb + 0.08, tb + 0.28, "L", -0.15 * k, -0.12 * k, 182, h=0.05)
     low = {"brask": 0.12, "general": 0.11}.get(victim, 0.0)       # (a heavy head props the shaft up)
+    if victim == "strahl":                          # (the long end of the shaft goes round before him, not through him)
+        b.key(tw + 0.13, "snap", RH=(-0.58, 0.54, 0.06), W=(-138, -34, 0))
+        b.key(tw + 0.38, "smooth", RH=(-0.60, 0.34, 0.08), W=(-142, 6, 0))
+        b.key(tw + 0.66, RH=(-0.54, 0.20, 0.18), W=(-124, 20, 0))
+        for t in (tb - 0.22, tb + b.lead):
+            b.key(t, RH=(-0.46, 0.56, 0.24), W=(-116, -62, 0))
     drop_weapon(b, tb + 0.05, (0.84 * k, 0.05 * k, 0.60 * k), look_matrix((0.80, low, 0.60)), tb + 0.42)
     # down on a knee ...
     x1, z1 = 0.02 * k, 0.26 * k

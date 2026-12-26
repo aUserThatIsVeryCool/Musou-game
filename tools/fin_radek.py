@@ -87,7 +87,7 @@ def sits(a, t0, x, z, yaw):
 # The bosses: caught, disarmed, held - and all five metres of it
 # ---------------------------------------------------------------------------------------------------------------------------
 
-CATCH = {"brask": (0.45, 0.38, 0.0), "general": (1.07, 0.42, 0.85), "commodore": (0.20, 0.38, 0.0)}      # hammers: below the head (metres along the shaft, from it to his
+CATCH = {"brask": (0.45, 0.38, 0.0), "general": (1.07, 0.42, 0.85), "commodore": (0.20, 0.38, 0.0), "strahl": (0.70, 0.47, 0.85)}      # hammers: below the head (metres along the shaft, from it to his
 # hips, how far behind he waits until the first swing is past)
 
 

@@ -29,7 +29,8 @@ var _last := ""
 var _next := ""                      # what a new phase begins with
 var _lane: DangerLane
 var _spark_t := 0.0
-var _bones := {}
+var _hiss: AudioStreamPlayer3D       # the current on his back
+var _hiss_v := 0.0
 
 
 func _init(boss: Boss) -> void:
@@ -55,6 +56,7 @@ func coils() -> Vector3:
 
 
 func tick(d: float, to: Vector3, delta: float) -> void:
+	_hum(delta)
 	b.face(to, 5.0, delta)
 	if b._floored():
 		b.cooldown = maxf(b.cooldown, 0.25)
@@ -134,13 +136,38 @@ func warn(lead: float) -> void:
 	_lane = DangerLane.show_for(b, lead, 1.2, LANE, LANE_WIDE)
 
 
+## He has fallen: no more current.
+func over() -> void:
+	drop_lane()
+	if _hiss != null and is_instance_valid(_hiss):
+		_hiss.queue_free()
+	_hiss = null
+
+
 func drop_lane() -> void:
 	if _lane != null and is_instance_valid(_lane):
 		_lane.finish()
 	_lane = null
 
 
+## The current one hears: hardly anything at first, a crackle once he has lost his temper, loud while he holds it.
+func _hum(delta: float) -> void:
+	if _hiss == null:
+		_hiss = Sfx.loop3d(b, "arc_loop", 0.0, 40.0, 7.0)
+		if _hiss == null:
+			return
+		_hiss_v = _hiss.volume_db
+		_hiss.position = Vector3(0, 1.6, 0)
+		_hiss.volume_db = -60.0
+	var on := b.state == Unit.State.ATTACK and b.attack_name in ["plant_in", "plant", "charge_in", "charge"]
+	var want: float = -5.0 if on else [-60.0, -20.0, -15.0][b.boss_phase]
+	if b.dead or b.state == Unit.State.ATTACK and b.attack_name in ["spent_in", "spent", "spent_out"]:
+		want = -60.0
+	_hiss.volume_db = move_toward(_hiss.volume_db, _hiss_v + want, delta * 60.0)
+
+
 func control(delta: float) -> void:
+	_hum(delta)
 	b.extra_vel = Vector3.ZERO
 	var t: float = b.attack_t()
 	var to := b.forward()

@@ -30,10 +30,22 @@ SHORE = -112.0                              # north of this lies the lake
 GORGE = (14.0, 40.0)                        # where the gorge leaves the map in the east (z)
 DEEP = -58.0
 SUN = (-25.0, -26.0)                        # pitch and yaw of the light (DamStage._day_keys)
+# the way the avalanche takes down to the pass road (scripts/world/avalanche.gd): x, z, half its width. No firs grow on it
+TRACK = np.array([(214, -58, 9), (197, -47.5, 10.5), (178, -35, 11.5), (160, -23, 12), (144, -13, 12.5), (130, -5, 12), (117, -0.5, 10.5), (103, 0.5, 9)], float)
 SPOKES = 384
 RINGS = np.array([0, 5, 11, 18, 26, 35, 46, 59, 74, 91, 110, 131, 154, 180, 209, 241, 277, 317, 362, 412, 467, 528, 596, 672, 757, 852, 960], float)
 TEX = (2048, 512)
 CELL, HALF = 4.0, 1240.0                    # the raster for distances and shadows
+
+
+def track(n):
+    """The avalanche's way in n steps: x, z, half width, and the direction across it."""
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(TRACK[:, :2], axis=0).T))]
+    f = np.linspace(0, s[-1], n)
+    p = np.stack([ndimage.gaussian_filter1d(np.interp(f, s, TRACK[:, i]), n / 26.0, mode="nearest") for i in range(3)], -1)
+    d = np.gradient(p[:, :2], axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    return p, np.stack([-d[:, 1], d[:, 0]], -1)
 
 
 def sstep(a, b, x):
@@ -155,6 +167,13 @@ class Land:
         ridge = carved(x, z, 101, octaves, 1.0 / 360.0)
         foot = sstep(10.0, 140.0, d)                                              # the feet are smooth, the rock begins higher up
         h = lo + big * rise * (0.30 + (0.25 + 0.95 * foot) * ridge + 0.14 * n1)
+        # a ridge above the pass road, its flank as steep as snow just holds: the avalanche's slope
+        n4, _, _ = noise(x / 64.0 + 9.0, z / 64.0, 77)
+        n5, _, _ = noise(x / 27.0, z / 27.0, 78)
+        off = x - (226.0 + 9.0 * n4 + 0.12 * np.abs(z + 60.0))
+        ridge = 0.5 + 0.5 * np.cos(math.pi * np.clip(np.where(off < 0, -off / 100.0, off / 165.0), 0.0, 1.0))
+        along = sstep(-215.0, -120.0, z) * (1.0 - sstep(-46.0, 8.0, z + 7.0 * n4))
+        h = h + (37.0 + 7.0 * n4 + 1.0 * n5) * ridge * along * sstep(0.0, 34.0, d)
         # snow banks and hummocks right behind the edge
         n2, _, _ = noise(x / 17.0, z / 17.0, 71)
         n3, _, _ = noise(x / 7.0, z / 7.0, 73)
@@ -214,6 +233,7 @@ def main():
         y[-1, j] = y[0, j]
     y[:, 0] = np.where((y[:, 0] > -2.0), -0.05, y[:, 0])
     P = np.stack([x, y, z], -1)
+    spokes, heights = t, y
     # smooth normals from the grid
     du = np.gradient(P, axis=0)
     dv = np.gradient(P, axis=1)
@@ -244,9 +264,9 @@ def main():
     T, R = np.meshgrid(tt, rr, indexing="ij")
     x, z = fan(T, R)
     h = land.height(x, z)
-    step = np.maximum(1.6, 0.0035 * (R + 130.0))
-    hx = land.height(x + step, z) - land.height(x - step, z)
-    hz = land.height(x, z + step) - land.height(x, z - step)
+    step = np.maximum(3.2, 0.0085 * (R + 130.0))                                  # (large forms: small ones made the far slopes look like marble)
+    hx = land.height(x + step, z, 6) - land.height(x - step, z, 6)
+    hz = land.height(x, z + step, 6) - land.height(x, z - step, 6)
     n = np.stack([-hx / (2 * step), np.ones_like(h), -hz / (2 * step)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     # the sun: march towards it over a raster of the land
@@ -270,10 +290,24 @@ def main():
     line = 62.0 + 20.0 * n1
     wood = sstep(0.72, 0.86, n[..., 1]) * (1 - sstep(line - 30, line + 25, h)) * sstep(3.0, 14.0, d) * sstep(-0.35, 0.1, n1 + 0.45 * n2)
     wood = np.where(h < -7.5, 0.0, wood)
+    p, _ = track(60)
+    away = np.min([np.hypot(x - q[0], z - q[1]) - q[2] for q in p], axis=0)
+    wood = wood * sstep(0.5, 6.0, away)
     img = np.stack([n[..., 0] * 0.5 + 0.5, n[..., 2] * 0.5 + 0.5, sun, 0.06 + 0.94 * wood], -1)
     img = np.transpose(img, (1, 0, 2))
     Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(ROOT, "assets", "textures", "kessel_valley.png"), optimize=True)
-    woods(land, x, z, R, h, wood, W, H, jj)
+
+    def on_mesh(px, pz):
+        """The height of the drawn mesh (flat between its rings), 0 on the map."""
+        bx, bz, _, _ = border(angle(px, pz))
+        r = np.hypot(px, pz + 16.0) - np.hypot(bx, bz + 16.0)
+        out = []
+        for a, q in zip(angle(px, pz), r):
+            i = int(np.clip(np.searchsorted(spokes, a) - 1, 0, len(spokes) - 2))
+            k = (a - spokes[i]) / (spokes[i + 1] - spokes[i])
+            out.append(0.0 if q <= 0 else (1 - k) * np.interp(q, RINGS, heights[i]) + k * np.interp(q, RINGS, heights[i + 1]))
+        return out
+    woods(on_mesh, x, z, R, h, wood, W, H, jj)
     if check:
         g = land.height(gx, gz)
         nx, nz = np.gradient(g, CELL, axis=1), np.gradient(g, CELL, axis=0)
@@ -287,7 +321,7 @@ def main():
         Image.fromarray((np.clip(np.transpose(wood, (1, 0)), 0, 1) * 255).astype(np.uint8)).save(os.path.join(check, "wood.png"))
 
 
-def woods(land, x, z, R, h, wood, W, H, jj):
+def woods(on_mesh, x, z, R, h, wood, W, H, jj):
     """Single firs on the slopes near the map (Plants.wood draws them): x, y, z in 1/20 m, size and kind, packed."""
     rng = np.random.default_rng(1931)
     area = np.gradient(R, axis=1) * (R + 160.0) * 2 * math.pi / W                 # what a texel covers
@@ -305,9 +339,20 @@ def woods(land, x, z, R, h, wood, W, H, jj):
     out[:, 3] = (rng.uniform(0.6, 1.25, len(keep)) * 100).astype(int) * 2 + (rng.random(len(keep)) < 0.55)
     import base64
     text = base64.b64encode(out.astype("<i2").tobytes()).decode()
+    # the ground under the avalanche: rows across its way, each x and z of the middle, half the width, the direction across and 7 heights
+    p, side = track(41)
+    rows = []
+    for q, s in zip(p, side):
+        u = np.linspace(-1, 1, 7) * q[2]
+        rows += [q[0], q[1], q[2], s[0], s[1], *on_mesh(q[0] + s[0] * u, q[1] + s[1] * u)]
     with open(os.path.join(ROOT, "scripts", "data", "kessel_woods.gd"), "w") as f:
         f.write("class_name KesselWoods\n## The firs on the slopes round the Kessel Dam, made by tools/gen_mountains.py: x, y, z (1/20 m) and\n"
                 "## size (1/50) with the kind in the lowest bit, 16 bit each.\nconst COUNT := %d\nconst TREES := \"%s\"\n" % (len(keep), text))
+        f.write("## The way of the avalanche (Avalanche), from the top down: rows of x and z of its middle, half its width, the direction across it (x, z)\n"
+                "## and the height of the ground at seven places from one side to the other.\nconst SLIDE_ROWS := %d\nconst SLIDE := [\n" % len(p))
+        for i in range(len(p)):
+            f.write("\t" + ", ".join("%.2f" % v for v in rows[i * 12:i * 12 + 12]) + ",\n")
+        f.write("]\n")
     print("woods: %d firs" % len(keep))
 
 

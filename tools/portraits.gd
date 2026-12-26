@@ -29,6 +29,7 @@ const LIST := [
 	["marr", "warden", 30.0, 14.0, {"wide": 1.10, "hat": 0.07}],
 	["kreutz", "kreutz", 34.0, 16.0, {"wide": 1.10, "hat": 0.07}],
 	["skarn", "commodore", 0.0, -9.0, {"wide": 1.16, "hat": 0.07}],
+	["strahl", "strahl", 28.0, 13.0, {"wide": 1.12, "hat": 0.045, "hide": true}],
 	["worker", "worker_a", 30.0, 14.0, {"hat": 0.02}],
 	["bram", "worker_b", 30.0, 14.0, {"hat": 0.02}],
 ]
