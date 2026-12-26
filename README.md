@@ -1028,14 +1028,22 @@ smoothly too (see *Settings*), and both can be raised in the settings.
 The phone's back button (or the swipe in from the edge) goes one page back in the menus and opens or closes the pause menu in
 a battle; only on the front page of the main menu it ends the game.
 
-**Building an APK for Android:** `tools/apk.sh out.apk` (Linux). It works in a copy of the project, because phones need
-texture formats of their own (ETC2 / ASTC) and converting them takes some minutes the first time; the project itself stays as
-it is. What it needs is listed at the top of the script; its export settings and the icon are in `tools/android/`. The APK is
-about 400 MB, for 64-bit phones and tablets with Android 7 or newer, asks for no permissions and runs in landscape. There the
-game uses Godot's *Mobile* renderer (Vulkan; OpenGL where a phone has none). Keep the signing key the script makes: a phone
-takes an update only if it is signed with the same one. For iOS, add an export preset in Godot (Project > Export) and turn on
-*Import ETC2 ASTC* (Project Settings > Rendering > Textures > VRAM Compression). `tools/android/tighter.py` then packs the models and textures
-more tightly without changing a byte of what the game reads (the whole game with six stages: 388 MB instead of 477).
+**Exporting from the Godot editor:** open *Project > Export*. Four presets are ready, and they all write into the `build`
+folder: *Windows* and *Linux* (one file each), *macOS* (a zip with the app) and *Android* (an APK). Pick one and press *Export
+Project*. The export templates have to be there once (*Editor > Manage Export Templates > Download and Install*). For Android,
+Godot also needs a JDK 17 and the Android SDK (*Editor > Editor Settings > Export > Android*) and, for an APK that is not only for
+testing, a signing key (preset *Android*, section *Keystore*). Godot keeps the key's password on your computer
+(`.godot/export_credentials.cfg`), not in the presets; keys are on the ignore list and must never go into the repository. The version
+number is in *Project Settings > Application > Config*; for an update on Android, *Version > Code* in the preset has to go up as well.
+Phones and Macs have texture formats of their own (ETC2 / ASTC), so Godot converts every texture twice when it opens the project
+for the first time, which takes some minutes.
+
+**Building an APK for Android with a script:** `tools/apk.sh out.apk` (Linux) uses the same preset, but works in a copy of the
+project and then packs the models and textures more tightly (`tools/android/tighter.py`) without changing a byte of what the game
+reads: 388 MB instead of 477 from the editor. What it needs is listed at the top of the script. The APK is for 64-bit
+phones and tablets with Android 7 or newer, asks for no permissions and runs in landscape. There the game uses Godot's *Mobile*
+renderer (Vulkan; OpenGL where a phone has none). Keep the signing key the script makes: a phone takes an update only if it is
+signed with the same one. For iOS, add a preset in *Project > Export*; it needs a Mac with Xcode and an Apple developer account.
 
 **Combo system:** the charge attack changes depending on how many normal attacks came before it.
 Attack, Attack, Charge is a launcher (it strikes all round you, but only the soldiers in front of you go
@@ -1189,6 +1197,7 @@ played an older version keeps the quality they had (`scripts/ui/picture_test.gd`
 
 ```
 project.godot
+export_presets.cfg  how the game is exported: Windows, Linux, macOS, Android
 scenes/           main_menu.tscn, battle.tscn (stage 6), stage_foundry/prison/radio/harbour/dam.tscn (all built in code)
 scripts/
   autoload/       game.gd (units, spatial queries, morale, input map), campaign.gd (stages, unlocks,

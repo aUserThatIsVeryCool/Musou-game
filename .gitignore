@@ -1,8 +1,12 @@
 # Godot
 .godot/
 *.translation
-export_presets.cfg
-/build/
+/build/*
+!/build/.gdignore
+
+# Signing keys: never into the repository (Godot keeps their passwords in .godot/export_credentials.cfg, ignored above)
+*.jks
+*.keystore
 
 # Python
 __pycache__/

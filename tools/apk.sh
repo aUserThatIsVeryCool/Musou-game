@@ -9,7 +9,8 @@
 #   GODOT       the Godot program (default: godot)
 #   KEY         the signing key (default: <work folder>/key.jks, made if it is not there). A phone takes an update only if it is signed
 #   KEY_PASS    with the same key as before, so keep it - but not in the repository. (password; default: android)
-#   VERSION     what the phone shows (default: 1.0); CODE: a whole number that goes up with every update (default: 1)
+#   VERSION     what the phone shows (default: the project's version); CODE: a whole number that goes up with every update
+#               (default: the one in export_presets.cfg, preset "Android", where all the other settings are, too)
 set -e
 [ -n "$1" ] || { sed -n '2,15p' "$0"; exit 1; }
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,19 +26,17 @@ java=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}
 
 echo "1/4  copying the project"
 cd "$here"
-rm -rf "$work/project/scripts" "$work/project/scenes" "$work/project/android"
+rm -rf "$work/project/scripts" "$work/project/scenes" "$work/project/android" "$work/project/tools"
 cp -r scripts scenes project.godot "$work/project/"
 mkdir -p "$work/project/tools"           # the houses' simple versions are made by this while their models are converted
 cp tools/import_far.gd "$work/project/tools/"
+cp -r tools/android "$work/project/tools/"      # (the icons)
 cp -r -u assets "$work/project/"         # only what is newer: the converted textures stay
 (cd "$work/project" && find assets -type f) | while read -r f; do [ -e "$f" ] || rm "$work/project/$f"; done
 [ -d "$work/project/.godot" ] || { [ -d .godot ] && cp -r .godot "$work/project/"; } || true
-mkdir -p "$work/project/android"
-cp tools/android/*.png "$work/project/android/"
-sed "s/^version\/name=.*/version\/name=\"${VERSION:-1.0}\"/; s/^version\/code=.*/version\/code=${CODE:-1}/" \
-	tools/android/preset.cfg > "$work/project/export_presets.cfg"
-# phones have texture formats of their own
-sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' "$work/project/project.godot"
+cp export_presets.cfg "$work/project/"
+[ -z "$VERSION" ] || sed -i "s/^version\/name=.*/version\/name=\"$VERSION\"/" "$work/project/export_presets.cfg"
+[ -z "$CODE" ] || sed -i "s/^version\/code=.*/version\/code=$CODE/" "$work/project/export_presets.cfg"
 
 echo "2/4  the signing key and the Android tools"
 [ -f "$key" ] || keytool -genkeypair -noprompt -keystore "$key" -storepass "${KEY_PASS:-android}" -keypass "${KEY_PASS:-android}" \
