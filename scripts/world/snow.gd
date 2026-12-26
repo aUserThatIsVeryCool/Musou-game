@@ -9,7 +9,7 @@ extends Node3D
 ##   there is nothing to simulate and nothing to draw twice. `heavy` 0 is a few flakes in the sun, 1 a snowstorm.
 
 const BOX := Vector3(30.0, 13.0, 30.0)
-const FLAKES := [420, 900, 1500]      # by quality
+const FLAKES := [700, 1500, 2400]      # by quality
 
 const SHADER := """
 shader_type spatial;
@@ -31,16 +31,19 @@ void vertex() {
 	vec3 v = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	float d = -v.z;
 	// more of them in a storm; the ones that are not there yet have no size
-	float on = step(n, mix(0.3, 1.0, heavy));
+	float on = step(n, mix(0.22, 1.0, heavy));
 	seen = smoothstep(0.8, 2.6, d) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, length(p - c))) * on;
-	float s = UV2.x * mix(1.0, 1.25, heavy);
-	VERTEX = v + vec3((UV - 0.5) * s, 0.0);
+	float s = UV2.x * mix(1.5, 2.1, heavy);
+	// drawn out a little along its way, as the eye sees it
+	vec2 fall = (VIEW_MATRIX * vec4(wind.x, -mix(1.2, 3.0, heavy), wind.z, 0.0)).xy * mix(0.004, 0.022, heavy);
+	vec2 q = UV - 0.5;
+	VERTEX = v + vec3(q * s + fall * dot(q, normalize(fall + vec2(0.0, -1e-5))) * 2.0, 0.0);
 	POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
 }
 void fragment() {
 	float r = length(UV - 0.5) * 2.0;
 	ALBEDO = light;
-	ALPHA = (1.0 - smoothstep(0.35, 1.0, r)) * seen * 0.85;
+	ALPHA = (1.0 - smoothstep(0.4, 1.0, r)) * seen * 0.92;
 }
 """
 

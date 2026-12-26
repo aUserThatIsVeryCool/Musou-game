@@ -115,7 +115,7 @@ func load_settings() -> void:
 	colorblind = clampi(int(cf.get_value("gameplay", "colorblind", colorblind)), 0, 2)
 	bindings = {}
 	for k in (cf.get_section_keys("bindings") if cf.has_section("bindings") else PackedStringArray()):
-		bindings[k] = String(cf.get_value("bindings", k, ""))
+		bindings[k] = str(cf.get_value("bindings", k, ""))
 	Bindings.apply_saved(bindings)
 	for k in (cf.get_section_keys("tips") if cf.has_section("tips") else PackedStringArray()):
 		tips[k] = int(cf.get_value("tips", k, 0))
@@ -124,7 +124,7 @@ func load_settings() -> void:
 		outfits[k] = int(cf.get_value("outfits", k, 0))
 	tested = {}
 	for k in (cf.get_section_keys("tested") if cf.has_section("tested") else PackedStringArray()):
-		tested[k] = String(cf.get_value("tested", k, ""))
+		tested[k] = str(cf.get_value("tested", k, ""))
 	Game.character = String(cf.get_value("gameplay", "character", Game.character))
 	Game.second = String(cf.get_value("gameplay", "second", Game.second))
 	Game.difficulty = Game.difficulty_near(float(cf.get_value("gameplay", "difficulty", Game.difficulty)))

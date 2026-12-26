@@ -32,7 +32,7 @@ const STAGES := [
 	{"id": "kaldor", "scene": "res://scenes/battle.tscn", "chapter": "STAGE 6", "title": "THE BATTLE OF KALDOR",
 		"place": "Kaldor  -  dusk to dawn", "boss": "Grand Marshal Vorn", "par_time": 1500.0, "ko_target": 1000,
 		"short": "Cross the river, break the outposts, open the Ministry gate and bring down the Grand Marshal.",
-		"briefing": "The whole city heard the broadcast, the harbour is shut and the turbines of the Kessel Dam stand still: no help is coming for the Grand Marshal, and no light. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One city. A thousand soldiers of the regime."},
+		"briefing": "The whole city heard the broadcast, the harbour is shut and the turbines of the Kessel Dam stand still: no help is coming for the Grand Marshal, and the only lamps left burning hang on the generators of his Ministry. Tonight Kaldor rises.\n\nCross the river, break the Directorate outposts from the rail yard to the parade ground, open the Ministry gate and bring down Grand Marshal Vorn. One city. A thousand soldiers of the regime."},
 ]
 
 ## The stages there were when a save did not name them yet.

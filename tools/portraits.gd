@@ -32,6 +32,7 @@ const LIST := [
 	["strahl", "strahl", 28.0, 13.0, {"wide": 1.12, "hat": 0.045, "hide": true}],
 	["worker", "worker_a", 30.0, 14.0, {"hat": 0.02}],
 	["bram", "worker_b", 30.0, 14.0, {"hat": 0.02}],
+	["enna", "civilian_b", -31.0, -14.0, {"hat": 0.03, "look": {"smile": 0.2}}],
 ]
 const SIZE := 384
 const FRAME := 192

@@ -49,6 +49,9 @@ maps. How they are made, and the credits for their music and sounds, are in [`tr
 | ![Stage 4, The Harbour: the docks, the drawbridge to Battery Point and the cruiser in the roads](docs/screenshots/harbour_view.jpg) | ![Water is a weapon: Halina rams a squad over the edge of the quay](docs/screenshots/harbour_water.jpg) |
 | ![The cruiser shells the quay: get out of the red rings, the soldiers do not](docs/screenshots/harbour_shelling.jpg) | ![The captured coastal gun hits the cruiser "Obedience"](docs/screenshots/harbour_hit.jpg) |
 | ![Commodore Skarn climbs out of the sea while his ship goes down behind him](docs/screenshots/harbour_skarn.jpg) | ![He brings the sea with him: dodge through the wave](docs/screenshots/harbour_wave.jpg) |
+| ![Stage 5, The Kessel Dam: the gorge, the arch bridge and the falls](docs/screenshots/dam_view.jpg) | ![The dam seen from the arch bridge](docs/screenshots/dam_bridge.jpg) |
+| ![The quarrymen's last charge: an avalanche comes down on the pass road](docs/screenshots/dam_avalanche.jpg) | ![Chief Engineer Strahl calls the lightning down on you](docs/screenshots/dam_strahl.jpg) |
+| ![The lamps of Kaldor, far down in the plain, before the current is cut](docs/screenshots/dam_lights.jpg) | ![Every map has a troop of its own: works guard, warder, propaganda company, marine, mountain guard, Iron Guard](docs/screenshots/uniforms.jpg) |
 | ![Intro: the flight over Kaldor](docs/screenshots/intro_kaldor.jpg) | ![Fighting at dusk](docs/screenshots/plaza_fight.jpg) |
 | ![Fury attack](docs/screenshots/fury_attack.jpg) | ![A liberated district: the Old Market under the rebels' flag](docs/screenshots/liberated_district.jpg) |
 | ![The armored car "Iron Fist" arrives](docs/screenshots/armored_car.jpg) | ![The prisoner convoy: free it before it reaches the Ministry](docs/screenshots/prisoner_convoy.jpg) |
@@ -497,7 +500,7 @@ the current from two coils on his back:
 - **From one third** he takes the whole current upon himself: **lightning** strikes at marked spots, eleven times. Then the condenser
   on his back bursts, he kneels for three seconds, and every blow counts half as much again.
 
-When he falls, the turbines run down, and far below in the plain the lights of the city go out. Enna, who ran the cableway until
+When he falls, the turbines run down, and far below in the plain the lamps of the city go out, quarter by quarter. Enna, who ran the cableway until
 they took it from her, is the voice on the radio in this stage.
 
 ### The Battle of Kaldor (stage 6)
@@ -641,7 +644,7 @@ whichever order a stage sets them down in, and the city keeps its new buildings 
   cry and knockout), soldiers shout alerts and charges, and gunfire far away sounds far away. Footsteps follow the run cycle and the ground under
   foot (stone, dirt, metal, cinders, the plank decks of the harbour's bridges; in the rain they splash), armoured soldiers
   clank, and bodies hit the ground with rattling kit.
-- **Everybody has a voice:** each of the five bosses has a performer of their own for the roar, the blows, the wounds and
+- **Everybody has a voice:** each of the six bosses has a performer of their own for the roar, the blows, the wounds and
   the last cry: Brask growls, Kreutz stays controlled, Skarn shouts like a sailor, Vorn has a war cry that carries across the
   parade ground, and Warden Marr rages and laughs out of her smoke. The rebels, men and women, shout as they strike, a whole
   group yells when they charge, answer a flare or take a strongpoint, the townspeople cry out when soldiers come too close
@@ -1202,7 +1205,7 @@ scripts/
                   enemy.gd (grunt / rifle / shield / officer / flamethrower / sniper / dog / riot police /
                   duelist / grenadier / machine gunner), mounted_police.gd (rider and horse: wheel, rear,
                   charge, trample, unhorsing), loose_horse.gd (the horse bolting), training_dummy.gd,
-                  boss.gd (the five bosses and their phases), armored_car.gd, ally.gd,
+                  boss.gd (the six bosses and their phases), strahl_fight.gd (how Chief Engineer Strahl fights), armored_car.gd, ally.gd,
                   militia.gd (townspeople defending their outpost), prisoner.gd,
                   crowd.gd (cheap simulation and batched, GPU-animated drawing of far-off soldiers),
                   char_shading.gd (the shared character shader: occlusion, materials, cloth folds, rim light,
@@ -1210,7 +1213,7 @@ scripts/
                   body_life.gd (heads that follow the enemy, armoured bodies that jolt under a blow),
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
   world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 6),
-                  stages/ (foundry, prison, radio, harbour: mission + map per stage), level.gd (city builder,
+                  stages/ (foundry, prison, radio, harbour, dam: mission + map per stage), level.gd (city builder,
                   A* grid, liberated districts), backdrop.gd (the city past the map edge, the skyline
                   and the hills), ground_shading.gd (the ground shader: relief, wear, grime at the walls, rain),
                   surface_shading.gd (scanned walls, roofs, wood and metal, worn places, rooms behind the
@@ -1226,7 +1229,10 @@ scripts/
                   train.gd (Kaldor's armoured train and Radio Kaldor's armoured tram), mg_nest.gd (the
                   machine-gun nest), stages/training_yard.gd + training_level.gd (the drill yard),
                   sea.gd (the harbour's water: waves, foam at the quays), cruiser.gd (the cruiser: salvos, hits,
-                  sinking), landing_barge.gd, coast_gun.gd (the gun, its crew and loading), gulls.gd
+                  sinking), landing_barge.gd, coast_gun.gd (the gun, its crew and loading), gulls.gd,
+                  shore_level.gd (maps with water or an abyss in them), valley.gd (the mountains, the gorge, the falls and the
+                  lake of the Kessel Dam), snow.gd + snow_prints.gd (snow that falls, lies and keeps footprints), avalanche.gd,
+                  cableway.gd, log_stack.gd, electric_fence.gd, charge_trolley.gd (the charges on their way to the shafts)
   ui/             hud.gd (the battle HUD, pause menu, full map), ui_kit.gd (the poster look: colours, fonts,
                   sizes, torn paper, slide / fade), hud_status.gd (health banner, Fury fuse), hud_partner.gd (the
                   other fighter's strip),
@@ -1244,13 +1250,16 @@ scripts/
   fx/             fx_assets.gd (shared particle materials and shaders), weapon_trail.gd, projectile.gd,
                   thrown.gd (sub-weapons), effects.gd (fire, smoke, gas), gore.gd (blood sprays,
                   splatters and pools, blood on characters, lens drops), water_jet.gd + water.gd (the fire hose,
-                  splashes, foam, columns of water, wet clothes), flying_shield.gd, trip_wire.gd, owl_mark.gd
+                  splashes, foam, columns of water, wet clothes), flying_shield.gd, trip_wire.gd, owl_mark.gd,
+                  arcs.gd (electric arcs and lightning), shock_ring.gd (the rings of current)
   data/           asset_meta.gd (generated: animation timings, collision boxes), fighters.gd (all nine fighters:
                   order, cards, colours, what unlocks them), fighters/ (one file per newcomer: health, blows,
                   moves, outfits, radio lines), progression.gd (fighter
                   levels: experience curve, stat growth, move unlocks; how officers keep up), move_list.gd (inputs, names and
                   descriptions of every move), outfits.gd (the alternate outfits and the palette recolour),
-                  finisher_meta.gd (generated: cameras, slow motion and moments of the finishers)
+                  finisher_meta.gd (generated: cameras, slow motion and moments of the finishers),
+                  uniforms.gd (every map's own troop: its colours and which soldier only it has),
+                  kessel_woods.gd (generated: the firs on the slopes and the avalanche's track)
   combat.gd, camera_rig.gd
 assets/
   models/         .glb models (generated)
@@ -1325,6 +1334,10 @@ not made for this game, all of them public domain (CC0, see *Credits*):
   `chain_anim.py` swings Radek's chain link by link.
 - `tools/gen_skarn.py`: Commodore Skarn, his sea coat and his ship's anchor. `anchor_anim.py` lets the anchor swing,
   fly, bite into the stones and hang from its chain as something that heavy does.
+- `tools/gen_strahl.py` and `moves_strahl.py`: Chief Engineer Strahl, the coils on his back and his lance, which stands still to
+  the millimetre wherever he has rammed it into the ground. `cable_anim.py` hangs the cable between the two.
+- `tools/gen_companies.py`: the six soldiers only one map has (works guard, warder, propaganda company, marine, mountain guard,
+  Iron Guard).
 - `tools/gen_recruits.py`: Ivo Raszek (cavalry sabre and revolver), the grenadier and the machine gunner.
   `tools/gen_cavalry.py`: the police horse and the mounted policeman, with the rear, the charge, the stamp,
   the rider thrown from the saddle and the fall of horse and rider. `tools/gen_field.py`: the machine-gun
@@ -1389,6 +1402,10 @@ not made for this game, all of them public domain (CC0, see *Credits*):
   turn and gun barrels that rise, the landing barge with its ramp, the steamer, fishing boats and the unfinished ship on
   its slipway; the coastal gun, the drawbridge, the portal cranes, sheds, the fish market, the Customs House, the
   granary, the lighthouse; what lies about on a quay, the breakwater and the steamers on the horizon.
+- `tools/gen_dam.py` and `gen_alpine.py`: the Kessel Dam. The dam with its spillways, the intake tower, the two bridges, the
+  powerhouse and the switchyard; the chalets, chapel and station of Kesselbach, the cableway, the sawmill and the gravel works.
+- `tools/gen_mountains.py`: the mountains round it, one mesh with its own light and woods: slopes that rise from the valley floor,
+  carved by noise the way water carves rock, and the steep one the avalanche comes down.
 - `tools/gen_backdrop.py`: the 59 models past the edge of the maps: town houses, cottages, works, towers, cliffs and
   the landmarks on the horizon, made of few triangles.
 - `tools/gen_plants.py`: trees whose branches grow towards the light, firs, bushes and hedges, and the pictures of
@@ -1407,7 +1424,7 @@ not made for this game, all of them public domain (CC0, see *Credits*):
 - `tools/gen_blood_textures.py`: the blood splatter, spray and pool textures for the ground decals.
 - `tools/gen_gore.py`: cuts the severed parts (head, arms, legs, torso, weapon) and their wound caps and stumps
   from each regime soldier model's own mesh into `assets/models/gore.glb`, so they look and light exactly
-  like the body.
+  like the body. The soldiers only one map has get a file each, so that a map loads only what it needs.
 - `tools/gen_ui_textures.py`: the interface's paper, print grain, rubber-stamp wear and woodcut hatching
   (tileable, in `assets/textures/ui/`).
 - `tools/gen_icon.py`: the game icon, a torn red banner raised over a crowd of spears
@@ -1452,7 +1469,7 @@ godot --path . res://tools/autotest.tscn -- /tmp/red_banner_shots tomas
 ```
 
 The arguments pick the fighter (`mara`, `tomas`, `vesna`, `ivo`, `august`, `halina`, `nobody`, `radek` or `runa`), the stage (`stage=foundry`, `stage=prison`,
-`stage=radio` or `stage=harbour`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes and the
+`stage=radio`, `stage=harbour` or `stage=dam`; without it, the Battle of Kaldor), and optionally `cine` (play the cut-scenes and the
 boss finishers instead of skipping them), `cineonly` (only the cut-scenes and a liberated district), `introonly` (only the intro) and
 `rain` or `clear`. `second=<fighter>` takes a second fighter along: every few seconds the two trade places and back again. Three short modes test single features: `allytest` (the camp's rebels against waves of
 shield troopers), `towertest` (the hero brings down a watchtower), `touch` (simulated fingers on the touch

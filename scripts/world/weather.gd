@@ -212,7 +212,7 @@ func _apply() -> void:
 		if day:
 			day.rain = w * 0.8
 			if day.sun:
-				var c := day.sun.light_color.lerp(Color(0.85, 0.92, 1.0), 0.45 + 0.4 * w) * clampf(day.sun.light_energy * 0.62, 0.3, 1.05)
+				var c := day.sun.light_color.lerp(Color(0.85, 0.92, 1.0), 0.45 + 0.4 * w) * clampf(day.sun.light_energy * 0.62, 0.55, 1.05)
 				_snow.light_up(Color(c.r, c.g, c.b))
 		_snow.heavy = w
 		_snow.wind = Vector3(lerpf(0.5, 2.6, w), 0.0, lerpf(0.2, 0.9, w))

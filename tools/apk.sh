@@ -27,6 +27,8 @@ echo "1/4  copying the project"
 cd "$here"
 rm -rf "$work/project/scripts" "$work/project/scenes" "$work/project/android"
 cp -r scripts scenes project.godot "$work/project/"
+mkdir -p "$work/project/tools"           # the houses' simple versions are made by this while their models are converted
+cp tools/import_far.gd "$work/project/tools/"
 cp -r -u assets "$work/project/"         # only what is newer: the converted textures stay
 (cd "$work/project" && find assets -type f) | while read -r f; do [ -e "$f" ] || rm "$work/project/$f"; done
 [ -d "$work/project/.godot" ] || { [ -d .godot ] && cp -r .godot "$work/project/"; } || true

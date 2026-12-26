@@ -143,8 +143,8 @@ func _ambience() -> void:
 	var open := {"mountain_wind_loop": -15.0, "wind_wires_loop": -25.0, "battle_distant_loop": -29.0}
 	Sfx.set_space("plaza", "stone_room", [{"rect": Rect2(-128, 42, 256, 68), "send": 0.1, "loops": {"mountain_wind_loop": -19.0, "wind_city_loop": -27.0, "battle_distant_loop": -26.0}}], open)
 	# the roar out of the gorge, the water going over the edge right under the crest, the turbines behind their windows
-	for w in [["spillway_loop", Vector3(0, -14, -78), 3.0, 230.0, 34.0], ["spillway_near_loop", DamLevel.DAM + Vector3(0, -9.0, 15.0), 0.0, 70.0, 12.0],
-			["turbine_loop", Vector3(35.5, Valley.BED + 6.0, -55.0), 0.0, 90.0, 14.0]]:
+	for w in [["spillway_loop", Vector3(0, -14, -78), -15.0, 230.0, 34.0], ["spillway_near_loop", DamLevel.DAM + Vector3(0, -9.0, 15.0), -17.0, 70.0, 12.0],
+			["turbine_loop", Vector3(35.5, Valley.BED + 6.0, -55.0), -11.0, 90.0, 14.0]]:
 		var n := Node3D.new()
 		add_child(n)
 		n.position = w[1]
