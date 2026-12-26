@@ -16,6 +16,7 @@ static var current: Muster
 
 var _line: Array[Unit] = []
 var _told := false               # Crowd knows who may still come
+var _parts := false              # the body parts are there (Dismember)
 var longest := 0                 # (for tests) the most who stood in line at once
 
 
@@ -56,6 +57,8 @@ func _physics_process(_delta: float) -> void:
 		_told = true
 		var who: Array = (get_parent() as BattleBase).who_may_come()
 		expect(who[0], who[1])
+	if not _parts and _told:
+		_parts = Dismember.made_ready()
 	if _line.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()

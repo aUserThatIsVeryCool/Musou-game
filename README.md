@@ -188,6 +188,13 @@ farther out. The moment one is hit, comes near you or the camera, is locked on t
 fighter, it steps back into full simulation in the same place and pose. Officers, bosses, duelists, snipers on
 towers and anyone named are always fully simulated. With 500 enemies a frame takes about 8 ms instead of 76 ms.
 
+**Reinforcements without a hitch.** A squad used to be built in one frame, and the picture halted. Now a newcomer who arrives far
+away joins the crowd without a figure of his own (the crowd is drawn without them); he gets his model, bones and weapon when he comes
+near or is struck, so never seventeen at once. Whoever arrives near you stands in line for it, about a millisecond's worth in every frame (`muster.gd`).
+The pictures the crowd is drawn from are made in small steps while the opening flight is on, and the long calculations for them
+run on the other processor cores (`Crowd.prepare`). Bosses, duelists, horses and a fighter's helpers are unpacked behind the loading
+card (`BattleBase.will_need`), and faces, music and the rarer sounds are fetched in the background (`Loader.fetch`).
+
 **Thirty decisions a second.** Soldiers near you make up their minds at every second physics step (`Unit.think_every`),
 one half of them at the even and the other half at the odd ones. In between they carry on: the same way, the same turn,
 the same pressing apart, so they walk and turn as smoothly as before. A blow is steered at every step, and so are the
@@ -214,10 +221,13 @@ You take **two fighters** into a battle. One is in your hands, the other one fig
 fighter select, then who goes along; your last pair is suggested, and *Go Alone* is always there.
 
 - **Swap with one button** (T, or D-pad down, or the other one's face on a touchscreen), even in the middle of a beating.
-  The other one dashes in with a move of their own that hits everybody around, and the camera, the HUD, your lock-on and the
-  whole mission follow. If they are far away, they come in from behind the camera. **After that it takes 30 seconds until you
+  If the other one is beside you, they dash in with a move of their own that hits everybody around. If they are further away
+  than 9 m, **you take over exactly where they stand**: the camera flies across to them, and nothing can hurt them until it is
+  there. The HUD, your lock-on and the whole mission follow. **After that it takes 30 seconds until you
   can swap again**: the button on the strip (and the face on a touchscreen) counts them down. If your fighter falls, the
   other one takes over at once, however long ago the last swap was.
+- **Nobody ever teleports.** The second fighter goes everywhere on foot. When they want to be with you and are more than
+  26 m away they sprint, and beyond 62 m they drop what they are doing and come after you.
 - **Whoever is not in your hands thinks for themselves.** About once a second they weigh what matters most and go and do it:
   they come running when you are in trouble; fetch a ration when they are badly hurt; hurry to a strongpoint of yours that is
   being taken back while you are elsewhere, and hold it; stand by Ilya or Dana, defuse one of the sappers' charges, meet a
@@ -233,8 +243,9 @@ fighter select, then who goes along; your last pair is suggested, and *Go Alone*
   comes round after 70 seconds with 40 % of their health, or after 30 if you stay beside them. The stage is lost only when
   both are down.
 - **Fury together.** The other one has a Fury gauge of their own, but never uses it alone. When both are full, the Fury
-  button lets both loose at once, shoulder to shoulder, 20 % stronger, and they end it with one more blast that reaches 14 m.
-  With only yours full, it is the Fury you know.
+  button lets both loose at once, 20 % stronger, each of them where they stand. Side by side (within 12 m) they end it with one
+  more blast that reaches 14 m; apart, each ends it with a blast of their own. As soon as both are full, the other one comes
+  running to you by themselves. With only yours full, it is the Fury you know.
 - **Experience goes to the one in your hands;** the other one gets a tenth of it. That holds for every KO and for the rank
   bonus at the end (whoever you are playing when the stage is won gets all of it). The bonus for a first clear is not lost
   on the one beside you: it waits until you win the stage with them in your hands.
@@ -515,7 +526,9 @@ the regime's reviewing stand and the parade ground.
    Labor Camp 7, Iron Guard Barracks, Rail Depot and Parade Ground. Each outpost keeps sending soldiers while
    you are near. Once you have beaten enough of them, its
    commander appears. Defeat the commander to liberate the outpost: you are healed, gain Fury and new
-   rebels join you.
+   rebels join you. (Snipers on the towers and guards who were lured away do not count as its garrison, so it never
+   stands empty with its commander still to come; and a commander stays near his flag. When an outpost falls, the rest of its
+   soldiers go down one after the other, from the flag outwards.)
 2. When seven have fallen, **the Ministry gate opens**, but the workers can only hold the gate machinery
    for 2:30. If you are not through in time, the gate closes and the workers need 40 seconds to force it open
    again.
@@ -807,8 +820,9 @@ prisoners never do.
 - **Full only, dismemberment:** heavy blade blows and finishers can cut off a regime soldier's head, an arm
   or a leg (the hammer only knocks off heads), and explosions close by tear soldiers apart. Each cut shows a
   wound with bone, the stump spurts, and the parts fly, bounce, roll and come to rest with a splatter. This
-  applies to ordinary regime troops (not dogs, duelists or bosses) near the camera; caps on how many cuts
-  happen at once and how many parts lie around keep it fast.
+  applies to ordinary regime troops (not dogs) near the camera; caps on how many cuts
+  happen at once and how many parts lie around keep it fast. Officers, duelists and bosses lose parts, too, but only
+  to a finisher's last blow.
 
 ### Finishers
 
@@ -840,6 +854,10 @@ them the last blow in a short film with its own cameras, slow motion, faces and 
   get their film; ordinary officers and riders only when you strike the blow yourself, and at most once a minute.
   Nothing can hurt you during a film. If you do nothing, the last blow comes by itself after 2.5 seconds beside
   them; if you stay away, they collapse on their own.
+- **What it costs them** (*Blood and gore* on *Full*): every last blow takes something off. Blades and the shield's rim take
+  heads and arms, the hammer and the big rifles burst a head into pieces of skull with what was in it, a thrust opens the
+  throat, Nine keeps hold of the arm, and the armoured car's crew comes out of the hatch in parts. The stump pumps, the parts
+  bounce and roll, whoever stands close gets splashed. On *Blood* they only bleed, on *Off* not even that.
 - **Room to move:** the film looks for clear, level ground nearby, and a camera whose view is blocked by a wall
   picks another angle. After the armoured car's film your own camera comes back on the side away from the burning wreck.
 - **Skip** it like any cut-scene. A key that also strikes (such as the left mouse button) asks for a second press,
@@ -855,7 +873,9 @@ them the last blow in a short film with its own cameras, slow motion, faces and 
   plays underneath. The fuse keeps burning while the stage is being built. When the stage is ready, the
   card holds for a moment (so the first, slow frames stay hidden) and then dissolves straight into the
   intro flight. Restarting a stage and going on to the next one use the same card.
-- **Intro:** the camera flies over Kaldor while Vorn's propaganda broadcast plays.
+- **Intro:** the camera flies over Kaldor while Vorn's propaganda broadcast plays. The flight has no cut at its end: it slows
+  down, sweeps round behind your fighter, who straightens up and takes a grip on the weapon, and turns into the game's own
+  camera while the display fades in and the black bars slide away. Skipping it glides over in the same way, only faster.
 - **Entrances:** the armored car and Vorn each get a short camera shot with black bars and a title card.
 - **Ending:** at sunrise the crowd pulls down Vorn's statue with ropes.
 - **Dialogue** as subtitles at the bottom of the screen, with a portrait that blinks and moves its lips while the
@@ -1038,9 +1058,19 @@ number is in *Project Settings > Application > Config*; for an update on Android
 Phones and Macs have texture formats of their own (ETC2 / ASTC), so Godot converts every texture twice when it opens the project
 for the first time, which takes some minutes.
 
+**Shaders are translated during the export** (Godot's *Shader Baker*, switched on in every preset), so that the first start on a new
+device doesn't have to. Two things make it work. The game writes most of its shaders in code, where the baker can't see them;
+`assets/shaders/list.tscn` lists them all for it (after changing a shader, run `tools/shader_list.sh`: it plays every stage without
+pictures and writes the list anew. A shader that is missing there is translated at the first start, as before). And the editor has to run with
+the renderer of the target: *Forward+* for Windows, Linux and macOS, but **for Android switch to *Mobile* first** (the menu in the
+editor's upper right corner), and back afterwards. Godot reminds you of it in the export window. For *macOS* the baker only
+works on a Mac; elsewhere Godot leaves that step out and the export is fine all the same. How much it saves: measured on a server
+that calculates its graphics in software, the first start on a PC went from 97 to 92 seconds, the phone version's from 71 to 68; the
+rest is the graphics driver's own work, which nobody can do ahead.
+
 **Building an APK for Android with a script:** `tools/apk.sh out.apk` (Linux) uses the same preset, but works in a copy of the
 project and then packs the models and textures more tightly (`tools/android/tighter.py`) without changing a byte of what the game
-reads: 388 MB instead of 477 from the editor. What it needs is listed at the top of the script. The APK is for 64-bit
+reads: 413 MB instead of about 520 from the editor. It also takes care of the phone's renderer for the Shader Baker. What it needs is listed at the top of the script. The APK is for 64-bit
 phones and tablets with Android 7 or newer, asks for no permissions and runs in landscape. There the game uses Godot's *Mobile*
 renderer (Vulkan; OpenGL where a phone has none). Keep the signing key the script makes: a phone takes an update only if it is
 signed with the same one. For iOS, add a preset in *Project > Export*; it needs a Mac with Xcode and an Apple developer account.
@@ -1127,7 +1157,12 @@ numbers, Barlow Semi Condensed for text). It shows little until it matters:
 - **Prompts** ("[E] Throw Molotov", "Hit its legs", "Dodge the red flash") appear the first few times they
   are useful and then never again (counted in `user://settings.cfg`); they name the keys of the device you
   are using.
-- **M** (D-pad up) opens the full map with every outpost by name and state; the battle goes on behind it.
+- **M** (D-pad up) opens the full map with every outpost by name and state; the battle goes on behind it. On both maps enemies
+  up on a tower are triangles instead of squares: they shoot, but they don't hold an outpost.
+
+The display is redrawn **only where something has changed**: every piece (a bar, a button, a number) is a layer of its own that
+remembers what it shows. What glows or fades does so by the layer's colour, and the ground of the map is drawn once and then only
+pushed along under the frame.
 
 The HUD mode (Settings or **H**) switches between **Full**, **Minimal** (health, Fury, items, the objective
 marker, warnings and the boss bar) and **Hidden**.
@@ -1222,7 +1257,8 @@ scripts/
                   own light, blood), face_life.gd (blinking, talking, shouting faces),
                   body_life.gd (heads that follow the enemy, armoured bodies that jolt under a blow),
                   dismember.gd (severed heads and limbs, soldiers torn apart, the flying parts)
-  world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 6),
+  world/          battle_base.gd (shared stage shell, results and ranks), battle.gd (stage 6), muster.gd (dresses the
+                  reinforcements a few at a time),
                   stages/ (foundry, prison, radio, harbour, dam: mission + map per stage), level.gd (city builder,
                   A* grid, liberated districts), backdrop.gd (the city past the map edge, the skyline
                   and the hills), ground_shading.gd (the ground shader: relief, wear, grime at the walls, rain),
@@ -1232,7 +1268,8 @@ scripts/
                   street_dressing.gd (kerbs, gutters, manholes, tram rails, rubble and litter),
                   finisher.gd (the last blow on bosses and mini bosses: the short films),
                   outpost.gd, civilians.gd, destructible.gd, duel.gd,
-                  search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), day_cycle.gd, weather.gd, fires.gd,
+                  search_beam.gd, spotter_balloon.gd, planted_charge.gd, cinematics.gd (intro, entrances, ending), flight.gd
+                  (a smooth camera flight through points), day_cycle.gd, weather.gd, fires.gd,
                   atmosphere.gd (volumetric fog: ground mist, lit air, gun smoke), wet_streets.gd (reflections,
                   puddles and light streaks in the rain), wanted_poster.gd (the wanted poster, drawn live),
                   battle_audio.gd (dynamic music, loudspeakers, crowd, moments of silence), barrel.gd, pickup.gd,
@@ -1277,6 +1314,7 @@ assets/
   portraits/      dialogue portraits and their strips of expressions (rendered from the models by
                   tools/portraits.tscn)
   sfx/            sounds and music (downloaded, see assets/sfx/CREDITS.md)
+  shaders/        list.tscn: all shaders the game writes in code, for the export (made by tools/shader_list.sh)
 tools/            Python asset generators, preview scenes, an automated play-through test and the
                   trailers' directors (trailer.tscn, trailer_full.tscn); tools/data/ holds the public-domain human base;
                   import_far.gd turns the simple versions of the houses into levels of detail when Godot imports them

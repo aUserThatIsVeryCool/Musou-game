@@ -519,6 +519,7 @@ func _start_convoy() -> void:
 	for i in 6:
 		var pr := Prisoner.new()
 		pr.position = _path_point(_convoy_d - 1.8 * i) + Vector3(0.7 if i % 2 == 0 else -0.7, 0, 0)
+		pr.patient = true
 		units_root.add_child(pr)
 		prisoners.append(pr)
 	_escort = _spawn_squad(_convoy_pos + Vector3(0, 0, 3), 10, [1.0, 0.5, 0.5], false)
@@ -599,6 +600,7 @@ func _free_prisoners() -> void:
 		if n < 4:
 			var a := Ally.new()
 			a.position = pr.global_position
+			a.patient = true
 			units_root.add_child(a)
 			Fx.dust(pr.global_position, 0.6)
 			pr.queue_free()

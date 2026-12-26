@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Red Banner: Uprising"
 config/description="A Musou-style action game: one revolutionary against the armies of the Directorate."
-config/version="1.4"
+config/version="1.5"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://assets/textures/game_icon.svg"
@@ -41,3 +41,50 @@ textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
 anti_aliasing/quality/screen_space_aa=1
 lights_and_shadows/directional_shadow/size=4096
+
+[shader_globals]
+
+cam_near_fade={
+"type": "float",
+"value": 0.0
+}
+char_fill={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+char_rim={
+"type": "vec4",
+"value": Vector4(0.32, 0.1, 0.068, 0)
+}
+crowd_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+crowd_time={
+"type": "float",
+"value": 0.0
+}
+ground_detail={
+"type": "float",
+"value": 2.0
+}
+ground_grime={
+"type": "sampler2D",
+"value": ""
+}
+ground_grime_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+hero_at={
+"type": "vec3",
+"value": Vector3(0, -1000, 0)
+}
+sky_drift={
+"type": "float",
+"value": 0.0
+}
+snow_cover={
+"type": "float",
+"value": 0.0
+}

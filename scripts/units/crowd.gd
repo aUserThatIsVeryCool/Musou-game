@@ -260,9 +260,10 @@ static func _flat_d2(a: Vector3, b: Vector3) -> float:
 	return dx * dx + dz * dz
 
 
-## A newcomer without a figure joins at once, if they may and are far enough away. Returns whether they did.
+## A newcomer without a figure joins at once, if they may and are far enough away. Returns whether they did. (Not somebody who is being
+## carried, such as the men on a landing barge.)
 func takes(u: Unit) -> bool:
-	if can_batch(u) and far(u.global_position) and u._crowd_ready():
+	if not u.puppet and can_batch(u) and far(u.global_position) and u._crowd_ready():
 		demote(u)
 	return u.crowd
 

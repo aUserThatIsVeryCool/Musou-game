@@ -191,6 +191,12 @@ static func take_lens() -> Array:
 	return out
 
 
+## Makes the stock of sprays while the stage is being built, not at the first drop.
+static func warm() -> void:
+	if level() > 0:
+		_mgr()
+
+
 static func _mgr() -> Gore:
 	if _inst == null or not is_instance_valid(_inst):
 		_inst = Gore.new()

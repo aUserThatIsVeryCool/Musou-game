@@ -174,7 +174,11 @@ func _ready() -> void:
 	for n in will_need():
 		Game.break_in(n)
 		Loader.pulse()
+	if not outposts.is_empty():
+		level.scene("flag_rebel")
 	UiKit.tex("stamp_mask")
+	Gore.warm()
+	Dismember.ask_for("duelist")
 	Loader.fetch(_later_files())
 	_set_objective()
 	Loader.stage_ready()   # the loading card holds the first frames, then dissolves into the intro
@@ -1171,6 +1175,7 @@ func _send_boss_aid(n: int) -> int:
 			var p := at + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 			var a := Ally.new()
 			a.position = p if level.is_open(p) else at
+			a.patient = true
 			units_root.add_child(a)
 			Game.allies_total -= 1   # not one of the hero's comrades for the results (see Ally.uncounted)
 			sent.append(a)

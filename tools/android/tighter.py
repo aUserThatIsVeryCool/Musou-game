@@ -3,8 +3,8 @@
     python3 tools/android/tighter.py models <project folder>       the converted models, before the export
     python3 tools/android/tighter.py apk <in.apk> <out.apk>        the package, after it (sign it again afterwards)
 
-models: Godot packs resources with zstd in pieces of 4 KB (RSCC, core/io/file_access_compressed.cpp). In pieces of 256 KB the same
-        contents take a fifth less, and Godot reads them just as well: the size of the pieces stands in the file.
+models: Godot packs resources with zstd in pieces of 4 KB (RSCC, core/io/file_access_compressed.cpp). In pieces of 4 MB the same
+        contents take almost a third less, and Godot reads them just as well: the size of the pieces stands in the file.
 apk:    Godot leaves the textures (.ctex) unpacked in the APK, although phones' texture formats still shrink by a third.
 """
 import ctypes
@@ -18,7 +18,7 @@ import zipfile
 import zlib
 from concurrent.futures import ProcessPoolExecutor
 
-PIECE = 262144
+PIECE = 4 << 20
 LOOSE = (".ctex", ".ctexarray", ".so", ".dex", ".gdc", ".res", ".fontdata", ".sparsepck", ".arsc")
 
 

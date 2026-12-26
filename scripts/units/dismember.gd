@@ -163,6 +163,11 @@ static func _ask_for_own() -> void:
 			_own_state = -1
 
 
+## Loads the parts in the background; to be asked again and again until it says true (Muster does, while the opening flight is on).
+static func made_ready() -> bool:
+	return Gore.level() < 2 or _loaded() or _state == -1
+
+
 ## Loads the parts now (tools and tests).
 static func warm() -> void:
 	if _state == 0 or _state == 1:

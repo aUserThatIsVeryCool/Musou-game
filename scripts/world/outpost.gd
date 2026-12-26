@@ -31,6 +31,7 @@ const HOME_R := 28.0            # who has run off farther than this is no longer
 const ALWAYS := 9               # so many of its soldiers may be there however crowded the rest of the map is
 const EMPTY := 1.6              # seconds the flag stands alone, with a hero beside it, before somebody comes at once
 const FEW := 3                  # for so few no squad comes any more: the commander steps out himself
+const ROUT := 0.6               # seconds in which the rest of a garrison goes down when its outpost falls
 const THREAT_RADIUS := 16.0     # foes this close count as an attack (just outside the contest ring)
 const ALERT_RADIUS := 24.0      # Directorate troops this close: the sentries fall back into the ring
 const RING_R := 6.5             # radius of the ring the sentries hold round the flag when attacked
@@ -61,6 +62,8 @@ var _beacon: OmniLight3D
 var _squad := 0
 var _post_flag: Node3D
 var guards: Array = []
+var _rout: Array = []       # [seconds, soldier]: who still goes down after the outpost has fallen
+var _rout_t := 0.0
 var control := 100.0        # the uprising's hold on a liberated outpost, 0-100
 var contested := false      # Directorate troops outnumber the defenders right now
 var attackers := 0          # Directorate soldiers inside the contest radius
@@ -161,9 +164,12 @@ func _spawn_one(k: int, pos: Vector3, aggro: bool) -> Enemy:
 
 
 func _physics_process(delta: float) -> void:
+	if not _rout.is_empty():
+		_lose_heart(delta)
 	_refill(delta)
 	if team == Game.TEAM_REBEL:
-		_hold(delta)
+		if _rout.is_empty():
+			_hold(delta)
 		return
 	if team != Game.TEAM_REGIME or Game.player == null or not is_instance_valid(Game.player):
 		return
@@ -405,8 +411,21 @@ func _live_guards() -> Array:
 	return guards.filter(func(g): return is_instance_valid(g) and not g.dead)
 
 
+## The next of a fallen outpost's garrison go down, two in a step at most.
+func _lose_heart(delta: float) -> void:
+	_rout_t += delta
+	var n := 0
+	while not _rout.is_empty() and n < 2 and float(_rout[0][0]) <= _rout_t:
+		var e = _rout.pop_front()[1]
+		if is_instance_valid(e) and not e.dead:
+			n += 1
+			e.take_hit({"damage": e.hp + 1.0, "kind": "knockdown", "dir": (e.global_position - global_position),
+				"force": 3.0, "source": Game.player, "no_finisher": true})
+
+
 func _add_guard(post: Array, from: Vector3) -> Ally:
 	var g := Ally.new()
+	g.patient = true
 	g.guard_home = true
 	g.outpost = self
 	g.position = from
@@ -434,6 +453,7 @@ func _add_defender(a: Ally, from: Vector3, slot: Vector3) -> Ally:
 	a.guard_home = true
 	a.outpost = self
 	a.wakeful = true   # keeps running even far from the hero
+	a.patient = true
 	a.position = from
 	units_root.add_child(a)
 	a.ring_slot = slot
@@ -671,16 +691,20 @@ func _liberate() -> void:
 	Sfx.play("capture", null, -2.0, 1.0, 0.0)
 	Sfx.later(0.9, "rebel_cheer", global_position + Vector3(0, 1.6, 0))
 	Game.say("%s has been liberated!" % title, Game.COL_GOOD)
-	# the remaining garrison loses heart
-	for e in garrison.duplicate():
+	# the remaining garrison loses heart, one after the other from the flag outwards (all of them in one frame, and the picture halts)
+	_rout_t = 0.0
+	for e in garrison:
 		if is_instance_valid(e) and not e.dead:
-			e.take_hit({"damage": e.hp + 1.0, "kind": "knockdown", "dir": (e.global_position - global_position),
-				"force": 3.0, "source": Game.player, "no_finisher": true})
+			_rout.append([minf(e.global_position.distance_to(global_position) / HOME_R, 1.0) * ROUT + randf() * 0.15, e])
+			e.awe_t = 2.0
+			e.awe_at = global_position
+	_rout.sort_custom(func(x, y): return x[0] < y[0])
 	garrison.clear()
 	# freed prisoners / defectors join the uprising: some follow the hero, the rest man the sandbags
 	for i in 2:
 		var a := Ally.new()
 		a.position = global_position + _ring(3.0, 7.0)
+		a.patient = true
 		units_root.add_child(a)
 	var sx := -1.0 if global_position.x < 0.0 else 1.0
 	var posts := _guard_posts()

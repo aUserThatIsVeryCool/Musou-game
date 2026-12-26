@@ -6,6 +6,10 @@
 # The copy goes into the work folder (default: build/apk). The first time Godot converts the textures for phones there, which takes
 # some minutes; with the same folder again it is quick. Needs Godot 4.8 with its export templates installed, Python 3, a JDK, and
 # apksigner and adb (Debian, Ubuntu: apt install apksigner adb).
+#
+# The shaders are translated for the phone's renderer while the APK is packed (Godot's Shader Baker), so that the first start on the
+# phone doesn't have to. For that Godot needs a graphics driver with Vulkan; one that calculates in software will do (apt install
+# mesa-vulkan-drivers), and without a screen also xvfb-run (apt install xvfb). If there is none, the APK works all the same.
 #   GODOT       the Godot program (default: godot)
 #   KEY         the signing key (default: <work folder>/key.jks, made if it is not there). A phone takes an update only if it is signed
 #   KEY_PASS    with the same key as before, so keep it - but not in the repository. (password; default: android)
@@ -66,7 +70,17 @@ GODOT_ANDROID_KEYSTORE_RELEASE_USER=$(keytool -list -keystore "$key" -storepass 
 	| grep PrivateKeyEntry | head -1 | cut -d, -f1)
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER
 rm -f "$out"
-"$godot" --headless --path "$work/project" --export-release Android "$out" > "$work/export.log" 2>&1 || true
+screen=()
+[ -n "$DISPLAY$WAYLAND_DISPLAY" ] || screen=(xvfb-run -a -s "-screen 0 1280x720x24")
+if [ "$BAKE" != 0 ] && { [ ${#screen[@]} = 0 ] || command -v xvfb-run > /dev/null; }; then
+	"${screen[@]}" "$godot" --path "$work/project" --rendering-method mobile --rendering-driver vulkan --export-release Android "$out" \
+		> "$work/export.log" 2>&1 || true
+	[ -f "$out" ] && python3 -m zipfile -l "$out" 2> /dev/null | grep -q "shader_cache/SceneForwardMobileShaderRD" || rm -f "$out"
+fi
+if [ ! -f "$out" ]; then
+	echo "     (without translated shaders: the first start on the phone will take longer)"
+	"$godot" --headless --path "$work/project" --export-release Android "$out" > "$work/export.log" 2>&1 || true
+fi
 [ -f "$out" ] || { grep -A1 "^ERROR" "$work/export.log" | head; exit 1; }
 python3 tools/android/tighter.py apk "$out" "$work/tight.apk"
 apksigner sign --ks "$key" --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" --ks-pass "pass:${KEY_PASS:-android}" \

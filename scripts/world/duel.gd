@@ -61,6 +61,7 @@ func _start(units_root: Node3D) -> void:
 		e.position = p
 		e.passive = 3
 		e.watch_at = global_position
+		e.patient = true
 		units_root.add_child(e)
 		ring.append(e)
 	# a ring of light on the ground
